@@ -7,7 +7,9 @@ accumulate. The party is wiped when every real member is down or dead, or when t
 (a `game_over` event: the prologue ends there with "Us" still standing) until a game is loaded again (a load mark). Each won combat keeps the names of the characters outside the party who died in it (`won_kills`, for a
 goal's combats_won enemy): from a `kill` event (KilledBy, before the combat ends) or a `died` one (Died, after the
 dying animation: the last kill's comes after combat_ended), during the combat or at the instant it ended (one poll's
-diff writes combat_ended before its deaths). The avatar is a party member the snapshot flags `avatar` or the one
+diff writes combat_ended before its deaths), or after it ended: within AFTER_COMBAT_S, before another combat starts,
+with the party not wiped. That is a target who surrendered, which ends the combat with them alive, executed in the
+dialogue that follows (owner 2026-11-18: a win; v0.11 windmill's Fezzerk died 5.1-18.6 s after the end). The avatar is a party member the snapshot flags `avatar` or the one
 named by the settings mark's `avatar_name` (a save start's avatar, renamed to the scenario's character): the live
 snapshots' party rows (the mod's state.status) carry no avatar flag, so without the name every companions count
 included the avatar. `from_progress` turns an old `Sxxx.progress.jsonl` (bg3ai.progress) into v1 events so archived runs can
@@ -23,6 +25,9 @@ from pathlib import Path
 
 VERSION = 1
 KINDS = ("snapshot", "event", "mark")
+# A death this long after a won combat ended still counts for it (State._killed). v0.11: a surrendered Fezzerk died
+# 5.1-18.6 s after (one dialogue pick, then ~1.5 s); 1,299 dialogue picks took at most 31 s but one (127 s).
+AFTER_COMBAT_S = 60.0
 
 
 class FactsError(ValueError):
@@ -119,8 +124,12 @@ class State:
         self.combat = on
 
     def _killed(self, name: str, t: float) -> None:
-        """A character outside the party died: it counts for the combat on, or the one that ended at this instant."""
-        if self.combat or t == self.ended_t:
+        """A character outside the party died: it counts for the combat on, the one that ended at this instant, or
+        the last combat when it was won (its kills are won_kills' last), ended at most AFTER_COMBAT_S ago and left
+        the party standing (no combat since: one would be on, or be the last)."""
+        last_won = bool(self.won_kills) and self.won_kills[-1] is self.kills
+        after = last_won and self.ended_t is not None and t - self.ended_t <= AFTER_COMBAT_S and not self.wiped()
+        if self.combat or t == self.ended_t or after:
             self.kills.add(name)
 
     def apply(self, r: dict) -> None:
