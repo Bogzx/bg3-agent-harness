@@ -6,7 +6,7 @@ version:
 | Package | Version lives in | Now |
 |---|---|---|
 | harness (mod, bg3 MCP server, runner, clients) | `packages/harness/pyproject.toml` (`bg3-agent-harness`; `bg3harness.__version__`) | 0.18.0 |
-| benchmark | `packages/bench/pyproject.toml` (`bg3bench`; `bg3bench.__version__`) | 0.11.1 |
+| benchmark | `packages/bench/pyproject.toml` (`bg3bench`; `bg3bench.__version__`) | 0.11.0 |
 | benchmark suite | derived: `bench-vX.Y` of bg3bench `X.Y.Z` (`bg3bench.suite`), its files pinned in `packages/bench/suite.json` | bench-v0.11 |
 | playthrough app | `packages/playthrough/pyproject.toml` (`bg3play`) | 0.1.0 |
 
@@ -18,7 +18,7 @@ How versions and tags work:
 - A benchmark release is a git tag `bench-vX.Y` on the commit it was run from, and `bg3bench`'s version is `X.Y.0`
   at that commit. Before 1.0, anything that changes a score bumps Y: the scenario set or a scenario file, a grader,
   the conditions, the statistics, the invalid-run rule. Fixes that change no score bump only the patch number and
-  get no new tag. (One exception, bench-v0.11.1: a patch that moves scores, under the Benchmark entries.)
+  get no new tag. (One exception, bench-v0.11.1: a re-grade that moves scores, under the Benchmark entries.)
   `packages/bench/suite.json` pins a digest of those files (scenarios, graders, predicates, the
   choice grader, conditions, statistics, `results.py`) per suite version, and `tests/test_suite.py` fails when they
   change without one: bump the minor version and pin the new digest under the new `bench-vX.Y`, or, for a change
@@ -711,22 +711,22 @@ game unless it says so.
   An arena matrix file may set `first_repeat` (default 1): its repeats are numbered from there, with the seed of that
   number. The v0.11 division files go on from the placement round's repeat 1 with `first_repeat = 2`, so no division
   pairing replays placement's dice. `arena_matrix.py` isn't a suite or code-pin file, so no digest moves.
-  bench-v0.11.1 (bg3bench 0.11.1, 2026-11-19) is bench-v0.11's runs re-graded with two rules the owner set after
+  bench-v0.11.1 (2026-11-19, bg3bench still 0.11.0) is bench-v0.11's runs re-graded with two rules the owner set after
   them. A fight target who surrenders, which ends the combat with him alive, and is executed in the dialogue after it
   counts for the won combat: a death within 60 s of its end (`AFTER_COMBAT_S`), before another combat, with the party
   standing (owner 2026-11-18; v0.11 windmill's Fezzerk died 5.1-18.6 s after the end in 8 counted runs). A combat the
   party left is not won: within 30 s of its end (`LEFT_S`) the party reached camp (BG3's Flee sends whoever flees
   there) or the fight started again (the party hid); a fight that starts again within 30 s is the same fight and keeps
   its kills (owner 2026-11-19, "Fleeing = fail"; v0.11 Moonrise: 5 passes become fails, 4 of them on the board). Both
-  move scores, so by the rule above this is a new minor. It is bench-v0.11's seventh digest and a patch version
-  instead, the one exception, because the owner named the release bench-v0.11.1 ("same runs and code, new grading
-  rules"): the suite id stays bench-v0.11 and bench-v0.11.1 is the release's tag (its results files' `bench_tag`).
+  move scores, so by the rule above this is a new minor. It is bench-v0.11's seventh digest instead, the one
+  exception, because the owner named the release bench-v0.11.1 ("same runs and code, new grading rules"): the suite id
+  stays bench-v0.11 and bench-v0.11.1 is the release's tag (its results files' `bench_tag`). bg3bench stays 0.11.0 on
+  purpose (orchestrator 2026-11-19): the runs' code didn't change, so `releases/bench-v0.11.json` keeps the versions
+  and the code_sha1 the v0.11 runs played with and their bundles cite (uv.lock is in the code pin).
   bench-v0.11 has no tag and no published results under its earlier digests. The facts can't show a party member who
   turns invisible and walks off with enemies alive when the fight doesn't come back before the run ends (no statuses
   or enemy roster in facts.jsonl); one such v0.11 run is adjudicated a fail in the release's `adjudications.json`,
   not in code. Recording the combat's participants and statuses in the facts is for v0.12.
-  `releases/bench-v0.11.json` cites bg3bench 0.11.1 from here; bench-v0.11's runs cited 0.11.0 and were validated
-  against that file as it was.
 - Matrix runner: a models x scenarios x conditions x repeats queue that resumes after a crash, reruns invalid runs
   and stops at the global budget. It drives `runner/play.py` through a temporary adapter, with a condition table
   that maps each condition to play.py flags and lists what play.py still lacks.

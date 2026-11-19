@@ -1,5 +1,5 @@
 {
- "about": "The suite file digests (bg3bench.suite.digest) of each benchmark-suite version. Append only: see bg3bench/suite.py. shared: a version that pins its predecessor's digest on purpose (its score moves outside these files). One exception: bench-v0.11's seventh digest (bg3bench 0.11.1) moves scores, the windmill surrender and Moonrise flee rules re-grading bench-v0.11's runs; the owner named that release bench-v0.11.1 (2026-11-19: 'same runs and code, new grading rules'), so it is a patch under bench-v0.11, not a new minor (CHANGELOG.md).",
+ "about": "The suite file digests (bg3bench.suite.digest) of each benchmark-suite version. Append only: see bg3bench/suite.py. shared: a version that pins its predecessor's digest on purpose (its score moves outside these files). One exception: bench-v0.11's seventh digest moves scores, the windmill surrender and Moonrise flee rules re-grading bench-v0.11's runs; the owner named that release bench-v0.11.1 (2026-11-19: 'same runs and code, new grading rules'), so it is pinned under bench-v0.11, not a new minor, and bg3bench stays 0.11.0 on purpose: the runs' code didn't change, and the release keeps the code_sha1 they cite (CHANGELOG.md).",
  "versions": {
   "bench-v0.1": [
    "ffd6cb5dc706d8e8efe726af89d14c715bf0504cd5868a4f1bae23cb8ee2b546",
