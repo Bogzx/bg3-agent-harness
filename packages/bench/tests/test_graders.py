@@ -116,8 +116,13 @@ def test_a_merchant_dialogue_does_not_end_the_karlach_choice():
 
 def test_combat_outcome_fixture_one_won_one_wipe():
     tl = facts.load(TL / "fights.facts.jsonl")
-    assert grade({"combats_won": {"gte": 1}}, tl)["t_pass_s"] == 30
-    assert not grade({"combats_won": {"gte": 2}}, tl)["passed"]
+    # The second combat starts 10 s after the first ended: inside facts.LEFT_S, so the first fight wasn't over (owner
+    # 2026-11-19, "fleeing = fail": a fight that starts again is the same fight), and it ended in the wipe.
+    assert not grade({"combats_won": {"gte": 1}}, tl)["passed"]
+    # With the second combat 31 s after the first ended, they are two fights: one won, one wiped.
+    later = [{**r, "t": r["t"] + 21, "game_t": r["game_t"] + 21} if r["t"] >= 40 else r for r in tl]
+    assert grade({"combats_won": {"gte": 1}}, later)["t_pass_s"] == 30
+    assert not grade({"combats_won": {"gte": 2}}, later)["passed"]
     assert grade({"combats_started": {"gte": 2}}, tl)["t_pass_s"] == 40
     assert grade({"wipe": True}, tl)["t_pass_s"] == 46
     assert not grade({"party_dead": {"gte": 1}}, tl)["passed"]  # downed is not dead; the goblin isn't party
@@ -289,6 +294,58 @@ def test_a_death_after_the_combat_counts_only_for_a_won_combat_inside_the_window
     for r in run(*lost, snap(32, party=party), ev(35, "died", name="Boss", party=False)):
         st.apply(r)
     assert (st.combats_won, st.won_kills, st.wiped()) == (0, [], False)
+
+
+def test_a_combat_the_party_left_is_not_won():
+    # BG3's Flee sends whoever flees to camp, and going invisible or hiding ends the combat too: the combat ends with
+    # its enemies alive and the party standing. Within facts.LEFT_S of the end, an arrival at camp or a combat starting
+    # again (the same fight, resumed) says the party left it (owner 2026-11-19: "fleeing = fail").
+    party = [TAV, member("Gale")]
+    boss = {"combats_won": {"gte": 1, "enemy": "^boss$"}}
+    fight = (snap(10, party=party), ev(20, "combat_started"), ev(25, "kill", victim="Boss", killer="Tav"))
+    won = run(*fight, ev(40, "combat_ended"))
+    assert grade(boss, won)["t_pass_s"] == 40
+    assert grade(boss, [*won, snap(55, party=party, area="Moonrise Towers, Main Floor")])["t_pass_s"] == 40
+    assert not grade(boss, [*won, ev(46.4, "area", name="Campsite")])["passed"]  # fled to camp
+    assert not grade(boss, [*won, snap(52.1, party=party, area="Campsite")])["passed"]  # seen in a snapshot
+    assert not grade(boss, [*won, ev(70, "area", name="Campsite")])["passed"]  # LEFT_S (30 s) is the window's edge
+    assert grade(boss, [*won, ev(70.1, "area", name="Campsite")])["t_pass_s"] == 40  # later: a trip to camp
+    assert grade(boss, [*won, ev(80, "combat_started")])["t_pass_s"] == 40  # a new fight, 40 s on
+    # Hid, and the fight came back 5.8 s later: still the same fight, so its kills go on counting, and it is won when
+    # that fight ends without a wipe.
+    resumed = [*won, ev(45.8, "combat_started")]
+    assert not grade(boss, resumed)["passed"]
+    assert grade(boss, [*resumed, ev(90, "combat_ended")])["t_pass_s"] == 90
+    down = [{**TAV, "dead": True}, member("Gale", dead=True)]
+    assert not grade(boss, [*resumed, snap(60, party=down, combat=True), ev(61, "combat_ended")])["passed"]
+    # Not after the run's end (the window is the run's: run_start to run_end).
+    assert grade(boss, [*won, mark(41, "run_end"), ev(45, "area", name="Campsite")])["t_pass_s"] == 40
+    assert grade({"combats_won": {"gte": 1}}, [*won, ev(46.4, "area", name="Campsite")])["passed"] is False
+
+
+def test_left_combats_reads_camp_and_a_new_combat_after_an_end():
+    party = [TAV, member("Gale")]
+    base = [snap(10, party=party), ev(20, "combat_started"), ev(40, "combat_ended")]
+    assert facts.left_combats(run(*base)) == set()
+    assert facts.left_combats(run(*base, ev(46, "area", name="Campsite"))) == {1040}
+    assert facts.left_combats(run(*base, snap(45, party=party, combat=True))) == {1040}
+    assert facts.left_combats(run(*base, ev(71, "area", name="Campsite"))) == set()
+    # each end on its own: the second combat ended and nothing followed it
+    two = [*base, ev(45, "combat_started"), ev(60, "combat_ended")]
+    assert facts.left_combats(run(*two)) == {1040}
+
+
+def test_moonrise_passes_by_fleeing_fail_and_its_real_wins_stay():
+    # The 6 v0.11 Moonrise passes under rule A (excerpts: pos and choice events dropped, inventories emptied). In 4 the
+    # party left the fight (ops/logs/regrade-2026-11-18.md section D): Astra r1, DeepSeek r1 and sol r2 fled to camp
+    # 6.4, 7.6 and 12.1 s after the combat ended; DeepSeek r3's Shadowheart hid (Cloak of Shadows) and the fight
+    # started again 5.8 s later, then the party wiped. Astra r2 and sol r1 killed the last enemies: those stay passes,
+    # at the same instant.
+    goal = json.loads((ROOT / "packages/bench/scenarios/fight_act2_moonrise_assault.json").read_text())["goal"]
+    for name in ("astra_fled_to_camp", "deepseek_fled_to_camp", "deepseek_hid_fight_resumed", "sol_fled_to_camp"):
+        assert not grade(goal, facts.load(TL / f"moonrise_{name}.facts.jsonl"))["passed"], name
+    assert grade(goal, facts.load(TL / "moonrise_astra_won.facts.jsonl"))["t_pass_s"] == 1535.4
+    assert grade(goal, facts.load(TL / "moonrise_sol_won.facts.jsonl"))["t_pass_s"] == 1882.5
 
 
 def test_a_combat_seen_only_in_snapshots_counts():

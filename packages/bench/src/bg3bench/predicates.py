@@ -19,7 +19,7 @@ Leaves (`cmp` is `{"gte": n}`, `{"lte": n}` or both):
 | `{"item": {"name": s} or {"tpl": s}, optional "gte": n}` | the party holds at least n (default 1); name is case-insensitive |
 | `{"party_level": cmp}` | the lowest level of the real party members (summons excluded); `"agg": "max"` for the highest |
 | `{"companions": cmp}` | party members other than the avatar and summons |
-| `{"combats_won": cmp}` | combats that ended without a wipe while they lasted (hostiles dead or fled) |
+| `{"combats_won": cmp}` | combats that ended without a wipe while they lasted (hostiles dead or fled), and that the party didn't leave: no camp and no combat again within 30 s of the end (a fight that starts again goes on, kills and all) |
 | `{"combats_won": {cmp, "enemy": re}}` | of those, the ones in which a character outside the party whose name matches died (or within 60 s after it, before another combat: a surrender executed) |
 | `{"combats_started": cmp}` | combats entered |
 | `{"combat": true}` | a combat is on |
