@@ -302,12 +302,18 @@ def _party_ids(results: Sequence[Ev], facts: Sequence[Json]) -> set[str]:
 
 
 def _owners_from(text: str, party: set[str], current: bool) -> list[str]:
-    """Party members a result names as having a turn: its `turn eN` lines, and when `current` (the result came at or
-    inside the turn) the "now eN's turn" / ACTIVE / YOUR ACTIONS lines too."""
-    ids = [m.group(1) for m in re.finditer(r"\bturn (e\d+)\b", text)]
+    """Party members a result names as having a turn. `current` (the result came at or inside the turn): the turn it
+    names last ("now eN's turn" / ACTIVE / YOUR ACTIONS / `turn eN`). Else (it came after the turn): its `turn eN`
+    lines, except the last party one when the result says that member has the turn now: that turn is still going
+    when the result came, so it is not the one that ended before it."""
     if current:
-        ids = _turn_owners(text) or ids[-1:]
-    return [i for i in dict.fromkeys(ids) if i in party]
+        return [i for i in dict.fromkeys(_turn_owners(text)) if i in party]
+    ids = [i for i in (m.group(1) for m in re.finditer(r"\bturn (e\d+)\b", text)) if i in party]
+    now = {e for m in _SHARED_TURN.finditer(text) for e in re.findall(r"e\d+", m.group(1))}
+    now |= set(re.findall(r"YOUR ACTIONS \((e\d+)\)", text))
+    if ids and ids[-1] in now:
+        ids = ids[:-1]
+    return list(dict.fromkeys(ids))
 
 
 def _member_name(eid: str, results: Sequence[Ev]) -> str | None:
@@ -340,8 +346,9 @@ def lost_party_turns(
     """V01 core. party_turns: summary spans {t0, t1, who, src}, each one the fight went on after. deciding_t: the
     run's deciding moment (absolute); a turn after it is excluded.
 
-    The turn's owners (party members only): the one the latest result at or before the turn names, plus the party
-    turns the first result after the turn's start reports (its "now ..." line only if it came inside the turn). The
+    The turn's owners (party members only): the one the latest result at or before the turn that names a turn names
+    (none when that is another creature's turn: the member named earlier had its turn before), plus the party turns the
+    first result after the turn's start reports (see _owners_from). The
     turn is excused only when every owner could not act. Its state comes from the results from EXCLUDE_LOOKBACK_S before the turn to the turn's end,
     applied and removed in order (never from results after the turn), and from the facts: the owner, by name, down and
     not revived. With no owner named, a party_down within DOWNED_WINDOW_S before the turn excuses it."""
@@ -365,10 +372,12 @@ def lost_party_turns(
         inside = [r for r in known if r.t > t0]
         after = [r for r in results if t1 < r.t <= t1 + EXCLUDE_LOOKAHEAD_S]
         party = _party_ids(known + after, facts)
+        events_file = str(s.get("src") or "").partition(".metrics.jsonl")[0] + ".events.jsonl"
+        session = [r for r in results if r.file == events_file]  # names (not states) hold for the whole session
         owners: list[str] = []
-        for r in reversed(before):  # the owner named at or before the turn
-            owners = _owners_from(str(r.rec.get("text") or ""), party, current=True)
-            if owners:
+        for r in reversed(before):  # the owner named last at or before the turn: none if that is not a party member
+            if _turn_owners(str(r.rec.get("text") or "")):
+                owners = _owners_from(str(r.rec.get("text") or ""), party, current=True)
                 break
         nxt = (inside + after)[:1]  # the party turns the first result after the turn's start reports
         for r in nxt:
@@ -391,7 +400,7 @@ def lost_party_turns(
                     changes = _state_changes(eid, str(r.rec.get("text") or ""))
                     if changes:
                         state = (q, r) if q else None
-                name = _member_name(eid, known)
+                name = _member_name(eid, session or known)
                 if state:
                     q, r = state
                     reasons.append(f"{eid} could not act: '{q}' ({r.file}:{r.line})")

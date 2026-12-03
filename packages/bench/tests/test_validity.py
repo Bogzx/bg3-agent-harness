@@ -165,12 +165,15 @@ def test_summarize_rows_drops_a_fights_last_turn_and_loading_samples():
 
 
 def test_v01_death_save_turns_are_excluded_by_the_facts():
-    # day-opus-moonrise r001: Tav's and Karlach's turns at 635.2 s and 658.7 s, both down (party_down facts).
+    # day-opus-moonrise r001: Tav's and Karlach's turns at 635.2 s and 658.7 s, both down (party_down facts). The
+    # result after them lists "turn e6 / turn e4 / turn e5; e3" with "now e5's and e3's turn": Shadowheart's turn was
+    # still going when it came, and her earlier turn had ended before enemies' turns, so she owns neither span.
     events, facts, manifest = load("lost-turns")
     v01 = by_code(validity.check_run(events, facts, manifest, validity.summarize(FX / "lost-turns")))["V01"]
     assert v01.verdict == "ok"
-    assert "excluded 2: 635.2 s: turn of e4 Karlach down since 617.4 s (facts party_down, not revived)" in v01.detail
-    assert "658.7 s: turn of e4 Karlach down" in v01.detail
+    assert "excluded 2: 635.2 s: turn of e6 Tav down since 620.9 s (facts party_down, not revived); e4" in v01.detail
+    assert "658.7 s: turn of e6 Tav down since 620.9 s" in v01.detail
+    assert "e5" not in v01.detail
 
 
 def test_v01_downed_member_read_from_the_tool_results():
@@ -367,6 +370,40 @@ def test_v01_another_creatures_state_on_the_same_line_is_not_the_owners():  # P4
 def test_v01_the_next_members_state_does_not_excuse_the_owners_turn():  # P5 (A2)
     nxt = _call(135, 150, "wait_for", "now e5's turn\ne5 Tav hp 0% downed", "x")
     assert _v01(_E2_TURN + nxt).verdict == "suspected"
+
+
+_E4_DOWN = _call(60, 70, "get_combat_state", "e2 Wyll party init 3 hp 40%\ne4 Karlach party init 2 hp 0% downed", "k")
+_ENEMY_TURN = _call(96, 97, "wait_for", "EVENTS\n  turn e298 Fist: Attack", "f")
+_AFTER = _call(
+    135,
+    150,
+    "wait_for",
+    "now e2's turn\nYOUR ACTIONS (e2) NOW\nEVENTS\n  turn e4\n  roll_result roller=e4\n  turn e2",
+    "x",
+)
+
+
+def test_v01_a_death_save_turn_between_turns_is_not_owned_by_the_neighbours():
+    # e2's turn (80 s) ends, an enemy's turn follows (97 s), then downed e4's death-save turn (the span), then e2's
+    # turn again, still going when the next result comes (150 s). e2 owns neither end of the span.
+    assert _v01(_E4_DOWN + _E2_TURN + _ENEMY_TURN + _AFTER).verdict == "ok"
+
+
+def test_v01_the_owner_named_before_the_turn_stays_while_no_other_turn_came():
+    assert _v01(_E4_DOWN + _E2_TURN + _AFTER).verdict == "suspected"  # no enemy turn between: e2 may own the span
+
+
+def test_v01_a_member_whose_turn_is_not_the_current_one_after_the_turn_stays_an_owner():
+    after = _call(135, 150, "wait_for", "now e5's turn\nEVENTS\n  turn e2\n  turn e298 Fist\n  turn e5", "x")
+    assert _v01(_E4_DOWN + _ENEMY_TURN + after).verdict == "suspected"  # e2's turn is listed and over: e2 owns it
+
+
+def test_v01_the_owners_name_comes_from_the_whole_session():
+    # day-sol act3_gold_max r001 at 2579.5 s: the owner e5 is down by the facts (party_down "Tav"), and the last result
+    # that gives "e5 Tav" came 190 s before the turn
+    named = _call(-95, -90, "get_combat_state", "e5 Tav party init 9 hp 20%", "n")
+    r = _v01(named + _call(80, 95, "wait_for", "now e5's turn", "a"), ({"t": 60.0, "ev": "party_down", "name": "Tav"},))
+    assert r.verdict == "ok" and "e5 Tav down since 60.0 s" in r.detail
 
 
 def test_v01_the_owners_applied_state_before_or_in_the_turn_excuses_it():
