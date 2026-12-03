@@ -140,7 +140,8 @@ def test_pi_without_session_files_reads_the_raw_stream(tmp_path: Path) -> None:
     rows = [json.loads(ln) for ln in session_file(d).read_text().splitlines()]
     shutil.rmtree(d / "pi-sessions")
     stream = [{"type": "message_end", "message": r["message"]} for r in rows if r["type"] == "message"]
-    write_jsonl(d / "S001.jsonl", [{"type": "message_start"}, *stream])
+    other = {"type": "tool_execution_end", "note": "message_end"}  # names message_end, isn't one
+    write_jsonl(d / "S001.jsonl", [{"type": "message_start"}, other, *stream])
     write_jsonl(d / "S001.events.jsonl", [{"kind": "init", "model": "not-read-for-pi"}])
     assert mi.extract(d)["model_ids"] == {"claude-haiku-5-5": 3}
 
@@ -150,6 +151,54 @@ def test_bad_lines_are_skipped(tmp_path: Path) -> None:
     f = session_file(d)
     f.write_text(f.read_text() + '{"type":"message","message":{"role":"assistant",\n[1,2]\n')
     assert mi.extract(d)["model_ids"] == {"claude-haiku-5-5": 3}
+
+
+def test_rows_and_messages_that_name_no_model_are_not_counted(tmp_path: Path) -> None:
+    d = pi_copy(tmp_path)
+    f = session_file(d)
+    junk = [
+        '["assistant"]',  # JSON, not an object
+        json.dumps({"type": "model_change", "note": "assistant"}),  # not a message
+        json.dumps({"type": "message", "message": {"role": "user", "content": "assistant"}}),
+        json.dumps({"type": "message", "message": {"role": "assistant", "api": "anthropic-messages"}}),  # no model
+    ]
+    f.write_text(f.read_text() + "\n".join(junk) + "\n")
+    (d / "pi-sessions" / "not-a-file.jsonl").mkdir()  # unreadable as a log: skipped
+    out = valid(mi.extract(d))
+    assert (out["model_ids"], out["responses"], out["id_from"]) == ({"claude-haiku-5-5": 3}, 3, "response")
+
+
+def test_a_message_without_its_api_or_provider_counts_but_names_neither(tmp_path: Path) -> None:
+    d = pi_copy(tmp_path)
+    append_message(d, model="claude-haiku-5-5")
+    out = valid(mi.extract(d))
+    assert out["model_ids"] == {"claude-haiku-5-5": 4} and out["providers"] == {"anthropic": 3}
+    assert out["id_from"] == "request"  # the API it came from is unknown: not a response id
+    assert (out["api"], out["provider"]) == ("anthropic-messages", "anthropic")
+
+
+@pytest.mark.parametrize(
+    "models_json",
+    [
+        "{",
+        '{"providers": ["anthropic"]}',
+        '{"providers": {"anthropic": {"api": "x"}}}',
+        '{"providers": {"anthropic": 1}}',
+    ],
+    ids=["not JSON", "providers not an object", "no baseUrl", "provider not an object"],
+)
+def test_a_models_json_without_a_base_url_gives_no_api_host(tmp_path: Path, models_json: str) -> None:
+    d = pi_copy(tmp_path)
+    (d / "S001.pi" / "models.json").write_text(models_json)
+    out = valid(mi.extract(d))
+    assert (out["provider"], out["api_host"]) == ("anthropic", None)
+
+
+def test_a_manifest_client_that_is_not_an_object_falls_back_to_the_run_files(tmp_path: Path) -> None:
+    d = pi_copy(tmp_path)
+    (d / "manifest.json").write_text(json.dumps({"client": "pi"}))
+    out = valid(mi.extract(d))
+    assert (out["client"], out["client_version"], out["model_ids"]) == ("pi", None, {"claude-haiku-5-5": 3})
 
 
 def test_no_log_is_missing(tmp_path: Path) -> None:
@@ -205,12 +254,21 @@ def test_claude_code_counts_each_message_once_and_skips_synthetic(tmp_path: Path
     assert (out["mixed"], out["provider"], out["params"]) == (True, "anthropic", {})
 
 
+def test_claude_code_without_init_or_message_ids_counts_every_line_and_requests_nothing(tmp_path: Path) -> None:
+    d = tmp_path / "claude-run"
+    manifest(d, "claude", "claude-opus-5-5")
+    line = {"type": "assistant", "message": {"model": "claude-opus-5-5", "content": []}}
+    write_jsonl(d / "S001.jsonl", [line, line])
+    out = valid(mi.extract(d))
+    assert (out["model_ids"], out["requested"], out["responses"]) == ({"claude-opus-5-5": 2}, {}, 2)
+
+
 def test_codex_cli_logs_only_the_requested_model(tmp_path: Path) -> None:
     d = tmp_path / "codex-run"
     manifest(d, "codex", "gpt-6.1-sol")
     write_jsonl(d / "S001.jsonl", [{"type": "thread.started", "thread_id": "t1"}, {"type": "turn.completed"}])
     write_jsonl(d / "S001.events.jsonl", [{"kind": "init", "model": "gpt-6.1-sol"}, {"kind": "result"}])
-    write_jsonl(d / "S001-c1.events.jsonl", [{"kind": "init", "model": "gpt-6.1-sol"}])
+    write_jsonl(d / "S001-c1.events.jsonl", [{"kind": "init", "model": "gpt-6.1-sol"}, {"kind": "init", "model": ""}])
     out = valid(mi.extract(d))
     assert (out["source"], out["model_ids"], out["requested"], out["id_from"]) == (
         "requested",

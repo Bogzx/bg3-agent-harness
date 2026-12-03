@@ -183,3 +183,24 @@ def test_the_lookups_cli_builds_a_reference_and_an_index(gold, tmp_path):
     assert lookups.main(["near-copy-entry", str(bdir), "--id", "b", "--index", str(idx)]) == 0
     assert lookups.main(["near-copy-entry", str(bdir), "--id", "a", "--index", str(idx)]) == 0  # replaced, not added
     assert [e["id"] for e in json.loads(idx.read_text())["entries"]] == ["b", "a"]
+
+
+def test_the_lookups_cli_writes_to_stdout_without_a_file(gold, tmp_path, capsys):
+    bdir, _, _ = gold
+    (tmp_path / "results.json").write_text(json.dumps(RESULTS))
+    assert lookups.main(["reference", str(tmp_path / "results.json")]) == 0
+    assert json.loads(capsys.readouterr().out)["cells"]["s/m/rules"]["n"] == 3
+    assert lookups.main(["near-copy-entry", str(bdir), "--id", "a"]) == 0
+    assert json.loads(capsys.readouterr().out)["id"] == "a"
+
+
+def test_the_lookups_cli_refuses_bad_input_and_leaves_an_index_of_another_format_alone(gold, tmp_path, capsys):
+    bdir, _, _ = gold
+    (tmp_path / "results.json").write_text('{"schema": 2}')
+    assert lookups.main(["reference", str(tmp_path / "results.json")]) == 2
+    assert "reference: not a results.v1 document" in capsys.readouterr().err
+    for index in ("[1, 2]", '{"schema": "other"}'):
+        (tmp_path / "idx.json").write_text(index)
+        assert lookups.main(["near-copy-entry", str(bdir), "--id", "a", "--index", str(tmp_path / "idx.json")]) == 2
+        assert capsys.readouterr().err.startswith("near-copy-entry: ")
+        assert (tmp_path / "idx.json").read_text() == index

@@ -17,8 +17,8 @@ from test_submission_pack import mp4
 from test_submission_tickets import NONCE, run_with_ticket
 from test_submission_validate import FIGHT, good_run, jpeg, release_for
 
-from bg3bench import cli, tickets
-from bg3bench.serve import submit
+from bg3bench import accepted, cli, tickets
+from bg3bench.serve import submit, video
 from bg3bench.submission import bundle, codes, ticket_hash
 
 TOKEN = "bgb_" + "k" * 40
@@ -29,8 +29,9 @@ VIDEO_URL = "https://youtu.be/dQw4w9WgXcQ"
 class Site:
     """The site's submission and ticket routes on 127.0.0.1, recording what it was sent."""
 
-    def __init__(self, post_status: int = 202):
+    def __init__(self, post_status: int = 202, get_status: int = 200, get_body: dict | None = None):
         self.requests: list[dict] = []
+        status_doc = get_body or {"status": "pending_review", "flags": ["first_submission"], "checks": []}
         seen = self.requests
 
         class Handler(BaseHTTPRequestHandler):
@@ -53,7 +54,7 @@ class Site:
 
             def do_GET(self):
                 seen.append({"method": "GET", "path": self.path, "headers": dict(self.headers.items())})
-                self.answer(200, {"status": "pending_review", "flags": ["first_submission"], "checks": []})
+                self.answer(get_status, status_doc)
 
             def log_message(self, format, *args):
                 pass
@@ -73,7 +74,7 @@ class Site:
         return [r for r in self.requests if r["method"] == "POST" and r["path"] == path]
 
 
-def release_file(tmp_path: Path, d: Path) -> Path:
+def release_file(tmp_path: Path, d: Path, suite_tickets: bool = True) -> Path:
     release = release_for(d)
     doc = {
         "schema": 1, "kind": "bg3bench.release", "about": "test", "suite": release.suite,
@@ -87,8 +88,7 @@ def release_file(tmp_path: Path, d: Path) -> Path:
             }
             for c, e in release.conditions.items()
         },
-        "tickets": {"version": 1},
-    }  # fmt: skip
+    } | ({"tickets": {"version": 1}} if suite_tickets else {})  # fmt: skip
     path = tmp_path / "release.json"
     path.write_text(json.dumps(doc))
     return path
@@ -97,12 +97,14 @@ def release_file(tmp_path: Path, d: Path) -> Path:
 class Env:
     """A submitter's machine: a run in runtime/sessions/, a repo with a .env, a config dir, the faked renderer."""
 
-    def __init__(self, tmp_path: Path, site_url: str, ticket: bool = True, logged_in: bool = True):
+    def __init__(
+        self, tmp_path: Path, site_url: str, ticket: bool = True, logged_in: bool = True, suite_tickets: bool = True
+    ):
         d = run_with_ticket(tmp_path) if ticket else good_run(tmp_path, FIGHT)
         self.render_doc = json.loads((d / "render.json").read_text())
         (d / "render.json").unlink()
         (d / bundle.FRAMES_TAR).unlink()
-        self.release = release_file(tmp_path, d)
+        self.release = release_file(tmp_path, d, suite_tickets)
         self.run_dir = tmp_path / "runtime" / "sessions" / "fight-r1"
         self.run_dir.parent.mkdir(parents=True)
         shutil.move(d, self.run_dir)
@@ -294,3 +296,188 @@ def test_a_rejected_run_shows_each_failed_checks_next_step(tmp_path, capsys, mon
         assert code == 1 and "  F03 failed: edited" in out
         assert f"    next: {codes.NEXT['F03']}" in out
         assert "next: " in capsys.readouterr().err and env.renders == []
+
+
+def recorded_job(tmp_path: Path) -> video.Job:
+    run_dir = tmp_path / "run"
+    (run_dir / video.RECORDING_INDEX).parent.mkdir(parents=True)
+    (run_dir / video.RECORDING_INDEX).write_text("{}")
+    return video.Job(run_dir=run_dir, source=tmp_path / "bundle", out=tmp_path / "out", run_id="r", run_hash="0" * 64)
+
+
+def test_render_process_runs_the_renderer_with_its_output_in_render_log(tmp_path, monkeypatch):
+    job = recorded_job(tmp_path)
+    script = f"import pathlib; print('encoding'); pathlib.Path({str(job.out / video.VIDEO)!r}).write_bytes(b'mp4')"
+    monkeypatch.setattr(video, "command", lambda python, j: [python, "-c", script])
+    cli.render_process(job)
+    assert (job.out / video.VIDEO).read_bytes() == b"mp4" and "encoding" in (job.out / video.LOG).read_text()
+
+
+@pytest.mark.parametrize(
+    ("script", "rc"), [("import sys; sys.exit(3)", 3), ("pass", 0)], ids=["renderer fails", "no video written"]
+)
+def test_a_failed_render_names_its_log(tmp_path, monkeypatch, script, rc):
+    job = recorded_job(tmp_path)
+    monkeypatch.setattr(video, "command", lambda python, j: [python, "-c", script])
+    with pytest.raises(cli.PanelError, match=rf"the render failed \(exit {rc}\): see .*render.log"):
+        cli.render_process(job)
+
+
+def test_a_run_dir_outside_a_runtime_needs_runtime(tmp_path, capsys):
+    d = good_run(tmp_path, FIGHT)
+    assert cli.main(["submit", str(d)], deps=cli.Deps(environ={}), out=io.StringIO()) == 1
+    err = capsys.readouterr().err
+    assert "is not under a runtime's sessions/" in err and "next: pass --runtime" in err
+
+
+def test_a_release_file_that_is_missing_is_refused_before_any_render(tmp_path, capsys):
+    with Site() as site:
+        env = Env(tmp_path, site.url)
+        env.release = tmp_path / "no-such-release.json"
+        code, _ = env.submit()
+        err = capsys.readouterr().err
+        assert code == 1 and "no release file of the suite" in err and "next: only a valid, finished run" in err
+        assert env.renders == []
+
+
+def test_a_superseded_matrix_attempt_is_refused(tmp_path, capsys):
+    with Site() as site:
+        env = Env(tmp_path, site.url)
+        run_id = json.loads((env.run_dir / "manifest.json").read_text())["run_id"]
+        q = tmp_path / "runtime" / "matrix" / "m1" / accepted.QUEUE
+        q.parent.mkdir(parents=True)
+        rows = [
+            {"type": "start", "job": "j", "attempt": 1},
+            {"type": "end", "job": "j", "attempt": 1, "result": {"run_id": run_id, "valid": True}},
+            {"type": "start", "job": "j", "attempt": 2},
+            {"type": "end", "job": "j", "attempt": 2, "result": {"run_id": run_id + "-b", "valid": True}},
+        ]
+        q.write_text("".join(json.dumps(r) + "\n" for r in rows))
+        code, _ = env.submit()
+        err = capsys.readouterr().err
+        assert code == 1 and "a superseded attempt never counts" in err and "next: submit the run its matrix" in err
+        assert env.renders == []
+
+
+def test_a_render_the_bundle_refuses_says_to_render_again(tmp_path, capsys):
+    with Site() as site:
+        env = Env(tmp_path, site.url)
+        real = env.render
+
+        def wrong_hash(job):
+            real(job)
+            (job.out / "render.json").write_text(json.dumps(env.render_doc | {"run_hash": "0" * 64}))
+
+        env.deps.render = wrong_hash
+        code, _ = env.submit()
+        err = capsys.readouterr().err
+        assert code == 1 and "next: render again" in err
+        assert submit.state(env.run_dir.parent.parent / "submissions", env.run_dir.name)["prepared"]["render"]["error"]
+
+
+def test_a_bad_video_url_is_refused_with_the_urls_it_takes(tmp_path, capsys):
+    with Site() as site:
+        env = Env(tmp_path, site.url)
+        assert env.submit()[0] == 0
+        code, _ = env.submit("--video", "https://vimeo.com/123")
+        err = capsys.readouterr().err
+        assert code == 1 and "next: pass the video's YouTube URL" in err and site.requests == []
+
+
+def test_a_bundle_rejected_after_its_video_is_added_is_never_uploaded(tmp_path, capsys, monkeypatch):
+    with Site() as site:
+        env = Env(tmp_path, site.url)
+        assert env.submit()[0] == 0
+        real = submit.BenchSubmission.validate
+
+        def rejecting(self, bundle_dir, *, literals, submission):
+            v = real(self, bundle_dir, literals=literals, submission=submission)
+            checks = [c | {"ok": False, "detail": "x"} if c["code"] == "S01" else c for c in v["checks"]]
+            return {**v, "accepted": False, "checks": checks}
+
+        monkeypatch.setattr(submit.BenchSubmission, "validate", rejecting)
+        code, out = env.submit("--video", VIDEO_URL, "--dry-run")  # a dry run says so too, not "nothing uploaded"
+        err = capsys.readouterr().err
+        assert code == 1 and "Local validation: REJECTED" in out and "Dry run" not in out
+        assert "the site would too" in err and "next: a personal value" in err
+        code, _ = env.submit("--video", VIDEO_URL)
+        assert code == 1 and site.posts("/api/submissions") == []
+
+
+@pytest.mark.parametrize(
+    ("code", "hint"),
+    [
+        ("S01", "a personal value is in the run's files"),
+        ("P01", "play the run again with an unmodified checkout"),
+        ("F03", "this run's files don't hold together"),
+    ],
+)
+def test_a_rejected_run_ends_with_the_next_step_of_its_kind_of_failure(tmp_path, capsys, monkeypatch, code, hint):
+    real = submit.BenchSubmission.validate
+
+    def failing(self, bundle_dir, *, literals, submission):
+        v = real(self, bundle_dir, literals=literals, submission=submission)
+        return {**v, "accepted": False, "checks": [*v["checks"], {"code": code, "ok": False, "detail": "x"}]}
+
+    monkeypatch.setattr(submit.BenchSubmission, "validate", failing)
+    with Site() as site:
+        assert Env(tmp_path, site.url).submit()[0] == 1
+        assert f"\nnext: {hint}" in capsys.readouterr().err
+
+
+def test_a_token_without_a_site_url_says_how_to_name_the_site(tmp_path, capsys):
+    with Site() as site:
+        env = Env(tmp_path, site.url)
+        (env.config / tickets.SITE_FILE).unlink()
+        assert env.submit()[0] == 0
+        code, _ = env.submit("--video", VIDEO_URL)
+        err = capsys.readouterr().err
+        assert code == 1 and "error: no site URL" in err and "next: run `bg3bench login --site" in err
+        assert site.requests == []  # no site known: not even the ticket's end was resent
+
+
+def test_the_same_declared_model_again_leaves_the_bundle_as_it_is(tmp_path, capsys):
+    with Site() as site:
+        env = Env(tmp_path, site.url)
+        assert env.submit()[0] == 0
+        assert env.submit("--model-name", "My tune")[0] == 0
+        archive = env.bundle_dir().parent / submit.ARCHIVE
+        before = [(p, p.stat().st_mtime_ns) for p in (env.bundle_dir() / "bundle.json", archive)]
+        assert env.submit("--model-name", "My tune")[0] == 0
+        assert [(p, p.stat().st_mtime_ns) for p, _ in before] == before  # nothing re-packed
+
+
+def test_a_suite_without_a_model_block_refuses_a_declared_model(tmp_path, capsys):
+    with Site() as site:
+        env = Env(tmp_path, site.url, suite_tickets=False)
+        code, out = env.submit()
+        assert code == 0, capsys.readouterr().err
+        envelope = json.loads((env.bundle_dir() / "bundle.json").read_text())
+        assert "model_identity" not in envelope and "ticket" not in envelope
+        code, out = env.submit("--video", VIDEO_URL, "--dry-run")
+        assert code == 0 and "Model, from the client's log" not in out
+        code, _ = env.submit("--video", VIDEO_URL, "--dry-run", "--model-name", "My tune")
+        err = capsys.readouterr().err
+        assert code == 1 and "carry no model block" in err and "next: leave out --model-name" in err
+
+
+def test_status_shows_the_run_page_and_the_last_status_without_a_login(tmp_path, capsys):
+    with Site(get_body={"status": "accepted", "flags": [], "checks": [], "run_url": "https://b.example/run?id=1"}) as s:
+        env = Env(tmp_path, s.url)
+        assert env.submit()[0] == 0 and env.submit("--video", VIDEO_URL)[0] == 0
+        code, out = env.submit()
+        assert code == 0 and "Status of sub1: accepted" in out and "Run page: https://b.example/run?id=1" in out
+        (env.config / tickets.SITE_TOKEN).unlink()
+        gets = len(s.requests)
+        code, out = env.submit()
+        assert code == 0 and "Submitted already: sub1, last seen accepted." in out and len(s.requests) == gets
+
+
+def test_a_status_the_site_cannot_give_says_to_try_again_later(tmp_path, capsys):
+    with Site(get_status=503, get_body={"error": {"message": "busy"}}) as site:
+        env = Env(tmp_path, site.url)
+        assert env.submit()[0] == 0
+        code, _ = env.submit("--video", VIDEO_URL)
+        err = capsys.readouterr().err
+        assert code == 1 and "busy" in err and "next: try again later" in err
+        assert len(site.posts("/api/submissions")) == 1  # the upload went; only the status failed
