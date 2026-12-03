@@ -49,9 +49,9 @@ RAW_STREAM = re.compile(r"S\d{3,}(?:-[A-Za-z0-9]+)*\.jsonl")
 SYNTHETIC = "<synthetic>"  # Claude Code's id for a message it wrote itself (an API error), not a model's
 
 COPY = (
-    "The model name comes from the run's own log: the client recorded this model id for every response, as the "
-    "provider's API reported it. It cannot prove which weights actually answered: a provider, proxy or edited log "
-    "can name one model and serve another."
+    'A model marked "logged" comes from the run\'s own log: the client recorded that model id for every response, as '
+    "the provider's API reported it. No log can prove which weights actually answered: a provider, a proxy or an "
+    "edited log can name one model and serve another."
 )
 
 # bundle.json `model_identity` and `declared` (bundle.v1.schema.json properties; bench-submit adds them)

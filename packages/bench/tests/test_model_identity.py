@@ -388,3 +388,9 @@ def test_validator_m01_without_a_log_is_not_run(tmp_path: Path) -> None:
 def test_validator_runs_no_m01_for_a_release_without_tickets(tmp_path: Path) -> None:
     _, r = m01_of(tmp_path, "deepseek-pro", tickets=False)
     assert r is None
+
+
+def test_copy_is_the_sites_two_sentences() -> None:
+    """The site's src/models/copy.ts MODEL_FIELD_COPY is the same text."""
+    assert mi.COPY.startswith('A model marked "logged" comes from the run\'s own log')
+    assert mi.COPY.endswith("can name one model and serve another.") and len(mi.COPY.split(". ")) == 2
