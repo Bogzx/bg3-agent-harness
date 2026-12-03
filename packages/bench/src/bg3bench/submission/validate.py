@@ -904,7 +904,7 @@ def validity_checks(b: Loaded, literals: Sequence[str]) -> list[tuple[str, bool 
         ids = [str(getattr(r, "check", None)) for r in results]
         if sorted(ids) != sorted(V_CODES):
             raise ValueError(f"the detectors returned {ids}, not each of {list(V_CODES)} once")
-    except (KeyError, IndexError, TypeError, ValueError, AttributeError, ArithmeticError) as e:
+    except Exception as e:  # noqa: BLE001 - any detector error (assert, bad regex, ...) is ours: not run, no flag
         why = f"not run: validity checks failed: {type(e).__name__}: {e}"[:300]
         return [(c, None, why, None) for c in V_CODES]
     sc = scrub.Scrubber(literals)

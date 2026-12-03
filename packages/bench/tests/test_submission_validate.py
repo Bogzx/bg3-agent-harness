@@ -12,6 +12,7 @@ from __future__ import annotations
 import dataclasses
 import io
 import json
+import re
 import tarfile
 from collections.abc import Callable
 from pathlib import Path
@@ -1064,6 +1065,24 @@ def test_a_detector_crash_leaves_the_v_checks_not_run(good, monkeypatch):
     monkeypatch.setattr(validate.validity, "check_run", boom, raising=False)
     v = run(bdir, release)
     assert all(r.ok is None and "bad row" in r.detail for r in v_entries(v).values()) and v.flags == []
+
+
+@pytest.mark.parametrize(
+    "exc", [AssertionError("a detector's assert"), RecursionError("deep"), re.error("bad pattern")]
+)
+def test_any_detector_error_leaves_the_v_checks_not_run(good, monkeypatch, exc):
+    """Not only the usual data errors: an assert, a recursion limit or a bad regex in a detector is a bug of ours too,
+    so validate neither crashes nor flags the run (review A6)."""
+    bdir, release = good
+
+    def boom(*a, **kw):
+        raise exc
+
+    monkeypatch.setattr(validate.validity, "check_run", boom, raising=False)
+    v = run(bdir, release)
+    got = v_entries(v)
+    assert sorted(got) == list(V_CODES) and v.flags == []
+    assert all(r.ok is None and type(exc).__name__ in r.detail for r in got.values())
 
 
 def test_a_bundle_without_validity_json_validates_as_before(good, monkeypatch):
