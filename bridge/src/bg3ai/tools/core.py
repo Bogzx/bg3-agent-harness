@@ -124,13 +124,19 @@ def _log(tool: str, args: dict, result: str, ms: float, extra: dict | None = Non
         guard["_used"] = True
         extra = {**mine, **(extra or {})}
     METRICS.tool_done(tool, ms, nested=reporting._batch["active"], ok=not tool_classes.failed(result, tool), extra=extra)
+    rec = {"t": time.time(), "tool": tool, "args": args, "ms": round(ms), "result": result[:4000]}
+    over = getattr(game, "game_over_at", None)
+    if over is not None and over != _over_logged["at"]:  # a read in this call showed the Game Over screen
+        rec["game_over_at"] = _over_logged["at"] = over
     try:
         RUNTIME.mkdir(parents=True, exist_ok=True)
         with open(RUNTIME / "actions.jsonl", "a") as f:
-            f.write(json.dumps({"t": time.time(), "tool": tool, "args": args, "ms": round(ms),
-                                "result": result[:4000]}) + "\n")
+            f.write(json.dumps(rec) + "\n")
     except OSError:
         pass
+
+
+_over_logged: dict[str, float | None] = {"at": None}  # the last game_over_at an actions.jsonl record carried
 
 
 _clock_shown = {"at": 0.0, "stuck": None}

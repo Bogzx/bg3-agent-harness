@@ -128,6 +128,25 @@ class FactsWiring(unittest.TestCase):
         self.assertEqual(recs[-2]["area"], "Ravaged Beach")  # the end state, whatever the snapshot cadence
         self.assertEqual(recs[-1]["detail"], {"outcome": "reached"})
 
+    def test_a_game_over_a_tool_read_is_in_the_facts_at_the_next_poll(self):
+        # night-luna act3_gold_max r002: the agent answered the Game Over box (Main Menu) 4 s after wait_for read it,
+        # before the next facts poll, which then read the main menu: the facts must still say game_over
+        r = lpt.Runner(rstate.Options("naut-g", None, 20, "opus", until="nautiloid_escaped"))
+        r.game_settings = {}
+        w = r.facts_writer()
+        with (
+            mock.patch.object(r, "ring_feed", lambda: mock.Mock()),
+            mock.patch.object(rchecks.facts, "read_inventory", lambda *a, **k: None),
+        ):
+            r.facts_poll(game("Wilderness", "Ravaged Beach"))
+            renv.RUNTIME.mkdir(parents=True, exist_ok=True)
+            seen = time.time()
+            acts = [{"t": seen, "tool": "wait_for", "game_over_at": seen}, {"t": seen + 4, "tool": "confirm"}]
+            (renv.RUNTIME / "actions.jsonl").write_text("".join(json.dumps(a) + "\n" for a in acts))
+            r.facts_poll({"status": None, "ui": {"screen": "main_menu"}})
+        self.assertEqual(w.game_over, seen)
+        self.assertEqual([x["ev"] for x in self.facts(r) if x.get("ev") == "game_over"], ["game_over"])
+
     def test_the_last_reads_wait_through_a_dialogue_without_status(self):  # live4: naut stopped 13-28 s after
         r = lpt.Runner(rstate.Options("naut-w", None, 20, "opus", until="nautiloid_escaped"))
         r.game_settings = {}
