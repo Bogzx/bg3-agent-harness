@@ -4,7 +4,7 @@ An AI agent playing Baldur's Gate 3, plus the tools to run it, measure it and wa
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/python-%E2%89%A53.14-3776AB.svg?logo=python&logoColor=white)](packages/harness/pyproject.toml)
-[![Platform: Linux](https://img.shields.io/badge/platform-Linux-FCC624.svg?logo=linux&logoColor=black)](docs/SETUP.md)
+[![Platform: Linux | Windows (new)](https://img.shields.io/badge/platform-Linux%20%7C%20Windows%20(new)-FCC624.svg)](docs/SETUP.md)
 [![Status: work in progress](https://img.shields.io/badge/status-work%20in%20progress-orange.svg)](#limits)
 
 ![The playthrough app replaying a recorded session: the game on the left, the agent's tool calls on the right](docs/img/cover.jpg)
@@ -23,8 +23,9 @@ game's own UI, engine actions, and mouse and keyboard input. The mod runs throug
 [bg3le](https://github.com/lenonk/bg3le), a Linux port of Norbyte's Script Extender, on the native Linux build of the
 game.
 
-This is a research project and a work in progress. It has finished the game once. Setup needs Linux, a Steam copy of
-the game and some patience, and things break when the game updates.
+This is a research project and a work in progress. It has finished the game once. Setup needs Linux or Windows (new
+and only partly tested, see [docs/WINDOWS.md](docs/WINDOWS.md)), a Steam copy of the game and some patience, and
+things break when the game updates.
 
 ## See it play
 
@@ -239,7 +240,8 @@ with no game installed. `--supervise` adds the Launcher (start, stop, resume) an
 
 ## Getting started
 
-1. Set up the machine, build bg3le and do the first supervised launch: [docs/SETUP.md](docs/SETUP.md).
+1. Set up the machine, build bg3le and do the first supervised launch: [docs/SETUP.md](docs/SETUP.md). On Windows,
+   follow [docs/WINDOWS.md](docs/WINDOWS.md) instead (new, partly tested).
 2. Run the read-only doctor. It checks the game build, Steam, bg3le, the mod, the screenshot layer, the input shim,
    the display, ffmpeg, RAM, VRAM, disk, uv and Node, and prints PASS, WARN or FAIL per line with the fix for each
    failure. Fix every FAIL first.
