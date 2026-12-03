@@ -3,11 +3,12 @@
     uv run tools/ci/task.py quick       # seconds, before a commit: ruff, ruff format, pytest's collection of CI's run
     uv run tools/ci/task.py ci          # every job below, in CI order; keeps going and prints a summary
     uv run tools/ci/task.py check       # job "lint": ruff, ruff format, legacy lists, pyright, import rules, line cap,
-                                        # scrub
+                                        # portability lint, scrub
     uv run tools/ci/task.py test        # job "test": pytest -m "not live and not e2e" with the coverage floors
     uv run tools/ci/task.py e2e         # job "e2e": builds the web apps, installs pi, pytest -m "e2e and not live"
     uv run tools/ci/task.py lua         # job "lua": the Lua suites in Docker
     uv run tools/ci/task.py ts          # job "typescript": npm ci, tsc --noEmit, check, lint, vitest per package
+    uv run tools/ci/task.py windows     # job "windows" (runs on windows-latest): imports + the portable test subset
     uv run tools/ci/task.py --list [job...]   # print the commands without running them
 
 `quick` is no CI job: it runs the cheap steps that break CI most often (an unformatted file; two test files pytest
@@ -49,6 +50,19 @@ def uv(*args: str) -> Step:
     return Step(("uv", "run", *args))
 
 
+# The offline tests the windows job runs (grows as modules are ported to Windows: bg3ai.hostos)
+WINDOWS_SUBSET = (
+    "tools/ci/test_portable_imports.py",
+    "tools/ci/test_windows_lint.py",
+    "bridge/tests/test_hostos.py",
+    "bridge/tests/test_bg3se_profile.py",
+    "bridge/tests/test_luadebug_bg3se.py",
+    "packages/bench/tests/test_predicates.py",
+    "packages/bench/tests/test_luck.py",
+    "packages/bench/tests/test_rank_ranges.py",
+    "packages/bench/tests/test_graders.py",
+)
+
 JOBS: dict[str, tuple[Step, ...]] = {
     "check": (
         SYNC,
@@ -59,6 +73,7 @@ JOBS: dict[str, tuple[Step, ...]] = {
         uv("python", "tools/ci/import_contracts.py"),
         uv("python", "tools/ci/test_boundaries.py"),
         uv("python", "tools/ci/line_cap.py"),
+        uv("python", "tools/ci/windows_lint.py"),
         # without $USER and the hostname: on GitHub's runner they are "runner" and a random name, not the owner's
         uv("python", "tools/ci/scrub.py", "--no-local-terms"),
     ),
@@ -79,6 +94,12 @@ JOBS: dict[str, tuple[Step, ...]] = {
         uv("pytest", "-m", "e2e and not live"),
     ),
     "lua": (Step(("bash", "tools/ci/lua_suites.sh")),),
+    # CI runs it on windows-latest with PYTHONUTF8=1; here it checks the same commands on this machine
+    "windows": (
+        SYNC,
+        uv("python", "-c", "import bg3ai.server, bg3harness.runner.run_host, bg3bench.matrix, bg3play.server"),
+        uv("pytest", "-m", "not live and not e2e", *WINDOWS_SUBSET),
+    ),
 }
 
 # Not a CI job: the "check" job's ruff steps and the "test" job's pytest run, collected only (seconds, no tests run).
@@ -89,7 +110,7 @@ QUICK: tuple[Step, ...] = (
 )
 
 # CI job id (ci.yml) of each task; "ts" steps are built per package (ts_steps).
-CI_JOB = {"check": "lint", "test": "test", "e2e": "e2e", "lua": "lua", "ts": "typescript"}
+CI_JOB = {"check": "lint", "test": "test", "e2e": "e2e", "lua": "lua", "ts": "typescript", "windows": "windows"}
 TS_CHECKS: tuple[tuple[str, ...], ...] = (
     NPM_CI,
     ("npx", "tsc", "--noEmit"),
@@ -120,7 +141,7 @@ def steps(task: str, root: Path = ROOT) -> tuple[Step, ...]:
     return ts_steps(root) if task == "ts" else JOBS[task]
 
 
-TASKS = (*JOBS, "ts")
+TASKS = (*(j for j in JOBS if j != "windows"), "ts", "windows")  # ci.yml order
 
 
 Runner = Callable[[Step], int]
@@ -156,7 +177,11 @@ def expand(names: Sequence[str]) -> list[str]:
 def main(argv: Sequence[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument(
-        "tasks", nargs="*", choices=[*TASKS, "ci", "quick"], metavar="task", help="check, test, e2e, lua, ts, ci, quick"
+        "tasks",
+        nargs="*",
+        choices=[*TASKS, "ci", "quick"],
+        metavar="task",
+        help="check, test, e2e, lua, ts, windows, ci, quick",
     )
     ap.add_argument("--list", action="store_true", help="print the commands instead of running them")
     args = ap.parse_args(argv)
