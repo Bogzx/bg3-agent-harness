@@ -163,6 +163,28 @@ test("S087 stunned: a party member's INCAPACITATED status makes its turn pass (G
     if not ok then error(err, 0) end
 end)
 
+-- H6, v011-night-deepseek-act3_gold_max-deepseek-flash-pi-high-rules-r003: Wyll, Shadowheart and Tav +Surprised;
+-- wait_for offered their round-1 turn ("YOUR ACTIONS ... Action 1/1") with no DISABLED line, the game passed it, and
+-- Wyll's Disengage 16 s later failed "it is not this character's turn".
+test("H6 surprised: the game passes a Surprised member's turn: turn_passes and a DISABLED line", function()
+    local st = {}
+    BG3AI.Visibility = { statuses = function() return st end }
+    stats.SURPRISED = { StatusType = "BOOST", RemoveEvents = "OnTurn",
+        Boosts = "ActionResourceBlock(Movement);ActionResourceBlock(ActionPoint);"
+            .. "ActionResourceBlock(BonusActionPoint)" }
+    local ok, err = pcall(function()
+        st = { { id = "SURPRISED", name = "Surprised", turns = 1 } }
+        eq(G.turn_passes(P1), "Surprised", "its turn passes")
+        local d = G.disabling(P1)
+        eq(d and #d, 1, "one DISABLED entry")
+        eq(d[1].name, "Surprised")
+        eq(d[1].effect, "cannot act", "its effect")
+        eq(G.move_blocked(P1), "Surprised", "no walk either")
+    end)
+    BG3AI.Visibility = nil
+    if not ok then error(err, 0) end
+end)
+
 test("end_turn in a shared turn group: done on RequestedEndTurn, lists who is still to act", function()
     local restore = group_setup()
     local j = job(op("end_turn", { char = P1 }))
