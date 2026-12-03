@@ -51,7 +51,7 @@ function UI.command(dc, name, vm)   -- the game applies the toggle (deferred liv
 end
 names = { Interrupt_Shield_Wizard = "hShield", Interrupt_Shield_Wizard_2 = "hShield",
                 Interrupt_Shield_Wizard_3 = "hShield", Interrupt_Counterspell = "hCS" }
-BG3AI = { RPC = { register = function(n, f) ops[n] = f end }, UI = UI,
+BG3AI = { RPC = { register = function(n, f) ops[n] = f end, uiCall = function(_, f) return f() end }, UI = UI,
           Util = { loca = function(h) return ({ hShield = "Shield", hCS = "Counterspell" })[h] end },
           UIActions = { waitJob = function(kind, ms, fn) local st, res = fn({}) return { status = st, result = res } end } }
 dofile(LUA .. "/Client/UISettings.lua")

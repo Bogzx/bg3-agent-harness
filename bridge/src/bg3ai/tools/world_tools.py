@@ -361,6 +361,11 @@ def _steal(args: dict, item: str, min_chance: int) -> str:
     chance = it.get("chance")
     if min_chance and isinstance(chance, (int, float)) and chance < min_chance:
         return f"FAILED: {it.get('name')}: {chance}% chance (DC {it.get('dc')}) is below min_chance {min_chance}; nothing taken"
+    if res.get("steal_by_key"):   # bg3se: the mod steals with the game's Enter key (live 22:15), no click
+        r = _pockets(dict(args, take=item, min_chance=min_chance or None))
+        if r.status != "done" or not isinstance(r.result, dict):
+            return plumbing._job_text("pickpocket", r)
+        return economy.steal_text(r.result, _pocket_handle)
     inp = _inp()
     if inp is None:
         return "FAILED: no mouse input to click Steal (the input helper is not running)"

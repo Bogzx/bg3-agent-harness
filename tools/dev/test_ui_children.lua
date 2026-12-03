@@ -115,5 +115,32 @@ visualCalls = 0
 ok(UI.child(host, 1) == item and visualCalls == 1, "strict off: the mismatch falls back as before")
 Ext._Internal = nil
 
+-- bg3se (Windows, live 2026-12-03): a panel's Children is a Noesis::BaseCollection userdata with #coll and coll[i]
+-- (1-based); indexing it by a name raises "bad argument #2 to '__index' (number expected, got string)", which failed
+-- every ui.state at the main menu (UI.lua prop(c, "Count")).
+local SeColl = {
+    __metatable = "Noesis::BaseCollection",
+    __len = function(t) return #rawget(t, "items") end,
+    __index = function(t, k)
+        if type(k) ~= "number" then error("bad argument #2 to '__index' (number expected, got string)") end
+        return rawget(t, "items")[k]
+    end,
+}
+local a1, a2 = el("TextBlock", "A1"), el("TextBlock", "A2")
+local sePanel = el("Grid", "SePanel", { a1, a2 })
+sePanel.coll = setmetatable({ items = { a1, a2 } }, SeColl)
+visualCalls = 0
+ok(UI.childCount(sePanel) == 2, "bg3se collection: childCount")
+ok(UI.child(sePanel, 1) == a1 and UI.child(sePanel, 2) == a2 and visualCalls == 0,
+    "bg3se collection: children read through coll[i], no VisualChild")
+ok(UI.count(sePanel.coll) == 2 and UI.at(sePanel.coll, 2) == a2 and UI.at(sePanel.coll, 3) == nil,
+    "bg3se collection: UI.count / UI.at")
+local seen = {}
+for i, it in UI.items(sePanel.coll) do seen[i] = it end
+ok(seen[1] == a1 and seen[2] == a2, "bg3se collection: UI.items")
+ok(UI.path({ GetProperty = function(_, n) return n == "List" and sePanel.coll or nil end }, "List.2") == a2,
+    "bg3se collection: UI.path indexes it")
+ok(UI.prop(sePanel.coll, "Other") == nil, "bg3se collection: other names are nil, no error")
+
 print(string.format("%d passed, %d failed", pass, fail))
 os.exit(fail == 0 and 0 or 1)

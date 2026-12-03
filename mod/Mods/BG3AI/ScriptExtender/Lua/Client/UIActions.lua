@@ -859,7 +859,7 @@ RPC.register("ui.dialogue_choose", function(args)
             -- with a hidden text-less VM (S015: 7 VMs, 6 shown) or rows-only answers, the i-th VM is not
             -- the i-th row (audit UI-4: SelectAnswerCommand on the wrong answer, reported as success).
             local vms = UI.prop(S.activeDialogue(dc), "Answers")
-            local vm = vms and try(vms.At, vms, i)
+            local vm = vms and try(UI.atRaw, vms, i)
             if vm then a = { i = i, vm = vm, off = UI.prop(vm, "Enabled") == false } end
         elseif hidden then
             -- the row is not rendered: the bridge wheels it into view and asks again

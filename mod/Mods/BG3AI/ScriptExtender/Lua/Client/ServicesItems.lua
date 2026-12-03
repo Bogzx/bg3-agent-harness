@@ -111,7 +111,11 @@ end
 -- ui.pickpocket {npc?, take? = item name or uuid, min_chance? (percent), max? = 20}
 -- Without take: every item with the shown chance/DC (each selected in turn, as a player clicks through them).
 -- With take: selects it, refuses below min_chance, presses Steal and reports the roll.
+-- bg3se: Steal is the game's Enter key with the item selected (live 22:15: StealBtn's command ran and nothing came,
+-- as on bg3le; InjectKeyPress RETURN stole). A refusal says steal_by_key, so the bridge asks here instead of clicking;
+-- a window that closes after the key is reported closed (a caught thief's window goes).
 RPC.register("ui.pickpocket", function(args)
+    local byKey = Ext.UI ~= nil and Ext.UI.Defer ~= nil
     local w = visibleWidget("Pickpocket") or error("no pickpocket window is open: pickpocket(npc) opens it", 0)
     local dc = try(function() return w.DataContext end) or error("the pickpocket window has no DataContext", 0)
     if args.leave then
@@ -136,6 +140,22 @@ RPC.register("ui.pickpocket", function(args)
     local max = tonumber(args.max) or 20
     local out, k, phase, t = {}, 0, "select", 0
     return waitJob("ui.pickpocket", 6000 + 200 * math.min(#rows, max), function(job)
+        if byKey then
+            -- bg3se: the window, its DataContext and its list are read again in the tick that uses them. A proxy kept
+            -- from an earlier tick points at a freed widget once the window closes (live 00:08 and 00:12: a bridge
+            -- that closed this window while listing it set SelectedIndex through such a proxy; the game crashed 2/2).
+            local cur = visibleWidget("Pickpocket")
+            if not cur then
+                if phase == "roll" then   -- after the key: a caught thief's window goes
+                    return "done", { item = rows[k].view, closed = true, chance = rows[k].view.chance }
+                end
+                return "failed", nil, "no pickpocket window is open any more: it closed while its pockets were read"
+            end
+            w = cur
+            dc = try(function() return cur.DataContext end)
+            lb = UI.byName(cur, "inventoryListBox")
+            if not dc or not lb then return "failed", nil, "the pickpocket window has no DataContext or item list" end
+        end
         if phase == "select" then
             local r = rows[k + 1]
             if r == nil or k + 1 > max then
@@ -155,12 +175,14 @@ RPC.register("ui.pickpocket", function(args)
             out[#out + 1] = r.view
             if not args.take then phase = "select" return nil end
             if args.min_chance and roll.chance and roll.chance < tonumber(args.min_chance) then
-                return "failed", { item = r.view }, string.format("%s: %d%% chance (DC %s) is below min_chance %s; nothing taken",
+                return "failed", { item = r.view, steal_by_key = byKey or nil },
+                    string.format("%s: %d%% chance (DC %s) is below min_chance %s; nothing taken",
                     tostring(r.view.name), roll.chance, tostring(roll.dc), tostring(args.min_chance))
             end
             local btn = UI.byName(w, "StealBtn")
             if not btn then return "failed", nil, "the pickpocket window has no Steal button" end
-            local ok, perr = UI.press(btn)
+            local ok, perr
+            if byKey then ok, perr = pcall(Ext.Input.InjectKeyPress, "RETURN") else ok, perr = UI.press(btn) end
             if not ok then return "failed", { item = r.view }, "Steal didn't work: " .. tostring(perr) end
             phase, t = "roll", RPC.now_ms()
             return nil

@@ -126,7 +126,11 @@ function A.unrolled_result(job, res)
 end
 
 -- CastOptions as a list of flag names, or nil.
+-- bg3se (Windows) gives a bitfield as a cpp object, not a table: its __Labels is the table of the set flags' names
+-- (BitfieldValueMetatable::Index); a write still takes a table of names. bg3le gives the table itself.
 local function flag_names(v)
+    local okl, labels = pcall(function() return v.__Labels end)
+    if okl and type(labels) == "table" then v = labels end
     if type(v) ~= "table" then return nil end
     local out = {}
     for _, n in ipairs(v) do out[#out + 1] = tostring(n) end

@@ -1,3 +1,4 @@
+import json
 import os
 import struct
 import tempfile
@@ -13,6 +14,8 @@ def at(y, mo, d, h, mi) -> float:
 
 
 RUN2 = "df58a4c1-2e2d-03f5-4828-ea5ef6460c6f"  # claude-run-2's GameSessionID
+REAL_GROVE = (Path.home() / "bg3-start-saves" / "fight_act1_grove_gate" / "Tav-1522126493__SCN-fight_act1_grove_gate"
+              / "SCN-fight_act1_grove_gate.lsv")  # fmt: skip
 
 
 def meta_lsf(leader: str, saved: float, session: str | None = None) -> bytes:
@@ -122,6 +125,24 @@ class SavesTest(unittest.TestCase):
             no_meta = saves.load_args(root, "Claude-2__S027-start", meta=lambda _: None)
             self.assertEqual(no_meta["index"], 1)
 
+    def test_load_args_names_an_identical_copy(self):
+        # live 2026-12-04 02:03/02:11 (Windows): with a hand-made copy of a save in another folder the game exited
+        # while loading the original; with the copy removed the same save loaded. A copy holds the same meta
+        # (leader, SaveTime, GameSessionID); a save made separately never does.
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            m = meta_lsf("Claude", at(2026, 12, 4, 1, 7), "sess-1")
+            make_save(root, "Claude-7__AutoSave_0", at(2026, 12, 4, 1, 7), m)
+            make_save(root, "Claude-7__AutoSave_0dup", at(2026, 12, 4, 2, 2), m)
+            other = meta_lsf("Claude", at(2026, 12, 4, 1, 7) + 1, "sess-1")
+            make_save(root, "Claude-8__AutoSave_0", at(2026, 12, 4, 1, 7), other)
+            make_save(root, "Claude-9__nometa", at(2026, 12, 4, 1, 7))
+            make_save(root, "Claude-9__nometa2", at(2026, 12, 4, 1, 7))
+            self.assertEqual(saves.load_args(root, "Claude-7__AutoSave_0")["copies"], ["Claude-7__AutoSave_0dup"])
+            self.assertEqual(saves.load_args(root, "Claude-7__AutoSave_0dup")["copies"], ["Claude-7__AutoSave_0"])
+            self.assertNotIn("copies", saves.load_args(root, "Claude-8__AutoSave_0"))   # 1 s apart: another save
+            self.assertNotIn("copies", saves.load_args(root, "Claude-9__nometa"))       # same mtime, no meta: unknown
+
     def test_load_args_mixes_meta_and_fallback(self):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
@@ -181,6 +202,30 @@ class SavesTest(unittest.TestCase):
             t = saves.load_args(root, "Tav-0__SCN-s0")
             self.assertEqual((t["owner"], t["index"]), ("Claude", 5))  # under run 2's heading, not the other Tav's
             self.assertEqual(saves.load_args(root, "Tav-6__S001-start")["index"], 1)
+
+    def test_load_args_carry_the_saves_title_for_bg3se(self):
+        """F-live row 7: the heading derived here ('Tav') wasn't the one the game showed ('Claude'); the bg3se load
+        finds the save by the title the page shows, SaveInfo.json's "Save Name". No readable SaveInfo: no title (the
+        mod falls back to the folder's part after '__'), and the bg3le arguments are as before."""
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            when = at(2026, 10, 22, 7, 15)
+            d = root / "Tav-1522126493__SCN-fight_act1_grove_gate"
+            d.mkdir()
+            info = json.dumps({"Save Name": "SCN-fight_act1_grove_gate", "Current Level": "WLD_Main_A"}).encode()
+            members = [("SaveInfo.json", info, "zlib"), ("meta.lsf", meta_lsf("Tav", when, RUN2), "none")]
+            (d / "SCN-fight_act1_grove_gate.lsv").write_bytes(lspk.build(members))
+            a = saves.load_args(root, d.name)
+            self.assertEqual(a["title"], "SCN-fight_act1_grove_gate")
+            self.assertEqual((a["owner"], a["index"]), ("Tav", 1))
+            self.assertEqual(saves.save_name(saves.save_file(d)), "SCN-fight_act1_grove_gate")
+            make_save(root, "Claude-2__S001-end", when, meta_lsf("Claude", when))
+            self.assertNotIn("title", saves.load_args(root, "Claude-2__S001-end"))
+            self.assertIsNone(saves.save_name(saves.save_file(make_save(root, "Claude-3__junk", 0))))
+
+    @unittest.skipUnless(REAL_GROVE.is_file(), "no start saves on this machine")
+    def test_save_name_of_a_real_start_save(self):
+        self.assertEqual(saves.save_name(REAL_GROVE), "SCN-fight_act1_grove_gate")
 
 
 if __name__ == "__main__":

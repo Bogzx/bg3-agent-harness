@@ -60,7 +60,9 @@
 --     0x100 while a dialogue answer list was being re-templated). Read the
 --     names you need with get()/pick(). View models are not
 --     DependencyObjects; props() on them reads their reflected properties only.
---   * Collections: GetProperty("Count") and :At(i) (1-based).
+--   * Collections: GetProperty("Count") and :At(i) (1-based) on bg3le; bg3se's Noesis::BaseCollection has neither
+--     (indexing it by a name raises "number expected, got string") and gives #coll and coll[i] (also 1-based).
+--     Read collections through UI.count / UI.at / UI.items, never coll.At or UI.prop(coll, "Count") directly.
 --   * Many game view models expose no names on bg3le: ls.VMItem, ls.Character
 --     have no Name, ls.EntityRef has no fields, ls.VMWaypoint(Group) has no
 --     properties at all. Read names from rendered text or from the server.
@@ -68,6 +70,8 @@
 --     string/number parameter (e.g. GameMenu's "CloseGameMenu") comes back
 --     as a Lua value and cannot be passed back; execute()/press() report that.
 --     Raising a routed "Click" event does not run a button's command either.
+--   * bg3se (SE v33): a command's Execute from outside an Ext.UI.Defer callback returns OK and does nothing (F-live
+--     20:12, the tamper box's Accept); execute() queues it in Defer there (RPC.deferNeeded) and answers ok at once.
 --   * Never keep element proxies across calls: a re-templated element is
 --     freed and a stale pointer may crash the game. Lookups are cached as
 --     child-index paths and re-resolved (and checked) on every use.
@@ -144,10 +148,32 @@ function UI.pcall(f, ...)
     return busyCheck(pcall(f, ...))
 end
 
+-- bg3se's collection userdata (its metatable name); bg3le's collections are ordinary proxies.
+local function seCollection(obj)
+    local ok, mt = pcall(getmetatable, obj)
+    return ok and mt == "Noesis::BaseCollection"
+end
+
 -- Property read for names known to exist on the object's type.
 function UI.prop(obj, name)
     if obj == nil then return nil end
+    if seCollection(obj) then
+        if name == "Count" then return try(function() return #obj end) end
+        return nil
+    end
     return try(obj.GetProperty, obj, name)
+end
+
+-- Item i (1-based) of a Noesis collection; raises like coll:At(i) (callers pcall it: UI.at, or their own try).
+function UI.atRaw(coll, i)
+    if seCollection(coll) then return coll[i] end
+    return coll:At(i)
+end
+
+-- Item i (1-based) of a Noesis collection, nil when out of range.
+function UI.at(coll, i)
+    if coll == nil then return nil end
+    return try(UI.atRaw, coll, i)
 end
 
 -- All properties as a Lua table (no error log for missing names). For view
@@ -247,7 +273,7 @@ function UI.child(el, i)
     end
     if coll and coll ~= "mismatch" then
         UI.childReads.collection = UI.childReads.collection + 1
-        return try(coll.At, coll, i)
+        return UI.at(coll, i)
     end
     UI.childReads.visual = UI.childReads.visual + 1
     return try(el.VisualChild, el, i)
@@ -258,9 +284,25 @@ function UI.isVisible(el)
     return v ~= false
 end
 
--- Strip the game's inline markup (<LSTag ...>, <br>, <i>) and squeeze spaces.
+-- A localization handle ("h86de77a5g1b2cg4d5eg8f90g1234567890ab", maybe ";<version>") -> its text, else s.
+-- bg3se returns a view model's TranslatedString as its handle where bg3le gives the text (F-live: dialogue speakers,
+-- level-up spell and selector names), and a "ResStr_<n>" key (a dialogue speaker, F-live 22:06: "ResStr_2776820842" =
+-- "Shadowheart"). Read only on bg3se (Ext.UI.Defer): bg3le returns both shapes too (character creation's default name
+-- is a handle in published Linux runs; ProgressionCC.lua), and its output stays byte-identical.
+local HANDLE = "^(h%x%x%x%x%x%x%x%xg%x%x%x%xg%x%x%x%xg%x%x%x%xg%x%x%x%x%x%x%x%x%x%x%x%x)"
+function UI.loca(s)
+    if type(s) ~= "string" or not (Ext.UI and Ext.UI.Defer) then return s end -- bg3le: every string as before
+    local h = s:match(HANDLE .. "$") or s:match(HANDLE .. ";%d+$") or s:match("^ResStr_%d+$")
+    local get = h and Ext.Loca and Ext.Loca.GetTranslatedString
+    if not get then return s end
+    local ok, text = pcall(get, h)
+    return (ok and type(text) == "string" and text ~= "") and text or s
+end
+
+-- Strip the game's inline markup (<LSTag ...>, <br>, <i>) and squeeze spaces; a loca handle is read as its text.
 function UI.clean(s)
     if type(s) ~= "string" then return nil end
+    s = UI.loca(s)
     s = s:gsub("<[bB][rR]%s*/?>", " "):gsub("<[^>]->", ""):gsub("%s+", " ")
     s = s:gsub("^ ", ""):gsub(" $", "")
     if s == "" or s == "ls::TranslatedStringRepository::s_HandleUnknown" then return nil end
@@ -310,7 +352,7 @@ function UI.items(coll, max)
     return function()
         i = i + 1
         if i > n then return nil end
-        return i, try(coll.At, coll, i)
+        return i, UI.at(coll, i)
     end
 end
 
@@ -324,7 +366,7 @@ function UI.path(obj, path)
     for part in tostring(path or ""):gmatch("[^%.]+") do
         if obj == nil then return nil end
         local idx = tonumber(part)
-        if idx then obj = try(obj.At, obj, idx) else obj = UI.prop(obj, part) end
+        if idx then obj = UI.at(obj, idx) else obj = UI.prop(obj, part) end
     end
     return obj
 end
@@ -576,15 +618,57 @@ end
 
 -- Execute an ICommand with an optional Noesis-object parameter.
 -- dry=true only checks CanExecute. Returns ok, err.
+local BOXABLE = { string = true, number = true, boolean = true }
+
 function UI.execute(cmd, param, dry)
     if cmd == nil then return false, "no command" end
+    -- bg3se boxes a plain value the way XAML passes a literal CommandParameter (Ext.UI.Box, SE API.md; GameMenu's
+    -- "CloseGameMenu"). A box lives to the end of the frame, so it is made where the command runs (in the Defer
+    -- callback when deferred). bg3le has no Box and refuses as before.
+    local box = Ext.UI and Ext.UI.Box
+    local raw
     if param ~= nil and not isNoesis(param) then
-        return false, "parameter is a " .. type(param) .. " (" .. tostring(param) .. "); bg3le can only pass Noesis objects"
+        if not (box and BOXABLE[type(param)]) then
+            local why = "bg3le can only pass Noesis objects"
+            if Ext.UI and Ext.UI.Defer and BOXABLE[type(param)] then
+                why = "this Script Extender has no Ext.UI.Box (v33 Release) to pass it"
+            end
+            return false, "parameter is a " .. type(param) .. " (" .. tostring(param) .. "); " .. why
+        end
+        raw = param
     end
+    local function arg()
+        if raw == nil then return true, param end
+        return pcall(box, raw)
+    end
+    local okb, p0 = arg()
+    if not okb then return false, "Ext.UI.Box refused the parameter " .. tostring(raw) .. ": " .. tostring(p0) end
+    param = p0
     local okc, can = UI.pcall(cmd.CanExecute, cmd, param)
     if not okc then return false, "CanExecute failed: " .. tostring(can) end
     if not can then return false, "command cannot execute now" end
     if dry then return true end
+    local defer = RPC and RPC.deferNeeded and RPC.deferNeeded()
+    if defer then
+        -- bg3se outside the render thread: an Execute here returns OK and the game does nothing (F-live 20:12), so it
+        -- runs at the UI's next update. The answer is "queued": its own failure is only logged.
+        local function run() -- gated like every acting call; a boxed parameter boxed again in this frame
+            local okp, p = arg()
+            if not okp then return false, "Ext.UI.Box refused the parameter: " .. tostring(p) end
+            return UI.pcall(cmd.Execute, cmd, p)
+        end
+        local okd, derr = pcall(defer, function()
+            local okr, oke, err = pcall(run) -- a busy raise is caught here: logged like a failure
+            if not okr then oke, err = false, oke end
+            UI.lastCommandFrame = UI.frame
+            UI.lastCommandMs = Ext.Utils.MonotonicTime()
+            if not oke then Ext.Utils.PrintWarning("[BG3AI] deferred Execute failed: " .. tostring(err)) end
+        end)
+        if not okd then return false, "Ext.UI.Defer refused the command: " .. tostring(derr) end
+        UI.lastCommandFrame = UI.frame
+        UI.lastCommandMs = Ext.Utils.MonotonicTime()
+        return true
+    end
     local oke, err = UI.pcall(cmd.Execute, cmd, param)
     UI.lastCommandFrame = UI.frame
     UI.lastCommandMs = Ext.Utils.MonotonicTime()

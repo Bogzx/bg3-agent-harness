@@ -436,6 +436,9 @@ local function journalData()
     end
     return N.journalData or nil
 end
+-- bg3se takes Ext.Require only while the mod loads: later it raises "called without a mod, but the current mod UUID
+-- is not known" (live 22:06), and no objective marker was found. There the data loads now; bg3le keeps the lazy load.
+if BG3AI.Switches and BG3AI.Switches.source() == "file" then journalData() end
 
 -- quest_prototypes steps -> objective ids (parsed once, like State.journal).
 N.stepObjectives = N.stepObjectives or nil

@@ -289,6 +289,17 @@ end
 
 local OK_LABELS = { "ok", "close", "continue", "got it", "understood", "confirm", "skip", "accept" }
 
+-- bg3se: a one-button box closes through its view model's action (DataContext.Actions[1].ActionCommand with its
+-- ActionCommandParameter), the path proven live on the tamper box (F-live 20:05/20:12, dismiss.lua); whether the
+-- button's own Command is that same command there is unverified. bg3le (no Ext.UI.Defer) presses the button.
+local function boxAction(el, dry)
+    if not (Ext.UI and Ext.UI.Defer) then return nil end
+    local dc = try(function() return el.DataContext end)
+    local cmdObj = dc and UI.path(dc, "Actions.1.ActionCommand")
+    if not cmdObj then return nil end
+    return UI.execute(cmdObj, UI.path(dc, "Actions.1.ActionCommandParameter"), dry)
+end
+
 local function singleButton(el)
     local btns = UI.findAll(el, UI.isButton, { prune = true })
     local labeled = {}
@@ -341,9 +352,13 @@ RPC.register("ui.dismiss", function(args)
                     decisions[#decisions + 1] = { page = name, title = p.title, text = p.text, buttons = p.buttons }
                 else
                     local btns = singleButton(w.el)
-                    local ok = btns[1] and UI.press(btns[1].el, args.dry)
+                    -- a false answer queued nothing (CanExecute false, a parameter it can't pass): the button next
+                    local ok, how = boxAction(w.el, args.dry), "action:1"
+                    if not ok and btns[1] then
+                        ok, how = UI.press(btns[1].el, args.dry), "press:" .. btns[1].label
+                    end
                     if ok then
-                        closed[#closed + 1] = { page = name, how = "press:" .. btns[1].label, title = p.title }
+                        closed[#closed + 1] = { page = name, how = how, title = p.title }
                     else
                         failed[#failed + 1] = name
                     end
@@ -381,7 +396,9 @@ end)
 -- Re-apply saved settings at bootstrap and when the game (re)starts running.
 ------------------------------------------------------------------------
 
-pcall(G.applySaved)
+-- The settings are UI properties: inside Ext.UI.Defer on bg3se (RPC.uiCall), at once on bg3le as before.
+local function applySaved() RPC.uiCall("settings", function() pcall(G.applySaved) end) end
+applySaved()
 if not G.subscribed then
     G.subscribed = true
     local last = nil
@@ -389,7 +406,7 @@ if not G.subscribed then
         local gs = tostring(try(Ext.Utils.GetGameState) or "")
         if gs ~= last then
             last = gs
-            if gs == "Running" or gs == "Menu" then pcall(G.applySaved) end
+            if gs == "Running" or gs == "Menu" then applySaved() end
         end
     end)
 end
