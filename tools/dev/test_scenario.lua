@@ -73,6 +73,7 @@ local function boot()
     BG3AI = {
         RPC = { register = function(name, fn) ops[name] = fn end, QUIET_OPS = {}, BOOT = "b", Ctx = {} },
     }
+    dofile(LUA .. "/Shared/Switches.lua")
     dofile(LUA .. "/Server/Scenario.lua")
     return BG3AI.Scenario
 end
@@ -142,6 +143,58 @@ do
     check("internal getenv", S.enabled())
     os.getenv = saved
     Ext._Internal.Getenv = nil
+end
+
+-- bg3se: no os.getenv and no Ext._Internal.Getenv, so the switch comes from the runner's file (Shared/Switches.lua).
+-- Fails closed: no file, or a file without the switch as the string "1", refuses every op and changes nothing.
+do
+    local saved = os.getenv
+    os.getenv = nil
+    local function se(rec)
+        files["BG3AI/switches.json"] = rec and encode(rec) or nil
+        return boot()
+    end
+    for label, rec in pairs({ none = false, empty = {}, other = { switches = { BG3AI_ARENA = "1" } },
+        zero = { switches = { BG3AI_SCENARIO_SETUP = "0" } }, number = { switches = { BG3AI_SCENARIO_SETUP = 1 } },
+        flat = { BG3AI_SCENARIO_SETUP = "1" } }) do
+        local S2 = se(rec or nil)
+        check("bg3se " .. label .. ": off", not S2.enabled())
+        for _, name in ipairs({ "scn.seed", "scn.karmic", "scn.rename", "scn.undo", "scn.status", "scn.difficulty",
+            "scn.rename_avatar" }) do
+            local ok, err = call(name, { seed = 1, renames = { { uuid = MATTIS, name = "X" } }, set = true,
+                name = "Tav" })
+            check("bg3se " .. label .. " refused " .. name, not ok
+                and tostring(err):find("BG3AI_SCENARIO_SETUP=1 (file)", 1, true), err)
+        end
+    end
+    files["BG3AI/switches.json"] = "not json"
+    check("bg3se garbage: off", not boot().enabled())
+    check("bg3se: nothing changed", RS.BaseSeed == 1792610389 and loca.hMattis == "Mattis"
+        and files[S.RECORD] == nil and systemMode == "Random" and avatar.CustomName.Name == "Claude")
+    se(false)
+    check("bg3se no file: the ready line says so", BG3AI.Switches.describe() == " (switches.json stamp nil: none)",
+        BG3AI.Switches.describe())
+    local S2 = se({ switches = { BG3AI_SCENARIO_SETUP = "1", BG3AI_ARENA = "1" }, stamp = "20261203-201500" })
+    check("bg3se file: on", S2.enabled() and BG3AI.Switches.source() == "file")
+    check("bg3se file: the ready line names its stamp and switches", BG3AI.Switches.describe()
+        == " (switches.json stamp 20261203-201500: BG3AI_ARENA=1 BG3AI_SCENARIO_SETUP=1)", BG3AI.Switches.describe())
+    check("bg3se file: an op runs", (call("scn.status")))
+    -- Read once per Lua state: a later rewrite isn't seen until the next state (a load or a relaunch).
+    files["BG3AI/switches.json"] = encode({ switches = {} })
+    check("bg3se file: cached", S2.enabled())
+    check("bg3se file: next state reads it again", not boot().enabled())
+    os.getenv = saved
+    -- bg3le: the environment only, the file never read (a file saying "1" doesn't turn it on).
+    files["BG3AI/switches.json"] = encode({ switches = { BG3AI_SCENARIO_SETUP = "1" } })
+    env.BG3AI_SCENARIO_SETUP = nil
+    check("bg3le ignores the file", not boot().enabled() and BG3AI.Switches.source() == "env")
+    local reads = 0
+    local load = Ext.IO.LoadFile
+    Ext.IO.LoadFile = function(p) reads = reads + 1 return load(p) end
+    check("bg3le: the ready line unchanged, the file never read", BG3AI.Switches.describe() == "" and reads == 0)
+    Ext.IO.LoadFile = load
+    files["BG3AI/switches.json"] = nil
+    S = boot()
 end
 
 env.BG3AI_SCENARIO_SETUP = "1"

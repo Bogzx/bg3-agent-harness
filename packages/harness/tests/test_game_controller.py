@@ -3,6 +3,7 @@ refusal, the abort and launcher-exit checks of wait_for, the OOM streak and the 
 
 from __future__ import annotations
 
+import json
 import tempfile
 import types
 import unittest
@@ -13,6 +14,7 @@ from unittest import mock
 from bg3harness.game import controller as C  # noqa: N812
 from bg3harness.game import io as G  # noqa: N812
 from bg3harness.game import oom as O  # noqa: N812
+from bg3harness.game import switches as SW  # noqa: N812
 from bg3harness.runner import game_side as GS  # noqa: N812
 
 
@@ -374,3 +376,168 @@ class Watch(Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LaunchSwitches(Base):
+    """The launch's switches go to <Script Extender>/BG3AI/switches.json for bg3se (no os.getenv in its Lua), written
+    before the game starts from the same env the game gets; a kill removes the file (the mod then fails closed)."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.se = self.host.runtime / "se"
+        (self.host.mod_live / "Mods").mkdir(parents=True)
+        self.popen_env: dict[str, str] = {}
+        self.seen_at_popen: Any = None
+        self.stops: list[list[str]] = []  # Windows: `<launcher> stop`
+        self.signals: list[tuple[int, int]] = []  # Linux: killpg / kill
+
+        def popen(args: list[str], **kw: Any) -> Any:
+            self.popen_env = kw["env"]
+            f = SW.path(self.se)
+            self.seen_at_popen = json.loads(f.read_text()) if f.exists() else None
+            return mock.Mock(pid=4242, poll=lambda: None)
+
+        patches: list[Any] = [
+            mock.patch.dict(C.os.environ, {"BG3AI_SE_DIR": str(self.se), "BG3AI_ARENA": "1"}),
+            mock.patch.object(C.subprocess, "Popen", popen),
+            mock.patch.object(G, "foreign_bg3_pids", return_value=[]),
+            mock.patch.object(G, "port_open", return_value=False),
+            mock.patch.object(G, "pids_of_game", return_value=[]),
+            mock.patch.object(G, "crash_reporter_pids", return_value=[]),
+            mock.patch.object(G, "proc_start", return_value=1.0),
+            mock.patch.object(C.display_env, "fill", return_value={}),
+            mock.patch.object(C.display_env, "problem", return_value=None),
+            mock.patch.object(SW, "used", return_value=True),  # the Windows launch (bg3se)
+            # kill() on either platform's path, never a real process: Linux signals the group (pid 4242 here),
+            # Windows runs `<launcher> stop` through subprocess.run, which would reach the Popen stub above
+            mock.patch.object(C.subprocess, "run", self.run_cmd),
+            mock.patch.object(C.os, "killpg", self.signal, create=True),  # absent on Windows
+            mock.patch.object(C.os, "kill", self.signal),
+        ]
+        for p in patches:
+            p.start()
+            self.addCleanup(p.stop)
+
+    def run_cmd(self, argv: list[str], **kw: Any) -> Any:
+        self.stops.append(argv)
+        return C.subprocess.CompletedProcess(argv, 0, "", "")
+
+    def signal(self, pid: int, sig: int) -> None:
+        self.signals.append((pid, sig))
+
+    def test_written_before_the_launch_from_the_games_env(self) -> None:
+        with mock.patch.object(self.host, "setup_env", lambda: {"BG3AI_SCENARIO_SETUP": "1"}):
+            self.ctl.launch(None)
+        stamp = self.popen_env["BG3AI_LAUNCH_STAMP"]
+        self.assertEqual(self.seen_at_popen, {"switches": {"BG3AI_SCENARIO_SETUP": "1", "BG3AI_ARENA": "1"},
+                                              "stamp": stamp})  # fmt: skip
+        self.assertEqual(self.popen_env["BG3AI_SCENARIO_SETUP"], "1")  # bg3le keeps reading the env
+
+    def test_a_launch_without_switches_overwrites_an_old_file(self) -> None:
+        SW.write(self.se, {"BG3AI_SCENARIO_SETUP": "1"}, "old")
+        with mock.patch.dict(C.os.environ, {"BG3AI_ARENA": ""}):
+            del C.os.environ["BG3AI_ARENA"]
+            self.ctl.launch(None)
+        self.assertEqual(self.seen_at_popen["switches"], {})
+
+    def test_a_kill_removes_the_file(self) -> None:
+        self.ctl.launch(None)
+        self.assertTrue(SW.path(self.se).exists())
+        with mock.patch.object(C.time, "sleep", _no_sleep):
+            self.ctl.kill()
+        self.assertFalse(SW.path(self.se).exists())
+        self.ctl.kill()  # none left: no error
+        self.assertTrue(self.stops or self.signals)  # the stop went through the stubs, whichever platform's path
+
+
+class LinuxLaunchWritesNothing(LaunchSwitches):
+    """Linux (bg3le reads the env): no switch file written or removed, the SE folder exactly as before."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        p = mock.patch.object(SW, "used", return_value=False)
+        p.start()
+        self.addCleanup(p.stop)
+
+    def test_written_before_the_launch_from_the_games_env(self) -> None:
+        with mock.patch.object(self.host, "setup_env", lambda: {"BG3AI_SCENARIO_SETUP": "1"}):
+            self.ctl.launch(None)
+        self.assertIsNone(self.seen_at_popen)
+        self.assertEqual(self.popen_env["BG3AI_SCENARIO_SETUP"], "1")
+        self.assertFalse(self.se.exists())
+
+    def test_a_launch_without_switches_overwrites_an_old_file(self) -> None:
+        SW.write(self.se, {"BG3AI_SCENARIO_SETUP": "1"}, "old")  # someone else's file: left alone
+        self.ctl.launch(None)
+        self.assertEqual(self.seen_at_popen["stamp"], "old")
+
+    def test_a_kill_removes_the_file(self) -> None:
+        SW.write(self.se, {}, "old")
+        self.ctl.launch(None)
+        with mock.patch.object(C.time, "sleep", _no_sleep):
+            self.ctl.kill()
+        self.assertTrue(SW.path(self.se).exists())
+
+
+class StaleSwitchFile(Base):
+    """A switch file an earlier harness left (crash, kill, a game that exited by itself) goes when a controller starts
+    and when the process exits, unless a game of this harness still runs (a resumed game re-reads it on a load)."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.se = self.host.runtime / "se"
+        self.games: list[int] = []
+        self.at_exit: list[Any] = []
+        for p in (
+            mock.patch.dict(C.os.environ, {"BG3AI_SE_DIR": str(self.se)}),
+            mock.patch.object(SW, "used", return_value=True),
+            mock.patch.object(G, "pids_of_game", lambda: self.games),
+            mock.patch.object(C.atexit, "register", self.at_exit.append),
+        ):
+            p.start()
+            self.addCleanup(p.stop)
+        SW.write(self.se, {"BG3AI_SCENARIO_SETUP": "1"}, "old")
+
+    def test_a_controller_start_removes_a_stale_file(self) -> None:
+        C.GameController(self.host)
+        self.assertFalse(SW.path(self.se).exists())
+
+    def test_the_exit_removes_the_file_once_the_game_is_gone(self) -> None:
+        self.games = [4242]
+        ctl = C.GameController(self.host)
+        self.assertTrue(SW.path(self.se).exists())  # our game still runs: it keeps its switches
+        self.assertEqual(self.at_exit, [ctl.clear_stale_switches])
+        self.games = []
+        self.at_exit[0]()
+        self.assertFalse(SW.path(self.se).exists())
+
+    def test_linux_leaves_the_folder_alone(self) -> None:
+        with mock.patch.object(SW, "used", return_value=False):
+            C.GameController(self.host).clear_stale_switches()
+        self.assertTrue(SW.path(self.se).exists())
+
+
+class SwitchFile(unittest.TestCase):
+    def test_used_on_windows_only(self) -> None:
+        with mock.patch.object(SW.sys, "platform", "linux"):
+            self.assertFalse(SW.used())
+        with mock.patch.object(SW.sys, "platform", "win32"):
+            self.assertTrue(SW.used())
+
+    def test_only_the_mods_switches_and_atomic(self) -> None:
+        se = Path(tempfile.mkdtemp(prefix="bg3ai-sw-"))
+        got = SW.write(se, {"BG3AI_STATUS_LOG": "1", "PATH": "/bin", "BG3AI_LAUNCH_STAMP": "s"}, "s")
+        self.assertEqual(got, {"BG3AI_STATUS_LOG": "1"})
+        self.assertEqual(json.loads((se / "BG3AI" / "switches.json").read_text()),
+                         {"switches": {"BG3AI_STATUS_LOG": "1"}, "stamp": "s"})  # fmt: skip
+        self.assertEqual(sorted(p.name for p in (se / "BG3AI").iterdir()), ["switches.json"])  # no .tmp left
+        SW.clear(se)
+        SW.clear(se)
+        self.assertFalse((se / "BG3AI" / "switches.json").exists())
+
+    def test_the_mods_names_and_path(self) -> None:
+        mod = Path(__file__).resolve().parents[3] / "mod/Mods/BG3AI/ScriptExtender/Lua"
+        self.assertIn(f'W.FILE = "{SW.FILE}"', (mod / "Shared/Switches.lua").read_text())
+        read = "\n".join(p.read_text() for p in mod.rglob("*.lua"))
+        for name in SW.NAMES:
+            self.assertIn(f'"{name}"', read)
