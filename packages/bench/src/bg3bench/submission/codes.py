@@ -55,7 +55,16 @@ CHECKS: tuple[Check, ...] = (
         "P02",
         _PW,
         "reject",
-        "game build, bg3le sha256, mod sha1 and (if pinned) the code's sha1 equal the suite's pins; repo not dirty",
+        "game build, bg3le sha256, mod sha1 and (if pinned) the code's sha1 equal the suite's pins; repo not dirty;"
+        " a Windows run: the release's Windows pins (bg3se digest for bg3le), none = not a counted run",
+    ),
+    Check(
+        "P03",
+        _PW,
+        "flag",
+        "a run on another platform than Linux: the release says that platform passed the parity test (Linux runs: not"
+        " run)",
+        flag="parity_unchecked",
     ),
     Check("C01", _PW, "reject", "prompt sha256 and tool allowlist sha256 equal the condition's"),
     Check(
@@ -203,6 +212,7 @@ NEXT: dict[str, str] = {
     "F04": "Submit a valid, finished run of a released, non-holdout scenario.",
     "P01": "Play the run again with an unmodified checkout of the released suite (git status clean), then submit that run.",
     "P02": "Play the run again with an unmodified checkout of the released suite (git status clean), then submit that run.",
+    "P03": "Nothing to do: the run carries the parity_unchecked flag until the release says its platform passed the parity test.",
     "C01": "Play the run again with an unmodified checkout of the released suite (git status clean), then submit that run.",
     "C02": "Play the run again with an unmodified checkout of the released suite (git status clean), then submit that run.",
     "C03": "Play the scenario with its own caps, seed and difficulty (an unmodified scenario file), then submit that run.",

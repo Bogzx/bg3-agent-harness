@@ -166,3 +166,24 @@ class Pins(TmpDir):
         self.assertEqual(
             R.pin_drift(first, now), ["versions.harness: None → 0.1.0", "versions.suite: None → bench-v0.1"]
         )
+
+    def test_platform_drift(self):
+        """A series stays on one OS and extender (and one bg3se build); a Linux series started before platforms were
+        pinned doesn't drift when its next run carries a Linux one."""
+        first = {"game_build": "1", "bg3le": {"sha256": "a"}}
+        linux = {**first, "platform": {"os": "linux", "extender": {"name": "bg3le", "version": "v0.3.6", "digest": "a"},
+                                       "game_exe": None, "host": "0123456789abcdef"}}  # fmt: skip
+        self.assertEqual(R.pin_drift(first, linux), [])
+        self.assertEqual(R.platform_of(first), R.LINUX)
+        se = {"name": "bg3se", "version": "33.0.0.0", "digest": "d1"}
+        win = {**first, "platform": {**linux["platform"], "os": "windows", "extender": se}}
+        self.assertEqual(
+            R.pin_drift(linux, win), ["platform.os: linux → windows", "platform.extender.name: bg3le → bg3se"]
+        )
+        win2 = {
+            **first,
+            "platform": {**win["platform"], "extender": {**se, "digest": "d2"}, "host": "fedcba9876543210"},
+        }
+        self.assertEqual(R.pin_drift(win, win2), ["platform.extender.digest: d1 → d2"])
+        self.assertEqual(R.pin_drift(win, json.loads(json.dumps(win))), [])  # the host may differ: not a pin
+        self.assertEqual(R.pin_drift(win, {**win2, "platform": {**win2["platform"], "extender": se}}), [])

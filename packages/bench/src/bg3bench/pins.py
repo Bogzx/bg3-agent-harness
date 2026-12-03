@@ -24,6 +24,7 @@ __all__ = [
     "buildinfo",
     "mod_version",
     "pin_drift",
+    "platform_of",
     "repo_pin",
     "tree_digest",
     "version_pins",
@@ -44,10 +45,18 @@ DRIFT_KEYS = (
 )
 
 
-def version_pins(repo: Path, game_build: str, dist: Path, mod_meta: Path, mod_hashes: dict[str, str], git=_git) -> dict:
+def version_pins(
+    repo: Path,
+    game_build: str,
+    dist: Path,
+    mod_meta: Path,
+    mod_hashes: dict[str, str],
+    git=_git,
+    game: Path | None = None,
+) -> dict:
     """What one run plays with: the BG3 Steam buildid, bg3le, the mod (version + tree sha1), the repo
-    (bg3harness.pins.run_pins) and the versions (versions())."""
-    return {**run_pins(repo, game_build, dist, mod_meta, mod_hashes, git), "versions": versions()}
+    (bg3harness.pins.run_pins; with the game dir also the platform) and the versions (versions())."""
+    return {**run_pins(repo, game_build, dist, mod_meta, mod_hashes, git, game=game), "versions": versions()}
 
 
 def versions() -> dict[str, str]:
@@ -65,8 +74,30 @@ def _dig(d: dict | None, dotted: str):
     return d
 
 
+# A run's pins without a platform (written before 2026-12-03, all on Linux): Linux on bg3le (bg3harness.platform_pin).
+LINUX = {"os": "linux", "extender": {"name": "bg3le", "version": None, "digest": None}, "game_exe": None, "host": None}
+
+
+def platform_of(pins: dict[str, Any] | None) -> dict[str, Any]:
+    """pins.platform, or LINUX for pins written before it existed."""
+    p = (pins or {}).get("platform")
+    return p if isinstance(p, dict) else LINUX
+
+
+def _platform_drift(first: dict[str, Any], now: dict[str, Any]) -> list[str]:
+    """The OS and extender a series plays on; bg3se's digest too (bg3le's is pins.bg3le.sha256, a DRIFT_KEYS pin). A
+    first run without a platform reads as Linux + bg3le, so a Linux series started before platforms doesn't drift."""
+    a, b = platform_of(first), platform_of(now)
+    out = [f"platform.{k}: {_dig(a, k)} → {_dig(b, k)}" for k in ("os", "extender.name") if _dig(a, k) != _dig(b, k)]
+    if not out and _dig(b, "extender.name") == "bg3se" and _dig(a, "extender.digest") != _dig(b, "extender.digest"):
+        out.append(f"platform.extender.digest: {_dig(a, 'extender.digest')} → {_dig(b, 'extender.digest')}")
+    return out
+
+
 def pin_drift(first: dict[str, Any] | None, now: dict[str, Any]) -> list[str]:
-    """`key: first → now` for every DRIFT_KEYS pin that differs from the series' first run (none: no first pins)."""
+    """`key: first → now` for every DRIFT_KEYS pin that differs from the series' first run, and the platform's
+    (_platform_drift) (none: no first pins)."""
     if not first:
         return []
-    return [f"{k}: {_dig(first, k)} → {_dig(now, k)}" for k in DRIFT_KEYS if _dig(first, k) != _dig(now, k)]
+    keys = [f"{k}: {_dig(first, k)} → {_dig(now, k)}" for k in DRIFT_KEYS if _dig(first, k) != _dig(now, k)]
+    return keys + _platform_drift(first, now)

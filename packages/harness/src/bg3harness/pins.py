@@ -13,6 +13,8 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from bg3harness import platform_pin
+
 # Repo paths whose working-tree state a run plays with (runtime/, playthroughs/ and docs are not code).
 CODE_PATHS = (
     "runner",
@@ -135,16 +137,22 @@ def run_pins(
     mod_meta: Path,
     mod_hashes: dict[str, str],
     git: Callable[..., str | None] = _git,
+    game: Path | None = None,
 ) -> dict[str, Any]:
     """The BG3 Steam buildid, bg3le, the mod (version + tree sha1) and the repo; no versions (the bench adds them:
-    bg3bench.pins.version_pins)."""
+    bg3bench.pins.version_pins). With the game dir, also the platform (bg3harness.platform_pin.describe: OS, extender,
+    game executable, host id)."""
     try:
         ver = mod_version(mod_meta.read_text(encoding="utf-8", errors="replace"))
     except OSError:
         ver = None
-    return {
+    bg3le = bg3le_pin(dist, repo / "third_party" / "bg3le", git)
+    out: dict[str, Any] = {
         "game_build": game_build or None,
-        "bg3le": bg3le_pin(dist, repo / "third_party" / "bg3le", git),
+        "bg3le": bg3le,
         "mod": {"version": ver, "sha1": tree_digest(mod_hashes) if mod_hashes else None},
         "repo": repo_pin(repo, git),
     }
+    if game is not None:
+        out["platform"] = platform_pin.describe(game, bg3le)
+    return out
