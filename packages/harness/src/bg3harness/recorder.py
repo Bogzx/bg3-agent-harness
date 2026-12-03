@@ -21,6 +21,16 @@ ffmpeg needs DISPLAY/XAUTHORITY like the game (memory: runner display env).
 Live probe 2026-10-21 (research/ovh/live1.md 7): `-window_id` on the BG3 window ("Baldur's Gate 3 (1920x1080) -
 (Vulkan) ...") gives real frames under rootless Xwayland; the root window is black, so "window" is the default mode.
 Cost with the game running: ffmpeg ~60 % of one core, RSS ~300 MB, +162 MiB VRAM, NVENC 0-4 %.
+
+Windows (no X): the probe waits for bg3.exe / bg3_dx11.exe and grabs the monitor showing the game window with ffmpeg's
+`ddagrab` (DXGI desktop duplication, ffmpeg >= 6.1; sees GPU-presented windows; the game must be in front): the
+window's DXGI adapter and output come from bg3ai.screen_win.output_locator (the screenshot tool's mapping), since
+output order isn't screen order and a machine can have two (live, 2026-12-03). ddagrab runs as the filter
+graph's source on that adapter's D3D11 device (-init_hw_device d3d11va=dda:<adapter> -filter_hw_device dda). No GDI
+grab: gdigrab of BG3's Vulkan window was all black and ddagrab passed live (2026-12-03). Encoder:
+h264_amf (AMD), h264_nvenc (NVIDIA) or libx264, whichever bg3harness.doctor's test encode found. ffmpeg's stdin is a
+pipe there and stop() sends it "q" (ffmpeg closes the open segment and its list row): Popen.terminate is
+TerminateProcess on Windows, which would cut the segment's last fragment.
 """
 
 from __future__ import annotations
@@ -31,12 +41,15 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import threading
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import IO, Any, Protocol, TypeGuard
+
+from bg3ai import hostos
 
 INDEX_VERSION = 1
 GAME_COMM = "bg3"
@@ -55,10 +68,12 @@ def is_obj(v: object) -> TypeGuard[dict[str, Any]]:
 
 @dataclass(frozen=True)
 class Capture:
-    """What to grab: the whole X display, or one window on it."""
+    """What to grab: the whole X display, or one window on it (x11grab). Windows: grab="ddagrab" (display =
+    "<DXGI adapter index>:<output index>")."""
 
     display: str = ":1"
     window_id: str | None = None
+    grab: str = "x11grab"
 
 
 @dataclass(frozen=True)
@@ -79,6 +94,7 @@ class RecordSpec:
 ENCODER_ARGS: dict[str, tuple[str, ...]] = {
     "h264_nvenc": ("-preset", "p4", "-rc", "vbr", "-cq", "28", "-b:v", "0"),
     "libx264": ("-preset", "ultrafast", "-crf", "28"),
+    "h264_amf": ("-quality", "speed", "-rc", "cqp", "-qp_i", "28", "-qp_p", "28"),
 }
 ENCODER_ENV = "BG3AI_BENCH_RECORD_ENCODER"  # this run's encoder; else the machine's setting (encoder_file)
 
@@ -111,7 +127,8 @@ def bench_encoder(env: Mapping[str, str], home: Path | None = None) -> str:
     if encoder is None:
         raise ValueError(
             f"no bench recording encoder set: run `uv run python -m bg3harness.doctor` (it writes {where} from its "
-            f"test encode), or set {ENCODER_ENV}=libx264 (CPU) or h264_nvenc (NVIDIA), or BG3AI_BENCH_RECORD=0"
+            f"test encode), or set {ENCODER_ENV}=libx264 (CPU), h264_nvenc (NVIDIA) or "
+            f"h264_amf (AMD), or BG3AI_BENCH_RECORD=0"
         )
     if encoder not in ENCODER_ARGS:
         raise ValueError(f"{where}={encoder!r}: one of {sorted(ENCODER_ARGS)}")
@@ -132,8 +149,13 @@ def ffmpeg_args(spec: RecordSpec, capture: Capture, prefix: str, ffmpeg: str = "
     goes to stdout."""
     if spec.encoder not in ENCODER_ARGS:
         raise ValueError(f"unknown encoder {spec.encoder!r} (one of {sorted(ENCODER_ARGS)})")
+    pre = "[0:v]"  # the graph's source: the input, or a source filter and what its frames need first
     if spec.source:
         src = list(spec.source)
+    elif capture.grab == "ddagrab":  # D3D11 frames on the GPU: download them for the scale/pad/split below
+        adapter, _, output = capture.display.rpartition(":")
+        src = ["-init_hw_device", f"d3d11va=dda:{adapter or 0}", "-filter_hw_device", "dda"]
+        pre = f"ddagrab=output_idx={output}:framerate={spec.fps}:draw_mouse=0,hwdownload,format=bgra,"
     else:
         src = ["-f", "x11grab", "-framerate", str(spec.fps), "-draw_mouse", "0"]
         if capture.window_id:
@@ -141,15 +163,17 @@ def ffmpeg_args(spec: RecordSpec, capture: Capture, prefix: str, ffmpeg: str = "
         src += ["-i", capture.display]
     w, h = spec.width, spec.height
     rec = (
-        f"fps={spec.fps},scale={w}:{h}:force_original_aspect_ratio=decrease,"
+        f"{pre}fps={spec.fps},scale={w}:{h}:force_original_aspect_ratio=decrease,"
         f"pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,format=yuv420p"
     )
     if spec.live:
-        graph = f"[0:v]{rec},split=2[rec][lv0];[lv0]fps={spec.live_fps:g},scale={spec.live_width}:-2[lv]"
+        graph = f"{rec},split=2[rec][lv0];[lv0]fps={spec.live_fps:g},scale={spec.live_width}:-2[lv]"
     else:
-        graph = f"[0:v]{rec}[rec]"
+        graph = f"{rec}[rec]"
     out = Path(spec.out_dir)
-    args = [ffmpeg, "-hide_banner", "-loglevel", "warning", "-nostdin", "-y"]
+    # Windows: stdin stays open for stop()'s "q"
+    stdin = [] if capture.grab == "ddagrab" else ["-nostdin"]
+    args = [ffmpeg, "-hide_banner", "-loglevel", "warning", *stdin, "-y"]
     if spec.duration_s is not None:
         args += ["-t", f"{spec.duration_s:g}"]
     args += [
@@ -338,12 +362,19 @@ class Proc(Protocol):
 
 
 def spawn_ffmpeg(args: list[str], log: Path) -> Proc:
+    """ffmpeg with its stderr in log, and a stdin pipe for Recorder.stop's "q" when ffmpeg_args left out -nostdin
+    (Windows: ddagrab), so the args alone decide both."""
+    stdin = subprocess.DEVNULL if "-nostdin" in args else subprocess.PIPE
     with log.open("ab") as err:
-        return subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=err)
+        return subprocess.Popen(args, stdin=stdin, stdout=subprocess.PIPE, stderr=err)
 
 
 def game_running(proc: Path = Path("/proc")) -> bool:
-    """A process of this user whose comm is "bg3" exists (bg3ai.metrics.game_pid's test, without the RSS pick)."""
+    """A process of this user whose comm is "bg3" exists (bg3ai.metrics.game_pid's test, without the RSS pick).
+    Windows: a bg3.exe / bg3_dx11.exe runs."""
+    if hostos.WINDOWS:
+        return bool(hostos.windows_processes())
+    assert sys.platform != "win32"
     me = os.getuid()
     try:
         for d in proc.iterdir():
@@ -395,6 +426,27 @@ def game_probe(
             return Capture(display)
         wid = find_window(get_tree(display))
         return Capture(display, wid) if wid else None
+
+    return probe
+
+
+def windows_probe(
+    running: Callable[[], bool] = game_running,
+    locate: Callable[[], tuple[int, int] | None] | None = None,
+    runtime: Path | None = None,
+) -> Callable[[], Capture | None]:
+    """Windows' probe: None while no game process runs, else the DXGI adapter and output showing the game window
+    (ddagrab; None while it has no window to capture). locate: (adapter, output) of the game window, default
+    bg3ai.screen_win.output_locator(runtime) (runtime/game-current.json names the game's pid)."""
+    if locate is None:
+        from bg3ai import screen_win
+
+        locate = screen_win.output_locator(runtime)
+    where = locate
+
+    def probe() -> Capture | None:
+        at = where() if running() else None
+        return Capture(f"{at[0]}:{at[1]}", grab="ddagrab") if at else None
 
     return probe
 
@@ -610,16 +662,26 @@ class Recorder:
         self.spec = sized(self.spec, fps, height)
 
     def stop(self, reason: str = "stopped") -> None:
-        """Stops ffmpeg (SIGTERM: it closes the open segment and its list row; SIGKILL after 10 s)."""
+        """Stops ffmpeg (SIGTERM, or "q" on its stdin pipe on Windows: it closes the open segment and its list row;
+        SIGKILL after 10 s)."""
         run = self.run
         if run is None:
             return
-        run.proc.terminate()
+        stdin: IO[bytes] | None = getattr(run.proc, "stdin", None)
+        if stdin is None:
+            run.proc.terminate()
+        else:
+            with contextlib.suppress(OSError, ValueError):  # ffmpeg already gone: the wait below returns at once
+                stdin.write(b"q")
+                stdin.flush()
         try:
             run.proc.wait(10)
         except subprocess.TimeoutExpired:
             run.proc.kill()
             run.proc.wait()
+        if stdin is not None:
+            with contextlib.suppress(OSError, ValueError):
+                stdin.close()
         now = self.clock()
         self._ended(run, now, crashed=False)
         self.reason = reason
@@ -785,6 +847,6 @@ def run_recording(
     clears: the run's video then has a gap with its reason in index.json's events, which the evidence video shows as
     a pause card; bg3harness.video.timeline.cuts). warn: the runner log (Recorder.warn)."""
     spec = RecordSpec(out_dir, RUN_W, RUN_H, encoder=encoder, live=False)
-    probe = game_probe(env.get("DISPLAY") or ":1")
+    probe = windows_probe(runtime=runtime) if hostos.WINDOWS else game_probe(env.get("DISPLAY") or ":1")
     guard = resource_guard(runtime / "thermal.log", disk=out_dir)
     return RunRecording(Recorder(spec, probe, time.time, guard, warn=warn))
