@@ -52,7 +52,7 @@ from typing import Any, Protocol, cast
 from bg3ai import metrics as bmetrics
 
 import bg3harness
-from bg3harness import bg3le_buildinfo, client_setup, game_fingerprint, runs, spend
+from bg3harness import bg3le_buildinfo, client_setup, game_fingerprint, runs, spend, steam_paths
 from bg3harness import pins as hpins
 from bg3harness import recorder as hrec
 from bg3harness.game.io import ForeignGameRunning, NotOurGame, OperatorStop
@@ -326,7 +326,8 @@ def machine_pins(env: Mapping[str, str]) -> Json:
     lib = Path(env.get("BG3AI_BG3LE_LIB") or bg3le_buildinfo.DIST / "libbg3le.so")
     meta = rcode.MOD_DIR / "Mods" / "BG3AI" / "meta.lsx"
     build, how = game_fingerprint.machine_build(env, renv.REPO)
-    pins = hpins.run_pins(renv.REPO, build, lib.parent, meta, rcode.mod_tree_hashes())
+    game = steam_paths.game_dir(env)  # pyright: ignore[reportUnknownMemberType]
+    pins = hpins.run_pins(renv.REPO, build, lib.parent, meta, rcode.mod_tree_hashes(), game=game)
     return {**pins, "game_build_by": how}
 
 
