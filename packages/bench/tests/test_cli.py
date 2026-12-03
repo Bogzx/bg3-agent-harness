@@ -447,18 +447,20 @@ def test_the_same_declared_model_again_leaves_the_bundle_as_it_is(tmp_path, caps
         assert [(p, p.stat().st_mtime_ns) for p, _ in before] == before  # nothing re-packed
 
 
-def test_a_suite_without_a_model_block_refuses_a_declared_model(tmp_path, capsys):
+def test_a_suite_without_tickets_is_refused_at_every_step_even_a_dry_run(tmp_path, capsys):
+    """The site takes no run of such a suite (SUBMIT.md): a bundle prepared earlier (the panel, another release
+    file) goes no further, neither with its video, a dry run nor a declared model."""
     with Site() as site:
-        env = Env(tmp_path, site.url, suite_tickets=False)
-        code, out = env.submit()
-        assert code == 0, capsys.readouterr().err
-        envelope = json.loads((env.bundle_dir() / "bundle.json").read_text())
-        assert "model_identity" not in envelope and "ticket" not in envelope
-        code, out = env.submit("--video", VIDEO_URL, "--dry-run")
-        assert code == 0 and "Model, from the client's log" not in out
-        code, _ = env.submit("--video", VIDEO_URL, "--dry-run", "--model-name", "My tune")
-        err = capsys.readouterr().err
-        assert code == 1 and "carry no model block" in err and "next: leave out --model-name" in err
+        env = Env(tmp_path, site.url)
+        assert env.submit()[0] == 0 and len(env.renders) == 1
+        env.release = release_file(tmp_path, env.run_dir, suite_tickets=False)
+        capsys.readouterr()
+        for flags in (("--video", VIDEO_URL, "--dry-run"), ("--video", VIDEO_URL), ("--model-name", "My tune")):
+            code, out = env.submit(*flags)
+            err = capsys.readouterr().err
+            assert code == 1 and "doesn't use tickets" in err and "next: submit a run of a suite" in err, flags
+            assert "Dry run" not in out and "YouTube" not in out
+        assert len(env.renders) == 1 and site.posts("/api/submissions") == []
 
 
 def test_status_shows_the_run_page_and_the_last_status_without_a_login(tmp_path, capsys):

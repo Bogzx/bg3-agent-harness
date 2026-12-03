@@ -14,7 +14,9 @@ with its state in <runtime>/submissions/<run>/ as the panel keeps it, so the pan
 bundle. Run it again after any step: it goes on from where the run is. The site token is read from its file (the
 panel's, `--token-file`) and never printed; the .env values and the token are scrubbed out of the bundle.
 
-Every error ends with a line saying what to do next. Exit codes: 0 done (or a dry run), 1 refused, 2 bad usage.
+Every error ends with a line saying what to do next. Exit codes: 0 done (or a dry run), 1 refused (a RUN_DIR
+that isn't a finished run under a runtime's sessions/ too), 2 bad arguments (or an input file `reference` or
+`near-copy` can't read).
 """
 
 from __future__ import annotations
@@ -179,6 +181,7 @@ def submit_cmd(a: argparse.Namespace, deps: Deps, out: TextIO) -> int:
     st = submit.state(s.root, s.run)
     if st["submission"]:
         return _status(s)
+    _refuse_untick_suite(a.release)
     prepared = st["prepared"]
     if not (isinstance(prepared, dict) and prepared.get("final") and "added" in (prepared.get("render") or {})):
         prepared = _pack_and_render(s)
@@ -216,6 +219,20 @@ def submit_cmd(a: argparse.Namespace, deps: Deps, out: TextIO) -> int:
         raise Refused(str(e), "fix what the site names, or try again later (the bundle stays prepared)") from None
     s.say(f"Uploaded: submission {doc['id']}, {doc['status']}.")
     return _status(s)
+
+
+def _refuse_untick_suite(release: Path) -> None:
+    """The site takes runs only of suites whose release has `tickets` (SUBMIT.md): refuse the rest before any render.
+    An unreadable release file is left to pack, which refuses it with its own message."""
+    try:
+        doc: Any = json.loads(Path(release).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return
+    if isinstance(doc, dict) and doc.get("tickets") is None:
+        raise Refused(
+            f"{doc.get('suite') or release} doesn't use tickets, so the site takes none of its runs",
+            "submit a run of a suite whose release has `tickets` (packages/bench/docs/SUBMIT.md, Tickets)",
+        )
 
 
 def _pack_and_render(s: Submitting) -> Json:
