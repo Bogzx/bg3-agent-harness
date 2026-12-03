@@ -71,5 +71,5 @@ def test_main_submits_an_unticketed_copy_with_the_token_from_its_file(site, tmp_
 def test_a_token_the_site_does_not_know_stops_before_anything_is_uploaded(site, tmp_path):
     s, url, _ = site
     with pytest.raises(SystemExit, match="no ticketed run"):
-        run_local.run(url, "bg3_" + "0" * 40, tmp_path / "work", clock=s.clock, stamp=1)
+        run_local.run(url, "bgb_" + "0" * 40, tmp_path / "work", clock=s.clock, stamp=1)
     assert s.submissions == {} and s.tickets == {}

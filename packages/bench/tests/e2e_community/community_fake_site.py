@@ -123,7 +123,7 @@ class FakeSite:
         self.lock = threading.Lock()
 
     def add_user(self, user: str) -> str:
-        token = "bg3_" + secrets.token_hex(20)
+        token = "bgb_" + secrets.token_hex(20)  # the site's shape (src/tokens.ts TOKEN_RE)
         self.tokens[token] = user
         return token
 
