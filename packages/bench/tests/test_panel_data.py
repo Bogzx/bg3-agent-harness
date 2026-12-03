@@ -2,6 +2,7 @@
 import json
 import shutil
 import stat
+import sys
 from pathlib import Path
 
 import pytest
@@ -50,7 +51,9 @@ def test_host_ok():
 def test_issue_token_is_private_and_fresh(tmp_path):
     a, b = security.issue_token(tmp_path / "cfg"), security.issue_token(tmp_path / "cfg")
     f = tmp_path / "cfg" / security.TOKEN_FILE
-    assert a != b and f.read_text() == b + "\n" and stat.S_IMODE(f.stat().st_mode) == 0o600
+    assert (
+        a != b and f.read_text() == b + "\n" and (sys.platform == "win32" or stat.S_IMODE(f.stat().st_mode) == 0o600)
+    )  # Windows: no POSIX mode
 
 
 def test_set_dotenv_replaces_one_line_and_keeps_the_rest(tmp_path):

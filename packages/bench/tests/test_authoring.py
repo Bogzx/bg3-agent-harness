@@ -107,7 +107,7 @@ def test_draft_and_write(tmp_path):
 def test_attach_oracle(tmp_path):
     sc = draft(register(tmp_path))
     traj = tmp_path / "trajectory.jsonl"
-    traj.write_text('{"tool": "trade"}\n')
+    traj.write_bytes(b'{"tool": "trade"}\n')
     ref = authoring.attach_oracle(
         tmp_path / "oracle", sc, traj, kind="model_run", run_id="gold-r001", passed=True, t_pass_s=1500.0
     )

@@ -4,7 +4,9 @@ import shutil
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
+from bg3ai import hostos
 from bg3harness.game import io as rgame
 
 
@@ -13,6 +15,9 @@ class StatsProblem(unittest.TestCase):
         self.tmp = Path(tempfile.mkdtemp(prefix="bg3ai-watch-"))
         self.addCleanup(shutil.rmtree, self.tmp, True)
         self.w = rgame.LaunchWatch("20261010-020143", self.tmp, started=100.0)
+        p = mock.patch.object(hostos, "WINDOWS", False)  # bg3le's scan (bg3se on Windows has none to check)
+        p.start()
+        self.addCleanup(p.stop)
 
     GOOD_SCAN = (
         "[ 1.0] stats: 15754 stats via the rarity run at 0x3053a197028\n"

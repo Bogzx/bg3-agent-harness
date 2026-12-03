@@ -63,17 +63,19 @@ def test_a_depot_copy_of_the_pinned_build_pins_the_pinned_build(tmp_path: Path, 
     # its appmanifest names the build Steam updated to; its files are the pinned build's (download_depot)
     game = tmp_path / "steamapps" / "common" / "Baldurs Gate 3"
     (game / "bin").mkdir(parents=True)
-    (game / "bin" / "bg3").write_bytes(b"pinned exe")
+    exe = game_fingerprint.exe_for()  # bin/bg3, on Windows bin/bg3.exe
+    (game / exe).write_bytes(b"pinned exe")
     (tmp_path / "steamapps" / "appmanifest_1086940.acf").write_text('"AppState"\n{\n\t"buildid"\t\t"26000000"\n}\n')
     (tmp_path / "tools" / "dev").mkdir(parents=True)
     (tmp_path / "tools" / "dev" / "first_launch.sh").write_text("WANT_BUILD=25605617\n")
-    fp = game_fingerprint.make(game, ["bin/bg3"])
-    (tmp_path / "tools" / "dev" / "game_fingerprints.json").write_text(json.dumps({"25605617": fp}))
+    fp = game_fingerprint.make(game, [exe])
+    pins_file = tmp_path / "tools" / "dev" / "game_fingerprints.json"
+    pins_file.write_text(json.dumps({game_fingerprint.pin_key("25605617"): fp}))
     monkeypatch.setattr(H.rcode, "MOD_LIVE", tmp_path / "mod-live")
     monkeypatch.setattr(H.rcode, "MOD_DIR", tmp_path / "mod")
     monkeypatch.setattr(H.renv, "REPO", tmp_path)
     env = {"BG3_DIR": str(game), "BG3AI_BG3LE_LIB": str(tmp_path / "dist" / "libbg3le.so")}
     pins = H.machine_pins(env)
     assert (pins["game_build"], pins["game_build_by"]) == ("25605617", "fingerprint")
-    (game / "bin" / "bg3").write_bytes(b"other  exe")  # same size, other bytes: the appmanifest's build again
+    (game / exe).write_bytes(b"other  exe")  # same size, other bytes: the appmanifest's build again
     assert (H.machine_pins(env)["game_build"], H.machine_pins(env)["game_build_by"]) == ("26000000", "appmanifest")

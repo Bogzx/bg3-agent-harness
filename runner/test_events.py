@@ -144,7 +144,7 @@ class Envelope(unittest.TestCase):
         self.assertNotIn('"tool"', line)  # defaults left out
         self.assertEqual(C.Event.from_json(line), ev)
         h = C.Event("fault", src="harness", detail={"fault": "crash", "path": Path("/x")}, seq=0, t=1.0)
-        self.assertEqual(C.Event.from_json(h.to_json()).detail, {"fault": "crash", "path": "/x"})
+        self.assertEqual(C.Event.from_json(h.to_json()).detail, {"fault": "crash", "path": str(Path("/x"))})
 
     def test_from_json_ignores_unknown_fields(self):
         ev = C.Event.from_json('{"v":1,"seq":0,"t":1,"src":"client","kind":"text","text":"x","later":1}')

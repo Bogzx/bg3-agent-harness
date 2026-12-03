@@ -88,7 +88,7 @@ class Leaks(unittest.TestCase):
         renv = types.SimpleNamespace(SAVE_DIR=root / "saves", SE_BG3AI_DIR=Path(FAR), RUNTIME=root / "runtime")
         self.assertEqual(leaks(env, {"bg3harness.runner.env": renv}), [f"renv.SE_BG3AI_DIR={FAR}"])
         renv.RUNTIME = Path(FAR) / "runtime"  # the repo's runtime/: imported before $BG3AI_RUNTIME was set
-        self.assertEqual(leaks(env, {"bg3harness.runner.env": renv})[-1], f"renv.RUNTIME={FAR}/runtime")
+        self.assertEqual(leaks(env, {"bg3harness.runner.env": renv})[-1], f"renv.RUNTIME={Path(FAR) / 'runtime'}")
 
 
 class PytestPlugin(unittest.TestCase):
@@ -114,10 +114,10 @@ class PytestPlugin(unittest.TestCase):
         run = self.pytest(
             "from bg3harness.runner import env as renv\n"
             "def test_dirs():\n"
-            "    assert '/bg3ai-test-profile-' in str(renv.SE_BG3AI_DIR), renv.SE_BG3AI_DIR\n"
-            "    assert '/bg3ai-test-profile-' in str(renv.SAVE_DIR), renv.SAVE_DIR\n"
+            "    assert '/bg3ai-test-profile-' in renv.SE_BG3AI_DIR.as_posix(), renv.SE_BG3AI_DIR\n"
+            "    assert '/bg3ai-test-profile-' in renv.SAVE_DIR.as_posix(), renv.SAVE_DIR\n"
             # 2026-10-28: a module importing renv first kept the repo's runtime/ for every later test in the process
-            "    assert '/bg3ai-test-profile-' in str(renv.RUNTIME), renv.RUNTIME\n"
+            "    assert '/bg3ai-test-profile-' in renv.RUNTIME.as_posix(), renv.RUNTIME\n"
         )
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
 

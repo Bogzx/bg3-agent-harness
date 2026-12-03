@@ -2,6 +2,7 @@
 """Offline tests for bg3harness.ramwatch (fake /proc rows; never signals real processes)."""
 from __future__ import annotations
 
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -9,6 +10,9 @@ from types import SimpleNamespace
 from unittest import mock
 
 from bg3harness import ramwatch as R
+
+if sys.platform == "win32":  # cgroups, /proc and SIGKILL; the run host doesn't start ramwatch on Windows
+    raise unittest.SkipTest("ramwatch is Linux-only")
 
 REAL_ANON_SWAP_MB = R.anon_swap_mb
 

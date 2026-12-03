@@ -162,6 +162,7 @@ async def _http(url: str) -> set[str]:
 
 
 @unittest.skipUnless(UV_ENV, "needs the uv env (mcp, bg3harness.testing): uv run pytest tools/pi/test_docs.py")
+@unittest.skipIf(sys.platform == "win32", "the doc's commands are POSIX shell lines (python3, as Debian names it)")
 class McpServerDoc(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

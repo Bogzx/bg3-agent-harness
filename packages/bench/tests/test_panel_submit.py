@@ -153,9 +153,8 @@ def test_prepare_upload_poll(run_dir, tmp_path):
     assert view["files"] == [{"name": "bundle.json", "bytes": 36}, {"name": "result.json", "bytes": 15}]
     assert b.calls[0] == ("pack", "s1", "1", 2, 1, ["secret-value"])
     assert b.calls[1] == ("validate", "1", False) and view["final"] is False  # the record only, before the render
-    assert submit.prepare(run_dir, root, b, attempt_n=2, unsubmitted_valid=1, literals=[])["bundle_dir"].endswith(
-        "/2/bundle"
-    )
+    bundle_dir = submit.prepare(run_dir, root, b, attempt_n=2, unsubmitted_valid=1, literals=[])["bundle_dir"]
+    assert Path(bundle_dir).parts[-2:] == ("2", "bundle")
     final(root)
     doc = submit.upload(root, "s1", bundle_sha256=SHA, token="tok", site=site)
     assert doc["id"] == "sub1" and doc["status"] == "queued" and doc["youtube_id"] == VID

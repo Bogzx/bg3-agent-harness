@@ -8,6 +8,7 @@ import io
 import json
 import os
 import subprocess
+import sys
 import tarfile
 from pathlib import Path
 from typing import IO
@@ -234,6 +235,7 @@ def test_a_local_shim_build_drops_the_prebuilt_manifest():
     assert drop in sh and sh.index(drop) < sh.index('objdump -T "$LIB"')
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="runs runner/launch_game.sh (Linux; bg3le is Linux-only)")
 class TestLaunchStaleCheck:
     """runner/launch_game.sh --dry-run (fake game and sniper, the checkout's patches/bg3le): nothing launches."""
 

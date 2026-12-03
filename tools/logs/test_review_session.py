@@ -120,6 +120,7 @@ def pin_tz(tz):
     return undo
 
 
+@unittest.skipUnless(hasattr(time, "tzset"), "time.tzset is POSIX-only: the fixture pins TZ for the log clock")
 class ReviewFixture(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

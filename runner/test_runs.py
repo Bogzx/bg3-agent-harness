@@ -106,6 +106,24 @@ class KnowledgeLock(TmpDir):
         self.assertEqual(self.modes(k), before)
         self.assertFalse(rec.exists())
 
+    def test_the_ram_watchdog_runs_on_linux_only(self):
+        # play.py run started the Linux RAM watchdog on Windows too (bench run and start-states already skipped it)
+        started = []
+        for windows in (False, True):
+            with mock.patch.object(lser, "run_series", return_value=0), \
+                    mock.patch.object(lser, "current_pins", return_value={}), \
+                    mock.patch.object(lser, "series_meta", return_value={}), \
+                    mock.patch.dict(os.environ, {"BG3AI_KNOWLEDGE_LOCK": "0"}), \
+                    mock.patch("bg3ai.skipper.start_background", return_value=None), \
+                    mock.patch.object(rpolicy.ramwatch, "start_background",
+                                      lambda log, w=windows: started.append(w)), \
+                    mock.patch.object(P.lcli.hostos, "WINDOWS", windows), \
+                    mock.patch.object(lcli.display_env, "fill", return_value={}), \
+                    mock.patch.object(ragent.signal, "signal"), \
+                    contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                P.main(["run", "--playthrough", "naut", "--until", "nautiloid_escaped", "--runs", "2"])
+        self.assertEqual(started, [False])
+
 
 # ======================================================================== the runs command
 

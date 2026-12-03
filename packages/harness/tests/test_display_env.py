@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -79,6 +80,7 @@ class DisplayEnv(unittest.TestCase):
             self.assertIsNone(p({"DISPLAY": "otherhost:0", "XAUTHORITY": str(auth)}))   # remote: no socket check
 
 
+@unittest.skipIf(sys.platform == "win32", "runs runner/launch_game.sh (Linux; X displays)")
 class LaunchRefusesWithoutDisplay(unittest.TestCase):
     """L8 2026-10-18: launches from a shell without DISPLAY/XAUTHORITY fell back to the AMD iGPU and dumped cores.
     launch_game.sh against a fake game and sniper (its `run` would write a marker): nothing real can start."""

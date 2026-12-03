@@ -49,6 +49,9 @@ def _wait_conns(fake: FakeBg3le, n: int, timeout: float = 3.0) -> int:
 
 
 class Probe(unittest.TestCase):
+    @unittest.skipIf(sys.platform == "win32", "the fake leaks only when its replay send fails after the probe hung up; "
+                     "Windows buffers the 16 KB replay, so that is timing (box: 20 probes leaked >10 in r4, 8 in r5); "
+                     "bg3le is the Linux extender")  # fmt: skip
     def test_bare_connect_close_leaks_on_unpatched_bg3le(self):
         """The fake reproduces the live leak (so the next test means something)."""
         fake = _fake()

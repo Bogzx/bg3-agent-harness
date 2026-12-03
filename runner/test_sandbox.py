@@ -19,8 +19,11 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
+if sys.platform == "win32":
+    raise unittest.SkipTest("the container sandbox (docker, --sandbox container) is Linux-only (SCOPE.md: not ported)")
+
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import testenv  # noqa: F401  (first: the game's profile folders are a temp dir before play)
+import testenv  # noqa: F401,E402  (first: the game's profile folders are a temp dir before play)
 os.environ.setdefault("BG3AI_RUNTIME", tempfile.mkdtemp(prefix="bg3ai-test-runtime-"))
 os.environ.setdefault("BG3AI_KNOWLEDGE_LOCK", "0")
 from bg3harness import clients as C  # noqa: E402

@@ -81,6 +81,7 @@ class ProblemsTest(unittest.TestCase):
         self.assertIn(B.REBUILD, r.stdout)
 
 
+@unittest.skipIf(sys.platform == "win32", "launch_game.sh is the Linux launcher (Windows: bg3harness-winlaunch)")
 class LaunchDryRunTest(unittest.TestCase):
     """launch_game.sh --dry-run against a fake game, sniper and dist (the real patches/bg3le): nothing launches."""
 
