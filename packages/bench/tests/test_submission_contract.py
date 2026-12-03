@@ -210,3 +210,12 @@ def test_codes_prints_the_checks_file(capsys):
 
 def test_checks_json_is_in_sync():
     assert json.loads((SCHEMA_DIR / "checks.v1.json").read_text()) == codes.as_json()
+
+
+def test_every_check_says_what_to_do_next_when_it_fails():
+    """CONTRACT.md revision 2: every failure message ends with one line saying what to do next. The site shows
+    checks.v1.json's `next` under a failed code; bg3bench submit prints it."""
+    assert set(codes.NEXT) == {c.code for c in codes.CHECKS}
+    for c in codes.as_json()["checks"]:
+        assert c["next"] == codes.NEXT[c["code"]] and c["next"].endswith(".") and "\n" not in c["next"]
+        assert 10 < len(c["next"]) <= 160, c["code"]

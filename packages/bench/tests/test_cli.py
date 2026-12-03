@@ -19,7 +19,7 @@ from test_submission_validate import FIGHT, good_run, jpeg, release_for
 
 from bg3bench import cli, tickets
 from bg3bench.serve import submit
-from bg3bench.submission import bundle, ticket_hash
+from bg3bench.submission import bundle, codes, ticket_hash
 
 TOKEN = "bgb_" + "k" * 40
 SECRET = "a-value-from-the-env-file"
@@ -275,3 +275,20 @@ def test_reference_build_and_near_copy_entry_go_to_lookups(tmp_path):
     d = good_run(tmp_path, FIGHT)
     assert cli.main(["near-copy", "entry", str(d), "--id", "x", "--index", str(tmp_path / "i.json")]) == 0
     assert json.loads((tmp_path / "i.json").read_text())["entries"][0]["id"] == "x"
+
+
+def test_a_rejected_run_shows_each_failed_checks_next_step(tmp_path, capsys, monkeypatch):
+    real = submit.BenchSubmission.validate
+
+    def failing(self, bundle_dir, *, literals, submission):
+        v = real(self, bundle_dir, literals=literals, submission=submission)
+        checks = [c | {"ok": False, "detail": "edited"} if c["code"] == "F03" else c for c in v["checks"]]
+        return {**v, "accepted": False, "checks": checks}
+
+    monkeypatch.setattr(submit.BenchSubmission, "validate", failing)
+    with Site() as site:
+        env = Env(tmp_path, site.url)
+        code, out = env.submit()
+        assert code == 1 and "  F03 failed: edited" in out
+        assert f"    next: {codes.NEXT['F03']}" in out
+        assert "next: " in capsys.readouterr().err and env.renders == []

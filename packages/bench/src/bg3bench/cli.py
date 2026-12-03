@@ -35,7 +35,7 @@ from bg3bench import __version__, accepted, suite, tickets
 from bg3bench.adapters import legacy_cli
 from bg3bench.serve import panel, security, settings, submit, video
 from bg3bench.serve.panel import PanelError
-from bg3bench.submission import lookups, pack, ticket_hash
+from bg3bench.submission import codes, lookups, pack, ticket_hash
 
 Json = dict[str, Any]
 
@@ -298,7 +298,7 @@ def _show(s: Submitting, prepared: Json) -> None:
     s.say(f"Local validation: {'accepted' if v.get('accepted') else 'REJECTED'}{flags}")
     for c in v.get("checks") or []:
         if c.get("ok") is False:
-            s.say(f"  {c['code']} failed: {c.get('detail')}")
+            s.say(f"  {c['code']} failed: {c.get('detail')}", f"    next: {codes.NEXT.get(c['code'], _fix_hint(v))}")
     unrun = [c["code"] for c in v.get("checks") or [] if c.get("ok") is None]
     if unrun:
         s.say(f"  not checked here (the site runs them, or the run lacks their data): {', '.join(unrun)}")
