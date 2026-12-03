@@ -26,6 +26,12 @@ NO = (1020, 560, 1140, 610)
 FAR_BUDGET_S = 20.0
 
 
+def linux_route(test: unittest.TestCase) -> None:
+    """The SendInput route these tests drive (on Windows click_box answers by key: the WINDOWS tests below)."""
+    test.addCleanup(setattr, boxclick.hostos, "WINDOWS", boxclick.hostos.WINDOWS)
+    boxclick.hostos.WINDOWS = False
+
+
 class FakeClock:
     """boxclick's `time`: sleep advances the clock, so the poll spacing is exact and the tests don't wait."""
 
@@ -110,6 +116,7 @@ class FakeScreen:
 
 class ClickBox(unittest.TestCase):
     def setUp(self):
+        linux_route(self)
         boxclick._hits.clear()
         self.clock = FakeClock()
         self.addCleanup(setattr, boxclick, "time", boxclick.time)
@@ -228,6 +235,46 @@ class ClickBox(unittest.TestCase):
         self.assertEqual(s.clicks, [])
         self.assertEqual(s.keys, ["RETURN"])
 
+    def test_windows_answers_with_the_game_key_and_no_cursor(self):
+        # live 2026-12-03 (bg3se): RETURN closed the rest Yes/No box; the button Command did nothing
+        self.addCleanup(setattr, boxclick.hostos, "WINDOWS", boxclick.hostos.WINDOWS)
+        boxclick.hostos.WINDOWS = True
+        for answer, key, label in (("yes", "RETURN", "Yes"), ("no", "ESCAPE", "No")):
+            s = FakeScreen(clock=self.clock)
+            keys = []
+
+            def rpc(op, args, s=s, keys=keys, label=label):
+                if op == "ui.key":
+                    keys.append(args["key"])
+                    s.pressed, s.box = label, False
+                    return {"key": args["key"]}
+                return s.rpc(op, args)
+
+            for name in ("move", "click", "key"):  # no cursor and no SendInput key on Windows
+                setattr(s, name, None)
+            r = boxclick.click_box(rpc, s, answer)
+            self.assertEqual((keys, s.pressed, r["closed"], r["via"]), ([key], label, True, "key"))
+            self.assertIn(f"{label} ({key} key)", boxclick.describe(r))
+
+    def test_windows_return_only_presses_the_default_button(self):
+        self.addCleanup(setattr, boxclick.hostos, "WINDOWS", boxclick.hostos.WINDOWS)
+        boxclick.hostos.WINDOWS = True
+        s = FakeScreen(clock=self.clock)
+        ops = []
+
+        def rpc(op, args):
+            ops.append(op)
+            v: dict = s.rpc(op, args)
+            if op == "ui.confirm_probe":
+                v["buttons"] = ["No", "Yes"]  # Yes isn't the default: RETURN would answer No
+            return v
+
+        r = boxclick.click_box(rpc, s, "yes")
+        self.assertIn("RETURN presses its default button 'No'", r["error"])
+        self.assertNotIn("ui.key", ops)
+        s.box = False
+        self.assertEqual(boxclick.click_box(s.rpc, s, "yes"), {"gone": True, "tries": 0})
+
     def test_no_hover_falls_back_to_return(self):
         # S026 09:03: no cursor position read as over Yes (96 tries); RETURN answers the default button
         s = FakeScreen(yes=(0, 0, 1, 1))
@@ -256,6 +303,7 @@ class ClickBox(unittest.TestCase):
 class BoxAct(Base):
     def setUp(self):
         super().setUp()
+        linux_route(self)
         boxclick._hits.clear()
         self.scr = FakeScreen()
         self.saved_inp = world_tools._inp
@@ -332,6 +380,7 @@ class RestTransition(Base):
 
     def setUp(self):
         super().setUp()
+        linux_route(self)
         boxclick._hits.clear()
         self.scr = FakeScreen()
         self.saved_inp = world_tools._inp
