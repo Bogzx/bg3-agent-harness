@@ -19,6 +19,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Protocol
 
+from bg3ai import hostos
+
 from bg3harness import clients, session_summary
 from bg3harness.game import io as game
 from bg3harness.game.io import Save
@@ -165,7 +167,7 @@ class SessionRunner(rgame.GameSide, ragent.AgentSide, rchecks.ChecksSide):
     @staticmethod
     def _signal(proc: subprocess.Popen, sig: int) -> None:
         try:
-            os.killpg(proc.pid, sig)
+            hostos.signal_group(proc.pid, sig)
         except (ProcessLookupError, PermissionError):
             pass
 

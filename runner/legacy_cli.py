@@ -4,7 +4,6 @@ scenarios, and run's plan preview. runner/play.py parses the arguments and calls
 
 from __future__ import annotations
 
-import fcntl
 import json
 import os
 import signal
@@ -23,6 +22,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools" / "memory")
 
 import legacy_playthrough as lpt
 import legacy_series as lser
+from bg3ai import hostos
 from bg3bench import pins as bpins
 from bg3bench import records as brecords
 from bg3bench import resets as bresets
@@ -63,7 +63,7 @@ def acquire_lock():
     renv.RUNTIME.mkdir(parents=True, exist_ok=True)
     f = open(renv.RUNTIME / "runner.lock", "w")
     try:
-        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        hostos.lock(f, blocking=False)
     except BlockingIOError:
         raise SystemExit("another runner is already active (runtime/runner.lock)") from None
     f.write(str(os.getpid()))
@@ -423,10 +423,10 @@ def _lock_free(path: Path) -> bool:
     """Nobody holds an flock on path (probed with a separate open; released at once)."""
     with open(path, "a") as f:
         try:
-            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            hostos.lock(f, blocking=False)
         except BlockingIOError:
             return False
-        fcntl.flock(f, fcntl.LOCK_UN)
+        hostos.unlock(f)
     return True
 
 

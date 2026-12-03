@@ -7,9 +7,12 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import steam_paths as sp  # noqa: E402
+from bg3ai import hostos  # noqa: E402
+from bg3ai.settings import from_env  # noqa: E402
 
 VDF = """"libraryfolders"
 {
@@ -125,17 +128,61 @@ class SteamPathsTest(unittest.TestCase):
         """bg3ai/settings.py (no import of tools/) and launch_game.sh resolve the profile like profile_dir()."""
         repo = Path(__file__).resolve().parents[1]
         server = (repo / "bridge/src/bg3ai/settings.py").read_text()
-        for needle in ("BG3AI_SAVE_DIR", "BG3AI_PROFILE_DIR", str(sp.PROFILE_REL), str(sp.SAVES_REL)):
+        for needle in ("BG3AI_SAVE_DIR", "hostos.profile_dir(env, home)", str(sp.SAVES_REL)):
             self.assertIn(needle, server)
         self.assertIn("steam_paths.py\" profile", (repo / "runner/launch_game.sh").read_text())
 
+    def test_windows_profile_saves_se(self):
+        with mock.patch.object(hostos, "WINDOWS", True):
+            local = Path("C:/Users/me/AppData/Local")
+            prof = local / "Larian Studios/Baldur's Gate 3"
+            self.assertEqual(sp.profile_dir({"LOCALAPPDATA": str(local)}, self.home), prof)
+            self.assertEqual(sp.saves_dir({"LOCALAPPDATA": str(local)}, self.home),
+                             prof / "PlayerProfiles/Public/Savegames/Story")
+            self.assertEqual(sp.se_dir({"LOCALAPPDATA": str(local)}, self.home), prof / "Script Extender")
+            self.assertEqual(sp.profile_dir({}, self.home),
+                             self.home / "AppData/Local/Larian Studios/Baldur's Gate 3")
+            self.assertEqual(sp.profile_dir({"BG3AI_PROFILE_DIR": "/p", "LOCALAPPDATA": str(local)}), Path("/p"))
+            settings = from_env({"LOCALAPPDATA": str(local)}, Path("/r"), self.home)
+            self.assertEqual(settings.save_dir, prof / "PlayerProfiles/Public/Savegames/Story")
+
+    def test_windows_steam_roots(self):
+        reg = "c:/program files (x86)/steam"
+        self.assertEqual(sp.windows_steam_roots({}, lambda: reg),
+                         [Path(reg), Path("C:/Program Files (x86)/Steam")])
+        self.assertEqual(sp.windows_steam_roots({"ProgramFiles(x86)": "D:/PF86"}, lambda: None),
+                         [Path("D:/PF86/Steam")])
+        self.assertEqual(sp.windows_steam_roots({}, lambda: "C:/Program Files (x86)/Steam"),
+                         [Path("C:/Program Files (x86)/Steam")])
+        self.assertIsNone(sp.registry_steam_path())  # not Windows: no registry
+        with mock.patch.object(hostos, "WINDOWS", True), \
+                mock.patch.object(sp, "registry_steam_path", return_value="E:/Steam"), \
+                mock.patch.dict(sp.os.environ, {"STEAM_ROOT": "/sr"}):
+            self.assertEqual(sp.steam_roots(self.home)[:2], [Path("/sr"), Path("E:/Steam")])
+            self.assertNotIn(self.home / ".local/share/Steam", sp.steam_roots(self.home))
+
+    def test_windows_library_paths(self):
+        """Windows' libraryfolders.vdf holds drive paths (D:\\SteamLibrary): they are libraries, as / paths on Linux."""
+        root = self.home / "Steam"
+        (root / "config").mkdir(parents=True)
+        (root / "config/libraryfolders.vdf").write_text(VDF % {"root": "C:\\\\Program Files (x86)\\\\Steam",
+                                                               "lib": "D:\\\\SteamLibrary"})
+        with mock.patch.object(sp, "steam_roots", return_value=[root]):
+            with mock.patch.object(hostos, "WINDOWS", False):
+                self.assertNotIn(Path("D:\\SteamLibrary"), sp.libraries(self.home))  # not a Linux path
+            with mock.patch.object(hostos, "WINDOWS", True):
+                self.assertEqual(sp.libraries(self.home)[:2],
+                                 [Path("C:\\Program Files (x86)\\Steam"), Path("D:\\SteamLibrary")])
+
     def test_cli(self):
+        """The CLI launch_game.sh runs (`python3 tools/steam_paths.py ...`, -I: nothing but the shim's own paths)."""
         root, lib = self.debian_layout()
         env = {"HOME": str(self.home), "PATH": "/usr/bin:/bin"}
-        out = subprocess.run([sys.executable, str(Path(sp.__file__)), "data"], env=env,
+        cli = str(Path(__file__).resolve().parent / "steam_paths.py")
+        out = subprocess.run([sys.executable, "-I", cli, "data"], env=env,
                              capture_output=True, text=True, check=True).stdout.strip()
         self.assertEqual(out, str(lib / "steamapps/common/Baldurs Gate 3/Data"))
-        out = subprocess.run([sys.executable, str(Path(sp.__file__)), "saves"], env=env | {"BG3AI_PROFILE_DIR": "/p"},
+        out = subprocess.run([sys.executable, "-I", cli, "saves"], env=env | {"BG3AI_PROFILE_DIR": "/p"},
                              capture_output=True, text=True, check=True).stdout.strip()
         self.assertEqual(out, "/p/PlayerProfiles/Public/Savegames/Story")
 

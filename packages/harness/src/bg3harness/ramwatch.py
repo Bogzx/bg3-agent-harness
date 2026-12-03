@@ -26,14 +26,13 @@
     runner pauses between sessions at the lower heat-pause limit (runner/play.py heat_paused, from the same log).
 
 runner/play.py runs it as a thread for the whole run; standalone (e.g. live tests with the runner stopped):
-    PYTHONPATH=packages/harness/src python3 -m bg3harness.ramwatch          # until Ctrl-C
-    PYTHONPATH=packages/harness/src python3 -m bg3harness.ramwatch --once   # one check (RAM + one thermal line), printed
+    PYTHONPATH=packages/harness/src:bridge/src python3 -m bg3harness.ramwatch          # until Ctrl-C
+    PYTHONPATH=packages/harness/src:bridge/src python3 -m bg3harness.ramwatch --once   # one check (RAM + one thermal line), printed
 """
 from __future__ import annotations
 
 import argparse
 import collections
-import fcntl
 import json
 import os
 import re
@@ -44,6 +43,8 @@ import threading
 import time
 from datetime import datetime
 from pathlib import Path
+
+from bg3ai import hostos
 
 from bg3harness.recorder import find_window
 
@@ -786,7 +787,7 @@ def take_lock(path: Path = RUNTIME / "ramwatch.lock"):
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
         f = open(path, "w")
-        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        hostos.lock(f, blocking=False)
     except OSError:
         if f is not None:   # the thermal lock is tried every THERMAL_S while thermal_log.sh holds it
             f.close()

@@ -694,6 +694,14 @@ class GameProcessAlive(unittest.TestCase):
     def test_no_proc(self):
         self.assertIsNone(saving._game_process_alive(Path("/nonexistent-proc")))
 
+    def test_windows_game_exe_of_game_size(self):
+        from bg3ai import hostos
+
+        for procs, alive in (([(10, 60), (11, 4800)], True), ([(10, 60)], False), ([], False)):
+            with unittest.mock.patch.object(hostos, "WINDOWS", True), \
+                    unittest.mock.patch.object(hostos, "windows_processes", return_value=procs):
+                self.assertIs(saving._game_process_alive(), alive)
+
     def test_launch_save_is_the_games_load_argument(self):
         d = self._proc([(10, "bg3", 60), (11, "bg3", 4800)])
         (d / "10" / "cmdline").write_bytes(b"./bin/bg3\0-loadSaveGame\0Other-1__S001\0")
