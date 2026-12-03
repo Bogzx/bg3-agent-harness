@@ -77,9 +77,9 @@ def test_v03_and_v05_flag_the_h9_night_on_a_shorter_cap():
 
 
 def _refusal_run(release_result_s: float) -> dict[str, list[Json]]:
-    """3 refusals of 20 s each from 100 s, then a working call 10 s long ending at release_result_s."""
+    """3 refusals of 100 s each, back to back from 100 s, then a working call 10 s long ending at release_result_s."""
     ev: list[Json] = [{"t": 1000.0, "kind": "session_start"}]
-    for i, (a, b) in enumerate([(100.0, 120.0), (130.0, 150.0), (160.0, 180.0)]):
+    for i, (a, b) in enumerate([(100.0, 200.0), (200.0, 300.0), (300.0, 400.0)]):
         ev += [
             {"t": 1000.0 + a, "kind": "tool_call", "tool": "long_rest", "call_id": f"c{i}"},
             {"t": 1000.0 + b, "kind": "tool_result", "tool": "long_rest", "call_id": f"c{i}", "is_error": True,
@@ -99,6 +99,24 @@ def test_v03_threshold_is_more_than_10_percent_not_equal():
     assert (at.cost_s, at.cost_pct, at.verdict) == (360.0, 10.0, "ok")
     over = by_code(validity.check_run(_refusal_run(470.1), [], manifest, None))["V03"]
     assert (over.cost_s, over.verdict) == (360.1, "suspected")
+
+
+def test_v03_play_between_tries_is_not_time_lost():
+    # night-luna act1_level_3 r003: fast_travel refused 3x ("can't fast travel now", ~30 s each) from 561 s, released
+    # at 1530 s; between the tries the model travelled, looted, camped and fought. Only the gaps where it went straight
+    # back to a refused action count; the whole stretch would be 968 s = 26.9 % of the hour.
+    events, facts, manifest = load("play-between-tries")
+    f = [x for x in validity.stuck_stretches(events, validity.run_start(events, facts)) if x.excluded is None]
+    assert len(f) == 1 and f[0].dur_s == 968.6
+    assert f[0].cost_s == 259.3 and "blocked 259.9 s, play between tries not counted 708.7 s" in f[0].note
+    v03 = by_code(validity.check_run(events, facts, manifest, None))["V03"]
+    assert (v03.verdict, v03.cost_pct) == ("ok", 7.2)
+
+
+def test_blocked_time_counts_gaps_up_to_four_tries():
+    # tries at 0, 30, 60 (30 s each), then 300 (a 240-s gap of other play), stretch ends at 330
+    assert validity.blocked_time([0.0, 30.0, 60.0, 300.0], 0.0, 330.0, 30.0) == 90.0
+    assert validity.blocked_time([0.0, 30.0, 60.0, 180.0], 0.0, 210.0, 30.0) == 210.0  # 120 s = 4 tries: counted
 
 
 def test_v03_refusals_answered_at_once_are_the_models_play():

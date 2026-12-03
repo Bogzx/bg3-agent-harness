@@ -22,12 +22,15 @@ are seconds from the run start (facts mark run_start, else the first event).
   command name the model gave ui_action and wait_for's own timeout are the model's. Cost = the call's duration.
 - V03 `stuck_stretches`: the same refusal of the same tool at least STUCK_MIN_REPEATS times in a row (other tools may
   run in between); the stretch runs from the first refused call to the release (the next result of that tool with
-  another outcome), else to the last refusal. Net cost = stretch minus the median duration of that tool's successful
-  calls in the run (0 if none). Open at the run's end: no release and the refusal is the run's last tool result.
+  another outcome), else to the last refusal. Net cost = the blocked time (below) minus the median duration of that
+  tool's successful calls in the run (0 if none). Open at the run's end: no release and the refusal is the run's last tool result.
   Only refusals that took time count (median refused call >= STUCK_ACTED_S): the harness performed the action in the
   game and the game did not do it. A refusal answered at once is the harness checking a precondition and telling the
   model why ("no walkable path", "beyond movement"): repeating it is the model's play; such stretches are listed as
-  excluded. (A harness bug that refuses at once and wrongly is not caught here.)
+  excluded. (A harness bug that refuses at once and wrongly is not caught here.) Only the time the agent was
+  blocked counts: the gaps between consecutive slow refused tries (of any tool, so alternating between two refused
+  actions is one block) up to RETRY_GAP_TRIES x the time one try takes. A longer gap is the agent playing on between
+  tries (it fought, travelled, talked, then came back), and that play is not time lost.
 - V04 `pauses`: game pauses in facts: wall time passes between two fact records while the mod's game clock `gt`
   stands still. They cost their length. (A recorder stop costs the play nothing: the game and the agent go on, only
   the video has a gap; it needs the raw recording index, which the summary schema does not carry yet.)
@@ -59,6 +62,7 @@ CHECKS = ("V01", "V02", "V03", "V04", "V05")
 HANG_S = 120.0
 STUCK_MIN_REPEATS = 3
 STUCK_ACTED_S = 10.0
+RETRY_GAP_TRIES = 4.0
 DOWNED_WINDOW_S = 30.0
 EXCLUDE_LOOKBACK_S = 120.0
 EXCLUDE_LOOKAHEAD_S = 60.0
@@ -350,6 +354,7 @@ def stuck_stretches(events: Mapping[str, Sequence[Json]], start: float) -> list[
     """V03 core."""
     calls = [c for c in pair_calls(events) if c.result is not None]
     last_result = max(calls, key=lambda c: c.t1 or 0.0) if calls else None
+    slow_tries = sorted(c.t0 for c in calls if c.refused and c.dur >= STUCK_ACTED_S)
     out: list[Finding] = []
     by_tool: dict[str, list[Call]] = {}
     for c in calls:
@@ -379,19 +384,29 @@ def stuck_stretches(events: Mapping[str, Sequence[Json]], start: float) -> list[
                                          + last.result.first_line()),
                 )  # fmt: skip
                 refused_s = statistics.median(c.dur for c in run)
+                blocked = blocked_time(slow_tries, run[0].t0, last.t1, refused_s)
                 note = (f"{tool} refused {len(run)}x from {run[0].t0 - start:.1f} s to {last.t1 - start:.1f} s"
                         + (f" (released by {tool})" if release else " (no release)")
-                        + f"; each refusal took {refused_s:.1f} s (median), a working {tool} {normal:.1f} s")  # fmt: skip
+                        + f"; each refusal took {refused_s:.1f} s (median), a working {tool} {normal:.1f} s; "
+                        + f"blocked {blocked:.1f} s, play between tries not counted {dur - blocked:.1f} s")  # fmt: skip
                 quick = None
                 if refused_s < STUCK_ACTED_S:
                     quick = (f"{tool} refused at once ({refused_s:.1f} s median, under {STUCK_ACTED_S:g} s): the "
                              "harness checked and said why; repeating it is the model's choice")  # fmt: skip
                 out.append(Finding("same_refusal_repeated", round(run[0].t0 - start, 1), round(dur, 1),
-                                   round(max(0.0, dur - normal), 1), ev, note, excluded=quick,
+                                   round(max(0.0, blocked - normal), 1), ev, note, excluded=quick,
                                    open_at_end=release is None and last is last_result))  # fmt: skip
             i = j + 1
     out.sort(key=lambda f: f.at_s)
     return out
+
+
+def blocked_time(tries: Sequence[float], t0: float, t1: float, try_s: float) -> float:
+    """The part of [t0, t1] the agent spent stuck: the gaps between consecutive slow refused tries (any tool; the
+    last one runs to t1) that are at most RETRY_GAP_TRIES x one try long. A longer gap is ordinary play between tries
+    (the agent did other things and came back much later) and is not counted."""
+    pts = sorted({t0, *(t for t in tries if t0 < t < t1)}) + [t1]
+    return sum(b - a for a, b in itertools.pairwise(pts) if b - a <= RETRY_GAP_TRIES * try_s)
 
 
 # ---- V04 pauses ---------------------------------------------------------------------------------------------------
