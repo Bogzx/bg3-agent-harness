@@ -86,3 +86,19 @@ def test_shared_names_pinned_versions_that_share_a_digest():
     pins, shared = suite.load_pins(), suite.load_shared()
     for new, old in shared.items():
         assert new != old and set(pins[new]) & set(pins[old]), (new, old)
+
+
+def test_code_exceptions_name_a_pinned_version_a_code_sha1_and_why(tmp_path):
+    """suite.json `code`: per suite version, the code_sha1s its runs may cite besides its release's code pin, each with
+    the exception (bench-v0.11: W, the dev1 replays of 2026-11-21, owner)."""
+    data = json.loads(suite.PINS.read_text(encoding="utf-8"))
+    for version in data.get("code", {}):
+        assert version in data["versions"], version
+        assert suite.code_exceptions(version)
+    path = tmp_path / "suite.json"
+    path.write_text(json.dumps({"versions": {}, "code": {"bench-v9.9": {"d" * 40: "why"}}}))
+    assert suite.code_exceptions("bench-v9.9", path) == {"d" * 40: "why"}
+    assert suite.code_exceptions("bench-v9.8", path) == {}
+    path.write_text(json.dumps({"versions": {}, "code": {"bench-v9.9": {"d" * 40: ""}}}))
+    with pytest.raises(ValueError, match="no exception"):
+        suite.code_exceptions("bench-v9.9", path)

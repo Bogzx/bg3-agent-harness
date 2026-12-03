@@ -7,7 +7,12 @@ accumulate. The party is wiped when every real member is down or dead, or when t
 (a `game_over` event: the prologue ends there with "Us" still standing) until a game is loaded again (a load mark). Each won combat keeps the names of the characters outside the party who died in it (`won_kills`, for a
 goal's combats_won enemy): from a `kill` event (KilledBy, before the combat ends) or a `died` one (Died, after the
 dying animation: the last kill's comes after combat_ended), during the combat or at the instant it ended (one poll's
-diff writes combat_ended before its deaths). The avatar is a party member the snapshot flags `avatar` or the one
+diff writes combat_ended before its deaths), or after it ended: within AFTER_COMBAT_S, before another combat starts,
+with the party not wiped. That is a target who surrendered, which ends the combat with them alive, executed in the
+dialogue that follows (owner 2026-11-18: a win; v0.11 windmill's Fezzerk died 5.1-18.6 s after the end). A combat
+the party left is not won (`left`, from `left_combats`: within LEFT_S of its end the party reached camp, or the fight
+started again; owner 2026-11-19: "fleeing = fail"); a fight that starts again within LEFT_S is the same fight and
+keeps its kills. The avatar is a party member the snapshot flags `avatar` or the one
 named by the settings mark's `avatar_name` (a save start's avatar, renamed to the scenario's character): the live
 snapshots' party rows (the mod's state.status) carry no avatar flag, so without the name every companions count
 included the avatar. `from_progress` turns an old `Sxxx.progress.jsonl` (bg3ai.progress) into v1 events so archived runs can
@@ -23,6 +28,15 @@ from pathlib import Path
 
 VERSION = 1
 KINDS = ("snapshot", "event", "mark")
+# A death this long after a won combat ended still counts for it (State._killed). v0.11: a surrendered Fezzerk died
+# 5.1-18.6 s after (one dialogue pick, then ~1.5 s); 1,299 dialogue picks took at most 31 s but one (127 s).
+AFTER_COMBAT_S = 60.0
+# A combat that ended without a wipe is left, not won, when within this many seconds of its end the party reaches camp
+# (BG3's Flee sends whoever flees there) or a combat starts again (the same fight, after the party hid or went
+# invisible). v0.11 Moonrise: camp 6.4, 7.6 and 12.1 s after the end, the fight again 5.8 s after; no won combat with a
+# goal enemy's death had either, in all of its facts after the end (6.5 s to 58 min of them).
+LEFT_S = 30.0
+CAMP = "Campsite"  # the area name of the party's camp in every act
 
 
 class FactsError(ValueError):
@@ -53,6 +67,40 @@ def load(path: str | Path) -> list[dict]:
         return check(json.loads(line) for line in f if line.strip())
 
 
+def _combat_now(r: dict, on: bool) -> bool:
+    """Whether a combat is on after record r (State's reading: snapshots' combat flag, combat_started/ended)."""
+    if r["kind"] == "snapshot":
+        return bool(r["combat"])
+    if r["kind"] == "event" and r["ev"] in ("combat_started", "combat_ended"):
+        return r["ev"] == "combat_started"
+    return on
+
+
+def _at_camp(r: dict) -> bool:
+    return (r["kind"] == "event" and r["ev"] == "area" and r["name"] == CAMP) or (
+        r["kind"] == "snapshot" and r.get("area") == CAMP
+    )
+
+
+def left_combats(records: Iterable[dict]) -> set[float]:
+    """The end times of the combats the party left rather than won: a record within LEFT_S after the end puts the
+    party at camp, or turns a combat on again. Pass the run's records (to its run_end): a record after them says
+    nothing about the run."""
+    recs = list(records)
+    out: set[float] = set()
+    on = False
+    for i, r in enumerate(recs):
+        was, on = on, _combat_now(r, on)
+        if was and not on:
+            for later in recs[i + 1 :]:
+                if later["t"] - r["t"] > LEFT_S:
+                    break
+                if _at_camp(later) or _combat_now(later, False):
+                    out.add(r["t"])
+                    break
+    return out
+
+
 @dataclass
 class Member:
     level: int | None = None
@@ -81,6 +129,8 @@ class State:
     game_end: bool = False
     game_over: bool = False  # the Game Over screen came up, and no game was loaded since
     avatar_name: str | None = None  # the settings mark's avatar_name
+    left: frozenset[float] = frozenset()  # end times of the combats the party left (left_combats)
+    left_last: bool = False  # the last combat to end was left: one starting within LEFT_S goes on with its kills
 
     def real_party(self) -> list[Member]:
         return [m for m in self.party.values() if not m.summon]
@@ -110,17 +160,24 @@ class State:
         if on and not self.combat:
             self.combats_started += 1
             self.wiped_this_combat = False
-            self.kills = set()
+            if not (self.left_last and self.ended_t is not None and t - self.ended_t <= LEFT_S):
+                self.kills = set()  # else the fight the party left goes on, and its kills with it
+            self.left_last = False
         elif not on and self.combat:
             self.ended_t = t
-            if not (self.wiped_this_combat or self.wiped()):
+            self.left_last = t in self.left
+            if not (self.left_last or self.wiped_this_combat or self.wiped()):
                 self.combats_won += 1
                 self.won_kills.append(self.kills)
         self.combat = on
 
     def _killed(self, name: str, t: float) -> None:
-        """A character outside the party died: it counts for the combat on, or the one that ended at this instant."""
-        if self.combat or t == self.ended_t:
+        """A character outside the party died: it counts for the combat on, the one that ended at this instant, or
+        the last combat when it was won (its kills are won_kills' last), ended at most AFTER_COMBAT_S ago and left
+        the party standing (no combat since: one would be on, or be the last)."""
+        last_won = bool(self.won_kills) and self.won_kills[-1] is self.kills
+        after = last_won and self.ended_t is not None and t - self.ended_t <= AFTER_COMBAT_S and not self.wiped()
+        if self.combat or t == self.ended_t or after:
             self.kills.add(name)
 
     def apply(self, r: dict) -> None:

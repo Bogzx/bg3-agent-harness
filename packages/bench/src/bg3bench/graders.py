@@ -36,7 +36,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 from typing import Any
 
-from bg3bench.facts import FactsError, State, check
+from bg3bench.facts import FactsError, State, check, left_combats
 from bg3bench.predicates import All, Any_, Leaf, Mode, Node, Not, parse
 
 CURVE_AT_S = (600, 1200, 1800)
@@ -190,7 +190,7 @@ def grade(
             raise ValueError("progress target must be > 0")
     start, end = _window(records)
     t0 = records[start]["t"]
-    state, ev = State(), _Eval(root)
+    state, ev = State(left=frozenset(left_combats(records[: end + 1]))), _Eval(root)
     for r in records[:start]:
         state.apply(r)
     passed, t_pass = False, None
