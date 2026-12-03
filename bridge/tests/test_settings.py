@@ -7,8 +7,9 @@ from __future__ import annotations
 
 import unittest
 from pathlib import Path
+from unittest import mock
 
-from bg3ai import settings
+from bg3ai import hostos, settings
 from bg3ai.game import POOL_MAX, Game
 from bg3ai.tools import core
 
@@ -21,7 +22,8 @@ def make(**env: str) -> settings.Settings:
 
 class FromEnv(unittest.TestCase):
     def test_defaults_under_the_repo_and_home(self):
-        s = make()
+        with mock.patch.object(hostos, "WINDOWS", False):  # Linux's profile dir (Windows: test_hostos)
+            s = make()
         self.assertEqual(s.runtime, REPO / "runtime")
         self.assertEqual(
             (s.play_dir, s.memory, s.knowledge), (REPO / "play", REPO / "play/memory", REPO / "play/knowledge")

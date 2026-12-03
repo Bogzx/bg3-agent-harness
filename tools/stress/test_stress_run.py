@@ -4,6 +4,7 @@ runners; run.py's offline modes (--plan, --record, --render, --check)."""
 from __future__ import annotations
 
 import json
+import sys
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -524,6 +525,7 @@ def test_a_probe_or_session_that_could_not_start_is_an_error(m):
 
 
 # ------------------------------------------------------------------------------------------------ run.py offline
+@pytest.mark.skipif(sys.platform == "win32", reason="stress_io locks with fcntl: a Linux stress tool, not ported")
 def test_cli_plan_record_render(tmp_path, capsys):
     rt, doc = tmp_path / "rt", tmp_path / "STRESS-TEST.md"
     base = ["--runtime", str(rt), "--doc", str(doc)]
@@ -550,6 +552,7 @@ def test_cli_plan_record_render(tmp_path, capsys):
     assert cli.main(["--check", *base]) == 0
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="stress_io locks with fcntl: a Linux stress tool, not ported")
 def test_runtime_holds_the_runs_files_and_the_machine_keeps_its_locks(tmp_path):
     # live6: --runtime runtime/stress-live6 moved game.lock there (a run elsewhere no longer excluded the default
     # one) and made the probe windows look for ramwatch.lock there (they started a second watchdog, which refused)

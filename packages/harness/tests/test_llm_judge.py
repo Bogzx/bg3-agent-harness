@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import subprocess
+import sys
 import tempfile
 import unittest
 from collections.abc import Mapping, Sequence
@@ -169,8 +170,8 @@ class Claude(unittest.TestCase):
         class Echo:
             model = "echo"
 
-            def command(self) -> list[str]:
-                return ["cat"]
+            def command(self) -> list[str]:  # cat, on every OS
+                return [sys.executable, "-c", "import sys; sys.stdout.write(sys.stdin.read())"]
 
             def parse(self, stdout: str) -> tuple[str, dict[str, Any]]:
                 return stdout, {}

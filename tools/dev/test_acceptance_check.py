@@ -47,6 +47,7 @@ def mutate(old: str, new: str) -> dict[str, str]:
 
 
 class TestCheck(unittest.TestCase):
+    @unittest.skipIf(sys.platform == "win32", "its Python check imports check_all, which locks with fcntl (Linux)")
     def test_current_file_clean(self):
         got = run(SRC)
         bad = {k: v for k, v in got.items() if v[0] == "FAIL"}

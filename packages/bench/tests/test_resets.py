@@ -8,6 +8,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -35,8 +36,9 @@ class KnowledgeLock(TmpDir):
         return k
 
     def modes(self, k: Path) -> dict:
-        return {str(p.relative_to(k)): p.stat().st_mode & 0o777 for p in k.rglob("*") if p.is_file()}
+        return {p.relative_to(k).as_posix(): p.stat().st_mode & 0o777 for p in k.rglob("*") if p.is_file()}
 
+    @unittest.skipIf(sys.platform == "win32", "POSIX modes (chmod on Windows sets the read-only flag only)")
     def test_lock_unlock_restores_modes(self):
         k, rec = self.tree(), self.tmp / "rt" / "lock.json"
         before = self.modes(k)
@@ -152,7 +154,7 @@ class StartHost(unittest.TestCase):
     def test_the_inspectors_host_uuid(self):
         run, calls = self.runner(out=json.dumps({"host_uuid": HOST, "findings": []}))
         self.assertEqual(R.start_host(Path("/store/x/S.lsv"), run=run), HOST)
-        self.assertEqual(calls[0][1:], [str(R.INSPECT), "/store/x/S.lsv", "--shallow"])
+        self.assertEqual(calls[0][1:], [str(R.INSPECT), str(Path("/store/x/S.lsv")), "--shallow"])
         self.assertTrue(R.INSPECT.is_file())
 
     def test_no_host_or_a_failed_inspector_is_refused(self):
@@ -233,14 +235,15 @@ class AgentEdits(TmpDir):
 
     def test_snapshot_of_no_tree_or_an_unreadable_file(self):
         self.assertEqual(R.snapshot_tree(self.tmp / "none"), {})
-        if not os.geteuid():
-            self.skipTest("root reads a mode-000 file")
+        if sys.platform == "win32" or not os.geteuid():
+            self.skipTest("root reads a mode-000 file (Windows: chmod can't hide one)")
         (self.tmp / "ok.md").write_text("ok")
         (self.tmp / "secret.md").write_text("x")
         (self.tmp / "secret.md").chmod(0)
         self.addCleanup((self.tmp / "secret.md").chmod, 0o644)
         self.assertEqual(R.snapshot_tree(self.tmp), {"ok.md": "ok"})
 
+    @unittest.skipIf(sys.platform == "win32", "POSIX modes (chmod on Windows sets the read-only flag only)")
     def test_unlock_skips_a_gone_file_and_a_bad_mode(self):
         k, rec = self.tmp / "knowledge", self.tmp / "lock.json"
         k.mkdir()

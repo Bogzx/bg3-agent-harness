@@ -18,6 +18,10 @@ from pathlib import Path
 
 import pytest
 
+pytestmark = pytest.mark.skipif(
+    sys.platform == "win32", reason="POSIX signals to the run host (os.kill SIGINT/SIGTERM)"
+)
+
 TESTS = Path(__file__).resolve().parent
 
 CHILD = r"""

@@ -335,7 +335,8 @@ class HandoffAndSaves(unittest.TestCase):
                     mock.patch.object(matrix_cli, "main", return_value=0) as main:
                 self.assertEqual(P.lcli.cmd_bench([cmd, "--matrix", "m.toml"]), 0)
             main.assert_called_once()
-            self.assertEqual(started, [] if cmd == "status" else ["lock", "skipper", "ramwatch"], cmd)
+            want = ["lock", "skipper"] + ([] if P.lcli.hostos.WINDOWS else ["ramwatch"])  # no ramwatch on Windows
+            self.assertEqual(started, [] if cmd == "status" else want, cmd)
 
     def test_play_commands_that_read_no_savetime_run_under_any_python(self):
         # app review of PR #30: `python3 runner/play.py stop` must still stop a runner started with uv run

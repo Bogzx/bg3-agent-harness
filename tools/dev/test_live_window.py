@@ -20,6 +20,9 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from unittest import mock
 
+if sys.platform == "win32":
+    raise unittest.SkipTest("live_window locks with fcntl: a Linux dev tool, not ported to Windows")
+
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import live_window as LW  # noqa: E402
 

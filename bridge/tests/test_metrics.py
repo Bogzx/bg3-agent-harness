@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -461,6 +462,7 @@ class Recording(unittest.TestCase):
         clock[0] += 61
         self.assertEqual(ms.tick()["hit_radius_fallbacks"], 2)
 
+    @unittest.skipIf(sys.platform == "win32", "the /proc reader (Linux); Windows: hostos.windows_processes, below")
     def test_rss_from_proc(self):
         import tempfile
         with tempfile.TemporaryDirectory() as d:

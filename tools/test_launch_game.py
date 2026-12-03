@@ -10,6 +10,7 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -28,6 +29,7 @@ CRASH = ["[ 1.000] WARNING: resolve: ecs::Foo not found in this build; what uses
 ]
 
 
+@unittest.skipIf(sys.platform == "win32", "launch_game.sh is the Linux launcher (Windows: bg3harness-winlaunch)")
 class LaunchGameTest(unittest.TestCase):
     def setUp(self):
         d = tempfile.TemporaryDirectory()

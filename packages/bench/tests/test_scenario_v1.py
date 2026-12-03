@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -243,7 +244,7 @@ class Checks(unittest.TestCase):
         (tmp / odd / "another.lsv").write_bytes(b"x")
         self.assertIsNone(R.save_digest(tmp, odd))  # ambiguous: two .lsv and none named after the label
         self.assertIsNone(R.save_lsv(tmp, "Claude-3__missing"))  # no such folder
-        if os.geteuid():  # root reads a mode-000 file
+        if sys.platform != "win32" and os.geteuid():  # root reads a mode-000 file (Windows: chmod can't hide it)
             lsv = tmp / START / f"{label}.lsv"
             lsv.chmod(0)
             self.assertIsNone(R.save_digest(tmp, START))

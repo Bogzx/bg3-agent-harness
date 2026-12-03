@@ -23,6 +23,7 @@ class SessionGuard(unittest.TestCase):
         p.write_text(json.dumps(kw))
         return p
 
+    @unittest.skipIf(sys.platform == "win32", "session_running looks the runner up in /proc (a Linux dev tool)")
     def test_running_session_refused(self):
         with tempfile.TemporaryDirectory() as d:
             p = self._status(d, runner_pid=os.getpid(), session="S020", session_ended=None, hard_stop=2e9)

@@ -158,7 +158,8 @@ class Register(unittest.TestCase):
     def test_command(self) -> None:
         cmd = mss.register_cmd(Path("/s/Tav-1__SCN-x"), Path("/store"), "x")
         self.assertEqual(cmd[:4], ["uv", "run", "--project", str(REPO / "packages" / "bench")])
-        self.assertEqual(cmd[4:], ["python", "-m", "bg3bench.authoring", "register", "/s/Tav-1__SCN-x", "/store", "x"])
+        s, store = str(Path("/s/Tav-1__SCN-x")), str(Path("/store"))  # backslashes on Windows
+        self.assertEqual(cmd[4:], ["python", "-m", "bg3bench.authoring", "register", s, store, "x"])
 
     def test_failure_is_refused(self) -> None:
         def run(cmd: list[str], **kw: Any) -> subprocess.CompletedProcess[str]:

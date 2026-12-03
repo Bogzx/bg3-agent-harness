@@ -9,7 +9,7 @@ from __future__ import annotations
 import unittest
 from unittest import mock
 
-from bg3ai import naming
+from bg3ai import hostos, naming
 from bg3ai.naming import NamingError, ensure_name, name_and_finish, probe_points
 
 
@@ -144,6 +144,9 @@ class FakeInput:
 class EnsureName(unittest.TestCase):
     def setUp(self):
         naming._last_at.clear()
+        p = mock.patch.object(hostos, "WINDOWS", False)  # the SendInput route (Windows answers boxes by key)
+        p.start()
+        self.addCleanup(p.stop)
 
     def test_already_named(self):
         page = FakePage(text="Claude", lazy_box=0)
@@ -237,6 +240,9 @@ class StateWaits(unittest.TestCase):
 
     def setUp(self):
         naming._last_at.clear()
+        p = mock.patch.object(hostos, "WINDOWS", False)  # the SendInput route (Windows answers boxes by key)
+        p.start()
+        self.addCleanup(p.stop)
 
     def test_predicted_point_no_centring_walk(self):
         # live 2026-10-08: the box was at 960,891 on 1920x1080, exactly probe_points' first point
@@ -346,6 +352,9 @@ class StateWaits(unittest.TestCase):
 class ResetTutorials(unittest.TestCase):
     def setUp(self):
         naming._last_at.clear()
+        p = mock.patch.object(hostos, "WINDOWS", False)  # the SendInput route (Windows answers boxes by key)
+        p.start()
+        self.addCleanup(p.stop)
 
     def test_popup_over_the_naming_page_is_dismissed_first(self):
         page = FakePage(popup=True)
