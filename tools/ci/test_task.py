@@ -15,6 +15,7 @@ CI_YML = task.ROOT / ".github/workflows/ci.yml"
 CI_ONLY = {
     "lint": set[str](),
     "test": set[str](),
+    "windows": set[str](),
     "e2e": {
         # writes the Playwright version to $GITHUB_OUTPUT for the browser cache key
         'echo "version=$(uv run python -c \'from importlib.metadata import version; print(version("playwright"))\')"'
@@ -98,7 +99,7 @@ def test_every_ci_job_has_a_task(ci: dict[str, list[tuple[str, str]]]) -> None:
 
 
 @pytest.mark.integration
-@pytest.mark.parametrize("name", ["check", "test", "lua"])
+@pytest.mark.parametrize("name", ["check", "test", "lua", "windows"])
 def test_task_runs_exactly_the_ci_jobs_commands(ci: dict[str, list[tuple[str, str]]], name: str) -> None:
     job = task.CI_JOB[name]
     ahead = [(".", tuple(shlex.split(cmd))) for cmd in AHEAD_OF_CI.get(job, ())]
@@ -239,7 +240,7 @@ def test_all_passing_exits_zero_without_a_summary_for_one_task(tmp_path: Path) -
 
 @pytest.mark.unit
 def test_ci_expands_to_every_task_in_ci_order() -> None:
-    assert task.expand(["ci"]) == ["check", "test", "e2e", "lua", "ts"]
+    assert task.expand(["ci"]) == ["check", "test", "e2e", "lua", "ts", "windows"]
     assert task.expand(["lua", "check", "lua"]) == ["lua", "check"]
 
 

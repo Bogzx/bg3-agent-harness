@@ -45,6 +45,8 @@ jobs:
         run: uv run python tools/ci/test_boundaries.py
       - name: 1000-line cap
         run: uv run python tools/ci/line_cap.py
+      - name: Portability lint (pyright as Windows vs as Linux, tools/ci/windows_lint_allowlist.txt)
+        run: uv run python tools/ci/windows_lint.py
 
   test:
     name: pytest (offline)
@@ -168,3 +170,23 @@ jobs:
             fi
           done
           exit $fail
+
+  windows:
+    # The Python side on Windows (the game runs there with bg3se): the packages install, every module imports, and a
+    # named subset of the offline tests passes. The subset grows as modules are ported (bg3ai.hostos).
+    name: Windows (imports + portable tests)
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      PYTHONUTF8: "1" # tests read UTF-8 fixtures with read_text(); Windows' default would be cp1252
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+      - run: uv sync --locked
+      - name: The MCP server, the runner host, the bench and the app import
+        run: uv run python -c "import bg3ai.server, bg3harness.runner.run_host, bg3bench.matrix, bg3play.server"
+      - name: pytest (portable subset)
+        run: uv run pytest -m "not live and not e2e" tools/ci/test_portable_imports.py tools/ci/test_windows_lint.py bridge/tests/test_hostos.py bridge/tests/test_bg3se_profile.py bridge/tests/test_luadebug_bg3se.py packages/bench/tests/test_predicates.py packages/bench/tests/test_luck.py packages/bench/tests/test_rank_ranges.py packages/bench/tests/test_graders.py
