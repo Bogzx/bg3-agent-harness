@@ -32,6 +32,7 @@ from bg3harness.runner import state as rstate
 import legacy_playthrough as lpt
 from bg3play.runner import session_side
 from bg3harness.game import io as G
+from bg3ai import hostos
 
 G_FUNCS = {n for n, v in vars(G).items() if callable(v) and getattr(v, "__module__", None) == G.__name__
            and not isinstance(v, type)}
@@ -476,6 +477,19 @@ class SelfRestart(unittest.TestCase):
             self.assertIn(f, r.code_watch.hashes)            # and don't retry until it changes again
             r.event.assert_called_once()
             self.assertIn("SyntaxError", r.event.call_args.kwargs["error"])
+
+    def test_windows_keeps_the_loaded_code(self):
+        """os.execv on Windows is a new process: the handover and the lock wouldn't carry over, so no self-restart."""
+        f = Path(P.__file__).resolve()
+        logs = []
+        r = self._runner([f])
+        with mock.patch.object(renv, "log", logs.append), mock.patch.object(rcode, "tree_hashes", return_value={}), \
+                mock.patch.object(hostos, "WINDOWS", True), mock.patch.object(rcode.subprocess, "run") as run:
+            r.code_update_check()                             # no RestartRunner
+        run.assert_not_called()                               # not even the import check
+        self.assertTrue(any("restarts itself only on Linux" in m for m in logs))
+        self.assertIn(f, r.code_watch.hashes)                 # said once, not before every session
+        self.assertEqual(r.event.call_args.args[0], "runner_restart_skipped")
 
     def test_handover_data_roundtrip(self):
         r = self._runner([])
