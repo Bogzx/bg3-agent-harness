@@ -722,7 +722,7 @@ _READ_FILE = "read_items.json"
 
 def _read_set() -> set:
     try:
-        return set(json.loads((core.MEMORY / _READ_FILE).read_text()))
+        return set(json.loads((core.MEMORY / _READ_FILE).read_text(encoding="utf-8")))
     except (OSError, ValueError, TypeError):
         return set()
 
@@ -781,7 +781,7 @@ def read_all(who: str | None = None, max_items: int = 6) -> str:
         lines.append(f"{h} {it.get('name')}: {txt}")
     try:
         core.MEMORY.mkdir(parents=True, exist_ok=True)
-        (core.MEMORY / _READ_FILE).write_text(json.dumps(sorted(seen)))
+        (core.MEMORY / _READ_FILE).write_text(json.dumps(sorted(seen)), encoding="utf-8")
     except OSError:
         pass
     left = [f"{core.H.get(it['uuid'])} {it.get('name')}" for it in items if it["uuid"] not in seen]

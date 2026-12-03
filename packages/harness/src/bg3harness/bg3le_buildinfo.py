@@ -40,7 +40,7 @@ def repo_patches(patches: Path = PATCHES) -> dict[str, str]:
 def problems(dist: Path = DIST, patches: Path = PATCHES) -> list[str]:
     """What makes the dist stale; [] when it was built with exactly patches/bg3le."""
     try:
-        text = (dist / "BUILDINFO").read_text()
+        text = (dist / "BUILDINFO").read_text(encoding="utf-8")
     except OSError:
         return [f"no {dist / 'BUILDINFO'} (not built by {REBUILD})"]
     have, want = built_patches(text), repo_patches(patches)

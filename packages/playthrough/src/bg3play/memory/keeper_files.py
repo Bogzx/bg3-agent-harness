@@ -265,7 +265,8 @@ def save_pending(state_dir: Path, mem: Path, sid: str, snap: dict[str, bytes]) -
                 "t": round(time.time(), 1),
                 "files": {k: base64.b64encode(v).decode() for k, v in snap.items()},
             }
-        )
+        ),
+        encoding="utf-8",
     )
     return p
 
@@ -273,7 +274,7 @@ def save_pending(state_dir: Path, mem: Path, sid: str, snap: dict[str, bytes]) -
 def note_pgid(pending: Path | None, pgid: int) -> None:
     if pending is not None:
         with contextlib.suppress(OSError):
-            Path(f"{pending}.pgid").write_text(str(pgid))
+            Path(f"{pending}.pgid").write_text(str(pgid), encoding="utf-8")
 
 
 def clear_pending(pending: Path | None) -> None:
@@ -291,11 +292,11 @@ def recover(mem: Path, state_dir: Path) -> str | None:
         return None
     try:
         try:
-            pgid = int(Path(f"{p}.pgid").read_text().strip())
+            pgid = int(Path(f"{p}.pgid").read_text(encoding="utf-8").strip())
             os.killpg(pgid, signal.SIGKILL)
         except (OSError, ValueError):
             pass
-        d = json.loads(p.read_text())
+        d = json.loads(p.read_text(encoding="utf-8"))
         sid = d.get("sid") or "?"
         if Path(d.get("mem") or "") != mem.resolve():
             clear_pending(p)

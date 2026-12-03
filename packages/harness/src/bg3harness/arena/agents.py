@@ -144,7 +144,7 @@ class AgentProcess:
             resume=resume,
             side=side,
         )
-        self.raw_f = open(f"{stem}.jsonl", "a")  # noqa: SIM115 - open for the whole process
+        self.raw_f = open(f"{stem}.jsonl", "a", encoding="utf-8")  # noqa: SIM115 - open for the whole process
         self.started = clock()
         self.proc = subprocess.Popen(
             cmd,

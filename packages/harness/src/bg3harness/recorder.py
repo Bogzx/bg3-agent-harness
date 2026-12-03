@@ -100,7 +100,7 @@ def machine_encoder(env: Mapping[str, str], home: Path | None = None) -> tuple[s
         return encoder, ENCODER_ENV
     path = encoder_file(env, home)
     try:
-        return path.read_text().strip() or None, str(path)
+        return path.read_text(encoding="utf-8").strip() or None, str(path)
     except FileNotFoundError:
         return None, str(path)
 
@@ -348,7 +348,11 @@ def game_running(proc: Path = Path("/proc")) -> bool:
     try:
         for d in proc.iterdir():
             try:
-                if d.name.isdigit() and d.stat().st_uid == me and (d / "comm").read_text().strip() == GAME_COMM:
+                if (
+                    d.name.isdigit()
+                    and d.stat().st_uid == me
+                    and (d / "comm").read_text(encoding="utf-8").strip() == GAME_COMM
+                ):
                     return True
             except OSError:
                 continue
@@ -460,7 +464,7 @@ def resource_guard(
         on = held[0] is not None
         floor = limits.min_avail_mb + (limits.resume_ram_mb if on else 0)
         try:
-            avail = mem_available_mb(meminfo.read_text())
+            avail = mem_available_mb(meminfo.read_text(encoding="utf-8"))
         except OSError:
             avail = None
         if avail is not None and avail < floor:
@@ -533,7 +537,7 @@ class Recorder:
     def __post_init__(self) -> None:
         self.out.mkdir(parents=True, exist_ok=True)
         try:
-            idx = json.loads((self.out / "index.json").read_text())
+            idx = json.loads((self.out / "index.json").read_text(encoding="utf-8"))
             self.segments = [s for s in idx.get("segments", []) if (self.out / s["file"]).exists()]
             self.events = [e for e in idx.get("events", []) if is_obj(e)]
         except (OSError, ValueError, KeyError, TypeError, AttributeError):
@@ -646,7 +650,7 @@ class Recorder:
         if run is None:
             return
         try:
-            listed = parse_segment_list((self.out / f"{run.prefix}.csv").read_text())
+            listed = parse_segment_list((self.out / f"{run.prefix}.csv").read_text(encoding="utf-8"))
         except OSError:
             listed = []
         files = [f.name for f in self.out.glob(f"{run.prefix}-*.mp4")]
@@ -684,7 +688,10 @@ class Recorder:
 
     def _write_index(self) -> None:
         tmp = self.out / "index.json.tmp"
-        tmp.write_text(json.dumps({"v": INDEX_VERSION, "segments": self.segments, "events": self.events}, indent=1))
+        tmp.write_text(
+            json.dumps({"v": INDEX_VERSION, "segments": self.segments, "events": self.events}, indent=1),
+            encoding="utf-8",
+        )
         tmp.replace(self.out / "index.json")
 
     def state(self) -> dict[str, Any]:
@@ -711,7 +718,7 @@ class Recorder:
 def read_index(out_dir: Path) -> list[dict[str, Any]]:
     """The recorded segments (index.json) whose files still exist, oldest first."""
     try:
-        idx = json.loads((out_dir / "index.json").read_text())
+        idx = json.loads((out_dir / "index.json").read_text(encoding="utf-8"))
         segs = [s for s in idx.get("segments", []) if is_obj(s) and (out_dir / str(s.get("file"))).exists()]
     except (OSError, ValueError, AttributeError):
         return []

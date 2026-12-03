@@ -168,11 +168,11 @@ class AgentSide:
             return rstate.SessionResult(sid, claude_session, 0, "dry_run", start, start, model=model, effort=effort)
         agent_group.reap_leftover(renv.RUNTIME / agent_group.FILE, renv.log)  # never two agents on one game
 
-        jsonl = open(f"{base}.jsonl", "a")
+        jsonl = open(f"{base}.jsonl", "a", encoding="utf-8")
         evlog = self.events_log = events.EventLog(Path(f"{base}.events.jsonl"))
         evlog.harness("session_start", session=sid + tag, client=client.name, model=model, effort=effort,
                       conversation=claude_session, resume=resume, deadline=deadline, hard_stop=hard_stop)
-        human = open(f"{base}.log", "a", buffering=1)
+        human = open(f"{base}.log", "a", encoding="utf-8", buffering=1)
         human.write(f"===== {sid}{tag} {datetime.now():%Y-%m-%d %H:%M:%S} {client.name} session "
                     f"{claude_session or '(new)'}\n")
         human.write("[prompt] " + rpolicy._short(prompt, 4000) + "\n")

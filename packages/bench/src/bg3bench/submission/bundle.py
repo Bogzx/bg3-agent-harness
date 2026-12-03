@@ -74,4 +74,4 @@ def run_hash(files: Mapping[str, bytes]) -> str:
 
 
 def schema() -> dict[str, Any]:
-    return json.loads(SCHEMA_PATH.read_text())
+    return json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))

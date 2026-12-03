@@ -376,7 +376,7 @@ class StreamTiming:
         self.records.extend(recs)
         if self.path:
             try:
-                with open(self.path, "a") as f:
+                with open(self.path, "a", encoding="utf-8") as f:
                     for r in recs:
                         f.write(json.dumps(r, separators=(",", ":")) + "\n")
             except OSError:
@@ -439,7 +439,7 @@ def read_jsonl(path: Path | None) -> list[dict]:
         return []
     out = []
     try:
-        with open(path) as f:
+        with open(path, encoding="utf-8") as f:
             for line in f:
                 try:
                     v = json.loads(line)
@@ -803,7 +803,7 @@ def summarize_files(metrics_path: Path | None, turns_path: Path | None,
 
 
 def write_summary(summary: dict, out_path: Path, history_path: Path | None, session: str) -> None:
-    out_path.write_text(json.dumps(dict(summary, session=session), indent=1))
+    out_path.write_text(json.dumps(dict(summary, session=session), indent=1), encoding="utf-8")
     if history_path:
         t = summary.get("targets", {})
         row = {"session": session, "start": summary.get("start"), "minutes": summary.get("minutes"),
@@ -825,7 +825,7 @@ def write_summary(summary: dict, out_path: Path, history_path: Path | None, sess
                "reads_pm": (summary.get("rates") or {}).get("reads_pm"),
                "actions_pm": (summary.get("rates") or {}).get("actions_pm"),
                "pass": {k: v.get("pass") for k, v in t.items()}}
-        with open(history_path, "a") as f:
+        with open(history_path, "a", encoding="utf-8") as f:
             f.write(json.dumps(row, separators=(",", ":")) + "\n")
 
 

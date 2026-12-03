@@ -282,7 +282,7 @@ def _log_hotbar(spell: str, res: Any) -> None:
     watch read it, the agent never does."""
     try:
         core.RUNTIME.mkdir(parents=True, exist_ok=True)  # a new runtime dir (core._log's)
-        with open(core.RUNTIME / "hotbar_cast.jsonl", "a") as f:
+        with open(core.RUNTIME / "hotbar_cast.jsonl", "a", encoding="utf-8") as f:
             f.write(json.dumps({"t": round(time.time(), 1), "spell": spell, **res.as_dict()}, default=str) + "\n")
     except (OSError, AttributeError):
         pass
@@ -729,7 +729,7 @@ def end_combat_report(what_worked: str, what_to_change: str, next_goal: str) -> 
     t0 = time.monotonic()
     path = session._session_log()
     if path:
-        with open(path, "a") as f:
+        with open(path, "a", encoding="utf-8") as f:
             f.write(f"- {time.strftime('%H:%M')} COMBAT REPORT worked: {what_worked} | change: {what_to_change} | next: {next_goal}\n")
     return reporting._finish("end_combat_report", {}, f"Logged to {path.name if path else '(no session log)'}.", t0)
 

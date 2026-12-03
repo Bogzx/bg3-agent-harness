@@ -135,7 +135,7 @@ def bare_tool(name: str) -> str:
 
 def bg3_server(path: Path = MCP_CONFIG) -> dict[str, Any]:
     """The bg3 stdio server of play/.mcp.json (the one claude gets), for clients that take their own config."""
-    return json.loads(path.read_text())["mcpServers"]["bg3"]
+    return json.loads(path.read_text(encoding="utf-8"))["mcpServers"]["bg3"]
 
 
 def http_server(url: str, timeout: int = 110_000) -> dict[str, Any]:
@@ -537,7 +537,7 @@ class GeminiClient:
         settings = {"mcpServers": {"bg3": bg3}, "tools": {"exclude": list(GEMINI_BUILTIN_TOOLS)}}
         path = self.settings_path(req)
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(settings, indent=1) + "\n")
+        path.write_text(json.dumps(settings, indent=1) + "\n", encoding="utf-8")
         return [path]
 
     def env(self, req: Request) -> dict:
@@ -609,7 +609,7 @@ def play_settings(path: Path = PLAY_DIR / ".claude" / "settings.json") -> dict[s
     """play/.claude/settings.json (allow mcp__bg3__*, deny every built-in tool) as a --settings JSON: every play
     claude gets it this way, in play/ (untrusted, its project allow doesn't apply) or where play/ isn't its project
     (the container sandbox)."""
-    raw = json.loads(path.read_text())
+    raw = json.loads(path.read_text(encoding="utf-8"))
     raw.pop("$schema", None)
     return raw
 

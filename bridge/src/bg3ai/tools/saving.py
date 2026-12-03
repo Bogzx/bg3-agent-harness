@@ -58,7 +58,7 @@ def _recorded_saves() -> set[str]:
     """Folders this playthrough's save_game wrote (quicksaves and saves under the game's default name included)."""
     f = _save_record()
     try:
-        return set(f.read_text().split("\n")) - {""} if f is not None else set()
+        return set(f.read_text(encoding="utf-8").split("\n")) - {""} if f is not None else set()
     except OSError:
         return set()
 
@@ -175,12 +175,12 @@ def _can_save() -> tuple[bool, str]:
 def _save_log(rec: dict) -> None:
     try:
         core.RUNTIME.mkdir(parents=True, exist_ok=True)
-        with open(core.RUNTIME / "actions.jsonl", "a") as f:
+        with open(core.RUNTIME / "actions.jsonl", "a", encoding="utf-8") as f:
             f.write(json.dumps({"t": time.time(), "tool": "save_game.bg", **rec}) + "\n")
         folder, rf = rec.get("folder") or rec.get("stray"), _save_record()
         if folder and rf is not None:
             rf.parent.mkdir(parents=True, exist_ok=True)
-            with open(rf, "a") as f:
+            with open(rf, "a", encoding="utf-8") as f:
                 f.write(folder + "\n")
     except OSError:
         pass
@@ -252,7 +252,7 @@ def _game_process_alive(proc: Path = Path("/proc")) -> bool | None:
         for d in proc.iterdir():
             if d.name.isdigit():
                 try:
-                    if (d / "comm").read_text().strip() == "bg3" and \
+                    if (d / "comm").read_text(encoding="utf-8").strip() == "bg3" and \
                             (metrics.rss_mb(int(d.name), proc) or 0) >= GAME_ALIVE_MIN_MB:
                         return True
                 except OSError:
@@ -269,7 +269,7 @@ def _launch_save(proc: Path = Path("/proc")) -> str | None:
         for d in proc.iterdir():
             if d.name.isdigit():
                 try:
-                    if (d / "comm").read_text().strip() != "bg3" or \
+                    if (d / "comm").read_text(encoding="utf-8").strip() != "bg3" or \
                             (metrics.rss_mb(int(d.name), proc) or 0) < GAME_ALIVE_MIN_MB:
                         continue
                     args = (d / "cmdline").read_bytes().decode(errors="replace").split("\0")

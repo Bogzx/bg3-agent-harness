@@ -109,7 +109,7 @@ class GameSide:
 
     def choose_save(self) -> Save | None:
         handoff = self.mem / "HANDOFF.md"
-        text = handoff.read_text() if handoff.exists() else ""
+        text = handoff.read_text(encoding="utf-8") if handoff.exists() else ""
         saves = self.own_saves()
         save, why = pick_save_why(saves, parse_handoff_save(text), self.state["save_owner"], self.ours(),
                                   windows=self.play_windows(), handoff_session=self.handoff_session(text),
@@ -315,7 +315,7 @@ class GameSide:
         text = None
         if last:
             try:
-                text = (self.state.dir / f"{last['session']}.log").read_text(errors="replace")
+                text = (self.state.dir / f"{last['session']}.log").read_text(errors="replace", encoding="utf-8")
             except OSError:
                 text = None
         g = self.state["game"] or {}

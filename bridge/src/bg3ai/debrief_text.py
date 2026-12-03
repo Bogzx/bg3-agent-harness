@@ -342,7 +342,7 @@ def fight_note(rec: dict) -> str:
 
 def load_history(path: Path) -> list[dict]:
     try:
-        lines = path.read_text().splitlines()[-HISTORY_MAX:]
+        lines = path.read_text(encoding="utf-8").splitlines()[-HISTORY_MAX:]
     except OSError:
         return []
     out = []
@@ -359,7 +359,7 @@ def load_history(path: Path) -> list[dict]:
 def append(path: Path, rec: dict) -> None:
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
-        with path.open("a") as fh:
+        with path.open("a", encoding="utf-8") as fh:
             fh.write(json.dumps(rec, ensure_ascii=False) + "\n")
     except OSError:
         pass

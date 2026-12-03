@@ -119,7 +119,7 @@ def libraries(home: Path) -> list[Path]:
     flavour = PureWindowsPath if hostos.WINDOWS else PurePosixPath  # D:\SteamLibrary on Windows, /path here
     for vdf in vdf_files(home):
         try:
-            data = parse_vdf(vdf.read_text(errors="replace"))
+            data = parse_vdf(vdf.read_text(errors="replace", encoding="utf-8"))
         except OSError:
             continue
         folders = data.get("libraryfolders") or data.get("LibraryFolders") or {}
@@ -139,7 +139,7 @@ def libraries(home: Path) -> list[Path]:
 
 def installdir(manifest: Path) -> str | None:
     try:
-        return parse_vdf(manifest.read_text(errors="replace")).get("AppState", {}).get("installdir")
+        return parse_vdf(manifest.read_text(encoding="utf-8", errors="replace")).get("AppState", {}).get("installdir")
     except OSError:
         return None
 
@@ -179,7 +179,7 @@ def manifest(env: Mapping[str, str] = os.environ, home: Path | None = None) -> P
 
 def buildid(env: Mapping[str, str] = os.environ, home: Path | None = None) -> str:
     try:
-        return parse_vdf(manifest(env, home).read_text(errors="replace")).get("AppState", {}).get("buildid", "")
+        return parse_vdf(manifest(env, home).read_text(errors="replace", encoding="utf-8")).get("AppState", {}).get("buildid", "")
     except OSError:
         return ""
 
@@ -187,7 +187,7 @@ def buildid(env: Mapping[str, str] = os.environ, home: Path | None = None) -> st
 def depots(env: Mapping[str, str] = os.environ, home: Path | None = None) -> dict[str, str]:
     """{depot id: manifest id} of the installed build (docs/GAME-UPDATES.md records them per pinned build)."""
     try:
-        got = parse_vdf(manifest(env, home).read_text(errors="replace")).get("AppState", {}).get("InstalledDepots")
+        got = parse_vdf(manifest(env, home).read_text(errors="replace", encoding="utf-8")).get("AppState", {}).get("InstalledDepots")
     except OSError:
         return {}
     return {d: v.get("manifest", "") for d, v in got.items() if isinstance(v, dict)} if isinstance(got, dict) else {}
@@ -242,7 +242,7 @@ def steam_offline(home: Path | None = None) -> tuple[bool, str]:
     if log is None:
         return False, "no Steam logs/steamui_login.txt found"
     try:
-        lines = log.read_text(errors="replace").splitlines()
+        lines = log.read_text(errors="replace", encoding="utf-8").splitlines()
     except OSError as e:
         return False, f"can't read {log}: {e}"
     for line in reversed(lines):
@@ -279,7 +279,7 @@ def offline_required(home: Path | None = None) -> tuple[bool, str]:
     marker = offline_marker(home)
     if marker.is_file():
         try:
-            note = marker.read_text(errors="replace").strip().splitlines()
+            note = marker.read_text(errors="replace", encoding="utf-8").strip().splitlines()
         except OSError:
             note = []
         return True, f"{marker}" + (f" ({note[0][:200]})" if note else "")

@@ -159,7 +159,7 @@ def log(msg: str) -> None:
     print(line, flush=True)
     try:
         RUNTIME.mkdir(parents=True, exist_ok=True)
-        with open(RUNTIME / "runner.log", "a") as f:
+        with open(RUNTIME / "runner.log", "a", encoding="utf-8") as f:
             f.write(line + "\n")
     except OSError:
         pass

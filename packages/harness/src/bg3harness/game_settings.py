@@ -144,7 +144,7 @@ def profile_files(
     """The readers readout() takes, from the Larian profile folder and Steam's app manifest (tools/saves/lsf's
     attributes and tools/steam_paths's parse_vdf parse them)."""
     return {
-        "graphics": lambda: (profile_dir / "graphicSettings.lsx").read_text(errors="replace"),
+        "graphics": lambda: (profile_dir / "graphicSettings.lsx").read_text(errors="replace", encoding="utf-8"),
         "config": lambda: attributes((profile_dir / "PlayerProfiles" / "Public" / "config.lsf").read_bytes()),
-        "manifest": lambda: parse_vdf(manifest.read_text(errors="replace")),
+        "manifest": lambda: parse_vdf(manifest.read_text(encoding="utf-8", errors="replace")),
     }

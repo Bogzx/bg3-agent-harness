@@ -30,7 +30,7 @@ GOLDEN = REPO / "packages" / "harness" / "tests" / "fixtures" / "golden" / "brid
 
 
 def test_the_recorded_combat_text_reads_as_rows_and_the_turn_group():
-    text = GOLDEN.read_text().split("=== ")[1].split("\n", 1)[1].split("EVENTS")[0]
+    text = GOLDEN.read_text(encoding="utf-8").split("=== ")[1].split("\n", 1)[1].split("EVENTS")[0]
     view = sc.parse_combat(text)
     assert view is not None and view.turn_group == ["e1"]
     assert [(r.handle, r.name, r.relation, r.pos, r.standing) for r in view.rows] == [
@@ -306,7 +306,7 @@ def test_two_scripted_clients_play_a_match_to_its_end_through_their_bridges(tmp_
             home = {k: v for k, v in bridge_env(fake.port, tmp_path / s).items() if k.startswith("BG3")}
             server = {"type": "stdio", "command": sys.executable, "args": ["-m", "bg3ai.server"], "env": home}
             cfg = tmp_path / f"mcp-{s}.json"
-            cfg.write_text(json.dumps({"mcpServers": {"bg3": server}}))
+            cfg.write_text(json.dumps({"mcpServers": {"bg3": server}}), encoding="utf-8")
             env = alive.side_env(spec, s, None, out)
             side_clients[s] = SideClient(sc.ScriptedClient(cfg), "none", None, env)
         agents = LiveAgents(side_clients, out, dict(os.environ), spec.wall_cap_min)
@@ -316,7 +316,7 @@ def test_two_scripted_clients_play_a_match_to_its_end_through_their_bridges(tmp_
     assert not [e for e in arena_events(out) if e["ev"] == "arena_turn_forced"]
     assert outcome.cost("A") == 0 and outcome.cost("B") == 0
     for s in ("A", "B"):  # each side's events file, written from its client's stream
-        evs = [json.loads(x) for x in (out / f"{s}.events.jsonl").read_text().splitlines()]
+        evs = [json.loads(x) for x in (out / f"{s}.events.jsonl").read_text(encoding="utf-8").splitlines()]
         calls = [e for e in evs if e.get("kind") == "tool_call"]
         assert {c["tool"] for c in calls} >= {"wait_for", "get_combat_state", "end_turn"}
         assert any(e.get("kind") == "init" for e in evs)

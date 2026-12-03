@@ -171,7 +171,7 @@ def keeper_client(
     kw: dict[str, Any] = {"binary": binary} if binary else {}
     if name == "claude":
         cfg = Path(f"{log_base}.mcp.json")
-        cfg.write_text(json.dumps({"mcpServers": {"bg3": server}}, indent=1) + "\n")
+        cfg.write_text(json.dumps({"mcpServers": {"bg3": server}}, indent=1) + "\n", encoding="utf-8")
         return clients.ClaudeClient(mcp_config=cfg, settings={"permissions": {"allow": ["mcp__bg3__*"]}}, **kw)
     if name == "pi":
         if profile is None:
@@ -184,7 +184,7 @@ def _session_from_log(client: Any, log_path: Path) -> str | None:
     """The conversation id a client that doesn't take one up front (codex, gemini) printed in its init event."""
     sid: str | None = None
     try:
-        lines = log_path.read_text(errors="replace").splitlines()
+        lines = log_path.read_text(encoding="utf-8", errors="replace").splitlines()
     except OSError:
         return None
     for ln in lines:
@@ -319,7 +319,7 @@ def _run_claude(
     timeout (the keeper-mode MCP server is in that group too), once `stop` is set (as a timeout), or when `watch`
     (each stream line; the cost cap, keeper_spend.py) returns True."""
     env = keeper_env({**os.environ, "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1", **(extra_env or {})})
-    with open(log_path, "a") as out:
+    with open(log_path, "a", encoding="utf-8") as out:
         proc = subprocess.Popen(
             cmd,
             cwd=cwd,

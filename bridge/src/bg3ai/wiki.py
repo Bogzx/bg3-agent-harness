@@ -70,7 +70,7 @@ class _Client:
     def _throttle(self) -> None:
         """Wait until MIN_INTERVAL has passed since the last request by any process."""
         self.cache_dir.mkdir(parents=True, exist_ok=True)
-        with open(self.cache_dir / ".last_request", "a+") as f:
+        with open(self.cache_dir / ".last_request", "a+", encoding="utf-8") as f:
             hostos.lock(f)
             try:
                 f.seek(0)
@@ -271,7 +271,7 @@ class _Cache:
 
     def load(self, kind: str, *key) -> dict | None:
         try:
-            return json.loads(self._path(kind, *key).read_text())
+            return json.loads(self._path(kind, *key).read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return None
 
@@ -279,7 +279,7 @@ class _Cache:
         p = self._path(kind, *key)
         p.parent.mkdir(parents=True, exist_ok=True)
         tmp = p.with_suffix(f".{os.getpid()}.tmp")
-        tmp.write_text(json.dumps(value, ensure_ascii=False))
+        tmp.write_text(json.dumps(value, ensure_ascii=False), encoding="utf-8")
         tmp.replace(p)
 
 

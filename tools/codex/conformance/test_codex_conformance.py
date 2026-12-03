@@ -32,7 +32,7 @@ import stub_mcp  # noqa: E402
 
 BINARY = shutil.which("codex")
 VERSION = "codex-cli 0.157.1"  # the version CodexClient was written against
-TOOLS = json.loads((PI_CONF / "tools.json").read_text())
+TOOLS = json.loads((PI_CONF / "tools.json").read_text(encoding="utf-8"))
 NAMESPACE = "mcp__bg3"  # codex 0.157.1 offers MCP tools as one namespace tool per server
 # what else the model gets with CODEX_DISABLE: codex's MCP resource tools and request_user_input (exec mode answers
 # it with nothing); no shell, file, web or agent tool
@@ -64,15 +64,19 @@ class Conformance(unittest.TestCase):
         if self.stub:
             self.stub.kill()
             self.stub.wait()
-        (self.ws / "script.json").write_text(json.dumps(script))
+        (self.ws / "script.json").write_text(json.dumps(script), encoding="utf-8")
         port = self.ws / "port"
         port.unlink(missing_ok=True)
         args = [str(self.ws / "script.json"), str(self.ws / "llm.jsonl"), str(port)]
         self.stub = subprocess.Popen([sys.executable, str(HERE / "stub_responses.py"), *args])
-        wait_until(lambda: port.exists() and port.read_text(), "the stub model's port")
+        wait_until(lambda: port.exists() and port.read_text(encoding="utf-8"), "the stub model's port")
         env = {"STUB_MCP_LOG": str(self.ws / "mcp.jsonl"), "STUB_MCP_DELAY": "0"}
         server = {"command": sys.executable, "args": [str(PI_CONF / "stub_mcp.py")], "env": env}
-        stub = {"name": "stub", "base_url": f"http://127.0.0.1:{port.read_text()}/v1", "wire_api": "responses"}
+        stub = {
+            "name": "stub",
+            "base_url": f"http://127.0.0.1:{port.read_text(encoding='utf-8')}/v1",
+            "wire_api": "responses",
+        }
         extra = {"model_provider": "stub", "model_providers.stub": stub}
         return C.CodexClient(server=server, extra_config=extra, cwd=self.ws)
 
@@ -90,7 +94,7 @@ class Conformance(unittest.TestCase):
         return [e for line in p.stdout.splitlines() for e in client.parse(line)]
 
     def requests(self) -> list[dict]:
-        return [json.loads(x)["body"] for x in (self.ws / "llm.jsonl").read_text().splitlines()]
+        return [json.loads(x)["body"] for x in (self.ws / "llm.jsonl").read_text(encoding="utf-8").splitlines()]
 
     def test_version(self):
         out = subprocess.run([BINARY, "--version"], capture_output=True, text=True, timeout=30).stdout.strip()
@@ -109,7 +113,7 @@ class Conformance(unittest.TestCase):
         self.assertEqual((res.subtype, res.is_error, res.session_id), ("success", False, events[0].session_id))
         # two requests of 1000 input (400 cached) and 50 output each
         self.assertEqual(res.tokens, {"input": 1200, "output": 100, "cache_read": 800, "cache_write": 0})
-        mcp = [json.loads(x) for x in (self.ws / "mcp.jsonl").read_text().splitlines()]
+        mcp = [json.loads(x) for x in (self.ws / "mcp.jsonl").read_text(encoding="utf-8").splitlines()]
         self.assertEqual(
             [(r["tool"], r["args"]) for r in mcp if r["ev"] == "start"], [("get_status", call["arguments"])]
         )

@@ -64,7 +64,7 @@ def load_plans(text: str) -> dict[tuple[str, int], dict]:
 
 def plan_for(memory: Path, name: str, level: int) -> dict | None:
     try:
-        text = (Path(memory) / PLAN_FILE).read_text()
+        text = (Path(memory) / PLAN_FILE).read_text(encoding="utf-8")
     except OSError:
         return None
     plans = load_plans(text)
@@ -193,7 +193,7 @@ def composition_gaps(levels: list[dict]) -> list[str]:
 
 def hint_text(memory: Path, levels: list[dict]) -> str:
     try:
-        text = (Path(memory) / PLAN_FILE).read_text()
+        text = (Path(memory) / PLAN_FILE).read_text(encoding="utf-8")
     except OSError:
         text = ""
     plans = load_plans(text)
@@ -283,7 +283,7 @@ def _load_memo(path: Path | None) -> None:
     if path is None or _last_hit:
         return
     try:
-        data = json.loads(path.read_text())
+        data = json.loads(path.read_text(encoding="utf-8"))
         for k, v in data.items():
             if isinstance(v, list) and len(v) == 2:
                 _last_hit[k] = (float(v[0]), float(v[1]))
@@ -295,7 +295,7 @@ def _save_memo(path: Path | None) -> None:
     if path is None:
         return
     try:
-        path.write_text(json.dumps({k: list(v) for k, v in _last_hit.items()}))
+        path.write_text(json.dumps({k: list(v) for k, v in _last_hit.items()}), encoding="utf-8")
     except OSError:
         pass
 
