@@ -203,7 +203,7 @@ def test_play_args():
     a = legacy_cli.play_args(
         "python3", Path("/repo"), req(session={"minutes": 45}), config.Agent(client="claude", model="opus")
     )
-    assert a[:4] == ["python3", "/repo/runner/play.py", "run", "--playthrough"]
+    assert [a[0], Path(a[1]), *a[2:4]] == ["python3", Path("/repo/runner/play.py"), "run", "--playthrough"]
     s = " ".join(a)
     # the default effort is medium (user 2026-10-22: medium for all)
     assert "--hours 0.75 --session-minutes 45 --client claude --model opus" in s and "--effort medium" in s
@@ -300,7 +300,7 @@ def test_legacy_run_session_soft_stop(tmp_path: Path):
     stop.set()
     res = cli.run_session(req(), stop)
     assert res.session == "S002" and res.outcome == "stopped" and res.progress is False
-    assert spawned[0][1] == tmp_path / "repo" and spawned[0][0][1].endswith("runner/play.py")
+    assert spawned[0][1] == tmp_path / "repo" and Path(spawned[0][0][1]).parts[-2:] == ("runner", "play.py")
     assert spawned[0][2]["BG3AI_PROMPT_CONDITION"] == "rules+coaching"  # a playthrough's default condition
 
 

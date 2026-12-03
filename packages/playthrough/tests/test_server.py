@@ -1,5 +1,6 @@
 import http.client
 import json
+import sys
 import threading
 from collections.abc import Iterator
 from pathlib import Path
@@ -484,7 +485,9 @@ def test_the_session_runner_is_the_harness_unless_legacy_is_asked_for(tmp_path):
     assert runner.read_story is not None and runner.facts_for is not None  # the story poll and facts.jsonl
     # the app launches the game: GameController over AppHost (launch_game.sh in --repo, the mod snapshot in --runtime)
     assert isinstance(runner.game, LaunchedGame) and isinstance(runner.game.host, AppHost)
-    assert runner.game.host.launch_sh == tmp_path / "runner" / "launch_game.sh"
+    want = (Path(sys.executable).parent / "bg3harness-winlaunch.exe" if sys.platform == "win32"
+            else tmp_path / "runner" / "launch_game.sh")  # fmt: skip
+    assert runner.game.host.launch_sh == want
     assert runner.game.host.mod_live == tmp_path / "mod-live" and runner.game.ctl.host is runner.game.host
     runner, _ = session_runner(parser().parse_args([*base, "--attach"]))  # a game the user started: only read
     assert isinstance(runner, HarnessRunner) and isinstance(runner.game, AttachedGame)

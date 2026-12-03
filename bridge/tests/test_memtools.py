@@ -37,7 +37,7 @@ def make_tree(root: Path) -> tuple[Path, Path, Path]:
     NP.create_memory("run1", real)
     play = root / "play"
     play.mkdir()
-    (play / "memory").symlink_to("../playthroughs/run1/memory", target_is_directory=True)
+    NP.link_play_memory(play, real)  # a relative symlink; on Windows a junction (as a playthrough has it there)
     k = play / "knowledge"
     (k / "playbooks").mkdir(parents=True)
     (k / "playbooks" / "combat.md").write_text("# Combat\nFocus fire.\n")

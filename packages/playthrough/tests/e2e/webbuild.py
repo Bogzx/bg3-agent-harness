@@ -16,5 +16,5 @@ def build_problem(web: Path) -> str | None:
     files = [p for name in SOURCES for p in ([web / name] if (web / name).is_file() else (web / name).rglob("*"))]
     newest = max((p for p in files if p.is_file()), key=lambda p: p.stat().st_mtime, default=None)
     if newest is not None and newest.stat().st_mtime > built.stat().st_mtime:
-        return f"the built web app is older than {newest.relative_to(web)}: {FIX}"
+        return f"the built web app is older than {newest.relative_to(web).as_posix()}: {FIX}"
     return None

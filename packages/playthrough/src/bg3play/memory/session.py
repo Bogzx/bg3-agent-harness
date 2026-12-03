@@ -387,7 +387,7 @@ def log_header(n: int, started: str) -> str:
 def append_log(mem: Path, n: int, line: str) -> None:
     p = mem / "sessions" / f"{memlib.session_id(n)}.md"
     if p.exists():
-        with p.open("a", encoding="utf-8") as f:
+        with p.open("a", encoding="utf-8", newline="\n") as f:
             f.write(line.rstrip("\n") + "\n")
 
 
@@ -426,7 +426,7 @@ def start_session(mem: Path) -> tuple[bool, str]:
     (mem / "sessions").mkdir(exist_ok=True)
     started = now.isoformat(timespec="seconds")
     (mem / "sessions" / f"{memlib.session_id(n)}.md").write_text(
-        log_header(n, now.strftime("%Y-%m-%d %H:%M %z")), encoding="utf-8"
+        log_header(n, now.strftime("%Y-%m-%d %H:%M %z")), encoding="utf-8", newline="\n"
     )
     memlib.save_state(
         mem, {"current": n, "open": True, "started": started, "started_epoch": time.time(), "warned_epoch": None}

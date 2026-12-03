@@ -3,7 +3,13 @@ and the playthrough notes, the memory session's clock env and session.py answers
 mixins (memory_side, keeper_side, session_side, loop) run through runner/play.py's Runner in runner/test_*.py."""
 
 import json
+import subprocess
+import sys
+from pathlib import Path
+from typing import Any
 
+import pytest
+from bg3ai import hostos
 from bg3harness.runner import env as renv
 from bg3harness.runner import profile
 from bg3play import config
@@ -90,3 +96,23 @@ def test_the_apps_profile_migration_is_the_runners_parse():
     assert config.parse_profile_json(text) == profile.parse_profile(json.loads(text))
     assert config.parse_profile_json(text) == {"character": {"brief": "a dwarf cleric", "roleplay": "strict"}}
     assert profile.parse_profile({"character": "x"}) == {} and profile.parse_profile([1]) == {}
+
+
+def test_the_review_runs_without_nice_on_windows(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # Windows has no `nice`: the review failed to start ([WinError 2]) after every keeper pass there
+    seen: list[tuple[list[str], int]] = []
+
+    def run(cmd: list[str], **kw: Any) -> subprocess.CompletedProcess[str]:
+        seen.append((cmd, kw.get("creationflags", 0)))
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+
+    monkeypatch.setattr(keeper_side.subprocess, "run", run)
+    for windows in (True, False):
+        monkeypatch.setattr(hostos, "WINDOWS", windows)
+        assert (
+            keeper_side.write_review(tmp_path / "pt", "S001", tmp_path, lambda m: None)
+            == tmp_path / "pt" / "S001.review.md"
+        )
+    (win, win_flags), (lin, lin_flags) = seen
+    assert win[0] == sys.executable and win_flags == keeper_side.BELOW_NORMAL_PRIORITY_CLASS
+    assert lin[:4] == ["nice", "-n", "15", sys.executable] and lin_flags == 0
