@@ -154,6 +154,7 @@ class Steal(unittest.TestCase):
         self.closing = 0
         self.unread = 0  # listings after the open whose odds the game hadn't filled yet (live5 S3#0)
         self.stolen: set[str] = set()
+        self.by_key: dict | None = None  # bg3se: the mod's answer to the Enter-key steal (live 22:15)
         self.inp = FakeInput(over={(560, 651)})  # Steal under the seed (0.5604, 0.6519) of a 1000x1000 window
         test = self
 
@@ -175,8 +176,11 @@ class Steal(unittest.TestCase):
                     return JobResult("done", {"left": True})
                 if args.get("take"):
                     it = next(i for i in test.POCKETS["items"] if i["uuid"] == args["take"])
-                    if args.get("min_chance", 0) > it["chance"]:
-                        return JobResult("failed", {"item": it}, f"{it['name']}: below min_chance; nothing taken")
+                    if (args.get("min_chance") or 0) > it["chance"]:
+                        res = {"item": it, "steal_by_key": True} if test.by_key is not None else {"item": it}
+                        return JobResult("failed", res, f"{it['name']}: below min_chance; nothing taken")
+                    if test.by_key is not None:
+                        return JobResult("done", dict(test.by_key, item=it))
                     return JobResult("done", {"item": it, "pending": True})  # the dead press (live2)
                 if test.window != _u(30):
                     return JobResult("done", {"items": []})  # another NPC's empty window
@@ -248,6 +252,27 @@ class Steal(unittest.TestCase):
         self.assertEqual(self.inp.clicks(), [("click", 560, 651)])  # Steal clicked once, where it was hovered
         i_take = self.names().index("ui.pickpocket", 2)
         self.assertIn("ui.steal_probe", self.names()[i_take:])
+
+    def test_bg3se_steals_by_the_games_key_without_a_click(self):
+        self.by_key = {"success": True, "rolled": 16, "dc": 12, "chance": 54}
+        out = world_tools.pickpocket(self.npc, take=self.dagger)
+        self.assertIn("stole e2 Dagger 2g (54% chance, rolled 16 vs DC 12)", out)
+        self.assertEqual(self.inp.clicks(), [])
+        takes = [a for op, a in self.ops if op == "ui.pickpocket" and a.get("take")]
+        self.assertEqual([t["min_chance"] for t in takes], [world_tools.SELECT_ONLY, None])  # select, then the key
+        self.assertNotIn("ui.steal_probe", self.names())
+
+    def test_bg3se_window_closing_after_the_key_says_caught(self):
+        self.by_key = {"closed": True, "chance": 54}
+        out = world_tools.pickpocket(self.npc, take=self.dagger)
+        self.assertIn("CAUGHT? the pickpocket window closed right after Steal", out)
+        self.assertEqual(self.inp.clicks(), [])
+
+    def test_bg3se_min_chance_still_takes_nothing(self):
+        self.by_key = {"success": True}
+        out = world_tools.pickpocket(self.npc, take=self.dagger, min_chance=60)
+        self.assertIn("below min_chance 60; nothing taken", out)
+        self.assertEqual(len([a for op, a in self.ops if op == "ui.pickpocket" and a.get("take")]), 1)
 
     def test_min_chance_takes_nothing_and_never_clicks(self):
         out = world_tools.pickpocket(self.npc, take=self.dagger, min_chance=60)

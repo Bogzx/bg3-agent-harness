@@ -30,9 +30,11 @@ end
 local function get(o, k) return try(function() return o[k] end) end
 
 -- bg3le reads a dialog node through its base layout (no node polymorphism): the subclass fields (Roll,
--- JumpTarget, SourceNode) read through the same address as the subclass (probe 5's way).
+-- JumpTarget, SourceNode) read through the same address as the subclass (probe 5's way). bg3se has no
+-- Ext._Internal and pushes the node as its own subclass, so the node itself is read (UNVERIFIED live).
 local function typed(o, class)
     local I = Ext._Internal
+    if not (I and I.RawGetMetatable and I.PointedObject) then return o end
     local m = try(I.RawGetMetatable, o)
     local id = m and m.__bg3leIdentity
     if type(id) == "function" then id = try(id, o) end

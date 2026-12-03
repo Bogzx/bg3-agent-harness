@@ -396,6 +396,7 @@ def long_rest(confirm: bool = True, partial: bool = False) -> str:
 
     out = world_tools._box_act("long_rest", "ui.long_rest", args, wait_s=90)
     _rested()
+    out += _supplies_carried(reporting._batch.get("result"))
     if "rest screen didn't open" in out:
         flow = _rest_flow_answer(since=since_ms)
         if isinstance(flow, dict) and not flow.get("steps"):
@@ -415,6 +416,23 @@ def long_rest(confirm: bool = True, partial: bool = False) -> str:
             flow = core.game.try_rpc("camp.rest_flow", {"since_ms": since_ms()})
         out += "\n" + _rest_flow_hint(flow)
     return out
+
+
+def _supplies_carried(res: Any) -> str:
+    """On bg3se the mod selects the rest screen's supply rows itself (no Auto-Select there: select_via); when that
+    stops short, the screen's count is only what got selected (H9 rerun: "only 0/40" with 75 carried), so say what the
+    party has. Nothing on bg3le (no select_via)."""
+    if not (isinstance(res, dict) and res.get("select_via") and res.get("step") == "supplies"):
+        return ""
+    inv = core.game.try_rpc("state.inventory", {}) or {}
+    have, total = economy.supplies_text(inv), economy.total_supplies(inv)
+    if have is None or total is None:
+        return ""
+    used, need = res.get("supplies_used") or 0, res.get("supplies_required") or economy.SUPPLIES_FULL_REST
+    if total >= need > used:
+        return (f"\nThe party has {have}: enough for a full rest; only {used} of them are selected on the rest "
+                "screen, so this is not a lack of food.")
+    return f"\nThe party has {have}."
 
 
 LONG_REST_AT = [0.0]  # monotonic time of the last long rest (swap_party's post-rest settle)

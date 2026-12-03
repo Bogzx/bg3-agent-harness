@@ -18,6 +18,7 @@ local commands = {}
 local dialogue = nil    -- what UIState.dialogue returns
 local live = {}         -- named reads (UI.pick): ShowAnswers of the active dialogue, IsCurrentTurn/CanEndTurn
 printed = {}
+uiCalls = {}
 
 Ext = {
     Utils = {
@@ -39,6 +40,8 @@ BG3AI = {
         now_ms = function() return clock end,
         push = function(kind, data) events[#events + 1] = { kind = kind, data = data } return #events end,
         register = function(name, fn) ops[name] = fn end,
+        -- bg3le: at once (Shared/RPC.lua); the keys say the tick went through it (inside Defer on bg3se)
+        uiCall = function(key, f) uiCalls[key] = (uiCalls[key] or 0) + 1 return f() end,
     },
     UI = {
         contentRoot = function() return { cr = true } end,
@@ -439,6 +442,8 @@ K.noteSlow(80)
 check("slow tick: max + phase kept", K.slow and K.slow.n == 2 and K.slow.max == 120 and K.slow.phase == "widgets")
 check("slow tick: printed", #printed == 2 and printed[1]:find("120 ms in widgets", 1, true) ~= nil, printed[1])
 check("status carries slow", ops["autoskip.status"]({}).slow == K.slow)
+
+check("the Tick handler reads the UI through RPC.uiCall (Defer on bg3se)", uiCalls.autoskip and uiCalls.autoskip > 0)
 
 print(string.format("%d passed, %d failed", passed, failures))
 if failures > 0 then os.exit(1) end

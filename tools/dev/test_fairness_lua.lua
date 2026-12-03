@@ -255,5 +255,28 @@ test("route: a goal in range gets no floor heights either, nor does where you st
     eq(r.levels_goal, nil, "levels_goal"); eq(r.levels_here, nil, "levels_here")
 end)
 
+-- bg3se takes Ext.Require only while the mod loads; later it raises "called without a mod, but the current mod UUID
+-- is not known" (live 22:06, JournalMarkers). There the markers load with the module; bg3le keeps the lazy load.
+local function reloadRoute(se)
+    local loading, require0 = true, Ext.Require
+    Ext.Require = function(p)
+        if not loading and se then error("Ext.Require() called without a mod: the current mod UUID is not known") end
+        return require0(p)
+    end
+    BG3AI.Switches = se and { source = function() return "file" end } or nil
+    N.journalData = nil
+    dofile(LUA .. "/Server/NavigationRoute.lua")
+    loading = false
+    local loaded = N.journalData
+    Ext.Require, BG3AI.Switches = require0, nil
+    return loaded
+end
+test("bg3se: the objective markers load with the module", function()
+    eq(reloadRoute(true), MARKERS, "journal data at load")
+end)
+test("bg3le: the objective markers still load on first use", function()
+    eq(reloadRoute(false), nil, "nothing at load")
+end)
+
 print(string.format("%d/%d passed", count - failures, count))
 os.exit(failures == 0 and 0 or 1)

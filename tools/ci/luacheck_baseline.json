@@ -30,7 +30,7 @@
   "mod/Mods/BG3AI/ScriptExtender/Lua/Client/ServicesItems.lua": {
    "W211": 1,
    "W212": 2,
-   "W631": 12
+   "W631": 11
   },
   "mod/Mods/BG3AI/ScriptExtender/Lua/Client/ServicesRest.lua": {
    "W311": 1,
@@ -44,7 +44,7 @@
    "W631": 1
   },
   "mod/Mods/BG3AI/ScriptExtender/Lua/Client/UI.lua": {
-   "W631": 3
+   "W631": 2
   },
   "mod/Mods/BG3AI/ScriptExtender/Lua/Client/UIActions.lua": {
    "W421": 1,

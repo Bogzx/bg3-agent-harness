@@ -100,6 +100,25 @@ test("a Jump in the selection: one hop to the ActiveRoll it targets", function()
     eq(a.roll, "Deception"); eq(a.tags[1], "Paladin")
 end)
 
+-- bg3se: no Ext._Internal (no RawGetMetatable / PointedObject); its node proxies are their own subclass, so Roll,
+-- JumpTarget and SourceNode read on the node itself. The answers are the same as on bg3le.
+test("bg3se: no Ext._Internal, the subclass fields read on the node", function()
+    local saved = Ext._Internal
+    Ext._Internal = nil
+    local i, n = cage()
+    n.j = node("j", { ConstructorID = "Jump", JumpTarget = "r4" })
+    n.a = node("a", { ConstructorID = "Alias", SourceNode = "r3" })
+    i.NodeSelection[1], i.NodeSelection[2] = { Node = n.j }, { Node = n.a }
+    inst_of[P1] = i
+    local ok, r = pcall(op, {})
+    Ext._Internal = saved
+    if not ok then error(r) end
+    eq(r.why, nil)
+    eq(r.answers[1].roll, "Deception"); eq(r.answers[1].tags[1], "Paladin")
+    eq(r.answers[2].roll, "Persuasion"); eq(#r.answers[2].tags, 0)
+    eq(r.answers[4].roll, "Deception"); eq(r.answers[4].tags[1], "Paladin")
+end)
+
 test("an ability check (no skill) is labelled with the ability", function()
     local i, n = cage()
     n.r3.Roll = { Skill = "None", Ability = "Strength" }
