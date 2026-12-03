@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import io
 import json
+import re
 import tarfile
 from pathlib import Path
 
@@ -385,12 +386,12 @@ def test_fight_logs_are_packed_scrubbed_and_not_record_files(tmp_path):
     assert p.envelope["run_hash"] == plain["run_hash"]
 
 
-def samples(d: Path) -> None:
+def samples(d: Path, name: str = "S001.metrics.jsonl") -> None:
     """A play process's game samples (S*.metrics.jsonl, not packed): a fight with one party turn, 10.0-14.0 s."""
     rows = [{"type": "sample", "t": 1793000010.0 + i, "combat": True, "pturn": 10 <= 10 + i < 14} for i in range(8)] + [
         {"type": "tool", "tool": "get_status", "t0": 1793000011.0, "t1": 1793000011.1}
     ]
-    (d / "S001.metrics.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+    (d / name).write_text("".join(json.dumps(r) + "\n" for r in rows))
 
 
 def test_a_run_with_game_samples_is_packed_with_its_validity_summary_under_the_run_hash(tmp_path):
@@ -404,6 +405,19 @@ def test_a_run_with_game_samples_is_packed_with_its_validity_summary_under_the_r
     jsonschema.Draft202012Validator(json.loads((SCHEMA / "validity.v1.schema.json").read_text())).validate(doc)
     files = {n: (p.bundle_dir / n).read_bytes() for n in names}
     assert p.envelope["run_hash"] == bundle.run_hash(files) != bundle.run_hash(files | {"validity.json": b""})
+
+
+def test_pack_and_the_summary_read_the_same_metrics_files_resumed_sessions_too(tmp_path, monkeypatch):
+    """One pattern for both (review A4): a resumed session's samples (S001-r1) are read into the summary, and pack
+    decides with validity's own pattern (a stand-in pattern that matches nothing gives no validity.json)."""
+    d = run_dir(tmp_path)
+    samples(d, "S001-r1.metrics.jsonl")
+    p = do_pack(d, tmp_path / "out")
+    doc = json.loads((p.bundle_dir / "validity.json").read_bytes())
+    assert doc["party_turns"] and "S001-r1.metrics.jsonl" in doc["sources"]
+    monkeypatch.setattr(validity, "METRICS", re.compile(r"none\.metrics\.jsonl"))
+    p2 = do_pack(d, tmp_path / "out2")
+    assert "validity.json" not in [f["name"] for f in p2.envelope["files"]]
 
 
 def test_a_run_rendered_before_packing_keeps_the_run_hash_its_video_shows(tmp_path):

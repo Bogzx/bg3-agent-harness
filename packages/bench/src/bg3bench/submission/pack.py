@@ -97,14 +97,13 @@ def bundle_files(run_dir: Path) -> list[str]:
 
 
 VALIDITY = "validity.json"
-METRICS = re.compile(r"S\d{3,}(?:-[rc]\d+)?\.metrics\.jsonl")  # a play process's game samples (not packed)
 
 
 def validity_summary(run_dir: Path, files: Mapping[str, bytes]) -> bytes | None:
     """validity.json for the bundle (bg3bench.validity.summarize: the fights' party turns, from the game samples that
     aren't packed), or None: no samples, or a render.json already made for the run_hash without it (its video shows
     that hash, so the bundle keeps it; V01 then reports not run). A record file: the run_hash covers it."""
-    if not any(METRICS.fullmatch(p.name) for p in run_dir.iterdir() if p.is_file()):
+    if not any(validity.METRICS.fullmatch(p.name) for p in run_dir.iterdir() if p.is_file()):  # summarize's own
         return None
     if "render.json" in files:
         try:
