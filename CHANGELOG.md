@@ -546,6 +546,30 @@ game unless it says so.
     and runs a named subset of the offline tests. `tools/ci/task.py` runs both.
   - The harness code changed, so `releases/bench-v0.11.json` pins its new code_sha1 (9acdd438). The suite digest and
     bg3bench 0.11.0 are unchanged.
+- Windows, part 3 (the mod on bg3se), on 0.19.0. bg3le keeps its paths; one thing the agent sees on Linux changes:
+  a `load_game` that ends without loading (failed or the mod's job timed out) closes the Load page it left open
+  (only the retry path did).
+  - Launch switches come from a runner-written `switches.json`, because bg3se has no `os.getenv`. The file is written
+    only when the game runs on bg3se, no file means nothing dangerous is on, and the ready line names the stamp it
+    read. It is removed after the game, and also when a game controller starts or the process exits while no game of
+    this harness runs.
+  - Job ticks, AutoSkip, saved settings and every command press run inside `Ext.UI.Defer`; a press outside it
+    returns OK and the game does nothing. The bridge's synchronous client ops still read the UI from the debugger
+    eval. Plain command parameters are boxed with `Ext.UI.Box` where the extender has it (without it, the level-up
+    page closes by ESCAPE). Collections are read through `UI.count`/`UI.at`, CastOptions through `__Labels`, and
+    localization handles and `ResStr_` keys as their text. Dialogue nodes are read without `Ext._Internal`.
+  - `load_game` finds the save by its title in the Load page's whole save list, then presses Load and the Mod
+    Verification box's Start Game. Steal is the game's Enter key with the item selected, `long_rest` selects the rest
+    screen's supply rows itself, `new_game` re-reads the difficulty preset in its own tick, and AutoSkip and the
+    objective markers load and tick inside the extender's rules. The pickpocket window and its items are read again
+    in every job tick, `long_rest` waits up to 3 s for the rest screen's supply list, a character-creation or
+    level-up pick is kept by its id, and `new_game` reads character creation off the screen when its job is lost.
+    On bg3se `load_game` selects the save as the Load page's `SelectedSave`, and `create_character` checks the
+    character in the world only after the load that follows Venture forth. On bg3se `load_game` also refuses, before
+    pressing anything, a save with an identical copy in the save folder (same leader, save time and session): the
+    game exited loading one.
+  - `tools/install_mod.py` packs the mod, installs the pak under `Mods` and adds BG3AI to `modsettings.lsx` (backup
+    first), and writes a build record beside the pak (`BG3AI.pak.json`, the mod pin's digest over the packed files).
 
 ### Benchmark (`packages/bench`)
 
