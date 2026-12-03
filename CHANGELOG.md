@@ -302,6 +302,15 @@ game unless it says so.
   inside the window; the change applies to new runs only, moves no score, and no published result is re-graded. The
   harness code changed, so `releases/bench-v0.11.json` pins code_sha1 26e3ae5d; the runs'
   64be8d5f stays listed in suite.json `code`.
+- A Game Over the agent's tools read ends the run as a wipe even when the agent answers the box before the next
+  facts poll (harness 0.19.0 unchanged): what the agent sees doesn't change. The bridge marks a tool call whose
+  ui.state read showed the Game Over screen (`game_over_at` in its runtime/actions.jsonl record), and every facts poll
+  (the progress loop's, and the stop check's before it resumes an agent) writes a `game_over` event at that time when
+  no poll recorded that screen (facts.FactsWriter.tools_game_over; two reads within 60 s with no other screen between
+  are one). In v0.11, 3 published maximise runs (night-luna act1_gold_max r003, act3_gold_max r002, night-luna-r4
+  act3_gold_max r001) read `ended_by_agent` after their agent clicked Main Menu or Load Game 1 to 4 s after wait_for
+  showed the box, and were resumed at the menu for 95 to 164 s; their scores at the wipe were already right. Applies
+  to new runs only.
 - The runner's relaunch point between sessions follows the game's memory cap (the scope's, else
   `BG3AI_GAME_MEMORY_MAX`): 1200 MiB under ramwatch's anon+swap kill to the nearest 100, at most
   `BG3AI_RELAUNCH_RAM_MB`. 6500 at 8G (the flat 7000 left about 45 minutes of growth under the 7692 kill), 7000 at

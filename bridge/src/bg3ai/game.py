@@ -275,6 +275,10 @@ class Game:
 
     # ---- rpc ----
 
+    # When a ui.state reply last showed the game's Game Over screen (tools/core._log puts it in that call's
+    # actions.jsonl record, which the runner reads: the agent can answer the box before the runner's facts poll)
+    game_over_at: float | None = None
+
     # bg3le's busy UI (busywait.py): a client op is asked again after the mod's cooldown; injectable for tests
     _busy_clock = staticmethod(time.monotonic)
     _busy_sleep = staticmethod(time.sleep)
@@ -290,6 +294,8 @@ class Game:
     def _view(self, op: str, result: Any) -> Any:
         """A reply as this server's side sees it: with a side, ui.state leaves out the other side's reaction prompt
         (sideview.py); without one, the reply as it came."""
+        if op == "ui.state" and isinstance(result, dict) and result.get("screen") == "game_over":
+            self.game_over_at = time.time()
         if self.side and op == "ui.state":
             return sideview.ui_view(result, self._team_names)
         return result

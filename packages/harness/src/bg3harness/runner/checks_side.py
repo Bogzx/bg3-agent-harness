@@ -148,7 +148,13 @@ class ChecksSide:
             self.ring_feed().poll()
         inv = facts.read_inventory(lambda code, ctx: game.lua_eval(code, ctx, timeout=EVAL_TIMEOUT),
                                    story.combined_code) if got else None
-        self.facts_writer().observe(got, inv)
+        w = self.facts_writer()
+        # a Game Over the agent's tools read since the last poll (the box may be gone by now)
+        acts = rpolicy.read_actions_since(getattr(self, "_tools_read_t", None) or w.t0 or 0.0)
+        if acts:
+            self._tools_read_t = max(a.get("t", 0.0) for a in acts)
+            w.tools_game_over(acts)
+        w.observe(got, inv)
 
     def end_facts(self, outcome: str) -> float:
         """facts.jsonl's run_end mark, once per run; returns its time. When this runner has read a game, the last

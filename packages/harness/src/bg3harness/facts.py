@@ -38,6 +38,7 @@ from bg3ai import referee
 
 VERSION = 1
 SNAPSHOT_S = 300.0
+GAME_OVER_SAME_S = 60.0  # two Game Over reads this close are one screen (another needs a load and a new wipe)
 INVENTORY_OP = "state.inventory"
 # Event kinds the referee ring records exactly per change (bridge/src/bg3ai/referee.py); while it answers, the
 # poll diff doesn't write them too (one source per kind, research/ovh/mod.md).
@@ -192,6 +193,8 @@ class FactsWriter:
         self.area_due = False                # a region event came after the last area event (the minimap lags)
         self.game_over: float | None = None  # when a read first showed the Game Over screen in this run
         self.on_game_over = False            # the last read with a screen showed it
+        self.go_t: float | None = None       # the last game_over event's time (a poll's or the tools' read)
+        self.off_t: float | None = None      # the last poll read with another screen
         self.pos_last: tuple | None = None   # (leader, region, pos) last recorded, in a snapshot or a pos event
         self.lock = threading.Lock()
         try:   # a later process of the same run: time zero is the file's run_start
@@ -280,11 +283,35 @@ class FactsWriter:
         if screen is None:  # no ui read: nothing known either way
             return []
         was, self.on_game_over = self.on_game_over, screen == "game_over"
-        if not self.on_game_over or was:
+        if not self.on_game_over:
+            self.off_t = now
+        if not self.on_game_over or was or self._same_game_over(now):
             return []
+        return [self._game_over_event(now)]
+
+    def tools_game_over(self, actions: list[dict]) -> list[dict]:
+        """A game_over event for each Game Over screen the bridge's tools read (actions.jsonl `game_over_at`) that no
+        poll wrote: the agent can answer the box between two polls (night-luna act3_gold_max r002: wait_for read it,
+        confirm clicked Main Menu 4 s later, and the run had no game_over fact)."""
+        out = []
+        for a in actions:
+            t = a.get("game_over_at")
+            if isinstance(t, (int, float)) and not self._same_game_over(t):
+                out.append(self._game_over_event(t))
+        return out
+
+    def _same_game_over(self, t: float) -> bool:
+        """A Game Over read at t is the screen the last game_over event recorded: within GAME_OVER_SAME_S of it with
+        no poll between them reading another screen."""
+        if self.go_t is None or abs(t - self.go_t) > GAME_OVER_SAME_S:
+            return False
+        return not (self.off_t is not None and min(t, self.go_t) < self.off_t < max(t, self.go_t))
+
+    def _game_over_event(self, t: float) -> dict:
         if self.game_over is None:
-            self.game_over = now
-        return [self._write({"kind": "event", "ev": "game_over"}, now)]
+            self.game_over = t
+        self.go_t = t
+        return self._write({"kind": "event", "ev": "game_over"}, t)
 
     def timed_events(self, facts: list[dict]) -> list[dict]:
         """Events that carry their own time `t` (referee.to_fact records, choices.choices), in time order; `game_t`
