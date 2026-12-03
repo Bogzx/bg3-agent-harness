@@ -456,6 +456,24 @@ def test_validator_runs_no_m01_for_a_release_without_tickets(tmp_path: Path) -> 
 
 
 def test_copy_is_the_sites_two_sentences() -> None:
-    """The site's src/models/copy.ts MODEL_FIELD_COPY is the same text."""
-    assert mi.COPY.startswith('A model marked "logged" comes from the run\'s own log')
+    """The site's src/models/copy.ts MODEL_FIELD_COPY is the same text. It says the block is the client log as the
+    submitter's tool packed it: the site never sees the raw log (test_no_bundle_file_but_bundle_json_names_the_model)."""
+    assert mi.COPY.startswith(
+        "A model marked \"logged\" is named in the run's client log as the submitter's tool packed it"
+    )
+    assert "we do not see the raw log" in mi.COPY and "reported it" in mi.COPY
     assert mi.COPY.endswith("can name one model and serve another.") and len(mi.COPY.split(". ")) == 2
+
+
+def test_no_bundle_file_but_bundle_json_names_the_model(tmp_path: Path) -> None:
+    """The per-response model ids reach the bundle only through bundle.json's model_identity (submitter-editable):
+    no shipped file, ticket-hashed or not, carries them, so the validator can't recompute the block and COPY says
+    so (DECISIONS.md 2026-12-03 21:28 point 6). If a shipped file starts carrying them, recompute M01 from it."""
+    sentinel = "zz-sentinel-model-9"
+    bdir, _ = packed(tmp_path, sentinel)
+    env_json = json.loads((bdir / "bundle.json").read_text())
+    assert env_json["model_identity"]["model_ids"] == {sentinel: 3}
+    carriers = [
+        p.name for p in sorted(bdir.iterdir()) if p.name != "bundle.json" and sentinel.encode() in p.read_bytes()
+    ]
+    assert carriers == []

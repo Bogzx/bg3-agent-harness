@@ -22,7 +22,10 @@ m01_model(envelope, manifest) is the validator's M01: it flags a bundle whose ma
 is not the logged one. The model id `family` drops what names the same model differently: a provider prefix
 ("anthropic/"), a date or version tag ("-20251001", "@2025-10-01", ":free") and case.
 
-What this proves and what it doesn't: COPY (the site has the same text in src/models/copy.ts).
+What this proves and what it doesn't: COPY (the site has the same text in src/models/copy.ts). The block is
+written on the submitter's machine and no bundle file carries the per-response ids (the raw client streams and
+session files stay out; the events logs name only the model a process started with), so the validator can't
+recompute it: M01 holds it to the manifest and the declared base model, nothing more.
 """
 
 from __future__ import annotations
@@ -51,9 +54,9 @@ SYNTHETIC = "<synthetic>"  # Claude Code's id for a message it wrote itself (an 
 # M01's detail on a pass whose log names only the model the client asked for (the site shows the mark 'requested')
 REQUESTED_NOTE = "requested: the log names the model the client asked for; the client records no returned id"
 COPY = (
-    'A model marked "logged" comes from the run\'s own log: the client recorded that model id for every response, as '
-    "the provider's API reported it. No log can prove which weights actually answered: a provider, a proxy or an "
-    "edited log can name one model and serve another."
+    "A model marked \"logged\" is named in the run's client log as the submitter's tool packed it (the client recorded "
+    "that model id for every response, as the provider's API reported it); we do not see the raw log. No log can prove "
+    "which weights actually answered: a provider, a proxy or an edited log can name one model and serve another."
 )
 
 # bundle.json `model_identity` and `declared` (bundle.v1.schema.json properties; bench-submit adds them)
