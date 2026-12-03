@@ -12,12 +12,16 @@ window is HiDPI-scaled; `from_screenshot()` converts using the sizes the shim re
 Mouse commands put the shim in *agent mode*: the game's cursor becomes the virtual one, the user's real
 mouse and focus-loss events are kept from the game, and camera warps stay virtual. `agent(False)` hands the
 mouse back to the user.
+
+On Windows there is no shim: InputClient runs the same protocol in-process over SendInput (bg3ai.input_win), which
+needs the game window in front and moves the real cursor (that module says what else differs).
 """
 
 from __future__ import annotations
 
 import json
 import socket
+import sys
 import threading
 from collections.abc import Iterable
 
@@ -40,7 +44,14 @@ class InputClient:
         inp.text("Tav")                    # SDL_TEXTINPUT
     """
 
-    def __init__(self, socket_name: str = DEFAULT_SOCKET, timeout: float = 5.0):
+    def __init__(self, socket_name: str = DEFAULT_SOCKET, timeout: float = 5.0, backend=None):
+        """`backend`: an in-process protocol handler (`handle(line) -> reply`) instead of the shim's socket;
+        bg3ai.input_win's SendInput backend by default on Windows."""
+        if backend is None and sys.platform == "win32":
+            from .input_win import default_backend
+
+            backend = default_backend()
+        self.backend = backend
         self.socket_name = socket_name
         self.timeout = timeout
         self._sock: socket.socket | None = None
@@ -79,6 +90,8 @@ class InputClient:
         self.close()
 
     def _roundtrip(self, line: str, timeout: float) -> str:
+        if self.backend is not None:
+            return self.backend.handle(line)
         sock = self._connect()
         sock.settimeout(timeout)
         sock.sendall(line.encode("utf-8") + b"\n")

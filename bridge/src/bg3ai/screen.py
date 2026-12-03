@@ -10,6 +10,9 @@ The layer serves ONE control client at a time, and several processes want frames
 the human dashboard). So every capture takes an exclusive file lock (`<output_dir>/.lock`), connects,
 captures, and disconnects before releasing the lock. The lock is held for roughly one frame plus the
 PNG write.
+
+On Windows there is no Mesa layer: ScreenCapture grabs the game window from the desktop instead (bg3ai.screen_win,
+DXGI Desktop Duplication or a GDI grab), under the same lock.
 """
 
 from __future__ import annotations
@@ -18,10 +21,14 @@ import contextlib
 import io
 import os
 import socket
+import sys
 import threading
 import time
 from pathlib import Path
-from typing import Iterator
+from typing import TYPE_CHECKING, Iterator
+
+if TYPE_CHECKING:
+    from .screen_win import WinCapture
 
 from . import hostos
 
@@ -88,7 +95,13 @@ def layer_output_dir(socket_name: str = DEFAULT_SOCKET, proc: Path = Path("/proc
 
 
 class ScreenCapture:
-    def __init__(self, output_dir: Path, socket_name: str = DEFAULT_SOCKET):
+    def __init__(self, output_dir: Path, socket_name: str = DEFAULT_SOCKET, win: "WinCapture | None" = None):
+        """`win`: the Windows capture (bg3ai.screen_win); made by default on Windows, where there is no layer."""
+        if win is None and sys.platform == "win32":
+            from .screen_win import default_capture
+
+            win = default_capture(Path(os.environ.get("BG3AI_RUNTIME") or Path(output_dir).parent))
+        self.win = win
         self.output_dir = Path(output_dir)
         self.output_dir.mkdir(parents=True, exist_ok=True)
         self.socket_name = socket_name
@@ -124,6 +137,9 @@ class ScreenCapture:
             self._counter += 1
             name = f"shot_{os.getpid()}_{self._counter:06d}.png"
             target = self.output_dir / name
+            if self.win is not None:
+                self.win.grab(timeout).save(target)
+                return target
             try:
                 for attempt in range(2):
                     try:
@@ -150,11 +166,15 @@ class ScreenCapture:
         """Capture and return (jpeg_bytes, full_res_image)."""
         from PIL import Image
 
-        path = self.capture_png()
-        img = Image.open(path).convert("RGB")
-        img.load()
-        if not keep:
-            path.unlink(missing_ok=True)
+        if self.win is not None and not keep:  # no PNG round trip on Windows
+            with self._lock, shot_lock(self.lock_path):
+                img = self.win.grab().convert("RGB")
+        else:
+            path = self.capture_png()
+            img = Image.open(path).convert("RGB")
+            img.load()
+            if not keep:
+                path.unlink(missing_ok=True)
         small = img
         if img.width > max_width:
             h = round(img.height * max_width / img.width)
