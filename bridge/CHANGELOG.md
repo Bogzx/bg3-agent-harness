@@ -5,6 +5,17 @@ entry here, and the golden dump (tests/golden/tools_list.json) is regenerated wi
 `cd bridge && uv run python tests/test_tools_golden.py --update` in the same commit. The package version stays
 0.1.0 until uv.lock can be relocked.
 
+## 2026-12-03: long_rest doesn't press the rest button under a book or note page
+
+- `long_rest`, and camp leave and fast travel through it (sleep_only), with a book or note page open (the game's
+  `Book` widget, which dims the screen and hides the HUD) now fail at once with `a book or note page is open (Book):
+  the rest button can't be pressed under it, so long_rest didn't press it`, the same way they refuse under the game
+  menu. A page that opens after the first press fails the call on the next check, with no second press under it
+  (`. On screen: ...` follows). They pressed it anyway: in 3 of the 16 published bench-v0.11 act3_gold_max runs, sleep
+  pressed under Orin's note after the Zevlor scene, and the night then stayed stuck after the note was closed (4.6, 9.5
+  and 18.7 minutes, until a conversation); the 13 that closed the note first slept at once. Tool definitions don't
+  change.
+
 ## 2026-11-09: a lockpick with no roll says what the game did
 
 - A Lockpick row pressed with no roll read `lockpick: FAILED — nothing happened`. When the game answered with a failed

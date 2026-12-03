@@ -129,6 +129,12 @@ local function nightCamp(dc)
 end
 SV.nightCamp = nightCamp
 local NIGHT_END_MS = 30000      -- after the sleep press: the night must end within this
+-- A book or note page (Book) dims the screen and hides the HUD, so a player can't press the rest button under it.
+-- v0.11 act3_gold_max (day-haiku r001 S001.log:71-75, night-luna r003, day-haiku-r3 r005
+-- S001.log:88-92): sleep pressed under Orin's note after the Zevlor scene, and the night then stayed stuck after the
+-- note was closed (13 runs that closed it first slept at once). No CampTravel press while it is open.
+local BOOK_OPEN = "a book or note page is open (Book): the rest button can't be pressed under it, so long_rest "
+    .. "didn't press it"
 
 RPC.register("ui.long_rest", function(args)
     local dc = hotbarDC()
@@ -152,6 +158,7 @@ RPC.register("ui.long_rest", function(args)
     if visibleWidget("GameMenu") then
         error("the game menu is open: close it first (press_key ESCAPE), then long_rest", 0)
     end
+    if visibleWidget("Book") then error(BOOK_OPEN, 0) end
     -- The HUD's Long Rest item is greyed out when CurrentPlayer.EndTheDayState is Disabled/Unavailable
     -- (HotBar.xaml LongRestItem), but CampTravel.CanExecute stays true and the press does nothing: S028 15:53
     -- three long_rest calls "pressed CampTravel 2x, the rest screen didn't open", then screenshots and HUD
@@ -166,8 +173,10 @@ RPC.register("ui.long_rest", function(args)
     -- S028 15:52: a Supply Pack split box left from a closed trade swallowed CampTravel twice.
     local cancelledSplit = A and A.cancelStaleSplit and A.cancelStaleSplit()
     local presses, step, retried = 0, "open", false
+    local bookBlocked = false
     local night = nightCamp(dc) and not visibleWidget("MakeCamp")
     local function pressCamp()
+        if visibleWidget("Book") then bookBlocked = true return end
         check(UI.command(hotbarDC(), "CampTravel", nil, false))
         presses, R.pressAt = presses + 1, RPC.now_ms()
     end
@@ -240,6 +249,10 @@ RPC.register("ui.long_rest", function(args)
     end
 
     return waitJob("ui.long_rest", 85000 + NIGHT_END_MS, function(job)
+        if bookBlocked then
+            local res = { step = phase, camp_travel_presses = presses }
+            return "failed", res, BOOK_OPEN .. ". On screen: " .. screenNow()
+        end
         if phase == "sleep" then
             local st, res, err = sleepTick(job, { rest = night and "night_finished" or nil })
             if st ~= "rest_screen" then return st, res, err end

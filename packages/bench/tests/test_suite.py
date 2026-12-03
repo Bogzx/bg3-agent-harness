@@ -102,3 +102,20 @@ def test_code_exceptions_name_a_pinned_version_a_code_sha1_and_why(tmp_path):
     path.write_text(json.dumps({"versions": {}, "code": {"bench-v9.9": {"d" * 40: ""}}}))
     with pytest.raises(ValueError, match="no exception"):
         suite.code_exceptions("bench-v9.9", path)
+
+
+def test_mod_exceptions_name_a_pinned_version_a_mod_sha1_and_why(tmp_path):
+    """suite.json `mod`: per suite version, the mod_sha1s its runs may cite besides its release's mod pin, each with
+    the exception (bench-v0.11: the mod its runs played before the long_rest Book-page refusal moved the pin)."""
+    data = json.loads(suite.PINS.read_text(encoding="utf-8"))
+    for version in data.get("mod", {}):
+        assert version in data["versions"], version
+        assert suite.mod_exceptions(version)
+    path = tmp_path / "suite.json"
+    path.write_text(json.dumps({"versions": {}, "mod": {"bench-v9.9": {"d" * 40: "why"}}}))
+    assert suite.mod_exceptions("bench-v9.9", path) == {"d" * 40: "why"}
+    assert suite.mod_exceptions("bench-v9.8", path) == {}
+    assert suite.code_exceptions("bench-v9.9", path) == {}
+    path.write_text(json.dumps({"versions": {}, "mod": {"bench-v9.9": {"D" * 40: "why"}}}))
+    with pytest.raises(ValueError, match="not a mod_sha1"):
+        suite.mod_exceptions("bench-v9.9", path)
