@@ -44,7 +44,7 @@ from bg3harness.run_manifest import tools_digest
 
 import bg3bench
 from bg3bench import facts, luck, scenario, suite, validity
-from bg3bench.submission import bundle, codes, consistency, pack, scrub, ticket_hash
+from bg3bench.submission import bundle, codes, consistency, model_identity, pack, scrub, ticket_hash
 from bg3bench.submission.release import CODE_PIN, condition_entry, defs_digest
 from bg3bench.submission.release import default_path as release_default_path
 from bg3bench.submission.release import errors as release_errors
@@ -819,7 +819,7 @@ def validate(
     # the job re-runs the Worker's checks too: one Python code path backs every verdict
     runs_here = {c.code for c in codes.CHECKS if where in c.where or (where == "job" and "worker" in c.where)}
     if release.tickets is None:
-        runs_here = {c for c in runs_here if not c.startswith("T")}
+        runs_here = {c for c in runs_here if not c.startswith("T") and c != "M01"}
 
     def add(code: str, outcome: Outcome) -> None:
         if code in runs_here:
@@ -863,6 +863,7 @@ def validate(
     add("C02", _guarded(c02_served, b))
     add("C03", _guarded(c03_settings, b))
     add("C04", _guarded(c04_model, b))
+    add("M01", _guarded(model_identity.m01_model, env, man))
     if "D01" in runs_here:
         add("D01", (None, "no submission store here") if ctx.duplicate is None else _dup(ctx.duplicate, verdict, env))
     if "D02" in runs_here:

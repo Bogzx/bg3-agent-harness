@@ -324,3 +324,67 @@ def test_m01_other_bucket_is_not_a_model() -> None:
 def test_m01_without_a_logged_id_is_not_run(ids: dict[str, int] | None, source: str) -> None:
     ok, why = mi.m01_model(env(ids, source), man("claude-haiku-5-5"))
     assert ok is None and "review" in why
+
+
+# ------------------------------------------------------------------------------------- M01 inside the validator
+
+
+def packed(tmp_path: Path, log_model: str | None, base: str | None = None) -> tuple[Path, Any]:
+    """A ticketed suite's bundle from the committed DeepSeek fixture run (manifest slug deepseek-flash), its client
+    log (pi-sessions) naming `log_model` (None: no log), packed with the real extract."""
+    from test_submission_tickets import run_with_ticket  # pyright: ignore[reportMissingImports]
+    from test_submission_validate import release_for  # pyright: ignore[reportMissingImports]
+
+    from bg3bench.submission import pack
+
+    d = run_with_ticket(tmp_path)
+    if log_model is not None:
+        rows = [json.loads(ln) for ln in session_file(FIX / "pi-deepseek").read_text().splitlines()]
+        for r in rows:
+            if r["type"] == "message":
+                r["message"]["model"] = log_model
+        write_jsonl(d / "pi-sessions" / "s.jsonl", rows)
+    out = tmp_path / "out"
+    p = pack.pack(d, out, attempt=pack.Attempt(1), ticket_required=True)
+    if base is not None:
+        p = pack.add_declared(out, {"name": "my agent", "base_model": base})
+    return p.bundle_dir, release_for(d)
+
+
+def m01_of(tmp_path: Path, log_model: str | None, base: str | None = None, tickets: bool = True) -> Any:
+    import dataclasses
+
+    from bg3bench.submission import validate
+
+    bdir, release = packed(tmp_path, log_model, base)
+    if tickets:
+        release = dataclasses.replace(release, tickets={"version": 1})
+    v = validate.validate(bdir, release, where="panel", submission=False)
+    return v, next((r for r in v.checks if r.code == "M01"), None)
+
+
+def test_validator_m01_passes_the_logged_manifest_model(tmp_path: Path) -> None:
+    _, r = m01_of(tmp_path, "deepseek-flash")
+    assert r is not None and (r.ok, r.detail) == (True, "")
+
+
+def test_validator_m01_flags_a_log_of_another_model_and_keeps_the_bundle(tmp_path: Path) -> None:
+    v, r = m01_of(tmp_path, "deepseek-pro")
+    assert r is not None and r.ok is False and "deepseek-pro x3" in r.detail
+    assert v.accepted and v.flags == ["model_mismatch"]
+
+
+def test_validator_m01_flags_a_declared_base_model_the_log_does_not_show(tmp_path: Path) -> None:
+    v, r = m01_of(tmp_path, "deepseek-flash", base="claude-opus-5-5")
+    assert r is not None and r.ok is False and "declared base model" in r.detail
+    assert v.flags == ["model_mismatch"]
+
+
+def test_validator_m01_without_a_log_is_not_run(tmp_path: Path) -> None:
+    _, r = m01_of(tmp_path, None)
+    assert r is not None and r.ok is None
+
+
+def test_validator_runs_no_m01_for_a_release_without_tickets(tmp_path: Path) -> None:
+    _, r = m01_of(tmp_path, "deepseek-pro", tickets=False)
+    assert r is None

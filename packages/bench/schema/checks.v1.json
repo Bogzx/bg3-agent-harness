@@ -112,6 +112,17 @@
       "summary": "the events' model is the manifest's slug; the served effort is the declared one"
     },
     {
+      "code": "M01",
+      "where": [
+        "panel",
+        "job"
+      ],
+      "severity": "flag",
+      "flag": "model_mismatch",
+      "weekly": false,
+      "summary": "the client's log names the manifest's model and any declared base model; a mixed run is shown, not flagged"
+    },
+    {
       "code": "D01",
       "where": [
         "worker"

@@ -66,6 +66,14 @@ CHECKS: tuple[Check, ...] = (
     ),
     Check("C03", _PJ, "reject", "caps, seed (and seed applied) and difficulty equal the scenario's"),
     Check("C04", _PJ, "reject", "the events' model is the manifest's slug; the served effort is the declared one"),
+    # Run only when the release has `tickets` (its bundles carry model_identity, pack.py). No per-response log: null.
+    Check(
+        "M01",
+        _PJ,
+        "flag",
+        "the client's log names the manifest's model and any declared base model; a mixed run is shown, not flagged",
+        flag="model_mismatch",
+    ),
     Check("D01", ("worker",), "reject", "no submission with this bundle hash; no accepted one by this user and run id"),
     Check(
         "D02",
