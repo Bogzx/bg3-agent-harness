@@ -42,7 +42,7 @@ import jsonschema
 from bg3harness.run_manifest import tools_digest
 
 import bg3bench
-from bg3bench import facts, luck, scenario, suite
+from bg3bench import facts, luck, scenario, suite, validity
 from bg3bench.submission import bundle, codes, consistency, pack, scrub, ticket_hash
 from bg3bench.submission.release import CODE_PIN, condition_entry, defs_digest
 from bg3bench.submission.release import default_path as release_default_path
@@ -92,6 +92,7 @@ class Result:
     code: str
     ok: bool | None
     detail: str = ""
+    data: Json | None = None  # a validity check's result (V codes): cost, evidence
 
     @property
     def check(self) -> codes.Check:
@@ -125,7 +126,9 @@ class Verdict:
             "accepted": self.accepted,
             "flags": self.flags,
             "checks": [
-                {"code": r.code, "ok": r.ok, "severity": r.check.severity, "detail": r.detail} for r in self.checks
+                {"code": r.code, "ok": r.ok, "severity": r.check.severity, "detail": r.detail}
+                | ({"data": r.data} if r.data is not None else {})
+                for r in self.checks
             ],
         }
 
@@ -281,6 +284,8 @@ def f03_schemas(raw: dict[str, bytes], env: Json) -> Outcome:
                 errs.append(f"{n}: line {i + 1} is not an events v1 record in seq order")
                 break
             last = seq
+    if VALIDITY in raw:
+        errs += [f"{VALIDITY} {e}" for e in _schema_errors(_loads(raw[VALIDITY]), "validity.v1.schema.json")]
     fights_schema = json.loads((SCHEMA_DIR / "fights.v1.schema.json").read_text())
     for n in (n for n in raw if bundle.FIGHTS.fullmatch(n)):
         if n.replace(".fights.", ".events.") not in raw:
@@ -874,10 +879,44 @@ def validate(
     add("E03", _guarded(e03_render, b, submission))
     add("E04", _guarded(e04_frames, b, submission))
     add("S02", _guarded(s02_reasoning, b))
+    for code, ok, detail, data in validity_checks(b, literals):
+        if code in runs_here:
+            verdict.checks.append(Result(code, ok, detail, data))
     if release.tickets is not None:
         for code, outcome in _ticket_checks(b, ticket, where, local_end):
             add(code, outcome)
     return _ordered(verdict)
+
+
+VALIDITY = "validity.json"  # the pack-time summary (bg3bench.validity.summarize); bundles packed before it have none
+V_CODES = tuple(c.code for c in codes.CHECKS if c.code.startswith("V"))
+
+
+def validity_checks(b: Loaded, literals: Sequence[str]) -> list[tuple[str, bool | None, str, Json | None]]:
+    """V01-V05 from bg3bench.validity over the bundle's events, facts and manifest (never the result: the checks are
+    outcome-blind) plus validity.json if the bundle has it. Each result is matched to its code by its check id; a set
+    that doesn't name each code exactly once, or a detector error, leaves all of them not run (ok None: a bug of
+    ours must not flag a run). Evidence quotes tool results, so it goes through the bundle's scrub before it can
+    reach a run page."""
+    try:
+        summary = _loads(b.raw[VALIDITY]) if VALIDITY in b.raw else None
+        results = list(validity.check_run(b.events, b.facts, b.manifest, summary))
+        ids = [str(getattr(r, "check", None)) for r in results]
+        if sorted(ids) != sorted(V_CODES):
+            raise ValueError(f"the detectors returned {ids}, not each of {list(V_CODES)} once")
+    except (KeyError, IndexError, TypeError, ValueError, AttributeError, ArithmeticError) as e:
+        why = f"not run: validity checks failed: {type(e).__name__}: {e}"[:300]
+        return [(c, None, why, None) for c in V_CODES]
+    sc = scrub.Scrubber(literals)
+    out = []
+    for r in sorted(results, key=lambda r: r.check):
+        data = sc.value(r.as_json())
+        pct = "" if r.cost_pct is None else f" = {r.cost_pct:.1f} % of the cap"
+        detail = sc.text(
+            f"{r.verdict}: net {r.cost_s:.0f} s{pct}" + (f"; {r.detail}" if getattr(r, "detail", "") else "")
+        )
+        out.append((r.check, None if r.verdict == "not_run" else r.verdict == "ok", detail[:300], data))
+    return out
 
 
 def _guarded(check: Callable[..., Outcome], *args: Any) -> Outcome:
