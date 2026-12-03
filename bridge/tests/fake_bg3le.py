@@ -38,8 +38,12 @@ class _Job:
 
 class FakeBg3le:
     def __init__(self, server_tick_s: float = 0.030, client_tick_s: float = 0.016, max_conns: int = 0,
-                 status_lines: int = 0, leak_failed_replay: bool = False):
+                 status_lines: int = 0, leak_failed_replay: bool = False, protocol: int = 4):
         self.server_tick_s, self.client_tick_s, self.max_conns = server_tick_s, client_tick_s, max_conns
+        # 4 = bg3le (answers 4 to any version); 5 = bg3se's handshake: answers 5, then drops a client that asked for
+        # another version (with max_conns=1 for its one client at a time)
+        self.protocol = protocol
+        self.handshakes: list[int] = []  # the version each client asked for
         # bg3le replays its recent status lines (DebugOutput) to every new client before reading anything;
         # unpatched (no patches/bg3le/0004) it returns when that send fails without closing the fd or
         # dropping the client: leak_failed_replay=True keeps such a client counted in `conns`, like that.
@@ -189,7 +193,11 @@ class FakeBg3le:
                 msg = _fields(body)
                 seq = _first(msg, 1, 0)
                 if 3 in msg:  # connect
-                    self._send(fd, _uint_field(2, seq) + _bytes_field(3, _uint_field(1, 4)))
+                    asked = _first(_fields(_first(msg, 3, b"")), 1, 0)
+                    self.handshakes.append(asked)
+                    self._send(fd, _uint_field(2, seq) + _bytes_field(3, _uint_field(1, self.protocol)))
+                    if self.protocol == 5 and asked != 5:
+                        return
                     continue
                 if 7 not in msg:
                     continue  # updateSettings & co: ignored, like bg3le

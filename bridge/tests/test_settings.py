@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 
 from bg3ai import settings
-from bg3ai.game import Game
+from bg3ai.game import POOL_MAX, Game
 from bg3ai.tools import core
 
 REPO, HOME = Path("/r"), Path("/h")
@@ -30,7 +30,7 @@ class FromEnv(unittest.TestCase):
             s.save_dir, HOME / ".local/share/Larian Studios/Baldur's Gate 3/PlayerProfiles/Public/Savegames/Story"
         )
         self.assertEqual((s.deadline, s.wrapup_at, s.progress_path, s.hold_path), (0.0, 0.0, "", ""))
-        self.assertEqual((s.port, s.rpc_conns, s.job_push), (9998, 4, True))
+        self.assertEqual((s.port, s.rpc_conns, s.job_push), (9998, None, None))  # None: by the game's protocol
 
     def test_env_overrides(self):
         s = make(
@@ -86,7 +86,9 @@ class FromEnv(unittest.TestCase):
 class ServerGame(unittest.TestCase):
     def test_core_game_uses_the_settings(self):
         s = core.SETTINGS
-        self.assertEqual((core.game.port, core.game.pool_cap, core.game.job_push), (s.port, s.rpc_conns, s.job_push))
+        self.assertEqual(core.game.port, s.port)
+        self.assertEqual(core.game.pool_cap, s.rpc_conns or POOL_MAX)  # until a bg3se handshake (test_bg3se_profile)
+        self.assertEqual(core.game.job_push, True if s.job_push is None else s.job_push)
         self.assertEqual((core.RUNTIME, core.DEADLINE, core.WRAPUP_AT), (s.runtime, s.deadline, s.wrapup_at))
         from bg3ai.tools import saving
 

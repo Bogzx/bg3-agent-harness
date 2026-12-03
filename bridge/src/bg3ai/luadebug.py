@@ -56,7 +56,7 @@ Semantics worth knowing
 -----------------------
 * Version negotiation: bg3le answers any version with 4 and carries on. bg3se answers with 5 and then
   disconnects if the client asked for anything else, so on a mismatch we reconnect using the version the
-  server advertised.
+  server advertised. bg3se's connect response has no reply_seq_no (bg3le's echoes the seq).
 * bg3le runs each evaluation on the story thread (server) or the client game thread and gives up after
   10 s ("timed out waiting for the story thread; is the game paused or still loading?"). The server
   context only exists once a save is loaded; at the main menu use the client context.
@@ -71,6 +71,7 @@ from __future__ import annotations
 import argparse
 import itertools
 import queue
+import re
 import socket
 import struct
 import sys
@@ -238,6 +239,7 @@ class LuaDebugClient:
         self._pending: dict[int, _Pending] = {}
         self._pending_lock = threading.Lock()
         self._seq = itertools.count(1)
+        self._connect_seq = 0  # seq of the last connect request (bg3se answers it with reply_seq_no 0)
         self._closed = threading.Event()
 
     # ---- connection ----
@@ -258,13 +260,14 @@ class LuaDebugClient:
             raise ConnectionError(f"protocol negotiation failed (server speaks {server_version})")
         self.server_version = server_version
         # No break-on-error: a Lua error must never leave the game paused waiting for us (bg3se only).
-        self._send(_bytes_field(_D_UPDATE_SETTINGS, b""))
+        self._send_seq(_bytes_field(_D_UPDATE_SETTINGS, b""))
         return server_version
 
     def _open(self) -> None:
         sock = socket.create_connection((self.host, self.port), timeout=self.connect_timeout)
         sock.settimeout(None)
         sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        self._seq = itertools.count(1)  # per connection: bg3se expects seq_no 1 first on every connection
         self._sock = sock
         self._closed.clear()
         self._reader = threading.Thread(target=self._read_loop, args=(sock,), name="luadebug-reader",
@@ -274,6 +277,7 @@ class LuaDebugClient:
     def _handshake(self, version: int) -> int:
         body = _uint_field(1, version)
         pending = self._request(_bytes_field(_D_CONNECT, body))
+        self._connect_seq = pending.seq
         if not pending.event.wait(self.connect_timeout):
             self._forget(pending)
             raise TimeoutError(f"no connect response from {self.host}:{self.port}")
@@ -314,8 +318,9 @@ class LuaDebugClient:
 
         context: "client" (always available, also at the main menu) or "server" (once a save is loaded).
         statement: how bg3se should compile the code: True for a chunk ("return x", several lines),
-        False for a bare expression ("1+1"). None guesses: a chunk if it starts with "return" or has more
-        than one line. bg3le ignores this and handles both forms itself.
+        False for a bare expression ("1+1"). None guesses: a chunk if it starts with "return" or "local" or has
+        more than one line (multi()'s "local R=... return ..." is one line). bg3le ignores this and handles both
+        forms itself.
         Raises LuaDebugError with the game's message on a Lua error or a refusal, TimeoutError when no
         answer arrives within `timeout` (keep it above bg3le's own 10 s limit), ConnectionError on disconnect.
         """
@@ -323,12 +328,15 @@ class LuaDebugClient:
             raise ValueError(f"context must be 'client' or 'server', not {context!r}")
         if statement is None:
             stripped = code.strip()
-            statement = stripped.startswith("return") or "\n" in stripped
+            statement = re.match(r"(return|local)\b", stripped) is not None or "\n" in stripped
         flags = EVAL_DISALLOW_REFS | (EVAL_AS_STATEMENT if statement else 0)
         body = b""
         if CONTEXTS[context]:  # proto3: SERVER = 0 is the default and is left out
             body += _uint_field(1, CONTEXTS[context])
         body += _bytes_field(2, code.encode("utf-8"))
+        # frame -1 = the global scope: bg3se refuses a statement at frame 0 ("Statement evaluation within a specific
+        # stack frame is not supported", LuaDebugger.cpp EvaluateInContextGuarded); bg3le skips the field.
+        body += _uint_field(3, -1)
         body += _uint_field(4, flags)
 
         pending = self._request(_bytes_field(_D_EVALUATE, body))
@@ -351,28 +359,34 @@ class LuaDebugClient:
     # ---- plumbing ----
 
     def _request(self, payload: bytes) -> _Pending:
-        seq = next(self._seq)
-        pending = _Pending(seq)
-        with self._pending_lock:
-            self._pending[seq] = pending
+        pending = _Pending(0)
         try:
-            self._send(_uint_field(_D_SEQ, seq) + payload)
+            self._send_seq(payload, pending)
         except BaseException:
             self._forget(pending)
             raise
         return pending
 
-    def _forget(self, pending: _Pending) -> None:
-        with self._pending_lock:
-            self._pending.pop(pending.seq, None)
-
-    def _send(self, message: bytes) -> None:
+    def _send_seq(self, payload: bytes, pending: _Pending | None = None) -> int:
+        """Send one message with the connection's next seq_no. bg3se drops the client unless every message carries
+        exactly the seq it expects (1, 2, 3, ... per connection: LuaDebugMessages.cpp HandleMessage), so the seq is
+        taken and the message sent under one lock: two threads can't put seq 3 on the wire before seq 2."""
         sock = self._sock
         if sock is None:
             raise ConnectionError("not connected")
-        frame = struct.pack("<I", len(message) + 4) + message
         with self._send_lock:
-            sock.sendall(frame)
+            seq = next(self._seq)
+            if pending is not None:
+                pending.seq = seq
+                with self._pending_lock:
+                    self._pending[seq] = pending
+            message = _uint_field(_D_SEQ, seq) + payload
+            sock.sendall(struct.pack("<I", len(message) + 4) + message)
+        return seq
+
+    def _forget(self, pending: _Pending) -> None:
+        with self._pending_lock:
+            self._pending.pop(pending.seq, None)
 
     def _resolve(self, seq: int, result: str | None = None, error: BaseException | None = None) -> None:
         with self._pending_lock:
@@ -431,7 +445,8 @@ class LuaDebugClient:
         reply = _first(msg, _B_REPLY_SEQ, 0)
         if _B_CONNECT in msg:
             version = _first(_fields(_first(msg, _B_CONNECT)), 1, 0)
-            self._resolve(reply, result=str(version))
+            # bg3se's SendConnectResponse sets no reply_seq_no (bg3le echoes it): match it to our connect request.
+            self._resolve(reply or self._connect_seq, result=str(version))
         elif _B_EVALUATE in msg:
             resp = _fields(_first(msg, _B_EVALUATE))
             error = _text(_first(resp, 2, b""))
@@ -459,7 +474,7 @@ class LuaDebugClient:
             context = _first(_fields(_first(msg, _B_BREAKPOINT)), 3, 0)
             body = _uint_field(1, context) if context else b""
             try:
-                self._send(_uint_field(_D_SEQ, next(self._seq)) + _bytes_field(_D_CONTINUE, body))
+                self._send_seq(_bytes_field(_D_CONTINUE, body))
             except OSError:
                 pass
         # Everything else (context updates, mod lists, debuggerReady) is not ours to act on.
