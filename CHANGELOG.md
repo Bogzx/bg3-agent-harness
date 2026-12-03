@@ -600,6 +600,41 @@ game unless it says so.
     game exited loading one.
   - `tools/install_mod.py` packs the mod, installs the pak under `Mods` and adds BG3AI to `modsettings.lsx` (backup
     first), and writes a build record beside the pak (`BG3AI.pak.json`, the mod pin's digest over the packed files).
+- Windows, part 4 (the launcher, screenshots, input, the recorder, the doctor and the docs), on 0.19.0: on Linux
+  nothing the agent sees changes. How to play on Windows is in docs/WINDOWS.md.
+  - `bg3harness-winlaunch`, the Windows twin of runner/launch_game.sh: checks the exe, the bg3se pin, the debugger
+    setting, the pak and the build, starts `bin\bg3.exe` directly from a terminal on the desktop, or through an
+    interactive scheduled task when it runs from an ssh session or session 0 so the game still shows on the desktop,
+    records its pid and stops only that pid (WM_CLOSE first, killed after 90 s). It refuses more than one BG3AI pak,
+    and a pak whose build record (`BG3AI.pak.json` from `tools/install_mod.py`) is missing or doesn't match the
+    checkout's `mod/`. The runner's game controller uses it on Windows, takes the game's identity from its record,
+    finds Steam through tasklist, and skips the X display, bg3le build and stats-scan checks and the RAM watchdog.
+  - On Windows a start save loads from the main menu's Load page (the game's Mod Verification box, then Start Game),
+    never with `-loadSaveGame`, which drops a mod the save doesn't list on bg3se. The start saves are the same files
+    with the same sha1 on both platforms.
+  - Screenshots on Windows use DXGI Desktop Duplication (`dxcam`, a Windows-only dependency) on the monitor that
+    shows the game. Input tools use SendInput behind `InputClient` where bg3se has no engine path, with the game
+    brought to the front first. Yes/No boxes are answered with the game's own keys (RETURN for the default Yes,
+    ESCAPE for No).
+  - The recorder on Windows grabs the game window's DXGI output with ffmpeg's `ddagrab` and stops with `q`;
+    `h264_amf` joins the encoder probe after `h264_nvenc` and before `libx264`.
+  - The doctor and the panel's preflight have a Windows section (the game build, bg3se's pin and debugger settings,
+    the pak and its modsettings entry, the desktop session, one capture and the encoders) in place of the Linux-only
+    checks. The Linux doctor's output is unchanged.
+  - The play and arena agents start suspended and run only once they are in a Windows job object, so killing the
+    group also ends a client's MCP server; a Ctrl-Break exit counts as killed; a play client that resolves to a batch
+    shim (`claude.cmd`) is refused, because cmd.exe cuts multi-line prompts. bg3se's `EVAL_ENGINE_NOT_READY` is waited
+    through as the game loading.
+  - The playthrough app: play/memory is a directory junction, memory files are written with LF line ends (CRLF hid
+    a deletion from the memory lint), the keeper kills its client through `bg3ai.hostos`, and the session review
+    starts without `nice`.
+  - A pid check on Windows asks `hostos.process_alive` (the series view, the app's live view and `play.py status`):
+    `os.kill(pid, 0)` there is CTRL_C_EVENT, a Ctrl-C to every process on the console.
+  - `mod_tree_hashes` keys mod files by their `/` path on every OS, so a Windows checkout gets the same mod_sha1.
+  - `python -m bg3harness.windows_pins` measures a release's `platform_pins.windows` on a Windows install, and
+    `python -m bg3harness.acceptance` runs the acceptance list (launch, attach, read state, move, dialogue, combat
+    turn, save/load, recorder) through the run host and the real bridge.
+  - The offline tests pass on Windows: Linux-only features skip there with a reason; nothing is skipped on Linux.
 
 ### Benchmark (`packages/bench`)
 
