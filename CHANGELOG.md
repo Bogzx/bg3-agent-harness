@@ -768,6 +768,11 @@ game unless it says so.
   64be8d5f, and the suite digest stays the same because recorder.py isn't a suite file. Bench's validator (P02) takes a
   run's code_sha1 when it is the release's pin or listed under the run's suite in suite.json `code` with its exception
   (`suite.code_exceptions`), so W's bundles pass the chain's end-of-run check; every other code is still refused.
+- For the owner (bench-v0.12): a bench run whose agent stopped is sent back until the wrap-up window (3 min left,
+  `WRAP UP NOW`) instead of a fault resume's 8 min (`adapters/session_run.py` NO_RESUME, MAXIMISE). New runs can get
+  up to 5 more minutes of scoring time than bench-v0.11's published runs had, so this is a rule change for a new
+  suite version. A fault resume (game relaunch) keeps its 8 min; a resume with 27 s left (v011-pilot) is still
+  refused.
 - Matrix runner: a models x scenarios x conditions x repeats queue that resumes after a crash, reruns invalid runs
   and stops at the global budget. It drives `runner/play.py` through a temporary adapter, with a condition table
   that maps each condition to play.py flags and lists what play.py still lacks.
