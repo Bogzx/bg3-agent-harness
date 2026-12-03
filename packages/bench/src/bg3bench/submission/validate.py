@@ -60,8 +60,7 @@ MAX_JSON_DEPTH = 32
 SCHEMA_DIR = bundle.SCHEMA_PATH.parent
 FRAME_EVERY_S = 30.0
 FRAME_SLACK = 2
-VIDEO_SLACK_S = 5.0  # E02: the YouTube duration against the render's span, this or VIDEO_SLACK_FRAC of it if wider
-VIDEO_SLACK_FRAC = 0.02
+VIDEO_SLACK_S = 5.0  # E02: the YouTube duration against the render's span (whole seconds on YouTube; D22)
 VIDEO_WALL_SLACK_S = 10.0
 # The times a ticket's beats are held to (T05, T06, T07). Provisional until step X1 of RUN-TICKETS.md has measured them
 # over more runs.
@@ -492,7 +491,7 @@ def e02_duration(b: Loaded, ctx: Context) -> Outcome:
     if got is None:
         return None, "the video's duration is unavailable"
     wall = b.result.get("wall_s") or 0
-    if abs(got - span) > max(VIDEO_SLACK_S, VIDEO_SLACK_FRAC * span) or abs(span - wall) > VIDEO_WALL_SLACK_S:
+    if abs(got - span) > VIDEO_SLACK_S or abs(span - wall) > VIDEO_WALL_SLACK_S:
         return False, f"video {got:.0f} s, render span {span:.0f} s, wall_s {wall:.0f} s"
     return True, ""
 

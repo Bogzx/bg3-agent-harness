@@ -143,15 +143,27 @@ def test_the_validator_cli_runs_d02_x07_and_e02_when_given_their_data(gold, tmp_
     assert [checks[c]["ok"] for c in ("D02", "X07", "E02")] == [True, True, True]
 
 
-@pytest.mark.parametrize(("off", "ok"), [(4.9, True), (-4.9, True), (15.0, True), (-15.0, True), (25.0, False)])
-def test_e02_holds_the_youtube_duration_to_5_s_or_2_percent_of_the_span(gold, capsys, off, ok):
-    """CONTRACT.md: ±5 s or 2 %, whichever is wider (the GOLD fixture's span is 993 s: 2 % is 19.9 s)."""
+@pytest.mark.parametrize(("off", "ok"), [(4.9, True), (-4.9, True), (5.1, False), (-15.0, False), (25.0, False)])
+def test_e02_holds_the_youtube_duration_to_5_s_of_the_span(gold, capsys, off, ok):
+    """CONTRACT.md: ±5 s (D22: YouTube durations are whole seconds; a share of the span would let a long video lose
+    minutes). The GOLD fixture's span is 993 s."""
     bdir, _, release_file = gold
     r = json.loads((bdir / "render.json").read_text())
     span = r["video_end"] - r["video_start"]
     assert 990 < span < 1000
     code, checks = cli(bdir, release_file, capsys, "--video-duration-s", str(span + off))
     assert checks["E02"]["ok"] is ok and (code == 0) is ok
+
+
+@pytest.mark.parametrize(("got", "ok"), [(7140.0, False), (7204.0, True), (7196.0, True), (7206.0, False)])
+def test_e02_does_not_widen_its_5_s_with_a_long_span(got, ok):
+    """A 2 h render: a video 60 s shorter isn't the whole upload (2 % of the span let 144 s go missing)."""
+    render = json.dumps({"video_start": 100.0, "video_end": 7300.0}).encode()
+    b = validate.Loaded(
+        Path("."), {"video": {"youtube_id": "abcdefghijk"}}, {"render.json": render}, {}, {"wall_s": 7200}, [], None,
+        {}, {}, {}, {},
+    )  # fmt: skip
+    assert validate.e02_duration(b, validate.Context(duration=lambda vid: got))[0] is ok
 
 
 def test_the_validator_cli_refuses_unreadable_data_files(gold, tmp_path, capsys):
