@@ -384,9 +384,12 @@ def test_m01_without_a_logged_id_is_not_run(
 # ------------------------------------------------------------------------------------- M01 inside the validator
 
 
-def packed(tmp_path: Path, log_model: str | None, base: str | None = None, api: str | None = None) -> tuple[Path, Any]:
-    """A ticketed suite's bundle from the committed DeepSeek fixture run (manifest slug deepseek-flash), its client
-    log (pi-sessions) naming `log_model` (None: no log), packed with the real extract."""
+def packed(
+    tmp_path: Path, log_model: str | None, base: str | None = None, api: str | None = None, served: str | None = None
+) -> tuple[Path, Any]:
+    """A ticketed suite's bundle from the committed DeepSeek fixture run (manifest slug deepseek-flash, its events'
+    init too), its client log (pi-sessions) naming `log_model` as asked for (None: no log) and `served` as the id
+    the API returned (pi's responseModel), packed with the real extract."""
     from test_submission_tickets import run_with_ticket  # pyright: ignore[reportMissingImports]
     from test_submission_validate import release_for  # pyright: ignore[reportMissingImports]
 
@@ -400,6 +403,8 @@ def packed(tmp_path: Path, log_model: str | None, base: str | None = None, api: 
                 r["message"]["model"] = log_model
                 if api is not None:
                     r["message"]["api"] = api
+                if served is not None:
+                    r["message"]["responseModel"] = served
         write_jsonl(d / "pi-sessions" / "s.jsonl", rows)
     out = tmp_path / "out"
     p = pack.pack(d, out, attempt=pack.Attempt(1), ticket_required=True)
@@ -409,17 +414,29 @@ def packed(tmp_path: Path, log_model: str | None, base: str | None = None, api: 
 
 
 def m01_of(
-    tmp_path: Path, log_model: str | None, base: str | None = None, tickets: bool = True, api: str | None = None
+    tmp_path: Path,
+    log_model: str | None,
+    base: str | None = None,
+    tickets: bool = True,
+    api: str | None = None,
+    served: str | None = None,
+    code: str = "M01",
+    edit: dict[str, Any] | None = None,
 ) -> Any:
+    """Validate the packed() bundle; `edit` replaces model_identity keys in bundle.json first (a submitter's edit)."""
     import dataclasses
 
-    from bg3bench.submission import validate
+    from bg3bench.submission import bundle, validate
 
-    bdir, release = packed(tmp_path, log_model, base, api)
+    bdir, release = packed(tmp_path, log_model, base, api, served)
+    if edit is not None:
+        env = json.loads((bdir / bundle.ENVELOPE).read_bytes())
+        env["model_identity"] |= edit
+        (bdir / bundle.ENVELOPE).write_bytes(bundle.canonical_bytes(env))
     if tickets:
         release = dataclasses.replace(release, tickets={"version": 1})
     v = validate.validate(bdir, release, where="panel", submission=False)
-    return v, next((r for r in v.checks if r.code == "M01"), None)
+    return v, next((r for r in v.checks if r.code == code), None)
 
 
 def test_validator_m01_passes_the_logged_manifest_model(tmp_path: Path) -> None:
@@ -428,7 +445,8 @@ def test_validator_m01_passes_the_logged_manifest_model(tmp_path: Path) -> None:
 
 
 def test_validator_m01_flags_a_log_of_another_model_and_keeps_the_bundle(tmp_path: Path) -> None:
-    v, r = m01_of(tmp_path, "deepseek-pro")
+    """The API answered with another model than the one asked for (and the manifest names): flagged, kept."""
+    v, r = m01_of(tmp_path, "deepseek-flash", served="deepseek-pro")
     assert r is not None and r.ok is False and "deepseek-pro x3" in r.detail
     assert v.accepted and v.flags == ["model_mismatch"]
 
@@ -477,3 +495,88 @@ def test_no_bundle_file_but_bundle_json_names_the_model(tmp_path: Path) -> None:
         p.name for p in sorted(bdir.iterdir()) if p.name != "bundle.json" and sentinel.encode() in p.read_bytes()
     ]
     assert carriers == []
+
+
+# ------------------------------------------------------------------------- M02: the block against the events' init
+
+
+def ev(*models: str | None, usage: int = 1) -> list[dict[str, Any]]:
+    """One process's events: an init per model given (None: no init row), then `usage` usage rows."""
+    rows: list[dict[str, Any]] = [{"kind": "session_start", "detail": {}}]
+    rows += [{"kind": "init", "model": m} for m in models if m is not None]
+    return rows + [{"kind": "usage", "message_id": f"m{i}"} for i in range(usage)]
+
+
+def test_m02_requested_equal_to_the_events_init_passes() -> None:
+    e = env({"claude-haiku-5-5": 3}, requested={"claude-haiku-5-5": 3})
+    assert mi.m02_requested(e, {"S001.events.jsonl": ev("claude-haiku-5-5")}) == (True, "")
+
+
+def test_m02_compares_families_like_m01() -> None:
+    e = env({"x": 1}, requested={"anthropic/claude-opus-5.5": 4})
+    assert mi.m02_requested(e, {"S001.events.jsonl": ev("claude-opus-5.5")}) == (True, "")
+
+
+def test_m02_requested_naming_another_model_than_the_events_rejects() -> None:
+    e = env({"claude-opus-5-5": 3}, requested={"claude-opus-5-5": 3})
+    ok, why = mi.m02_requested(e, {"S001.events.jsonl": ev("claude-haiku-5-5")})
+    assert ok is False and "claude-opus-5-5" in why and "claude-haiku-5-5" in why and "Next:" in why
+
+
+def test_m02_a_process_whose_init_the_block_leaves_out_rejects() -> None:
+    e = env({"claude-haiku-5-5": 3}, requested={"claude-haiku-5-5": 3})
+    evs = {"S001.events.jsonl": ev("claude-haiku-5-5"), "S001-c2.events.jsonl": ev("claude-sonnet-5-5")}
+    ok, why = mi.m02_requested(e, evs)
+    assert ok is False and "claude-sonnet-5-5" in why
+
+
+def test_m02_an_emptied_requested_rejects() -> None:
+    ok, _ = mi.m02_requested(env({"claude-haiku-5-5": 3}, requested={}), {"S001.events.jsonl": ev("claude-haiku-5-5")})
+    assert ok is False
+
+
+def test_m02_the_other_bucket_is_not_a_model() -> None:
+    e = env({"claude-haiku-5-5": 3}, requested={"claude-haiku-5-5": 3, mi.OTHER: 1})
+    assert mi.m02_requested(e, {"S001.events.jsonl": ev("claude-haiku-5-5")}) == (True, "")
+
+
+@pytest.mark.parametrize(
+    "block",
+    [None, {"schema": 1, "client": "pi", "source": "missing", "model_ids": {}, "requested": {}, "mixed": False}],
+)
+def test_m02_without_a_model_log_has_nothing_to_compare(block: dict[str, Any] | None) -> None:
+    """No block or no log: M01 already holds the run for review; M02 adds nothing."""
+    e: dict[str, Any] = {} if block is None else {"model_identity": block}
+    ok, why = mi.m02_requested(e, {"S001.events.jsonl": ev("claude-haiku-5-5")})
+    assert ok is True and "nothing to compare" in why
+
+
+def test_m02_events_without_an_init_model_have_nothing_to_compare() -> None:
+    ok, why = mi.m02_requested(env({"claude-haiku-5-5": 3}), {"S001.events.jsonl": ev(None)})
+    assert ok is True and "nothing to compare" in why
+
+
+def test_validator_m02_passes_an_unedited_bundle(tmp_path: Path) -> None:
+    v, r = m01_of(tmp_path, "deepseek-flash", code="M02")
+    assert r is not None and (r.ok, r.detail) == (True, "") and v.accepted
+
+
+def test_validator_m02_rejects_a_bundle_whose_requested_was_edited(tmp_path: Path) -> None:
+    """The submitter rewrote the block to name another model: the ticket-hashed events' init contradicts it."""
+    edit = {"model_ids": {"claude-opus-5-5": 3}, "requested": {"claude-opus-5-5": 3}}
+    v, r = m01_of(tmp_path, "deepseek-flash", code="M02", edit=edit)
+    assert r is not None and r.ok is False and "claude-opus-5-5" in r.detail and "deepseek-flash" in r.detail
+    assert not v.accepted
+
+
+def test_validator_runs_no_m02_for_a_release_without_tickets(tmp_path: Path) -> None:
+    _, r = m01_of(tmp_path, "deepseek-flash", tickets=False, code="M02")
+    assert r is None
+
+
+def test_m02_holds_on_the_real_fixtures() -> None:
+    """The committed client logs' requested ids are their manifest's model (the events' init names the slug, C04)."""
+    for name in ("pi-haiku", "pi-deepseek", "pi-sol"):
+        out = mi.extract(FIX / name)
+        slug = json.loads((FIX / name / "manifest.json").read_text())["model"]["slug"]
+        assert mi.m02_requested({"model_identity": out}, {"S001.events.jsonl": ev(slug)}) == (True, "")

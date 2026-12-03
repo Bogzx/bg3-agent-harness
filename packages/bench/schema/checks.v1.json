@@ -134,6 +134,18 @@
       "next": "Submit the run as it was logged, or correct --base-model to the model the log names."
     },
     {
+      "code": "M02",
+      "where": [
+        "panel",
+        "job"
+      ],
+      "severity": "reject",
+      "flag": null,
+      "weekly": false,
+      "summary": "bundle.json's model_identity names, as requested, the models the events' init rows name",
+      "next": "Submit the bundle bg3bench packed, unchanged: run bg3bench submit again to re-pack it."
+    },
+    {
       "code": "D01",
       "where": [
         "worker"

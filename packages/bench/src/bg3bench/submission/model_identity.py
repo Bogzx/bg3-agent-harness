@@ -25,7 +25,9 @@ is not the logged one. The model id `family` drops what names the same model dif
 What this proves and what it doesn't: COPY (the site has the same text in src/models/copy.ts). The block is
 written on the submitter's machine and no bundle file carries the per-response ids (the raw client streams and
 session files stay out; the events logs name only the model a process started with), so the validator can't
-recompute it: M01 holds it to the manifest and the declared base model, nothing more.
+recompute it: M01 holds it to the manifest and the declared base model. m02_requested is the validator's M02: the
+block's `requested` ids are the models the events logs' init rows name (ticket-hashed files; C04 holds those to the
+manifest), so a block edited to name another model than the client asked for is rejected.
 """
 
 from __future__ import annotations
@@ -336,3 +338,24 @@ def m01_model(envelope: Mapping[str, Any], manifest: Mapping[str, Any]) -> Outco
     if only_requested:
         notes.append(REQUESTED_NOTE)
     return True, "; ".join(notes)
+
+
+def m02_requested(envelope: Mapping[str, Any], events: Mapping[str, list[Json]]) -> Outcome:
+    """M02: the block's `requested` ids are, by family, the models the events logs' init rows name: the same client
+    process wrote both (pi: the model it was started with, on every message; Claude Code: its init; Codex CLI: extract
+    reads the events' init itself). A difference means the block was edited after packing: reject. No block, no log
+    (source missing) or no init model in the events: nothing to compare (M01 holds a run without a log)."""
+    mi = envelope.get("model_identity")
+    if not isinstance(mi, dict) or mi.get("source") not in ("logged", "requested"):
+        return True, "nothing to compare: no model log in the bundle"
+    inits = {e["model"] for evs in events.values() for e in evs if e.get("kind") == "init" and e.get("model")}
+    if not inits:
+        return True, "nothing to compare: no events log names a model"
+    requested = {k for k in (mi.get("requested") or {}) if k != OTHER}
+    if {family(k) for k in requested} == {family(str(m)) for m in inits}:
+        return True, ""
+    shown = ", ".join(sorted(requested)) or "no model"
+    return False, (
+        f"model_identity says the client asked for {shown}, the events logs' init names {', '.join(sorted(inits))}: "
+        "bundle.json was edited. Next: submit the bundle bg3bench packed, unchanged."
+    )

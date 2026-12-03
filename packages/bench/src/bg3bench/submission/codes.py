@@ -74,6 +74,10 @@ CHECKS: tuple[Check, ...] = (
         "the client's log names the manifest's model and any declared base model; a mixed run is shown, not flagged",
         flag="model_mismatch",
     ),
+    # Ticketed suites too: the block is the submitter's file; the events' init rows are ticket-hashed.
+    Check(
+        "M02", _PJ, "reject", "bundle.json's model_identity names, as requested, the models the events' init rows name"
+    ),
     Check("D01", ("worker",), "reject", "no submission with this bundle hash; no accepted one by this user and run id"),
     Check(
         "D02",
@@ -204,6 +208,7 @@ NEXT: dict[str, str] = {
     "C03": "Play the scenario with its own caps, seed and difficulty (an unmodified scenario file), then submit that run.",
     "C04": "Run the model the profile names at its declared effort, then submit that run.",
     "M01": "Submit the run as it was logged, or correct --base-model to the model the log names.",
+    "M02": "Submit the bundle bg3bench packed, unchanged: run bg3bench submit again to re-pack it.",
     "D01": "This bundle is on the site already: check your submissions on the Account page.",
     "D02": "Nothing to do: a reviewer compares it with the similar submission.",
     "X01": "Start the run from the scenario's released save, then submit that run.",

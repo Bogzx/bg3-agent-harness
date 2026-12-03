@@ -163,7 +163,7 @@ def test_mixed_models_are_shown_with_their_counts(world, bg3bench, capsys):
     session = next((src / "pi-sessions").glob("*.jsonl"))
     rows = [json.loads(line) for line in session.read_text().splitlines()]
     for row in [r for r in rows if r.get("type") == "message"][::3]:
-        row["message"]["model"] = "gpt-6-1-sol"
+        row["message"]["responseModel"] = "gpt-6-1-sol"  # the API answered with another model (M02: not the ask)
     session.write_text("".join(json.dumps(r) + "\n" for r in rows))
     r = world.replay(src, "run", dst=sessions(world) / "run")
     assert bg3bench("submit", str(r.run_dir), capsys=capsys)[0] == 0

@@ -240,13 +240,28 @@ def test_a_declared_base_model_the_log_does_not_show_flags_m01(world, capsys, ba
         assert detail(v, "M01").endswith("Next: submit the run as it was logged, or correct --base-model.")
 
 
+def test_a_model_identity_edited_after_packing_is_rejected_by_m02(world, capsys):
+    """bundle.json is the submitter's file: rewriting its model_identity to another model passes F01/F02 (the block
+    is not a hashed file) but contradicts the ticket-hashed events' init: M02 rejects, with the next step."""
+    r = world.replay(fixture_run(world, "src"), "run")
+    bdir = pack_cli(r.run_dir, world.tmp / "out", capsys)
+    env = json.loads((bdir / bundle.ENVELOPE).read_bytes())
+    n = env["model_identity"]["responses"]
+    env["model_identity"] |= {"model_ids": {"claude-opus-5-5": n}, "requested": {"claude-opus-5-5": n}}
+    (bdir / bundle.ENVELOPE).write_bytes(bundle.canonical_bytes(env))
+    rc, v = validate_cli(world, bdir, world.site.ticket_doc(r.ticket["id"]), capsys)
+    assert rc == 1 and not v["accepted"]
+    assert oks(v)["M02"] is False and oks(v)["F01"] is True and oks(v)["T04"] is True
+    assert detail(v, "M02").endswith("Next: submit the bundle bg3bench packed, unchanged.")
+
+
 def test_a_run_whose_log_names_two_models_is_shown_mixed(world, capsys):
     src = fixture_run(world, "src")
     session = next((src / "pi-sessions").glob("*.jsonl"))
     rows = [json.loads(line) for line in session.read_text(encoding="utf-8").splitlines()]
     answers = [r for r in rows if r.get("type") == "message"]
     for r in answers[::3]:
-        r["message"]["model"] = "gpt-6-1-sol"
+        r["message"]["responseModel"] = "gpt-6-1-sol"  # the API answered with another model (M02: not the ask)
     session.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
     r = world.replay(src, "run")
     bdir = pack_cli(r.run_dir, world.tmp / "out", capsys)
