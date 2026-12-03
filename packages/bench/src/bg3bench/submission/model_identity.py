@@ -1,3 +1,4 @@
+# pyright: basic
 """Which model played a run, read from the client's own log, not typed by the submitter (CONTRACT.md revision 3).
 
 extract(run_dir) reads the run dir before it is packed (the client's session files never go into a bundle) and
@@ -125,8 +126,8 @@ def _client(d: Path) -> tuple[str, str | None]:
         man = json.loads((d / "manifest.json").read_text(encoding="utf-8"))
         c = man.get("client") or {}
         if isinstance(c, dict) and isinstance(c.get("name"), str):
-            v = c.get("version")  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
-            return str(c["name"]), v if isinstance(v, str) else None  # pyright: ignore[reportUnknownArgumentType]
+            v = c.get("version")
+            return str(c["name"]), v if isinstance(v, str) else None
     except (OSError, ValueError, AttributeError):
         pass
     return ("pi" if (d / "pi-sessions").is_dir() else "unknown"), None
@@ -144,7 +145,7 @@ def _rows(path: Path, needle: str) -> Iterator[Json]:
                 except ValueError:
                     continue
                 if isinstance(row, dict):
-                    yield row  # pyright: ignore[reportUnknownArgumentType]
+                    yield row
     except OSError:
         return
 
@@ -195,10 +196,10 @@ def _pi_hosts(d: Path) -> dict[str, str]:
             provs = json.loads(f.read_text(encoding="utf-8")).get("providers") or {}
         except (OSError, ValueError, AttributeError):
             continue
-        for name, p in provs.items() if isinstance(provs, dict) else ():  # pyright: ignore[reportUnknownVariableType]
-            url = p.get("baseUrl") if isinstance(p, dict) else None  # pyright: ignore[reportUnknownMemberType]
+        for name, p in provs.items() if isinstance(provs, dict) else ():
+            url = p.get("baseUrl") if isinstance(p, dict) else None
             if isinstance(url, str) and (host := urlparse(url).hostname):
-                hosts.setdefault(str(name), host)  # pyright: ignore[reportUnknownArgumentType]
+                hosts.setdefault(str(name), host)
     return hosts
 
 
@@ -210,14 +211,14 @@ def _pi_messages(d: Path) -> Iterator[Json]:
         for f in sessions:
             for row in _rows(f, '"assistant"'):
                 m = row.get("message")
-                if row.get("type") == "message" and isinstance(m, dict) and m.get("role") == "assistant":  # pyright: ignore[reportUnknownMemberType]
-                    yield m  # pyright: ignore[reportUnknownArgumentType]
+                if row.get("type") == "message" and isinstance(m, dict) and m.get("role") == "assistant":
+                    yield m
         return
     for f in _raw_streams(d):
         for row in _rows(f, '"message_end"'):
             m = row.get("message")
-            if row.get("type") == "message_end" and isinstance(m, dict) and m.get("role") == "assistant":  # pyright: ignore[reportUnknownMemberType]
-                yield m  # pyright: ignore[reportUnknownArgumentType]
+            if row.get("type") == "message_end" and isinstance(m, dict) and m.get("role") == "assistant":
+                yield m
 
 
 def _pi(d: Path) -> Json:
@@ -259,7 +260,7 @@ def _claude(d: Path) -> Json:
             if t == "system" and row.get("subtype") == "init" and isinstance(row.get("model"), str):
                 want = row["model"]
             elif t == "assistant" and isinstance(m := row.get("message"), dict):
-                model, mid = m.get("model"), m.get("id")  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+                model, mid = m.get("model"), m.get("id")
                 if not isinstance(model, str) or not model or model == SYNTHETIC:
                     continue
                 key = f"{f.name}:{mid}" if isinstance(mid, str) else None
@@ -305,10 +306,10 @@ def m01_model(envelope: Mapping[str, Any], manifest: Mapping[str, Any]) -> Outco
     requested id): None, the site sends the run to review. A mixed run whose ids include the manifest's: ok, with the
     list in the detail."""
     mi = envelope.get("model_identity")
-    if not isinstance(mi, dict) or mi.get("source") != "logged":  # pyright: ignore[reportUnknownMemberType]
-        src = mi.get("source") if isinstance(mi, dict) else "absent"  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+    if not isinstance(mi, dict) or mi.get("source") != "logged":
+        src = mi.get("source") if isinstance(mi, dict) else "absent"
         return None, f"no per-response model log in the bundle (model_identity {src}): review"
-    ids: dict[str, int] = {k: v for k, v in (mi.get("model_ids") or {}).items() if k != OTHER}  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+    ids: dict[str, int] = {k: v for k, v in (mi.get("model_ids") or {}).items() if k != OTHER}
     if not ids:
         return None, "model_identity lists no model id: review"
     logged = {family(k) for k in ids}
@@ -318,7 +319,7 @@ def m01_model(envelope: Mapping[str, Any], manifest: Mapping[str, Any]) -> Outco
     if not isinstance(slug, str) or family(slug) not in logged:
         errs.append(f"the manifest says {slug!r}, the log {shown}")
     declared = envelope.get("declared")
-    base = declared.get("base_model") if isinstance(declared, dict) else None  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+    base = declared.get("base_model") if isinstance(declared, dict) else None
     if isinstance(base, str) and base.strip() and family(base) not in logged:
         errs.append(f"declared base model {base!r}, the log {shown}")
     if errs:

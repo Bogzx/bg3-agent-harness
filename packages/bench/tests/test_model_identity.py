@@ -1,3 +1,4 @@
+# pyright: basic
 """bg3bench.submission.model_identity: the model a run used, read from its client's log; M01.
 
 fixtures/model_identity/pi-*: trimmed copies of real, published bench-v0.11 run dirs (manifest client/model,
