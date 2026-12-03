@@ -555,9 +555,18 @@ end
 -- sent-ahead combat_turn was refused "e3 Shadowheart (yours) must act first" (and the agent was told to plan stunned
 -- Wyll), while the game passes such a turn by itself. A party member whose INCAPACITATED status (Stunned, Paralysed,
 -- Asleep …) takes the whole turn: its turn passes (state.combat `passes`: not acting, never blocking). Its name, or nil.
+-- H6 (v011-night-deepseek act3_gold_max r003): the game also passes a Surprised member's round-1 turn (Wyll,
+-- Shadowheart and Tav were offered it with "YOUR ACTIONS"; by the next call it was round 2, "-Surprised").
+G.TURN_SKIP_STATUSES = { SURPRISED = true }
 function G.turn_passes(char)
     local blk = G.blocking_status(char)
-    return blk and blk.type == "INCAPACITATED" and blk.name or nil
+    if blk and blk.type == "INCAPACITATED" then return blk.name end
+    local V = BG3AI.Visibility
+    local e = V and V.statuses and G.entity(char)
+    for _, s in ipairs(e and V.statuses(e) or {}) do
+        if G.TURN_SKIP_STATUSES[s.id] then return s.name end
+    end
+    return nil
 end
 
 -- Statuses that take a party member out of the fight, listed on every combat read (state.combat `disabled`) with
@@ -635,7 +644,7 @@ function G.disabling_info(id)
         local function field(k) local ok, v = pcall(function() return st[k] end); if ok then return v end end
         local typ = tostring(field("StatusType") or "")
         local groups = flagset(field("StatusGroups"))
-        local hit = G.DISABLING_TYPES[typ]
+        local hit = G.DISABLING_TYPES[typ] or G.TURN_SKIP_STATUSES[id]
         for g in pairs(groups) do hit = hit or G.DISABLING_GROUPS[g] end
         if hit and typ ~= "DOWNED" then  -- downed members have their own line (turn.downed; SG_Incapacitated too)
             local effect
@@ -653,7 +662,7 @@ function G.disabling_info(id)
                 half = tostring(field("RemoveConditions") or ""):find("HasActionResource('Movement', 50", 1, true)
                 effect = onTurn and half and "stands up at its turn start for half its movement"
                     or onTurn and "may stand up at its turn start" or "stays down until the status ends"
-            elseif typ == "INCAPACITATED" and not G.ACTING_STATUSES[id] then
+            elseif (typ == "INCAPACITATED" or G.TURN_SKIP_STATUSES[id]) and not G.ACTING_STATUSES[id] then
                 effect = "cannot act"
             elseif G.ACTING_STATUSES[id] then
                 effect = G.LETHARGY_EFFECT
