@@ -7,7 +7,10 @@ from __future__ import annotations
 import json
 
 from bg3bench import suite
-from bg3bench.submission import validate
+from bg3bench.submission import release, validate
+
+# the code_sha1 bench-v0.11's published runs cite (its release's pin until #136)
+PUBLISHED_V011_CODE = "64be8d5f08a97375b1d9da55388936cc7c12a462"
 
 
 def test_p02_takes_a_code_sha1_suite_json_lists_under_the_suite_with_its_exception(tmp_path, monkeypatch):
@@ -39,3 +42,21 @@ def test_p02_takes_a_code_sha1_suite_json_lists_under_the_suite_with_its_excepti
         assert not ok and msg in detail, bad
     dirty = {**man, "pins": {**man["pins"], "repo": {**repo, "dirty": True}}}
     assert p02({"bench-v0.11": {"d" * 40: why}}, dirty) == (False, "the repo was dirty (or not recorded)")
+
+
+def test_the_shipped_bench_v011_release_takes_the_code_its_published_runs_cite():
+    # #136 (no GPU temperature limit) changed the harness code, so bench-v0.11's release pins a new code_sha1; the
+    # published bench-v0.11 runs cite 64be8d5f, its pin until then, and the dev1 runs of 2026-11-21 cite 5ca81c59:
+    # suite.json `code` keeps both valid, and any other code is still refused
+    rel = validate.Release.from_json(json.loads(release.default_path().read_text(encoding="utf-8")))
+    assert rel.suite == "bench-v0.11"
+    pins = {"game_build": rel.pins["game_build"], "bg3le": {"sha256": rel.pins["bg3le_sha256"]}}
+    pins["mod"] = {"sha1": rel.pins["mod_sha1"]}
+
+    def p02(code: str) -> validate.Outcome:
+        return validate.p02_pins({"pins": {**pins, "repo": {"commit": "abc", "dirty": False, "code_sha1": code}}}, rel)
+
+    for code in (rel.pins["code_sha1"], PUBLISHED_V011_CODE, "5ca81c594bf058babae4b52496326e9dc8bae911"):
+        assert p02(code) == (True, ""), code
+    assert rel.pins["code_sha1"] != PUBLISHED_V011_CODE
+    assert p02("f" * 40)[0] is False
