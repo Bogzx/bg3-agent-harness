@@ -1,0 +1,325 @@
+"""bg3bench.submission.model_identity: the model a run used, read from its client's log; M01.
+
+fixtures/model_identity/pi-*: trimmed copies of real, published bench-v0.11 run dirs (manifest client/model,
+the per-session models.json without its key line, pi's session file cut to its model/thinking changes and three
+assistant messages without content or usage). No Claude Code or Codex bench run was at hand, so those run dirs
+are built here from the stream formats bg3harness.clients parses (ClaudeClient, CodexClient).
+"""
+
+from __future__ import annotations
+
+import json
+import shutil
+from pathlib import Path
+from typing import Any
+
+import jsonschema
+import pytest
+
+from bg3bench.submission import model_identity as mi
+
+FIX = Path(__file__).parent / "fixtures" / "model_identity"
+
+
+def write_jsonl(path: Path, rows: list[dict[str, Any]]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("".join(json.dumps(r, separators=(",", ":")) + "\n" for r in rows))
+
+
+def manifest(d: Path, client: str, slug: str) -> None:
+    d.mkdir(parents=True, exist_ok=True)
+    doc = {"client": {"name": client, "version": "9.9"}, "model": {"slug": slug, "reasoning_effort": "medium"}}
+    (d / "manifest.json").write_text(json.dumps(doc))
+
+
+def pi_copy(tmp_path: Path, name: str = "pi-haiku") -> Path:
+    d = tmp_path / name
+    shutil.copytree(FIX / name, d)
+    return d
+
+
+def session_file(d: Path) -> Path:
+    return next((d / "pi-sessions").glob("*.jsonl"))
+
+
+def append_message(d: Path, **message: Any) -> None:
+    f = session_file(d)
+    row = {"type": "message", "id": "x", "message": {"role": "assistant", **message}}
+    f.write_text(f.read_text() + json.dumps(row) + "\n")
+
+
+def schema() -> jsonschema.Draft202012Validator:
+    doc = {
+        "type": "object",
+        "additionalProperties": False,
+        "properties": mi.BUNDLE_SCHEMA_PROPERTIES,
+        "$defs": mi.BUNDLE_SCHEMA_DEFS,
+    }
+    jsonschema.Draft202012Validator.check_schema(doc)
+    return jsonschema.Draft202012Validator(doc)
+
+
+def valid(out: dict[str, Any]) -> dict[str, Any]:
+    errs = [e.message for e in schema().iter_errors({"model_identity": out})]
+    assert errs == []
+    return out
+
+
+# ------------------------------------------------------------------------------------------------------- extract
+
+
+def test_pi_anthropic_known_id() -> None:
+    out = valid(mi.extract(FIX / "pi-haiku"))
+    assert out == {
+        "schema": 1,
+        "client": "pi",
+        "client_version": "1.3.0",
+        "source": "logged",
+        "id_from": "response",
+        "model_ids": {"claude-haiku-5-5": 3},
+        "requested": {"claude-haiku-5-5": 3},
+        "responses": 3,
+        "mixed": False,
+        "provider": "anthropic",
+        "providers": {"anthropic": 3},
+        "api": "anthropic-messages",
+        "api_host": "api.anthropic.com",
+        "params": {"effort": ["medium"]},
+    }
+
+
+def test_pi_deepseek_completions_records_the_response_id() -> None:
+    out = valid(mi.extract(FIX / "pi-deepseek"))
+    assert (out["model_ids"], out["id_from"], out["api_host"], out["params"]) == (
+        {"deepseek-flash": 3},
+        "response",
+        "api.deepseek.com",
+        {"effort": ["high"]},
+    )
+
+
+def test_pi_codex_responses_only_records_the_requested_id() -> None:
+    out = valid(mi.extract(FIX / "pi-sol"))
+    assert (out["source"], out["model_ids"], out["id_from"], out["provider"], out["api_host"]) == (
+        "logged",
+        {"gpt-6.1-sol": 3},
+        "request",
+        "openai-codex",
+        "chatgpt.com",
+    )
+
+
+def test_pi_response_model_is_the_served_id_and_makes_the_run_mixed(tmp_path: Path) -> None:
+    d = pi_copy(tmp_path)
+    append_message(
+        d, api="anthropic-messages", provider="anthropic", model="claude-haiku-5-5", responseModel="claude-sonnet-5-5"
+    )
+    out = valid(mi.extract(d))
+    assert out["model_ids"] == {"claude-haiku-5-5": 3, "claude-sonnet-5-5": 1}
+    assert out["requested"] == {"claude-haiku-5-5": 4}
+    assert out["mixed"] is True and out["responses"] == 4
+
+
+def test_pi_two_providers_has_no_single_provider(tmp_path: Path) -> None:
+    d = pi_copy(tmp_path)
+    append_message(d, api="openai-completions", provider="deepseek", model="deepseek-flash")
+    out = valid(mi.extract(d))
+    assert (out["provider"], out["api"], out["api_host"], out["mixed"]) == (None, None, None, True)
+    assert out["providers"] == {"anthropic": 3, "deepseek": 1}
+
+
+def test_pi_one_request_only_message_makes_the_run_request_only(tmp_path: Path) -> None:
+    d = pi_copy(tmp_path)
+    append_message(d, api="openai-codex-responses", provider="anthropic", model="claude-haiku-5-5")
+    assert mi.extract(d)["id_from"] == "request"
+
+
+def test_pi_without_session_files_reads_the_raw_stream(tmp_path: Path) -> None:
+    d = pi_copy(tmp_path)
+    rows = [json.loads(ln) for ln in session_file(d).read_text().splitlines()]
+    shutil.rmtree(d / "pi-sessions")
+    stream = [{"type": "message_end", "message": r["message"]} for r in rows if r["type"] == "message"]
+    write_jsonl(d / "S001.jsonl", [{"type": "message_start"}, *stream])
+    write_jsonl(d / "S001.events.jsonl", [{"kind": "init", "model": "not-read-for-pi"}])
+    assert mi.extract(d)["model_ids"] == {"claude-haiku-5-5": 3}
+
+
+def test_bad_lines_are_skipped(tmp_path: Path) -> None:
+    d = pi_copy(tmp_path)
+    f = session_file(d)
+    f.write_text(f.read_text() + '{"type":"message","message":{"role":"assistant",\n[1,2]\n')
+    assert mi.extract(d)["model_ids"] == {"claude-haiku-5-5": 3}
+
+
+def test_no_log_is_missing(tmp_path: Path) -> None:
+    d = tmp_path / "run"
+    manifest(d, "pi", "claude-haiku-5-5")
+    out = valid(mi.extract(d))
+    assert (out["source"], out["model_ids"], out["id_from"], out["mixed"]) == ("missing", {}, None, False)
+
+
+def test_no_manifest_and_no_log_is_an_unknown_client(tmp_path: Path) -> None:
+    out = valid(mi.extract(tmp_path))
+    assert (out["client"], out["client_version"], out["source"]) == ("unknown", None, "missing")
+
+
+def claude_run(tmp_path: Path) -> Path:
+    d = tmp_path / "claude-run"
+    manifest(d, "claude", "claude-opus-5-5")
+
+    def assistant(mid: str, model: str, block: dict[str, Any]) -> dict[str, Any]:
+        return {"type": "assistant", "message": {"id": mid, "model": model, "content": [block]}, "session_id": "s"}
+
+    text = {"type": "text", "text": "ok"}
+    write_jsonl(
+        d / "S001.jsonl",
+        [
+            {"type": "system", "subtype": "init", "model": "claude-opus-5-5", "session_id": "s", "tools": []},
+            assistant("msg_1", "claude-opus-5-5", {"type": "thinking", "thinking": ""}),
+            assistant("msg_1", "claude-opus-5-5", {"type": "tool_use", "id": "t1", "name": "x", "input": {}}),
+            {"type": "user", "message": {"content": []}},
+            assistant("msg_2", "claude-opus-5-5", text),
+            assistant("msg_3", "<synthetic>", {"type": "text", "text": "API Error: 529"}),
+            {"type": "result", "subtype": "success", "session_id": "s"},
+        ],
+    )
+    write_jsonl(
+        d / "S001-c1.jsonl",
+        [
+            {"type": "system", "subtype": "init", "model": "claude-opus-5-5", "session_id": "s"},
+            assistant("msg_1", "claude-sonnet-5-5", text),  # another process: its own message ids
+        ],
+    )
+    write_jsonl(d / "S001.events.jsonl", [{"kind": "init", "model": "claude-opus-5-5"}])
+    write_jsonl(d / "S001.turns.jsonl", [{"type": "assistant", "message": {"id": "z", "model": "not-a-stream"}}])
+    return d
+
+
+def test_claude_code_counts_each_message_once_and_skips_synthetic(tmp_path: Path) -> None:
+    out = valid(mi.extract(claude_run(tmp_path)))
+    assert out["client"] == "claude"
+    assert (out["source"], out["id_from"]) == ("logged", "response")
+    assert out["model_ids"] == {"claude-opus-5-5": 2, "claude-sonnet-5-5": 1}
+    assert out["requested"] == {"claude-opus-5-5": 3}
+    assert (out["mixed"], out["provider"], out["params"]) == (True, "anthropic", {})
+
+
+def test_codex_cli_logs_only_the_requested_model(tmp_path: Path) -> None:
+    d = tmp_path / "codex-run"
+    manifest(d, "codex", "gpt-6.1-sol")
+    write_jsonl(d / "S001.jsonl", [{"type": "thread.started", "thread_id": "t1"}, {"type": "turn.completed"}])
+    write_jsonl(d / "S001.events.jsonl", [{"kind": "init", "model": "gpt-6.1-sol"}, {"kind": "result"}])
+    write_jsonl(d / "S001-c1.events.jsonl", [{"kind": "init", "model": "gpt-6.1-sol"}])
+    out = valid(mi.extract(d))
+    assert (out["source"], out["model_ids"], out["requested"], out["id_from"]) == (
+        "requested",
+        {},
+        {"gpt-6.1-sol": 2},
+        None,
+    )
+
+
+def test_many_ids_are_capped(tmp_path: Path) -> None:
+    d = pi_copy(tmp_path)
+    for i in range(mi.MAX_IDS + 5):
+        append_message(d, api="anthropic-messages", provider="anthropic", model=f"m{i:02d}")
+    out = valid(mi.extract(d))
+    assert len(out["model_ids"]) == mi.MAX_IDS + 1
+    assert out["model_ids"][mi.OTHER] == 6  # 38 ids, 32 kept; haiku (3 messages) is the most common: kept
+    assert out["model_ids"]["claude-haiku-5-5"] == 3
+    assert out["responses"] == mi.MAX_IDS + 8
+
+
+def test_schema_refuses_a_hand_written_identity() -> None:
+    good = mi.extract(FIX / "pi-haiku")
+    for bad in ({**good, "source": "trust me"}, {**good, "extra": 1}, {**good, "model_ids": {"a": -1}}):
+        assert list(schema().iter_errors({"model_identity": bad}))
+    assert list(schema().iter_errors({"declared": {"name": "x", "link": "http://insecure"}}))
+    assert not list(schema().iter_errors({"declared": {"name": "my-ft", "base_model": "x", "link": "https://h/x"}}))
+
+
+# ------------------------------------------------------------------------------------------------------------ M01
+
+
+@pytest.mark.parametrize(
+    ("a", "b"),
+    [
+        ("anthropic/Claude-Haiku-5-5", "claude-haiku-5-5"),
+        ("claude-haiku-5-5-20261001", "claude-haiku-5-5"),
+        ("gpt-4o-2024-08-06", "gpt-4o"),
+        ("meta-llama/llama-4-70b:free", "llama-4-70b"),
+        ("deepseek-flash@2026-11-01", "deepseek-flash"),
+        ("gemini-3-pro-latest", "gemini-3-pro"),
+    ],
+)
+def test_family_drops_prefix_and_tags(a: str, b: str) -> None:
+    assert mi.family(a) == mi.family(b)
+
+
+def test_family_keeps_different_models_apart() -> None:
+    assert mi.family("claude-haiku-5-5") != mi.family("claude-sonnet-5-5")
+    assert mi.family("gpt-6.1-sol") != mi.family("gpt-6-sol")
+
+
+def env(ids: dict[str, int] | None, source: str = "logged", base: str | None = None) -> dict[str, Any]:
+    out: dict[str, Any] = {}
+    if ids is not None:
+        out["model_identity"] = {"schema": 1, "client": "pi", "source": source, "model_ids": ids, "mixed": len(ids) > 1}
+    if base is not None:
+        out["declared"] = {"name": "my agent", "base_model": base}
+    return out
+
+
+def man(slug: str) -> dict[str, Any]:
+    return {"model": {"slug": slug}}
+
+
+def test_m01_known_id_passes() -> None:
+    assert mi.m01_model(env({"claude-haiku-5-5": 335}), man("claude-haiku-5-5")) == (True, "")
+
+
+def test_m01_on_the_real_fixtures() -> None:
+    for name in ("pi-haiku", "pi-deepseek", "pi-sol"):
+        m = json.loads((FIX / name / "manifest.json").read_text())
+        assert mi.m01_model({"model_identity": mi.extract(FIX / name)}, m) == (True, "")
+
+
+def test_m01_manifest_not_logged_flags() -> None:
+    ok, why = mi.m01_model(env({"deepseek-flash": 10}), man("claude-opus-5-5"))
+    assert ok is False and "'claude-opus-5-5'" in why and "deepseek-flash x10" in why and "Next:" in why
+
+
+def test_m01_declared_base_model_not_logged_flags() -> None:
+    ok, why = mi.m01_model(env({"claude-haiku-5-5": 3}, base="claude-opus-5-5"), man("claude-haiku-5-5"))
+    assert ok is False and "declared base model 'claude-opus-5-5'" in why
+
+
+def test_m01_declared_base_model_with_a_date_tag_passes() -> None:
+    e = env({"claude-haiku-5-5": 3}, base="anthropic/claude-haiku-5-5-20261001")
+    assert mi.m01_model(e, man("claude-haiku-5-5")) == (True, "")
+
+
+def test_m01_declared_custom_name_without_base_model_passes() -> None:
+    e = env({"claude-haiku-5-5": 3})
+    e["declared"] = {"name": "Haiku with my scaffold", "link": "https://example.org/x"}
+    assert mi.m01_model(e, man("claude-haiku-5-5")) == (True, "")
+
+
+def test_m01_mixed_with_the_manifest_model_passes_with_the_list() -> None:
+    ok, why = mi.m01_model(env({"claude-haiku-5-5": 30, "claude-sonnet-5-5": 2}), man("claude-haiku-5-5"))
+    assert ok is True and why == "mixed: claude-haiku-5-5 x30, claude-sonnet-5-5 x2"
+
+
+def test_m01_mixed_without_the_manifest_model_flags() -> None:
+    ok, _ = mi.m01_model(env({"a-model": 3, "b-model": 1}), man("claude-haiku-5-5"))
+    assert ok is False
+
+
+def test_m01_other_bucket_is_not_a_model() -> None:
+    assert mi.m01_model(env({mi.OTHER: 3}), man("claude-haiku-5-5"))[0] is None
+
+
+@pytest.mark.parametrize(("ids", "source"), [(None, "logged"), ({}, "missing"), ({}, "requested"), ({}, "logged")])
+def test_m01_without_a_logged_id_is_not_run(ids: dict[str, int] | None, source: str) -> None:
+    ok, why = mi.m01_model(env(ids, source), man("claude-haiku-5-5"))
+    assert ok is None and "review" in why

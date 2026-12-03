@@ -1,0 +1,19 @@
+{
+ "client": {
+  "name": "pi",
+  "version": "1.3.0"
+ },
+ "model": {
+  "provider_requested": null,
+  "reasoning_effort": "high",
+  "served": {
+   "effort": [
+    "high"
+   ],
+   "providers": []
+  },
+  "slug": "deepseek-flash"
+ },
+ "run_id": "v011-night-deepseek-act1_gold_max-deepseek-flash-pi-high-rules-r001",
+ "schema": 1
+}

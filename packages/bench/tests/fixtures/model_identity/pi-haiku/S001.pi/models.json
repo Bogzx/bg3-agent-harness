@@ -1,0 +1,13 @@
+{
+ "providers": {
+  "anthropic": {
+   "baseUrl": "https://api.anthropic.com",
+   "api": "anthropic-messages",
+   "models": [
+    {
+     "id": "claude-haiku-5-5"
+    }
+   ]
+  }
+ }
+}
