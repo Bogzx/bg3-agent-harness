@@ -261,3 +261,22 @@ def test_a_matrix_reads_the_saved_site_url(tmp_path, monkeypatch):
     site, run = FakeSite(), FakeRun(tmp_path / "runs")
     code, _ = cli(repo, tmp_path, "run", body=AUTO_TOML, run_one=run, site=site, env={tickets.SITE_ENV: ""})
     assert code == 0 and len(site.issued) == 1
+
+
+def test_review_an_optional_run_without_a_ticket_keeps_no_earlier_attempts_ticket(tmp_path):
+    """Review (bench PR, 2026-12-04): session_run reuses the run dir of an attempt killed before its facts.jsonl
+    (_next_run; a game load takes minutes). That attempt's ticket.json stays there. When the rerun can't get a ticket
+    and plays without one (optional), pack.run_ticket finds the old ticket, the bundle names it, and the site rejects
+    the run on T04-T06 instead of taking it into review."""
+    from bg3bench.submission import pack
+
+    site, run = FakeSite(), FakeRun(tmp_path)
+    earlier = run.run_dir(JOB)  # the killed attempt's dir: a ticket, no facts.jsonl
+    earlier.mkdir(parents=True)
+    old = {"id": "t-old", "nonce": NONCE, "end": {"outcome": "invalid", "reason": "interrupted", "delivered": True}}
+    (earlier / tickets.TICKET_FILE).write_text(json.dumps(old))
+    site.issue_answer = urlerror.URLError("offline")
+    t, warned = optional(site, run)
+    r = t(JOB)
+    assert not r.refused and run.calls == 1 and run.dirs[0] == earlier and len(warned) == 1
+    assert pack.run_ticket(run.dirs[0]) is None, "the run played without a ticket, its bundle names the old one"
