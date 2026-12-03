@@ -471,5 +471,19 @@ class UnattendedTest(TmpCase):
         self.assertIsNone(live_mod.unattended_payload(d, {"alert": None}, now=100)["alert"])
 
 
+class PidAliveOnWindows(unittest.TestCase):
+    def test_asks_windows_not_os_kill(self):
+        # os.kill(pid, 0) on Windows is CTRL_C_EVENT: a Ctrl-C to every process on the console
+        from unittest import mock
+
+        with (
+            mock.patch.object(live_mod.hostos, "WINDOWS", True),
+            mock.patch.object(live_mod.os, "kill", side_effect=AssertionError("os.kill(pid, 0) on Windows")),
+            mock.patch.object(live_mod.hostos, "process_alive", lambda pid: pid == 42),
+        ):
+            self.assertTrue(live_mod._pid_alive(42))
+            self.assertFalse(live_mod._pid_alive("43"))
+
+
 if __name__ == "__main__":
     unittest.main()

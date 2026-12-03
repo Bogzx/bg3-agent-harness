@@ -30,6 +30,8 @@ from pathlib import Path
 from typing import Any, Protocol
 from urllib.parse import parse_qs, urlparse
 
+from bg3ai import hostos
+
 from bg3bench import records as R
 from bg3bench import series as S
 
@@ -67,6 +69,8 @@ class Live(Protocol):
 
 def _pid_alive(pid) -> bool:
     try:
+        if hostos.WINDOWS:  # os.kill(pid, 0) there is CTRL_C_EVENT: a Ctrl-C to every process on the console
+            return hostos.process_alive(int(pid))
         os.kill(int(pid), 0)
         return True
     except (OSError, TypeError, ValueError):

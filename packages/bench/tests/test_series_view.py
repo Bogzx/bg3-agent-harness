@@ -204,3 +204,14 @@ def test_listing_skips_unreadable_entries(tmp_path, monkeypatch):
 
     monkeypatch.setattr(Path, "is_file", is_file)
     assert V.list_series(tmp_path) == []
+
+
+def test_pid_alive_on_windows_asks_windows_not_os_kill(monkeypatch):
+    # os.kill(pid, 0) on Windows is CTRL_C_EVENT: test_pid_alive's own pid sent the CI job's pytest a Ctrl-C
+    def no_kill(*a):
+        raise AssertionError("os.kill(pid, 0) on Windows")
+
+    monkeypatch.setattr(V.hostos, "WINDOWS", True)
+    monkeypatch.setattr(V.os, "kill", no_kill)
+    monkeypatch.setattr(V.hostos, "process_alive", lambda pid: pid == 42)
+    assert V._pid_alive(42) and not V._pid_alive("43") and not V._pid_alive("x")
