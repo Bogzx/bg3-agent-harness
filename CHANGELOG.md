@@ -833,6 +833,17 @@ game unless it says so.
 - Outputs: a series report (Markdown and one HTML page), a static leaderboard with a success-vs-cost plot per
   family, an Inspect AI `.eval` export, and a publish pipeline for GitHub release assets and a Hugging Face dataset
   (dry run only; holdout runs are refused).
+- Windows runs in the bench (Windows, part 2): a run's pins name its platform (`pins.platform`: OS, the extender
+  with bg3se's pinned digest, the game executable's sha256, an anonymous host id). A manifest without it reads as
+  Linux with bg3le, and a series drifts when its platform changes. A release can pin Windows
+  (`platform_pins.windows`, parity `unchecked` or `verified`). The validator refuses a Windows bundle without them as
+  not a counted run, checks the bg3se digest and the executable in P02, and accepts a Windows run with unchecked
+  parity under the new flag check P03 (`parity_unchecked`). This follows the owner's rule for Windows runs: "I want
+  on board, but community without being verified yet". P03 runs only for non-Linux bundles, so a Linux verdict is
+  unchanged. The Windows game fingerprint is kept under `<buildid>/windows`, and the series report tags Windows rows.
+  No suite file changed, so no digest moved and bg3bench stays 0.11.0. A platform tag in `results.json` waits for the
+  next suite version, because `results.py` is a suite file. bench-v0.11.json has no Windows pins, so no Windows run
+  counts on bench-v0.11.
 
 ### Playthrough app (`packages/playthrough`)
 
