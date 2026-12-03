@@ -57,7 +57,7 @@ def run_record(state_dir: Path, run_started: float, now: float, hit: dict, playt
     cost, turns, tokens = totals["cost_usd"], totals["turns"], totals["tokens"]
     events = []
     try:
-        for ln in (state_dir / "runner_events.jsonl").read_text().splitlines():
+        for ln in (state_dir / "runner_events.jsonl").read_text(encoding="utf-8").splitlines():
             try:
                 e = json.loads(ln)
             except ValueError:
@@ -127,7 +127,7 @@ def load_scenario_path(path: Path) -> tuple[dict, dict]:
     like scenarios/<name>.json, its name from the file's content; the expected {difficulty, karmic_dice, timing}).
     bscenario.ScenarioError when unreadable or invalid."""
     try:
-        sc = json.loads(path.read_text())
+        sc = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as e:
         raise bscenario.ScenarioError(f"{path}: {e}") from None
     v1, want, errs = scenario_file.split(sc)
@@ -138,7 +138,7 @@ def load_scenario_path(path: Path) -> tuple[dict, dict]:
         raise bscenario.ScenarioError(f"{path}: name {name!r}: use a-z, 0-9, '_' or '-'")
     with tempfile.TemporaryDirectory(prefix="bg3ai-scenario-") as td:   # bscenario.load_scenario names it by its file
         v1_path = Path(td) / f"{name}.json"
-        v1_path.write_text(json.dumps(v1))
+        v1_path.write_text(json.dumps(v1), encoding="utf-8")
         try:
             return bscenario.load_scenario(v1_path, [m[0] for m in milestones.MILESTONES], rpolicy.ROLEPLAY_MODES,
                                       rpolicy.DIFFICULTIES), want
@@ -180,7 +180,7 @@ def apply_scenario(a, sc: dict) -> tuple[str | None, str | None]:
 def series_meta(base: str) -> dict:
     """runtime/sessions/<base>/series.json ({} when there is none yet)."""
     try:
-        d = json.loads((renv.RUNTIME / "sessions" / base / "series.json").read_text())
+        d = json.loads((renv.RUNTIME / "sessions" / base / "series.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
     return d if isinstance(d, dict) else {}
@@ -206,7 +206,7 @@ def freeze_series(base: str, n: int, until: str | None, profile: dict, pins: dic
         return
     path = renv.RUNTIME / "sessions" / base / "series.json"
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(meta, indent=1, ensure_ascii=False) + "\n")
+    path.write_text(json.dumps(meta, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
 
 
 def series_freeze(base: str, n: int, until: str | None, profile: dict, pins: dict | None = None,
@@ -282,14 +282,14 @@ def prepare_series_run(base: str, pt: str, k: int, scenario: dict | None = None)
     # run 1 restarted (restart_half_run moved its profile.json aside): the series' frozen profile
     if (k > 1 or scenario is not None or series_profile(base) is not None) and prof and not prof_path.exists():
         prof_path.parent.mkdir(parents=True, exist_ok=True)
-        prof_path.write_text(json.dumps(prof, indent=1, ensure_ascii=False) + "\n")
+        prof_path.write_text(json.dumps(prof, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
         renv.log(f"{pt}: profile.json " + (f"from scenario {scenario['name']}" if scenario else f"copied from series {base}"))
     mem = renv.PLAYTHROUGHS / pt / "memory"
     if not mem.is_dir() or not any(mem.iterdir()):
         h = create_memory(pt, mem, renv.MEMORY_TEMPLATE)
         renv.log(f"{pt}: new memory {mem} from memory-template (commit {h[:8]})")
         if scenario is not None and scenario["start"]["kind"] == "save":
-            (mem / "HANDOFF.md").write_text(bscenario.start_note(scenario))
+            (mem / "HANDOFF.md").write_text(bscenario.start_note(scenario), encoding="utf-8")
             h = memlib.git_commit_all(mem, f"S000 scenario {scenario['name']}: start note") or h
             renv.log(f"{pt}: HANDOFF.md = the start note of scenario {scenario['name']} (commit {h[:8]})")
 
@@ -318,7 +318,7 @@ def half_run_state(pt: str) -> dict | None:
     written since its start. None: nothing, a fresh run. Read-only (run --plan prints it)."""
     sdir = renv.RUNTIME / "sessions" / pt
     try:
-        st = json.loads((sdir / "runner.json").read_text())
+        st = json.loads((sdir / "runner.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         st = {}
     st = st if isinstance(st, dict) else {}
@@ -329,7 +329,7 @@ def half_run_state(pt: str) -> dict | None:
         if sdir.is_dir() else []
     mem = renv.PLAYTHROUGHS / pt / "memory"
     try:
-        ms = json.loads((mem / ".session.json").read_text())
+        ms = json.loads((mem / ".session.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         ms = {}
     open_sid = rpolicy.session_id(ms["current"]) if isinstance(ms, dict) and ms.get("open") and ms.get("current") else None
@@ -337,7 +337,7 @@ def half_run_state(pt: str) -> dict | None:
     commits = [c for c in _git_lines(mem, "log", "--format=%h %s") if not c.split(" ", 1)[-1].startswith("S000")] \
         if (mem / ".git").exists() else []
     try:
-        recorded = [x for x in _save_record_path(pt).read_text().splitlines() if x.strip()]
+        recorded = [x for x in _save_record_path(pt).read_text(encoding="utf-8").splitlines() if x.strip()]
     except OSError:
         recorded = []
     after = st.get("saves_after")
@@ -579,7 +579,7 @@ class SeriesSide:
         path = self.runs_path()
         try:
             path.parent.mkdir(parents=True, exist_ok=True)
-            with open(path, "a") as f:
+            with open(path, "a", encoding="utf-8") as f:
                 f.write(json.dumps(rec) + "\n")
         except OSError as e:
             renv.log(f"run record write failed: {e}")
@@ -627,7 +627,7 @@ class SeriesSide:
         moved = bresets.archive_nav_state(renv.SE_BG3AI_DIR, self.state.dir / "reset")
         snap = bresets.snapshot_tree(renv.KNOWLEDGE_DIR)
         try:
-            (self.state.dir / "knowledge_snapshot.json").write_text(json.dumps(snap))
+            (self.state.dir / "knowledge_snapshot.json").write_text(json.dumps(snap), encoding="utf-8")
         except OSError as e:
             renv.log(f"knowledge snapshot failed: {e}")
         renv.log(f"run {self.opt.run_index} of {self.opt.series}: fresh start for {self.opt.playthrough} (saves from "
@@ -640,7 +640,7 @@ class SeriesSide:
         """FAIR-2: knowledge/ files the agent edited during the run go back to the snapshot (its versions are kept
         in runtime/sessions/<pt>/knowledge_edits/); other changes are only reported. None: no snapshot."""
         try:
-            snap = json.loads((self.state.dir / "knowledge_snapshot.json").read_text())
+            snap = json.loads((self.state.dir / "knowledge_snapshot.json").read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return None
         streams = []

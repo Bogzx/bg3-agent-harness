@@ -107,7 +107,7 @@ class SessionRunner(rgame.GameSide, ragent.AgentSide, rchecks.ChecksSide):
         try:
             self.profile_path.parent.mkdir(parents=True, exist_ok=True)
             tmp = self.profile_path.with_suffix(".tmp")
-            tmp.write_text(json.dumps(profile, indent=1, ensure_ascii=False) + "\n")
+            tmp.write_text(json.dumps(profile, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
             tmp.replace(self.profile_path)
             renv.log(f"profile written: {self.profile_path}")
         except OSError as e:
@@ -136,7 +136,7 @@ class SessionRunner(rgame.GameSide, ragent.AgentSide, rchecks.ChecksSide):
         (the dashboard's unattended hours and crash/recovery counts). Never breaks the runner. During a play
         process also in its Sxxx.events.jsonl (src "harness")."""
         try:
-            with open(self.state.dir / "runner_events.jsonl", "a") as f:
+            with open(self.state.dir / "runner_events.jsonl", "a", encoding="utf-8") as f:
                 f.write(json.dumps({"t": round(time.time(), 1), "kind": kind, **fields}) + "\n")
         except OSError as e:
             renv.log(f"event log failed: {e}")

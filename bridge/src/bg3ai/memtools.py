@@ -307,7 +307,7 @@ def search(sb: Sandbox, query: str, path: str = "memory", regex: bool = False,
     hits, total = [], 0
     for f in files:
         try:
-            text = f.read_text(errors="replace")
+            text = f.read_text(errors="replace", encoding="utf-8")
         except OSError:
             continue
         frel = f"{root}/{f.relative_to(base).as_posix()}"

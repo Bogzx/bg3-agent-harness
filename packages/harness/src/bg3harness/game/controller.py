@@ -272,7 +272,7 @@ class GameController:
         n = 1
         while list((h.runtime / "logs").glob(f"*-{stamp}.log*")):  # never another launch's logs (LaunchWatch)
             stamp, n = f"{base}-{n}", n + 1
-        logf = open(h.runtime / f"launch-{stamp}.out", "w")  # noqa: SIM115 - handed to the game, closed below
+        logf = open(h.runtime / f"launch-{stamp}.out", "w", encoding="utf-8")  # noqa: SIM115 - handed to the game, closed below
         h.log(f"launching game: {' '.join(args)}")
         self.proc = subprocess.Popen(args, stdout=logf, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
                                      start_new_session=True,
@@ -376,7 +376,7 @@ class GameController:
         h = self.host
         out = h.runtime / f"launch-{(h.state['game'] or {}).get('stamp')}.out"
         try:
-            m = BUILD_REFUSAL_RE.search(out.read_text(errors="replace"))
+            m = BUILD_REFUSAL_RE.search(out.read_text(errors="replace", encoding="utf-8"))
         except OSError:
             m = None
         what = f"game build {m[1]}, pinned {m[2]}" if m else f"another game build, see {out}"

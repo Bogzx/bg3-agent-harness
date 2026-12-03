@@ -136,7 +136,10 @@ class ClientAgent:
         dog = threading.Thread(target=self._watch, args=(proc, start + call.cap_s, done, stopped), daemon=True)
         dog.start()
         cost: float | None = None
-        with open(f"{base}.log", "a", buffering=1) as human, open(f"{base}.jsonl", "a") as raw:
+        with (
+            open(f"{base}.log", "a", encoding="utf-8", buffering=1) as human,
+            open(f"{base}.jsonl", "a", encoding="utf-8") as raw,
+        ):
             how = "resume" if call.resume else "session"
             human.write(f"===== {call.sid} {datetime.now():%Y-%m-%d %H:%M:%S} {self.client.name} {how} "
                         f"{call.conversation}\n")  # fmt: skip

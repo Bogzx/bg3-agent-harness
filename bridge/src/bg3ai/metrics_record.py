@@ -44,7 +44,7 @@ class Recorder:
             return
         try:
             self.path.parent.mkdir(parents=True, exist_ok=True)
-            with open(self.path, "a") as f:
+            with open(self.path, "a", encoding="utf-8") as f:
                 f.write(json.dumps(rec, separators=(",", ":")) + "\n")
         except OSError:
             pass
@@ -258,7 +258,7 @@ def game_pid(proc: Path = Path("/proc")) -> int | None:
             if not d.name.isdigit():
                 continue
             try:
-                if d.stat().st_uid == me and (d / "comm").read_text().strip() == GAME_COMM:
+                if d.stat().st_uid == me and (d / "comm").read_text(encoding="utf-8").strip() == GAME_COMM:
                     cand = (rss_mb(int(d.name), proc) or 0, int(d.name))
                     best = cand if best is None or cand > best else best
             except OSError:
@@ -272,7 +272,7 @@ def rss_mb(pid: int | None, proc: Path = Path("/proc")) -> int | None:
     if not pid:
         return None
     try:
-        for line in (proc / str(pid) / "status").read_text().splitlines():
+        for line in (proc / str(pid) / "status").read_text(encoding="utf-8").splitlines():
             if line.startswith("VmRSS:"):
                 return int(line.split()[1]) // 1024
     except (OSError, ValueError, IndexError):

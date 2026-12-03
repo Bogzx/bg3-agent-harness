@@ -84,7 +84,7 @@ def _clip(s: object, n: int) -> str:
 def _read_jsonl(path: Path) -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
     try:
-        lines = path.read_text(errors="replace").splitlines()
+        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
     except OSError:
         return out
     for ln in lines:
@@ -367,7 +367,7 @@ def load_character(
     pt = (record or {}).get("playthrough") or session_dir.name
     for p in [path] if path else [playthroughs / pt / "memory" / "CHARACTER.md"]:
         try:
-            text = p.read_text(errors="replace").strip()
+            text = p.read_text(errors="replace", encoding="utf-8").strip()
         except OSError:
             continue
         if text:
@@ -377,7 +377,7 @@ def load_character(
     series = (record or {}).get("series") or pt
     for p in (session_dir / "series.json", session_dir.parent / series / "series.json"):
         try:
-            prof = _obj(_obj(_obj(json.loads(p.read_text())).get("profile")).get("character"))
+            prof = _obj(_obj(_obj(json.loads(p.read_text(encoding="utf-8"))).get("profile")).get("character"))
         except (OSError, ValueError):
             continue
         if prof.get("brief"):

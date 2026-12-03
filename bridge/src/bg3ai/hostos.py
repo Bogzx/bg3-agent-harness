@@ -204,7 +204,7 @@ def start_time(pid: int, kernel32: Any = None) -> int | None:
     POSIX: clock ticks since boot (/proc/<pid>/stat field 22). Windows: creation time (100 ns units since 1601)."""
     if not WINDOWS:
         try:
-            stat = Path(f"/proc/{pid}/stat").read_text()
+            stat = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8")
             return int(stat[stat.rindex(")") + 2 :].split()[19])
         except (OSError, ValueError, IndexError):
             return None

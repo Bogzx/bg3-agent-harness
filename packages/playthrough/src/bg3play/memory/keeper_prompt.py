@@ -149,7 +149,7 @@ def done_records(mem: Path) -> list[str]:
 
     def read(rel: str) -> list[str]:
         try:
-            return (mem / rel).read_text(errors="replace").splitlines()
+            return (mem / rel).read_text(errors="replace", encoding="utf-8").splitlines()
         except OSError:
             return []
 
@@ -188,7 +188,7 @@ def game_done_records(sessions_dir: Path | None) -> list[str]:
 
     progress: list[tuple[str, list[dict[str, Any]]]] = [(sid, bg3progress.load(p)) for sid, p in legs("progress")]
     try:
-        seen = json.loads((sessions_dir / "progress_state.json").read_text())
+        seen = json.loads((sessions_dir / "progress_state.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         seen = None
     out: list[str] = []

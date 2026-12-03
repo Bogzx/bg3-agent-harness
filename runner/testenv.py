@@ -55,7 +55,7 @@ _DEFINED: dict = {}
 
 def _defined(m, ast) -> set:
     if m.__name__ not in _DEFINED:
-        tree = ast.parse(Path(m.__file__).read_text())
+        tree = ast.parse(Path(m.__file__).read_text(encoding="utf-8"))
         names = set()
         for n in tree.body:
             if isinstance(n, (ast.FunctionDef, ast.ClassDef)):

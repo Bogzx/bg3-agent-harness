@@ -109,7 +109,7 @@ def bg3le_pin(dist: Path, source: Path, git=_git) -> dict:
     and the source tree's `git describe --dirty` (third_party/bg3le carries local changes past its pinned tag:
     local_changes)."""
     try:
-        info = buildinfo((dist / "BUILDINFO").read_text(errors="replace"))
+        info = buildinfo((dist / "BUILDINFO").read_text(errors="replace", encoding="utf-8"))
     except OSError:
         info = {"patches": []}
     sha = info.get("sha256")
@@ -139,7 +139,7 @@ def run_pins(
     """The BG3 Steam buildid, bg3le, the mod (version + tree sha1) and the repo; no versions (the bench adds them:
     bg3bench.pins.version_pins)."""
     try:
-        ver = mod_version(mod_meta.read_text(errors="replace"))
+        ver = mod_version(mod_meta.read_text(encoding="utf-8", errors="replace"))
     except OSError:
         ver = None
     return {

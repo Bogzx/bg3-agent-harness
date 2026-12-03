@@ -278,5 +278,5 @@ def play(
         costs={s: outcome.cost(s) for s in SIDES},
         exits=aagents.summary(outcome.exits),
     )
-    (run_dir / "arena.json").write_text(json.dumps(manifest, indent=1, default=str) + "\n")
+    (run_dir / "arena.json").write_text(json.dumps(manifest, indent=1, default=str) + "\n", encoding="utf-8")
     return outcome, run_dir

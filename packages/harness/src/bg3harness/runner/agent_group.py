@@ -59,7 +59,7 @@ def kill_group(
 def record(path: Path, proc: subprocess.Popen[str]) -> None:
     """runtime/agent.json: the live play process's group (its leader's pid and start time)."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps({"pgid": proc.pid, "start": start_time(proc.pid)}) + "\n")
+    path.write_text(json.dumps({"pgid": proc.pid, "start": start_time(proc.pid)}) + "\n", encoding="utf-8")
 
 
 def end_group(path: Path, proc: subprocess.Popen[str]) -> bool:
@@ -75,7 +75,7 @@ def reap_leftover(path: Path, log: Callable[[str], None]) -> None:
     """Before a game or an agent starts: end the group runtime/agent.json names if a dead runner left it alive.
     RuntimeError when it survives the wait (the start must not go on with an agent that can still act)."""
     try:
-        rec = json.loads(path.read_text())
+        rec = json.loads(path.read_text(encoding="utf-8"))
         pgid, start = int(rec["pgid"]), rec.get("start")
     except (OSError, ValueError, KeyError, TypeError):
         path.unlink(missing_ok=True)

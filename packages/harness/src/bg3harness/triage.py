@@ -310,7 +310,7 @@ def build(base: Path) -> str:
 
 def write(base: Path) -> Path:
     out = Path(f"{base}.triage.md")
-    out.write_text(build(base))
+    out.write_text(build(base), encoding="utf-8")
     return out
 
 

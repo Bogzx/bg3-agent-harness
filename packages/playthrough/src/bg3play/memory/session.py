@@ -85,7 +85,7 @@ def fight_hold() -> dict[str, Any]:
     if not path:
         return {}
     try:
-        d = json.loads(Path(path).read_text())
+        d = json.loads(Path(path).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
     return d if is_obj(d) else {}
@@ -161,7 +161,7 @@ def _file_block(mem: Path, name: str, budget: int) -> str:
     p = mem / name
     if not p.is_file():
         return f"----- {name} (MISSING) -----"
-    body = _clean(p.read_text())
+    body = _clean(p.read_text(encoding="utf-8"))
     if len(body) > budget:
         body = body[: max(0, budget - 80)].rstrip() + f"\n[... truncated; memory_read memory/{name} for the rest]"
     return f"----- {name} -----\n{body}"
@@ -176,7 +176,7 @@ def _character_block(mem: Path, budget: int = CHARACTER_BUDGET) -> str | None:
     p = mem / lint.CHARACTER_FILE
     if not p.is_file():
         return None
-    core, dev = lint.character_split(_clean(p.read_text()))
+    core, dev = lint.character_split(_clean(p.read_text(encoding="utf-8")))
     title = "----- CHARACTER.md (who you are: play as this character; the Roleplay line says how strictly) -----"
     core = core.strip()
     if len(core) > budget - 200:
@@ -214,7 +214,7 @@ def harness_news(since: str | None) -> list[str]:
         return []
     entries = [
         (m.group(1), m.group(2))
-        for line in memlib.strip_comments(p.read_text()).splitlines()
+        for line in memlib.strip_comments(p.read_text(encoding="utf-8")).splitlines()
         if (m := NEWS_RE.match(line))
     ]
     cut = (since or "")[:16].replace("T", " ")
@@ -251,7 +251,7 @@ def _status_block(mem: Path, budget: int = 700) -> str | None:
         return None
     body = "\n".join(
         line
-        for line in p.read_text().splitlines()
+        for line in p.read_text(encoding="utf-8").splitlines()
         if line.strip() and not line.startswith("<!--") and not line.startswith("# Snapshot")
     )
     if not body:
@@ -261,7 +261,7 @@ def _status_block(mem: Path, budget: int = 700) -> str | None:
     if g.is_file():
         gear = "\n".join(
             line
-            for line in g.read_text().splitlines()
+            for line in g.read_text(encoding="utf-8").splitlines()
             if line.strip() and not line.startswith("<!--") and not line.startswith("# Snapshot")
         )
         if gear and "nothing to change" not in gear:
@@ -350,7 +350,8 @@ def build_context(
     pt_budget = min(5200, int(remaining * 0.58))
     # A short file leaves its unused share to the other (CHARACTER.md takes ~1.9 KB of the same 9.5 KB).
     pt_len, ho_len = (
-        len(_clean((mem / n).read_text())) if (mem / n).is_file() else 0 for n in ("PLAYTHROUGH.md", "HANDOFF.md")
+        len(_clean((mem / n).read_text(encoding="utf-8"))) if (mem / n).is_file() else 0
+        for n in ("PLAYTHROUGH.md", "HANDOFF.md")
     )
     if pt_len < pt_budget:
         pt_budget = pt_len + 40
@@ -386,7 +387,7 @@ def log_header(n: int, started: str) -> str:
 def append_log(mem: Path, n: int, line: str) -> None:
     p = mem / "sessions" / f"{memlib.session_id(n)}.md"
     if p.exists():
-        with p.open("a") as f:
+        with p.open("a", encoding="utf-8") as f:
             f.write(line.rstrip("\n") + "\n")
 
 
@@ -424,7 +425,9 @@ def start_session(mem: Path) -> tuple[bool, str]:
     n = reuse or max([*memlib.session_numbers(mem), st.get("current") or 0]) + 1
     (mem / "sessions").mkdir(exist_ok=True)
     started = now.isoformat(timespec="seconds")
-    (mem / "sessions" / f"{memlib.session_id(n)}.md").write_text(log_header(n, now.strftime("%Y-%m-%d %H:%M %z")))
+    (mem / "sessions" / f"{memlib.session_id(n)}.md").write_text(
+        log_header(n, now.strftime("%Y-%m-%d %H:%M %z")), encoding="utf-8"
+    )
     memlib.save_state(
         mem, {"current": n, "open": True, "started": started, "started_epoch": time.time(), "warned_epoch": None}
     )

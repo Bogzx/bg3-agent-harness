@@ -84,7 +84,7 @@ class Save:
 
 def load(path: Path = SAVES_JSON) -> dict[str, dict[str, Save]]:
     """{suite: {save name: Save}} from saves.json."""
-    doc = json.loads(path.read_text())
+    doc = json.loads(path.read_text(encoding="utf-8"))
     if doc.get("schema") != SCHEMA:
         raise SavesError(f"{path}: not a v{SCHEMA} saves file")
     return {tag: {s["name"]: Save.from_json(s, tag) for s in body["saves"]} for tag, body in doc["suites"].items()}
@@ -194,13 +194,13 @@ class FileRecord:
 
     def names(self) -> set[str]:
         try:
-            return set(json.loads(self.path.read_text()).get("installed") or [])
+            return set(json.loads(self.path.read_text(encoding="utf-8")).get("installed") or [])
         except FileNotFoundError:
             return set()
 
     def _write(self, names: Iterable[str]) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.path.write_text(json.dumps({"installed": sorted(names)}, indent=1) + "\n")
+        self.path.write_text(json.dumps({"installed": sorted(names)}, indent=1) + "\n", encoding="utf-8")
 
     def add(self, name: str) -> None:
         self._write(self.names() | {name})

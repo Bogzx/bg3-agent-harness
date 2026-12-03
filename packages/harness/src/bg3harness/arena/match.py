@@ -625,7 +625,7 @@ def _last_calls(path: Path, n: int = STALL_CALLS) -> list[dict[str, Any]]:
     calls: list[dict[str, Any]] = []
     by_id: dict[str, dict[str, Any]] = {}
     with contextlib.suppress(OSError):
-        for line in path.read_text(errors="replace").splitlines():
+        for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
             try:
                 e = json.loads(line)
             except ValueError:

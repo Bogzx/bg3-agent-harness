@@ -164,7 +164,7 @@ def restart_argv() -> list[str]:
 def write_handover(data: dict, path: Path | None = None) -> None:
     path = path or HANDOVER
     tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps({**data, "pid": os.getpid(), "t": time.time()}))
+    tmp.write_text(json.dumps({**data, "pid": os.getpid(), "t": time.time()}), encoding="utf-8")
     tmp.replace(path)
 
 
@@ -180,7 +180,7 @@ def read_handover(path: Path | None = None, now: float | None = None) -> dict | 
 def peek_handover(path: Path | None = None, now: float | None = None) -> dict | None:
     """read_handover without consuming it: is this process the execv'd successor of a runner mid-run?"""
     try:
-        data = json.loads((path or HANDOVER).read_text())
+        data = json.loads((path or HANDOVER).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
     if not isinstance(data, dict) or data.get("pid") != os.getpid():

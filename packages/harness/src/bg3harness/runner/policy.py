@@ -292,7 +292,7 @@ def mark_inflight_stuck(guard_file: Path) -> str | None:
             if not files:
                 return None
             guard_file = files[-1]
-        d = json.loads(guard_file.read_text())
+        d = json.loads(guard_file.read_text(encoding="utf-8"))
         f = d.get("inflight") if isinstance(d, dict) else None
         many = d.get("inflights") if isinstance(d, dict) else None
         if isinstance(many, dict) and isinstance(many.get("ways warm"), dict):
@@ -300,7 +300,7 @@ def mark_inflight_stuck(guard_file: Path) -> str | None:
         if not isinstance(f, dict) or not f.get("level") or f.get("stuck"):
             return None
         f["stuck"] = True
-        guard_file.write_text(json.dumps(d))
+        guard_file.write_text(json.dumps(d), encoding="utf-8")
     except (OSError, ValueError) as e:
         renv.log(f"nav guard: couldn't mark the in-flight search stuck: {e}")
         return None
@@ -416,7 +416,7 @@ def run_events(state_dir: Path, since: float) -> list[dict]:
     """runner_events.jsonl records at or after `since`."""
     out = []
     try:
-        lines = (state_dir / "runner_events.jsonl").read_text().splitlines()
+        lines = (state_dir / "runner_events.jsonl").read_text(encoding="utf-8").splitlines()
     except OSError:
         return out
     for ln in lines:
@@ -461,7 +461,7 @@ def status_line(now: float, playthrough: str, state: str, run_started: float, se
 def story_points(summary_path: Path) -> int | None:
     """Story progress points of a finished session (Sxxx.progress.json), or None."""
     try:
-        return json.loads(summary_path.read_text()).get("points")
+        return json.loads(summary_path.read_text(encoding="utf-8")).get("points")
     except (OSError, ValueError, AttributeError):
         return None
 
@@ -475,7 +475,7 @@ def until_reached(seen: dict | None, milestone: str) -> dict | None:
 def read_seen(state_dir: Path) -> dict | None:
     """The playthrough's persistent progress seen-state (bg3ai.progress Timeline), or None."""
     try:
-        return json.loads((state_dir / "progress_state.json").read_text())
+        return json.loads((state_dir / "progress_state.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
 

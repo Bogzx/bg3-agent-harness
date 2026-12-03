@@ -35,7 +35,7 @@ class RunnerState:
         self.path = self.dir / "runner.json"
         self.data: dict[str, Any]
         try:
-            self.data = json.loads(self.path.read_text())
+            self.data = json.loads(self.path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             self.data = {}
         self.data.setdefault("history", [])
@@ -43,7 +43,7 @@ class RunnerState:
 
     def save(self) -> None:
         tmp = self.path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(self.data, indent=1))
+        tmp.write_text(json.dumps(self.data, indent=1), encoding="utf-8")
         tmp.replace(self.path)
 
     def __getitem__(self, k) -> Any:
@@ -143,7 +143,7 @@ def session_overrides(path: Path) -> dict:
     """{"model", "effort", "minutes"} from runtime/sessions/<pt>/session-config.json, re-read before every session
     so the operator can retune a long run without restarting it. Unknown keys and bad values are ignored."""
     try:
-        raw = json.loads(path.read_text())
+        raw = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
         return {}
     out = {}
