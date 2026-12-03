@@ -216,9 +216,9 @@ class ToolCount(unittest.TestCase):
         self.addCleanup(os.environ.pop, "BG3AI_TOOLS", None)
         cs.dump_server(Path("/s.txt"), Path("/t.json"), Path("/i.txt"), REPO, run=run)
         (lst, lst_env), (txt, txt_env) = seen
-        self.assertEqual(lst[-2:], ["--tools", "/t.json"])
+        self.assertEqual(lst[-2:], ["--tools", str(Path("/t.json"))])
         self.assertNotIn("BG3AI_TOOLS", lst_env)  # the whole registry, for the count
-        self.assertEqual(txt[-4:], ["--system", "/s.txt", "--instructions", "/i.txt"])
+        self.assertEqual(txt[-4:], ["--system", str(Path("/s.txt")), "--instructions", str(Path("/i.txt"))])
         self.assertEqual(txt_env["BG3AI_TOOLS"], "game")  # the texts the session's server serves
 
 

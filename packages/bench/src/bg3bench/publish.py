@@ -85,7 +85,7 @@ def site_zip(site_dir: Path) -> bytes:
     """The site as one deterministic zip (sorted names, fixed times)."""
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
-        for p in sorted(x for x in site_dir.rglob("*") if x.is_file()):
+        for p in sorted((x for x in site_dir.rglob("*") if x.is_file()), key=lambda x: x.parts):  # case-sensitive
             info = zipfile.ZipInfo(p.relative_to(site_dir).as_posix(), ZIP_TIME)
             info.compress_type = zipfile.ZIP_DEFLATED
             z.writestr(info, p.read_bytes())
@@ -132,7 +132,7 @@ def plan(release_dir: str | Path, *, tag: str, hf_repo: str, holdout: Collection
             raise PublishError(f"run {run_id} is in results.json but {d} has no manifest.json and result.json")
         if gaps := json.loads((d / "result.json").read_text(encoding="utf-8")).get("pilot"):
             raise PublishError(f"run {run_id} is a pilot ({'; '.join(gaps)}); never publish it")
-        for p in sorted(x for x in d.rglob("*") if x.is_file()):
+        for p in sorted((x for x in d.rglob("*") if x.is_file()), key=lambda x: x.parts):  # Windows: as on Linux
             rel = p.relative_to(d).as_posix()
             if "/" not in rel and _wanted(rel):
                 out.hf.append(Asset(f"runs/{scenario}/{run_id}/{rel}", p.read_bytes()))

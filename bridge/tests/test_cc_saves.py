@@ -16,7 +16,7 @@ from test_naming import FakeInput, FakePage
 from test_saves import make_save, meta_lsf
 from test_turn_macros import Base, FakeGame  # sets BG3AI_RUNTIME before importing server
 
-from bg3ai import naming, settings
+from bg3ai import hostos, naming, settings
 from bg3ai.tools import core, reporting, world_tools, newgame, saving, session
 from bg3ai.game import GameError, JobResult, NotReady
 
@@ -245,7 +245,8 @@ class CreateCharacter(Base):
     def setUp(self) -> None:
         super().setUp()
         for mod, k, v in ((saving, "PLAYTHROUGH", "pt-new"), (saving, "SAVE_OWNER", ""), (saving, "SAVE_PREFIX", ""),
-                          (newgame, "CC_BUDGET_S", 0.3), (newgame, "CC_NAMING_S", 0.1)):
+                          (newgame, "CC_BUDGET_S", 0.3), (newgame, "CC_NAMING_S", 0.1),
+                          (hostos, "WINDOWS", False)):  # the SendInput naming route (Windows: by key)
             p = mock.patch.object(mod, k, v)
             p.start()
             self.addCleanup(p.stop)

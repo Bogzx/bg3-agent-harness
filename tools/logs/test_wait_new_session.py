@@ -8,6 +8,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 import unittest
@@ -16,6 +17,7 @@ from pathlib import Path
 SCRIPT = Path(__file__).resolve().parent / "wait_new_session.sh"
 
 
+@unittest.skipIf(sys.platform == "win32", "wait_new_session.sh is a bash tool for the Linux log agent")
 class WaitNewSession(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())

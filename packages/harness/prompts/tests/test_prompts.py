@@ -162,7 +162,8 @@ class Lint(unittest.TestCase):
             "clients/claude-kickoff.md",
             A.ARENA,
         }
-        on_disk = {str(p.relative_to(PROMPTS)) for p in parts_in("rules") + parts_in("coaching") + parts_in("clients")}
+        parts = parts_in("rules") + parts_in("coaching") + parts_in("clients")
+        on_disk = {p.relative_to(PROMPTS).as_posix() for p in parts}
         self.assertEqual(on_disk, used)
 
 

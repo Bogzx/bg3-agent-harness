@@ -353,7 +353,7 @@ class Client(unittest.TestCase):
         self.assertEqual(
             self.client.command(self.req),
             [
-                "/opt/pi",
+                str(Path("/opt/pi")),  # the platform's separator
                 "--mode",
                 "json",
                 "-ne",

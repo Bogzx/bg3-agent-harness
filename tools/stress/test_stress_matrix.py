@@ -6,6 +6,9 @@ import ast
 from pathlib import Path
 
 import pytest
+
+pytest.importorskip("fcntl", reason="stress_io locks with fcntl: a Linux stress tool, not ported to Windows")
+
 import stress_core as core
 import stress_matrix as sm
 from bg3ai.milestones import MILESTONES

@@ -3,6 +3,7 @@ import json
 import shutil
 import signal
 import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -18,6 +19,9 @@ SCENARIOS = REPO / "packages" / "bench" / "scenarios"
 @pytest.fixture
 def tz(monkeypatch):
     """Sets the process's local time zone (a POSIX TZ string) for one test."""
+
+    if sys.platform == "win32":
+        pytest.skip("POSIX TZ strings (time.tzset)")
 
     def set_tz(name: str) -> None:
         monkeypatch.setenv("TZ", name)
@@ -290,6 +294,7 @@ def test_start_refuses_while_a_found_matrix_plays(repo):
     assert popen.calls == []
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="/proc (a matrix started outside the panel: Linux only)")
 def test_read_proc_of_this_process_and_of_none():
     import os
     import sys
@@ -310,6 +315,7 @@ def test_matrix_process_ended_after_stop_is_not_signalled(repo):
     assert mp.escalate() is False and popen.procs[0].signals == []
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="os.waitid (POSIX)")
 def test_housekeeping_reaps_a_finished_matrix_without_a_get(tmp_path):
     """A finished matrix stays <defunct> until something polls it; the ticker's housekeeping does, not a GET."""
     import os

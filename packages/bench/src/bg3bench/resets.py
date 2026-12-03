@@ -139,7 +139,7 @@ def snapshot_tree(root: Path) -> dict[str, str]:
     for p in sorted(root.rglob("*")):
         if p.is_file():
             try:
-                out[str(p.relative_to(root))] = p.read_text(errors="replace", encoding="utf-8")
+                out[p.relative_to(root).as_posix()] = p.read_text(errors="replace", encoding="utf-8")
             except OSError:
                 continue
     return out
@@ -157,7 +157,7 @@ def lock_tree(root: Path, record: Path) -> int:
         saved = {}
     files = [p for p in sorted(root.rglob("*")) if p.is_file() and not p.is_symlink()] if root.is_dir() else []
     for p in files:
-        saved.setdefault(str(p.relative_to(root)), p.stat().st_mode & 0o7777)
+        saved.setdefault(p.relative_to(root).as_posix(), p.stat().st_mode & 0o7777)
     record.parent.mkdir(parents=True, exist_ok=True)
     record.write_text(json.dumps(saved, indent=1, sort_keys=True), encoding="utf-8")
     n = 0
@@ -220,7 +220,7 @@ def agent_written(streams: list[Path], root: Path, cwd: Path) -> set[str]:
                 p = Path(fp)
                 p = (p if p.is_absolute() else cwd / p).resolve()
                 try:
-                    out.add(str(p.relative_to(root)))
+                    out.add(p.relative_to(root).as_posix())
                 except ValueError:
                     continue
     return out

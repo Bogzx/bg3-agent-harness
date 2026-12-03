@@ -3,6 +3,7 @@ import http.client
 import json
 import shutil
 import stat
+import sys
 import threading
 from collections.abc import Iterator
 from pathlib import Path
@@ -281,7 +282,7 @@ def test_key_is_written_to_dotenv_and_only_masked_back(server):
     code, r = post(server, "/api/v1/settings/key", {"name": "DEEPSEEK_API_KEY", "value": FAKE})
     assert code == 200 and r["masked"] == "…WXYZ" and FAKE not in json.dumps(r)
     assert (server.repo / ".env").read_text() == f"# mine\nOTHER=1\nexport DEEPSEEK_API_KEY={FAKE}\n"
-    assert stat.S_IMODE((server.repo / ".env").stat().st_mode) == 0o600
+    assert sys.platform == "win32" or stat.S_IMODE((server.repo / ".env").stat().st_mode) == 0o600  # no modes there
     code, s = get(server, "/api/v1/settings")
     assert {"name": "DEEPSEEK_API_KEY", "masked": "…WXYZ"} in s["keys"]
     assert FAKE not in json.dumps(s)
@@ -307,7 +308,8 @@ def test_site_token_goes_to_its_own_private_file(server, tmp_path):
     code, r = post(server, "/api/v1/settings/site-token", {"value": "bgt_" + "x" * 30 + "LAST"})
     assert code == 200 and r["site_token"] == "…LAST"
     f = tmp_path / "config" / "site-token"
-    assert stat.S_IMODE(f.stat().st_mode) == 0o600 and not (server.repo / ".env").exists()
+    assert sys.platform == "win32" or stat.S_IMODE(f.stat().st_mode) == 0o600  # Windows: no POSIX modes
+    assert not (server.repo / ".env").exists()
     assert get(server, "/api/v1/settings")[1]["site_token"] == "…LAST"
 
 

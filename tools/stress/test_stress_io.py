@@ -7,6 +7,9 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
+
+pytest.importorskip("fcntl", reason="stress_io locks with fcntl: a Linux stress tool, not ported to Windows")
+
 import stress_exec as ex
 from stress_io import DirSaves
 

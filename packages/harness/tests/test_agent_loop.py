@@ -146,6 +146,9 @@ def events(r: Loop) -> list[dict[str, Any]]:
     return [json.loads(ln) for ln in path.read_text().splitlines()] if path.exists() else []
 
 
+@pytest.mark.skipif(
+    sys.platform == "win32", reason="POSIX signals and exit codes (Windows: CTRL_BREAK, taskkill; test_hostos)"
+)
 def test_the_hard_stop_sends_sigint_then_sigterm_then_sigkill_on_the_fake_clock(loop: Any):
     r, _, sent = loop("deaf")
     res = r.run_claude("S001", "KICKOFF", 1, None, needs_game=False)
@@ -158,6 +161,9 @@ def test_the_hard_stop_sends_sigint_then_sigterm_then_sigkill_on_the_fake_clock(
     assert not (renv.RUNTIME / "agent.json").exists()  # its group is gone
 
 
+@pytest.mark.skipif(
+    sys.platform == "win32", reason="POSIX signals and exit codes (Windows: CTRL_BREAK, taskkill; test_hostos)"
+)
 def test_an_agent_that_obeys_sigint_ends_at_the_first_signal(loop: Any):
     r, _, sent = loop("obeys")
     res = r.run_claude("S001", "KICKOFF", 1, None, needs_game=False)

@@ -679,6 +679,7 @@ def test_abort_kills_the_agent_stops_the_game_and_puts_the_nav_files_back(rig: R
     assert rig.calls == ["kill_agent", "scenario_undo", "end_run_game(operator exit)"]
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="test_agent_group's dead runner (signal.pause, SIGKILL) is POSIX")
 def test_a_bench_start_kills_a_leftover_agent_before_the_game_comes_up(rig: Rig, tmp_path: Path):
     # live7: the leftover claude drove the next game (the app session) for 19 min
     from bg3harness.runner import agent_group as A  # noqa: N812

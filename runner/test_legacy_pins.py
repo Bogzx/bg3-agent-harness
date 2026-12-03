@@ -51,6 +51,10 @@ class CurrentPins(unittest.TestCase):
         self.assertEqual((pins["game_build"], pins["game_build_by"]), ("25605617", "appmanifest"))
         self.assertIn("versions", pins)
 
+    @unittest.skipIf(
+        sys.platform == "win32",
+        "the fixture is a Linux game copy (bin/bg3); Windows has its own fingerprint key (bin/bg3.exe)",
+    )
     def test_a_depot_copy_of_the_pinned_build(self):
         self.manifest("26000000")  # Steam's manifest names the build it updated to
         pins = lser.current_pins()

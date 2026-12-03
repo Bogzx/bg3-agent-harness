@@ -5,7 +5,6 @@ Run: uv run --project bridge python -m unittest tools/dev/test_check_all.py
 
 from __future__ import annotations
 
-import fcntl
 import io
 import json
 import subprocess
@@ -15,6 +14,11 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
+
+if sys.platform == "win32":
+    raise unittest.SkipTest("check_all locks with fcntl: a Linux dev tool, not ported to Windows")
+
+import fcntl  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
