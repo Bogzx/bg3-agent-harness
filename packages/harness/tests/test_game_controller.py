@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
+from bg3ai import hostos
 from bg3harness.game import controller as C  # noqa: N812
 from bg3harness.game import io as G  # noqa: N812
 from bg3harness.game import oom as O  # noqa: N812
@@ -28,6 +29,7 @@ class Host:
         self.runtime = runtime
         self.launch_sh = runtime / "launch_game.sh"
         self.mod_live = runtime / "mod-live"
+        self.save_dir = runtime / "saves"
         self.stale_exit = 4
         self.rebuild_hint = "tools/build_bg3le.sh"
         self.state = State()
@@ -92,6 +94,13 @@ NEW = G.Save("Claude-2__S002-end", "Claude", "S002-end", 200.0)
 OLD = G.Save("Claude-1__S001-end", "Claude", "S001-end", 100.0)
 
 
+def linux_launch(test: unittest.TestCase) -> None:
+    """The Linux launch these tests drive (bg3le's stats scan, -loadSaveGame); Windows' menu load: test_game_windows."""
+    p = mock.patch.object(hostos, "WINDOWS", False)
+    p.start()
+    test.addCleanup(p.stop)
+
+
 class Base(unittest.TestCase):
     def setUp(self) -> None:
         self.host = Host(Path(tempfile.mkdtemp(prefix="bg3ai-gc-")))
@@ -100,6 +109,10 @@ class Base(unittest.TestCase):
 
 class MissingStats(Base):
     """A game whose log shows Ext.Stats without its pools is killed and refused, at Running, with no retry."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        linux_launch(self)
 
     def write_log(self, text: str) -> None:
         logs = self.host.runtime / "logs"
@@ -211,6 +224,10 @@ class MissingStats(Base):
 
 
 class LaunchAndLoad(Base):
+    def setUp(self) -> None:
+        super().setUp()
+        linux_launch(self)
+
     def run_launches(self, dies: set[str]) -> tuple[list[str], G.Save | Exception]:
         """Each launch of a folder in `dies` dies before the save plays; the rest load."""
         launched: list[str] = []

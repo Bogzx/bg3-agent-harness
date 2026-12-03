@@ -13,10 +13,13 @@ import json
 import os
 import re
 import subprocess
+import sys
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+
+from bg3ai import hostos
 
 
 def _quiet(_msg: str) -> None:
@@ -292,7 +295,7 @@ def press_menu_key(log: Callable[[str], None] = _quiet) -> str:
         return "shim Enter"
     except Exception as e:
         log(f"shim key failed ({e}); using InjectKeyPress")
-    lua_eval('Ext.Input.InjectKeyPress("SPACE") return 1')
+    lua_eval('return Ext.Input.InjectKeyPress("SPACE") or 1')  # a chunk (return first): bg3se compiles it as one
     return "InjectKeyPress SPACE"
 
 
@@ -330,13 +333,19 @@ def read_progress(log: Callable[[str], None] = _quiet) -> dict | None:
 
 
 def all_bg3_pids() -> list[int]:
-    """Every native game process on the machine (./bin/bg3), ours or a user's own; not the pressure-vessel wrapper."""
+    """Every native game process on the machine (./bin/bg3), ours or a user's own; not the pressure-vessel wrapper.
+    Windows: every bg3.exe / bg3_dx11.exe."""
+    if hostos.WINDOWS:
+        return [pid for pid, _mb in hostos.windows_processes()]
     r = subprocess.run(["pgrep", "-x", "bg3"], capture_output=True, text=True)
     return [int(p) for p in r.stdout.split()]
 
 
 def is_harness_pid(pid: int) -> bool:
-    """The process was started by runner/launch_game.sh (this harness), not by a user from Steam."""
+    """The process was started by runner/launch_game.sh (this harness), not by a user from Steam. Windows: it is the
+    game bg3harness.game.winlaunch recorded (runtime/game-current.json: pid, image name, create time)."""
+    if hostos.WINDOWS:
+        return pid in _windows_harness_pids()
     proc = Path(f"/proc/{pid}")
     try:
         if "/bg3ai-game-" in (proc / "cgroup").read_text(errors="replace", encoding="utf-8"):
@@ -368,9 +377,17 @@ def foreign_bg3_pids() -> list[int]:
     return [p for p in all_bg3_pids() if not is_harness_pid(p)]
 
 
+def _windows_harness_pids() -> list[int]:
+    from bg3harness.game import winlaunch
+
+    return winlaunch.harness_pids(os.environ, winlaunch.Win32Ops())
+
+
 def proc_start(pid: int) -> int | None:
     """The process's start time (clock ticks since boot, /proc/<pid>/stat field 22): with the pid, its identity
-    (a pid reused after a reboot or a wrap has another start time)."""
+    (a pid reused after a reboot or a wrap has another start time). Windows: hostos.start_time (creation time)."""
+    if hostos.WINDOWS:
+        return hostos.start_time(pid)
     try:
         stat = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8")
         return int(stat[stat.rindex(")") + 2 :].split()[19])
@@ -379,6 +396,8 @@ def proc_start(pid: int) -> int | None:
 
 
 def proc_cmdline(pid: int) -> bytes:
+    if hostos.WINDOWS:  # not read on Windows (another process's command line needs its PEB)
+        return b""
     try:
         return Path(f"/proc/{pid}/cmdline").read_bytes()
     except OSError:
@@ -386,6 +405,8 @@ def proc_cmdline(pid: int) -> bytes:
 
 
 def _pgid(pid: int) -> int | None:
+    if sys.platform == "win32":  # no process groups (winlaunch's record is the game's identity)
+        return None
     try:
         return os.getpgid(pid)
     except OSError:
@@ -395,7 +416,10 @@ def _pgid(pid: int) -> int | None:
 def crash_reporter_pids() -> list[int]:
     """BG3's LinuxCrashReporter processes. One starts after the game crashes and keeps the launcher alive (S014:
     the runner then waited 10 min for a dead game). Only reporters with the game's SteamAppId (or its install path)
-    that this harness's game spawned (is_harness_pid): a user's own BG3 crash report is left alone (RUN-4)."""
+    that this harness's game spawned (is_harness_pid): a user's own BG3 crash report is left alone (RUN-4).
+    Windows: none known (a crashed bg3.exe exits; LaunchWatch then sees the process gone)."""
+    if hostos.WINDOWS:
+        return []
     r = subprocess.run(["pgrep", "-f", "LinuxCrashReporter"], capture_output=True, text=True)
     out = []
     for p in r.stdout.split():
@@ -465,6 +489,8 @@ class LaunchWatch:
         crash = self.log_crash()
         if crash:
             raise GameDied(f"bg3le logged {crash}")
+        if hostos.WINDOWS:  # bg3se reads the stats through its own API: no bg3le scan to check
+            return None
         if not self.stats_scanned:
             return "bg3le logged no stats scan"
         return "; ".join(self.stats_missing) or None

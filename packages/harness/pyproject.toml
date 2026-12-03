@@ -5,6 +5,9 @@ description = "The BG3 agent harness: sessions on the live game, play clients, p
 requires-python = ">=3.14"
 dependencies = ["bg3ai-bridge"]  # the game I/O, metrics and milestones (bg3ai); it brings mcp
 
+[project.scripts]
+bg3harness-winlaunch = "bg3harness.game.winlaunch:main"  # the Windows game launcher (runner/launch_game.sh's twin)
+
 [project.optional-dependencies]
 testing = ["pytest>=8"]  # bg3harness.testing's pytest plugin and fixtures
 

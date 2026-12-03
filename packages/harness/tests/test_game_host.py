@@ -6,10 +6,11 @@ from __future__ import annotations
 import json
 import os
 import struct
+import sys
 import tempfile
 import threading
 import unittest
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any
 from unittest import mock
 
@@ -107,6 +108,13 @@ class _State(dict[str, Any]):
 
 
 class Snapshot(unittest.TestCase):
+    def test_tree_keys_use_slashes_on_every_os(self) -> None:
+        # live 2026-12-03 22:13: on Windows the keys were "Mods\\a.lua", so the same mod/ gave another mod_sha1
+        root = PureWindowsPath(r"C:\Repo\bg3-ai\mod")
+        key = rcode.tree_key(root / "Mods" / "BG3AI" / "Init.lua", root)
+        self.assertEqual(key, "Mods/BG3AI/Init.lua")
+        self.assertEqual(rcode.tree_key(PurePosixPath("/r/mod/Mods/a.lua"), PurePosixPath("/r/mod")), "Mods/a.lua")
+
     def test_copies_again_when_a_merge_lands_during_the_copy(self) -> None:
         d = tmp()
         (d / "mod" / "Mods").mkdir(parents=True)
@@ -226,7 +234,9 @@ class App(unittest.TestCase):
                               saves=lambda: self.saves)  # fmt: skip
 
     def test_paths(self) -> None:
-        self.assertEqual(self.host.launch_sh, self.repo / "runner" / "launch_game.sh")
+        want = (Path(sys.executable).parent / "bg3harness-winlaunch.exe" if sys.platform == "win32"
+                else self.repo / "runner" / "launch_game.sh")  # fmt: skip
+        self.assertEqual(self.host.launch_sh, want)
         self.assertEqual(self.host.mod_live, self.runtime / "mod-live")
 
     def test_state_needs_a_session(self) -> None:
@@ -300,6 +310,7 @@ class UnderController(App):
             mock.patch.object(ctl, "wait_for", wait_for),
             mock.patch.object(ctl, "kill", lambda: None),
             mock.patch.object(ctl, "sleep", no_sleep),
+            mock.patch.object(C.hostos, "WINDOWS", False),  # the Linux launch (Windows loads from the menu)
         ):
             self.assertEqual(ctl.launch_and_load(NEW), MID)
         self.assertEqual(launched, [NEW.folder, NEW.folder, MID.folder])
