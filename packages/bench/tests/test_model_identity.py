@@ -262,10 +262,20 @@ def test_family_keeps_different_models_apart() -> None:
     assert mi.family("gpt-6.1-sol") != mi.family("gpt-6-sol")
 
 
-def env(ids: dict[str, int] | None, source: str = "logged", base: str | None = None) -> dict[str, Any]:
+def env(
+    ids: dict[str, int] | None,
+    source: str = "logged",
+    base: str | None = None,
+    requested: dict[str, int] | None = None,
+    id_from: str | None = None,
+) -> dict[str, Any]:
     out: dict[str, Any] = {}
     if ids is not None:
         out["model_identity"] = {"schema": 1, "client": "pi", "source": source, "model_ids": ids, "mixed": len(ids) > 1}
+        if requested is not None:
+            out["model_identity"]["requested"] = requested
+        if id_from is not None:
+            out["model_identity"]["id_from"] = id_from
     if base is not None:
         out["declared"] = {"name": "my agent", "base_model": base}
     return out
@@ -280,9 +290,41 @@ def test_m01_known_id_passes() -> None:
 
 
 def test_m01_on_the_real_fixtures() -> None:
-    for name in ("pi-haiku", "pi-deepseek", "pi-sol"):
+    for name, detail in (("pi-haiku", ""), ("pi-deepseek", ""), ("pi-sol", mi.REQUESTED_NOTE)):
         m = json.loads((FIX / name / "manifest.json").read_text())
-        assert mi.m01_model({"model_identity": mi.extract(FIX / name)}, m) == (True, "")
+        assert mi.m01_model({"model_identity": mi.extract(FIX / name)}, m) == (True, detail)
+
+
+def test_m01_a_log_of_only_the_requested_id_passes_marked_requested() -> None:
+    """DECISIONS.md 2026-12-03 20:43: a log naming the requested model, with no different returned id, is M01 ok
+    with the mark 'requested' (pi over openai-codex records only the asked-for id), not 'could not run'."""
+    e = env({"gpt-6.1-sol": 12}, id_from="request")
+    assert mi.m01_model(e, man("gpt-6.1-sol")) == (True, mi.REQUESTED_NOTE)
+    assert mi.REQUESTED_NOTE.startswith("requested: ")
+
+
+def test_m01_codex_cli_requested_source_is_checked_against_the_requested_id() -> None:
+    """Codex CLI: source 'requested', no per-response ids, only the -m it was started with."""
+    e = env({}, source="requested", requested={"gpt-6.1-sol": 1})
+    assert mi.m01_model(e, man("gpt-6.1-sol")) == (True, mi.REQUESTED_NOTE)
+
+
+def test_m01_requested_id_of_another_model_flags() -> None:
+    ok, why = mi.m01_model(env({}, source="requested", requested={"gpt-6-sol": 1}), man("gpt-6.1-sol"))
+    assert ok is False and "'gpt-6.1-sol'" in why and "gpt-6-sol x1" in why
+    ok, why = mi.m01_model(env({"gpt-6.1-sol": 4}, id_from="request"), man("gpt-6-sol"))
+    assert ok is False and "gpt-6.1-sol x4" in why
+
+
+def test_m01_requested_with_a_declared_base_model_mismatch_flags() -> None:
+    e = env({}, source="requested", requested={"gpt-6.1-sol": 1}, base="claude-opus-5-5")
+    ok, why = mi.m01_model(e, man("gpt-6.1-sol"))
+    assert ok is False and "declared base model 'claude-opus-5-5'" in why
+
+
+def test_m01_mixed_requested_ids_keep_both_notes() -> None:
+    ok, why = mi.m01_model(env({"gpt-6.1-sol": 3, "gpt-6-sol": 1}, id_from="request"), man("gpt-6.1-sol"))
+    assert ok is True and why == f"mixed: gpt-6.1-sol x3, gpt-6-sol x1; {mi.REQUESTED_NOTE}"
 
 
 def test_m01_manifest_not_logged_flags() -> None:
@@ -320,16 +362,29 @@ def test_m01_other_bucket_is_not_a_model() -> None:
     assert mi.m01_model(env({mi.OTHER: 3}), man("claude-haiku-5-5"))[0] is None
 
 
-@pytest.mark.parametrize(("ids", "source"), [(None, "logged"), ({}, "missing"), ({}, "requested"), ({}, "logged")])
-def test_m01_without_a_logged_id_is_not_run(ids: dict[str, int] | None, source: str) -> None:
-    ok, why = mi.m01_model(env(ids, source), man("claude-haiku-5-5"))
+@pytest.mark.parametrize(
+    ("ids", "source", "requested"),
+    [
+        (None, "logged", None),
+        ({}, "missing", None),
+        ({}, "missing", {"claude-haiku-5-5": 3}),
+        ({}, "requested", None),
+        ({}, "requested", {}),
+        ({}, "logged", None),
+    ],
+)
+def test_m01_without_a_logged_id_is_not_run(
+    ids: dict[str, int] | None, source: str, requested: dict[str, int] | None
+) -> None:
+    """No log at all ('unlogged' on the site) stays null: review."""
+    ok, why = mi.m01_model(env(ids, source, requested=requested), man("claude-haiku-5-5"))
     assert ok is None and "review" in why
 
 
 # ------------------------------------------------------------------------------------- M01 inside the validator
 
 
-def packed(tmp_path: Path, log_model: str | None, base: str | None = None) -> tuple[Path, Any]:
+def packed(tmp_path: Path, log_model: str | None, base: str | None = None, api: str | None = None) -> tuple[Path, Any]:
     """A ticketed suite's bundle from the committed DeepSeek fixture run (manifest slug deepseek-flash), its client
     log (pi-sessions) naming `log_model` (None: no log), packed with the real extract."""
     from test_submission_tickets import run_with_ticket  # pyright: ignore[reportMissingImports]
@@ -343,6 +398,8 @@ def packed(tmp_path: Path, log_model: str | None, base: str | None = None) -> tu
         for r in rows:
             if r["type"] == "message":
                 r["message"]["model"] = log_model
+                if api is not None:
+                    r["message"]["api"] = api
         write_jsonl(d / "pi-sessions" / "s.jsonl", rows)
     out = tmp_path / "out"
     p = pack.pack(d, out, attempt=pack.Attempt(1), ticket_required=True)
@@ -351,12 +408,14 @@ def packed(tmp_path: Path, log_model: str | None, base: str | None = None) -> tu
     return p.bundle_dir, release_for(d)
 
 
-def m01_of(tmp_path: Path, log_model: str | None, base: str | None = None, tickets: bool = True) -> Any:
+def m01_of(
+    tmp_path: Path, log_model: str | None, base: str | None = None, tickets: bool = True, api: str | None = None
+) -> Any:
     import dataclasses
 
     from bg3bench.submission import validate
 
-    bdir, release = packed(tmp_path, log_model, base)
+    bdir, release = packed(tmp_path, log_model, base, api)
     if tickets:
         release = dataclasses.replace(release, tickets={"version": 1})
     v = validate.validate(bdir, release, where="panel", submission=False)
@@ -378,6 +437,12 @@ def test_validator_m01_flags_a_declared_base_model_the_log_does_not_show(tmp_pat
     v, r = m01_of(tmp_path, "deepseek-flash", base="claude-opus-5-5")
     assert r is not None and r.ok is False and "declared base model" in r.detail
     assert v.flags == ["model_mismatch"]
+
+
+def test_validator_m01_passes_a_request_only_log_marked_requested(tmp_path: Path) -> None:
+    v, r = m01_of(tmp_path, "deepseek-flash", api="openai-codex-responses")
+    assert r is not None and (r.ok, r.detail) == (True, mi.REQUESTED_NOTE)
+    assert v.accepted and "model_mismatch" not in v.flags
 
 
 def test_validator_m01_without_a_log_is_not_run(tmp_path: Path) -> None:

@@ -48,6 +48,8 @@ PI_RESPONSE_APIS = frozenset({"anthropic-messages", "openai-completions"})
 RAW_STREAM = re.compile(r"S\d{3,}(?:-[A-Za-z0-9]+)*\.jsonl")
 SYNTHETIC = "<synthetic>"  # Claude Code's id for a message it wrote itself (an API error), not a model's
 
+# M01's detail on a pass whose log names only the model the client asked for (the site shows the mark 'requested')
+REQUESTED_NOTE = "requested: the log names the model the client asked for; the client records no returned id"
 COPY = (
     'A model marked "logged" comes from the run\'s own log: the client recorded that model id for every response, as '
     "the provider's API reported it. No log can prove which weights actually answered: a provider, a proxy or an "
@@ -302,14 +304,17 @@ def family(model_id: str) -> str:
 
 
 def m01_model(envelope: Mapping[str, Any], manifest: Mapping[str, Any]) -> Outcome:
-    """M01: the logged model ids agree with the manifest's model and with a declared base model. No log (or only the
-    requested id): None, the site sends the run to review. A mixed run whose ids include the manifest's: ok, with the
-    list in the detail."""
+    """M01: the logged model ids agree with the manifest's model and with a declared base model. A log of only the
+    requested id (pi over openai-codex, Codex CLI: no different returned id is recorded) is checked the same way and
+    passes with REQUESTED_NOTE (the site's mark 'requested'; DECISIONS.md 2026-12-03 20:43). No log at all: None, the
+    site sends the run to review. A mixed run whose ids include the manifest's: ok, with the list in the detail."""
     mi = envelope.get("model_identity")
-    if not isinstance(mi, dict) or mi.get("source") != "logged":
-        src = mi.get("source") if isinstance(mi, dict) else "absent"
-        return None, f"no per-response model log in the bundle (model_identity {src}): review"
-    ids: dict[str, int] = {k: v for k, v in (mi.get("model_ids") or {}).items() if k != OTHER}
+    src = mi.get("source") if isinstance(mi, dict) else "absent"
+    if not isinstance(mi, dict) or src not in ("logged", "requested"):
+        return None, f"no model log in the bundle (model_identity {src}): review"
+    only_requested = src == "requested" or mi.get("id_from") == "request"
+    raw = mi.get("requested") if src == "requested" else mi.get("model_ids")
+    ids: dict[str, int] = {k: v for k, v in (raw or {}).items() if k != OTHER}
     if not ids:
         return None, "model_identity lists no model id: review"
     logged = {family(k) for k in ids}
@@ -324,4 +329,7 @@ def m01_model(envelope: Mapping[str, Any], manifest: Mapping[str, Any]) -> Outco
         errs.append(f"declared base model {base!r}, the log {shown}")
     if errs:
         return False, "; ".join(errs) + ". Next: submit the run as it was logged, or correct --base-model."
-    return True, f"mixed: {shown}" if len(ids) > 1 else ""
+    notes = [f"mixed: {shown}"] if len(ids) > 1 else []
+    if only_requested:
+        notes.append(REQUESTED_NOTE)
+    return True, "; ".join(notes)
