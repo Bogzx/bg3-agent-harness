@@ -198,6 +198,8 @@ class FakeGame:
         os.killpg(self.r.game_proc.pid, signal.SIGKILL)
 
 
+@unittest.skipIf(sys.platform == "win32", "the fake game is a #!/bin/sh launch_game.sh and crashes by os.killpg (POSIX); "
+                 "the Windows launch route is tested in test_game_controller and test_winlaunch")
 class FakeRunBase(unittest.TestCase):
     """The real Runner on a fake game (a stub process) and a fake claude; see the module docstring."""
 
@@ -949,6 +951,7 @@ class MemoryAfterCrash(unittest.TestCase):
         self.assertEqual(renv.exit_reason("exited", 143), "killed")
         self.assertEqual(renv.exit_reason("exited", -15), "killed")
         self.assertEqual(renv.exit_reason("exited", 0), "exited")
+        self.assertEqual(renv.exit_reason("exited", 0xC000013A), "killed")  # Windows: Ctrl-C/Ctrl-Break
         self.assertEqual(renv.exit_reason("hard_stop", 143), "hard_stop")   # the runner's own signals
         r = self.runner("ERROR  handoff     HANDOFF.md was written by S013, not by the current session S014.\n")
         r.close_memory_session(self.res("killed"))

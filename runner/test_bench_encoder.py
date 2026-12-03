@@ -36,5 +36,26 @@ class BenchEncoder(unittest.TestCase):
                 P.lcli.cmd_bench(["run", "--matrix", "m.toml"])
 
 
+class BenchRamwatch(unittest.TestCase):
+    def test_the_ram_watchdog_runs_on_linux_only(self):
+        from bg3ai import skipper
+        from bg3bench import matrix_cli
+        from bg3harness.runner import run_host
+
+        started = []
+        for windows in (False, True):
+            with (
+                mock.patch.dict(os.environ, {"BG3AI_BENCH_RECORD": "0"}),
+                mock.patch.object(matrix_cli, "main", return_value=0),
+                mock.patch.object(P.lcli, "acquire_lock", lambda: None),
+                mock.patch.object(run_host, "stop_on_signals", lambda host: None),
+                mock.patch.object(skipper, "start_background", lambda *a, **k: None),
+                mock.patch.object(P.lcli.ramwatch, "start_background", lambda log, w=windows: started.append(w)),
+                mock.patch.object(P.lcli.hostos, "WINDOWS", windows),
+            ):
+                self.assertEqual(P.lcli.cmd_bench(["run", "--matrix", "m.toml"]), 0)
+        self.assertEqual(started, [False])  # Windows: its /proc logic is Linux-only
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -25,6 +25,7 @@ import testenv  # first: the game's profile folders are a temp dir before play
 
 os.environ.setdefault("BG3AI_RUNTIME", tempfile.mkdtemp(prefix="bg3ai-test-runtime-"))
 import legacy_playthrough as lpt
+from bg3ai import hostos
 from bg3harness.game import controller as C  # noqa: N812  (the GameController and its timings)
 from bg3harness.game import io as G  # noqa: N812
 from bg3harness.game import oom as O  # noqa: N812  (the OOM check's journal and ramwatch reads)
@@ -101,7 +102,8 @@ class SteamGuard(unittest.TestCase):
             a, 0 if steam_running else 1, "123\n" if steam_running else "", ""
         )
         try:
-            return rcode.steam_ready()
+            with mock.patch.object(hostos, "WINDOWS", False):  # the pgrep route (Windows: test_game_windows)
+                return rcode.steam_ready()
         finally:
             rcode.subprocess.run = real
 
@@ -191,6 +193,7 @@ class SteamGuard(unittest.TestCase):
         self.assertEqual(self.steam_ready(steam_running=False)[0], False)
         self.assertIn('steam_paths.py" launch-ok', (Path(renv.REPO) / "runner" / "launch_game.sh").read_text())
 
+    @unittest.skipIf(sys.platform == "win32", "launch-ok is the check launch_game.sh runs (the Linux launcher)")
     def test_launch_ok_cli_runs(self):
         # the CLI launch_game.sh runs: one line, exit 0 or 3 (which, depends on this machine's Steam)
         cli = Path(renv.REPO) / "tools" / "steam_paths.py"
@@ -199,6 +202,7 @@ class SteamGuard(unittest.TestCase):
         self.assertIn(r.returncode, (0, 3), r.stderr)
         self.assertEqual(len(r.stdout.splitlines()), 1)
 
+    @unittest.skipIf(sys.platform == "win32", "launch-ok is the check launch_game.sh runs (the Linux launcher)")
     def test_launch_game_sh_says_steam_isnt_running(self):
         # launch_game.sh's refusal said "Steam is not offline (Steam isn't running ...)" with no Steam at all; a fake
         # pgrep finds no Steam and a fake game/sniper would only write a marker (nothing real can start)

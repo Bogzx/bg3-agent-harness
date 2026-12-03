@@ -245,6 +245,7 @@ class RunnerGameHost:
 
     runtime = property(lambda self: renv.RUNTIME)
     launch_sh = property(lambda self: renv.LAUNCH_SH)
+    save_dir = property(lambda self: renv.SAVE_DIR)
     mod_live = property(lambda self: rcode.MOD_LIVE)
     stale_exit = property(lambda self: bg3le_buildinfo.STALE_EXIT)
     rebuild_hint = property(lambda self: bg3le_buildinfo.REBUILD)

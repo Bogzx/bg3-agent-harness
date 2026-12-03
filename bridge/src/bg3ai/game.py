@@ -32,6 +32,11 @@ class NotReady(GameError):
     """The game (or the requested Lua context) isn't available right now."""
 
 
+class EngineLoading(NotReady):
+    """bg3se refused the eval with EVAL_ENGINE_NOT_READY: the game is loading (a new game, a save). A started job's
+    poll waits it out until the job's own deadline."""
+
+
 def _long_bracket(payload: str, fn: str | None = None) -> str:
     """The eval expression for one rpc payload, or with fn just `fn([=[payload]=])` (for multi())."""
     eq = "="
@@ -249,6 +254,9 @@ class Game:
                 msg = str(e)
                 if RECORD:
                     RECORD.record(code, context, t0, RECORD.now(), error=msg)
+                if msg == "EVAL_ENGINE_NOT_READY":  # bg3se (Windows) during a load: no Lua text, a status code
+                    raise EngineLoading("the game is loading (it refused the call: EVAL_ENGINE_NOT_READY); a job "
+                                        "already started goes on") from e
                 if "not loaded" in msg or "story thread" in msg or "no session" in msg.lower():
                     raise NotReady(msg) from e
                 if _BOOTING.search(msg):
@@ -640,7 +648,12 @@ class Game:
             else:
                 time.sleep(poll_s)
         polled_at = time.monotonic()
-        view = self.rpc("job.poll", {"id": job_id}, context)
+        try:
+            view = self.rpc("job.poll", {"id": job_id}, context)
+        except EngineLoading:  # the job's own load (new_game: 22:23 on Windows, FAILED after 15 s while it loaded)
+            if time.monotonic() > deadline:
+                return JobResult("still_running", {"job": job_id}), polled_at
+            return None, polled_at
         if view["status"] != "running":
             return JobResult(view["status"], view.get("result"), view.get("error"),
                              elapsed_ms=view.get("elapsed_ms", 0)), polled_at
