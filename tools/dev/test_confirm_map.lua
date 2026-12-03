@@ -255,6 +255,40 @@ ok(sleeps == 2 and j.status == "failed" and tostring(j.error):find("didn't end",
     and tostring(j.error):find("blocked", 1, true), "night that won't end: 2 presses, then fails: " .. sleeps .. " "
     .. tostring(j.status) .. " " .. tostring(j.error))
 
+-- a book or note page (Book) covers the HUD, so a player can't press the rest button under it. v0.11 act3_gold_max
+-- (day-haiku r001, night-luna r003, day-haiku-r3 r005): long_rest pressed sleep under Orin's note and the night then
+-- stayed stuck after the note was closed. No CampTravel press under the page, at call entry or on the re-press.
+for _, a in ipairs({ {}, { sleep_only = true } }) do
+    clock, night, sleeps, sleepEnds = clock + 60000, true, 0, false
+    widgets = {}
+    W("Book", {}, {})
+    local okb, eb = pcall(ops["ui.long_rest"], a)
+    ok(not okb and tostring(eb):find("a book or note page is open", 1, true) and sleeps == 0,
+        "Book open at night camp: refused, no press (sleep_only " .. tostring(a.sleep_only) .. "): " .. sleeps
+        .. " " .. tostring(eb))
+end
+-- the page opens after the first press (night-luna r003: the note came up as the call began): no re-press under it
+local _sleepCmd = BG3AI.UI.command
+clock, night, sleeps, sleepEnds = clock + 60000, true, 0, false
+widgets = {}
+BG3AI.UI.command = function(dc, name, param, dry)
+    if name == "CampTravel" and not dry then sleeps = sleeps + 1 W("Book", {}, {}) return true end
+    return _cmd(dc, name, param, dry)
+end
+r = ops["ui.long_rest"]({})
+j = run(r.job, 40000)
+ok(sleeps == 1 and j.status == "failed" and tostring(j.error):find("a book or note page is open", 1, true),
+    "Book opens after the press: fails on it, no second press: " .. sleeps .. " " .. tostring(j.status) .. " "
+    .. tostring(j.error))
+BG3AI.UI.command = _sleepCmd
+-- control: the same night with no page sleeps as before
+clock, night, sleeps, sleepEnds = clock + 60000, true, 0, true
+widgets = {}
+r = ops["ui.long_rest"]({})
+j = run(r.job, 3000)
+ok(sleeps == 1 and j.status == "done" and j.result.night_ended,
+    "no Book: night camp sleep ends the night: " .. sleeps .. " " .. tostring(j.status) .. " " .. tostring(j.error))
+
 -- a camp scene at night: done, and the note says to sleep after it
 clock, night, sleeps = clock + 60000, true, 0
 widgets = {}

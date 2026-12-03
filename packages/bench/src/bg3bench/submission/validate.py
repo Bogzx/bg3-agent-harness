@@ -344,7 +344,12 @@ def p02_pins(man: Json, release: Release) -> Outcome:
     missing = [k for k, v in got.items() if v is None]
     if missing:
         return False, f"missing pins: {', '.join(missing)}"
-    wrong = [k for k, v in got.items() if v != release.pins.get(k)]
+    # suite.json `mod` lists the mod a suite's runs may cite besides its pin, each with its exception
+    wrong = [
+        k
+        for k, v in got.items()
+        if v != release.pins.get(k) and not (k == "mod_sha1" and v in suite.mod_exceptions(release.suite))
+    ]
     if wrong:
         return False, f"pins differ from the release: {', '.join(wrong)}"
     if (pins.get("repo") or {}).get("dirty") is not False:

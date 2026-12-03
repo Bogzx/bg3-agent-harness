@@ -272,6 +272,15 @@ game unless it says so.
   The harness code changed, so `releases/bench-v0.11.json` pins its new code_sha1 (3454f67c), and suite.json `code`
   lists 64be8d5f, the pin bench-v0.11's runs cite, under bench-v0.11: P02 still takes those runs
   (`test_submission_code_exceptions.py`). The suite digest and bg3bench 0.11.0 are unchanged.
+- long_rest doesn't press the rest button under a book or note page, mod only (harness 0.19.0 unchanged): what the
+  agent sees changes. With the game's `Book` page open (it hides the HUD, so a player can't press the button),
+  `long_rest` and the camp leave and fast travel that sleep through it fail with `a book or note page is open (Book)`
+  and press nothing, at call entry and on every later press (bridge/CHANGELOG.md, 2026-12-03). 3 of the 16 published
+  bench-v0.11 act3_gold_max runs pressed sleep under Orin's note and their night stayed stuck 4.6 to 18.7 minutes.
+  Offline-tested only (`tools/dev/test_confirm.sh`). The mod changed, so `releases/bench-v0.11.json` pins its new
+  mod_sha1 (dbc83202), and suite.json `mod`, new, lists 90fc1070, the mod bench-v0.11's runs cite, under bench-v0.11:
+  P02 takes a mod_sha1 listed there for the run's suite the way it takes `code` (`suite.mod_exceptions`,
+  `test_submission_code_exceptions.py`). The code pin, the suite digest and bg3bench 0.11.0 are unchanged.
 - The runner's relaunch point between sessions follows the game's memory cap (the scope's, else
   `BG3AI_GAME_MEMORY_MAX`): 1200 MiB under ramwatch's anon+swap kill to the nearest 100, at most
   `BG3AI_RELAUNCH_RAM_MB`. 6500 at 8G (the flat 7000 left about 45 minutes of growth under the 7692 kill), 7000 at

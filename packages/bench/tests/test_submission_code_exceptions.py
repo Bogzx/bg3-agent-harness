@@ -1,6 +1,7 @@
 # pyright: basic
-"""bg3bench.submission.validate P02 with suite.json `code`: a code_sha1 other than the release's pin counts only when
-listed under the run's suite with its exception (split from test_submission_validate.py for the 1000-line cap)."""
+"""bg3bench.submission.validate P02 with suite.json `code` and `mod`: a code_sha1 or mod_sha1 other than the release's
+pin counts only when listed under the run's suite with its exception (split from test_submission_validate.py for the
+1000-line cap)."""
 
 from __future__ import annotations
 
@@ -60,3 +61,44 @@ def test_the_shipped_bench_v011_release_takes_the_code_its_published_runs_cite()
         assert p02(code) == (True, ""), code
     assert rel.pins["code_sha1"] != PUBLISHED_V011_CODE
     assert p02("f" * 40)[0] is False
+
+
+# the mod_sha1 bench-v0.11's published runs cite (its release's pin until the long_rest Book-page refusal)
+PUBLISHED_V011_MOD = "90fc1070a0b3ea1ddbf292fe0ec7881222d54bad"
+
+
+def test_p02_takes_a_mod_sha1_suite_json_lists_under_the_suite_with_its_exception(tmp_path, monkeypatch):
+    game = {"game_build": "1", "bg3le_sha256": "b" * 64, "code_sha1": "d" * 40}
+    repo = {"commit": "abc", "dirty": False, "code_sha1": "d" * 40}
+    man = {"pins": {"game_build": "1", "bg3le": {"sha256": "b" * 64}, "mod": {"sha1": "c" * 40}, "repo": repo}}
+    rel = validate.Release("bench-v0.11", {}, {**game, "mod_sha1": "e" * 40}, {}, {})
+    why = "bench-v0.11's mod as its runs played it"
+
+    def p02(mod: dict) -> validate.Outcome:
+        path = tmp_path / "suite.json"
+        path.write_text(json.dumps({"versions": {}, "mod": mod}))
+        monkeypatch.setattr(suite, "PINS", path)
+        return validate._guarded(validate.p02_pins, man, rel)
+
+    for mod in ({}, {"bench-v0.10": {"c" * 40: why}}, {"bench-v0.11": {"f" * 40: why}}):
+        assert p02(mod) == (False, "pins differ from the release: mod_sha1"), mod
+    assert p02({"bench-v0.11": {"c" * 40: why}}) == (True, "")
+    ok, detail = p02({"bench-v0.11": {"c" * 40: " "}})
+    assert not ok and "no exception" in detail
+
+
+def test_the_shipped_bench_v011_release_takes_the_mod_its_published_runs_cite():
+    # the long_rest Book-page refusal changed the mod, so bench-v0.11's release pins a new mod_sha1; the published
+    # bench-v0.11 runs cite 90fc1070, its pin until then: suite.json `mod` keeps them valid, any other mod is refused
+    rel = validate.Release.from_json(json.loads(release.default_path().read_text(encoding="utf-8")))
+    assert rel.suite == "bench-v0.11"
+    repo = {"commit": "abc", "dirty": False, "code_sha1": rel.pins["code_sha1"]}
+    pins = {"game_build": rel.pins["game_build"], "bg3le": {"sha256": rel.pins["bg3le_sha256"]}, "repo": repo}
+
+    def p02(mod: str) -> validate.Outcome:
+        return validate.p02_pins({"pins": {**pins, "mod": {"sha1": mod}}}, rel)
+
+    for mod in (rel.pins["mod_sha1"], PUBLISHED_V011_MOD):
+        assert p02(mod) == (True, ""), mod
+    assert rel.pins["mod_sha1"] != PUBLISHED_V011_MOD
+    assert p02("f" * 40) == (False, "pins differ from the release: mod_sha1")

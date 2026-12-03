@@ -10,7 +10,7 @@
  "pins": {
   "game_build": "25605617",
   "bg3le_sha256": "d21546c06f5f307e6c8bd1f68ca3bf70bf95fb23ca54b809405ce4e8d1c16de9",
-  "mod_sha1": "90fc1070a0b3ea1ddbf292fe0ec7881222d54bad",
+  "mod_sha1": "dbc83202cef6d133312f4577a567bc456b2f3517",
   "code_sha1": "3454f67c92796d7594489d22d3757cd4fb7f796d"
  },
  "scenarios": {
