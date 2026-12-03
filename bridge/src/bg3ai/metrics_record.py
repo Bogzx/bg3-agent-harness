@@ -5,11 +5,14 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 import threading
 import time
 from collections import deque
 from pathlib import Path
 from typing import Iterable
+
+from . import hostos
 
 OPS_MAX = 12  # tool records list their evals ("ops") when they made at most this many
 BG_DEFAULT_S = 10.0  # an async job with no ETA counts as running this long unless its end is seen
@@ -242,7 +245,12 @@ GAME_COMM = "bg3"
 
 def game_pid(proc: Path = Path("/proc")) -> int | None:
     """The running game's pid (its comm is "bg3"), or None. The Steam runtime starts two "bg3" processes, a ~60 MB
-    parent and the real game as its child (S039: the mem records said rss_mb 59 for a 5 GB game): the biggest wins."""
+    parent and the real game as its child (S039: the mem records said rss_mb 59 for a 5 GB game): the biggest wins.
+    Windows: the biggest bg3.exe / bg3_dx11.exe (hostos.windows_processes)."""
+    if hostos.WINDOWS:
+        found = sorted((mb, pid) for pid, mb in hostos.windows_processes())
+        return found[-1][1] if found else None
+    assert sys.platform != "win32"
     me = os.getuid()
     best: tuple[int, int] | None = None
     try:

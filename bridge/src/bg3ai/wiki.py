@@ -19,7 +19,6 @@ addressed reliably.
 from __future__ import annotations
 
 import argparse
-import fcntl
 import gzip
 import hashlib
 import html
@@ -34,6 +33,8 @@ import urllib.request
 from dataclasses import dataclass, field
 from html.parser import HTMLParser
 from pathlib import Path
+
+from . import hostos
 
 API = "https://bg3.wiki/w/api.php"
 SITE = "https://bg3.wiki/wiki/"
@@ -70,18 +71,22 @@ class _Client:
         """Wait until MIN_INTERVAL has passed since the last request by any process."""
         self.cache_dir.mkdir(parents=True, exist_ok=True)
         with open(self.cache_dir / ".last_request", "a+") as f:
-            fcntl.flock(f, fcntl.LOCK_EX)
-            f.seek(0)
+            hostos.lock(f)
             try:
-                last = float(f.read().strip() or 0)
-            except ValueError:
-                last = 0.0
-            wait = last + MIN_INTERVAL - time.time()
-            if wait > 0:
-                time.sleep(wait)
-            f.seek(0)
-            f.truncate()
-            f.write(repr(time.time()))
+                f.seek(0)
+                try:
+                    last = float(f.read().strip() or 0)
+                except ValueError:
+                    last = 0.0
+                wait = last + MIN_INTERVAL - time.time()
+                if wait > 0:
+                    time.sleep(wait)
+                f.seek(0)
+                f.truncate()
+                f.write(repr(time.time()))
+                f.flush()
+            finally:
+                hostos.unlock(f)
 
     def get(self, **params) -> dict:
         params = {"format": "json", "formatversion": "2", "maxlag": "5", **params}

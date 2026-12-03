@@ -18,9 +18,10 @@ Order, for the game: $BG3_DIR, then $BG3AI_GAME_DIR (older name), then the Steam
 libraryfolders.vdf lists for app 1086940, then the old default ~/.local/share/Steam/steamapps/common.
 The sniper runtime (app 1628350) can sit in a different library than the game: $BG3AI_SNIPER_DIR, then
 libraryfolders.vdf, then next to the game. The Larian profile (saves, Script Extender files): $BG3AI_PROFILE_DIR,
-else ~/.local/share/Larian Studios/Baldur's Gate 3 (where the native bg3le build keeps it); $BG3AI_SAVE_DIR and
-$BG3AI_SE_DIR override its two subfolders. The runner, launch_game.sh and the MCP server (bg3ai/tools/core.py mirrors this
-lookup inline: the bridge doesn't import tools/) all resolve these the same way. Prints the path even when it does not exist (the caller
+else ~/.local/share/Larian Studios/Baldur's Gate 3 (where the native bg3le build keeps it; Windows:
+%LOCALAPPDATA%/Larian Studios/Baldur's Gate 3); $BG3AI_SAVE_DIR and $BG3AI_SE_DIR override its two subfolders. Steam
+on Windows: the registry's SteamPath, then %ProgramFiles(x86)%/Steam. The runner, launch_game.sh and the MCP server
+(bg3ai/settings.py) all resolve the profile with the same function, bg3ai.hostos.profile_dir. Prints the path even when it does not exist (the caller
 reports what is missing); exits 1 only for an unknown key.
 """
 from __future__ import annotations
@@ -29,8 +30,10 @@ import os
 import re
 import subprocess
 import sys
-from collections.abc import Mapping
-from pathlib import Path
+from collections.abc import Callable, Mapping
+from pathlib import Path, PurePosixPath, PureWindowsPath
+
+from bg3ai import hostos
 
 GAME_APPID = "1086940"
 GAME_DIRNAME = "Baldurs Gate 3"
@@ -39,12 +42,42 @@ SNIPER_DIRNAME = "SteamLinuxRuntime_sniper"
 
 
 def steam_roots(home: Path) -> list[Path]:
-    """Steam install roots in the order Steam's own symlinks and common distros use."""
-    roots = [home / ".steam/steam", home / ".steam/root", home / ".steam/debian-installation",
-             home / ".local/share/Steam", home / ".var/app/com.valvesoftware.Steam/.local/share/Steam"]
+    """Steam install roots in the order Steam's own symlinks and common distros use (Windows: windows_steam_roots)."""
+    if hostos.WINDOWS:
+        roots = windows_steam_roots()
+    else:
+        roots = [home / ".steam/steam", home / ".steam/root", home / ".steam/debian-installation",
+                 home / ".local/share/Steam", home / ".var/app/com.valvesoftware.Steam/.local/share/Steam"]
     if os.environ.get("STEAM_ROOT"):
         roots.insert(0, Path(os.environ["STEAM_ROOT"]))
     return roots
+
+
+def windows_steam_roots(env: Mapping[str, str] = os.environ, registry: Callable[[], str | None] | None = None
+                        ) -> list[Path]:
+    """Windows: the SteamPath that Steam writes to HKCU\\Software\\Valve\\Steam, then the installer's default
+    %ProgramFiles(x86)%/Steam."""
+    roots: list[Path] = []
+    got = (registry or registry_steam_path)()
+    if got:
+        roots.append(Path(got))
+    default = Path(env.get("ProgramFiles(x86)") or "C:/Program Files (x86)") / "Steam"
+    if default not in roots:
+        roots.append(default)
+    return roots
+
+
+def registry_steam_path() -> str | None:
+    if sys.platform != "win32":
+        return None
+    import winreg
+
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Valve\Steam") as key:
+            value, _ = winreg.QueryValueEx(key, "SteamPath")
+    except OSError:
+        return None
+    return value if isinstance(value, str) and value else None
 
 
 def vdf_files(home: Path) -> list[Path]:
@@ -83,6 +116,7 @@ def parse_vdf(text: str) -> dict:
 def libraries(home: Path) -> list[Path]:
     """Library folders from every libraryfolders.vdf found, plus the Steam roots themselves."""
     libs: list[Path] = []
+    flavour = PureWindowsPath if hostos.WINDOWS else PurePosixPath  # D:\SteamLibrary on Windows, /path here
     for vdf in vdf_files(home):
         try:
             data = parse_vdf(vdf.read_text(errors="replace"))
@@ -91,7 +125,7 @@ def libraries(home: Path) -> list[Path]:
         folders = data.get("libraryfolders") or data.get("LibraryFolders") or {}
         for v in folders.values():
             path = v.get("path") if isinstance(v, dict) else v  # old format: "1" "/path"
-            if isinstance(path, str) and path.startswith("/"):
+            if isinstance(path, str) and flavour(path).is_absolute():
                 libs.append(Path(path))
     libs += [r for r in steam_roots(home) if (r / "steamapps").is_dir()]
     seen, out = set(), []
@@ -159,15 +193,13 @@ def depots(env: Mapping[str, str] = os.environ, home: Path | None = None) -> dic
     return {d: v.get("manifest", "") for d, v in got.items() if isinstance(v, dict)} if isinstance(got, dict) else {}
 
 
-PROFILE_REL = Path(".local/share/Larian Studios/Baldur's Gate 3")
 SAVES_REL = Path("PlayerProfiles/Public/Savegames/Story")
 
 
 def profile_dir(env: Mapping[str, str] = os.environ, home: Path | None = None) -> Path:
-    """The game's Larian profile folder: $BG3AI_PROFILE_DIR, else ~/.local/share/Larian Studios/Baldur's Gate 3."""
-    if env.get("BG3AI_PROFILE_DIR"):
-        return Path(env["BG3AI_PROFILE_DIR"])
-    return (home or Path.home()) / PROFILE_REL
+    """The game's Larian profile folder: $BG3AI_PROFILE_DIR, else the OS default (bg3ai.hostos.profile_dir: Linux
+    ~/.local/share/Larian Studios/Baldur's Gate 3, Windows %LOCALAPPDATA%/Larian Studios/Baldur's Gate 3)."""
+    return hostos.profile_dir(env, home)
 
 
 def saves_dir(env: Mapping[str, str] = os.environ, home: Path | None = None) -> Path:

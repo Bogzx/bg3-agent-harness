@@ -12,9 +12,10 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:  # the type checker sees the package module's names
     from bg3harness.doctor import *  # noqa: F403
 
-_SRC = str(Path(__file__).resolve().parents[1] / "packages" / "harness" / "src")
-if _SRC not in sys.path:
-    sys.path.insert(0, _SRC)
+for _src in ("bridge/src", "packages/harness/src"):  # the harness imports bg3ai (bg3ai.hostos and the rest)
+    _src = str(Path(__file__).resolve().parents[1] / _src)
+    if _src not in sys.path:
+        sys.path.insert(0, _src)
 if __name__ == "__main__":
     runpy.run_module("bg3harness.doctor", run_name="__main__", alter_sys=True)
 else:

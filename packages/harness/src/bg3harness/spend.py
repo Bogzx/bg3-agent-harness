@@ -11,7 +11,6 @@
 
 from __future__ import annotations
 
-import fcntl
 import json
 import os
 import time
@@ -19,6 +18,8 @@ from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, cast
+
+from bg3ai import hostos
 
 from .clients import Event
 
@@ -103,11 +104,11 @@ def ensure_budget(path: Path, usd: float | None, write: bool = True) -> Budget |
 def _locked(path: Path) -> Generator[None]:
     path.parent.mkdir(parents=True, exist_ok=True)
     with open(path.with_name(path.name + ".lock"), "a") as lk:
-        fcntl.flock(lk, fcntl.LOCK_EX)
+        hostos.lock(lk)
         try:
             yield
         finally:
-            fcntl.flock(lk, fcntl.LOCK_UN)
+            hostos.unlock(lk)
 
 
 def add_spend(path: Path, usd: float, now: float | None = None, **what: Any) -> Budget | None:
