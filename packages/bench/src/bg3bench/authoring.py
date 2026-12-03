@@ -92,7 +92,7 @@ def register_save(
     findings = inspector(dest) if inspector else []
     files = [
         {"path": p.relative_to(dest).as_posix(), "bytes": p.stat().st_size, "sha256": _sha(p, "sha256")}
-        for p in sorted(dest.rglob("*"))
+        for p in sorted(dest.rglob("*"), key=lambda p: p.parts)  # case-sensitive, as on Linux (WindowsPath isn't)
         if p.is_file()
     ]
     reg = {

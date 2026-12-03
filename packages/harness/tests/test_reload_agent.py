@@ -113,7 +113,8 @@ def test_without_load_game_it_saves_nothing_and_ends_with_an_error(
 
 
 def test_it_answers_the_manifests_version_call():
-    p = subprocess.run([str(AGENT), "--version"], capture_output=True, text=True, timeout=30)
+    argv = [sys.executable, str(AGENT)] if sys.platform == "win32" else [str(AGENT)]  # no shebangs on Windows
+    p = subprocess.run([*argv, "--version"], capture_output=True, text=True, timeout=30)
     assert p.returncode == 0 and "reload_agent" in p.stdout
 
 

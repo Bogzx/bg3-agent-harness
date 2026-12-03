@@ -51,7 +51,7 @@ class ArenaCliTest(unittest.TestCase):
         self.assertEqual(offline[0], 2)
         self.assertIn("profile status 'offline'", offline[1])
         self.assertEqual(code, 2)
-        self.assertIn("profiles/none.toml", err)
+        self.assertIn(str(Path("profiles/none.toml")), err)  # the platform's separator
 
     def test_sides_are_named_as_the_bench_rates_them(self):
         s = arena_cli.sides(PI, PI, allow_unverified=True)

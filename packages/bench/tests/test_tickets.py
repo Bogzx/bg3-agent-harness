@@ -234,7 +234,7 @@ def test_tail_takes_complete_lines_and_new_files(tmp_path):
     assert t.read()[0] == {"facts.jsonl": 1}
     with (tmp_path / "facts.jsonl").open("ab") as f:
         f.write(b"2}\n")
-    (tmp_path / "S001-c1.events.jsonl").write_text('{"t":3}\n')
+    (tmp_path / "S001-c1.events.jsonl").write_bytes(b'{"t":3}\n')
     lines, root = t.read()
     assert lines == {"S001-c1.events.jsonl": 1, "facts.jsonl": 2}
     files = {"facts.jsonl": b'{"t":1}\n{"t":2}\n', "S001-c1.events.jsonl": b'{"t":3}\n'}
@@ -703,6 +703,9 @@ class Local:
         class Handler(BaseHTTPRequestHandler):
             def respond(self):
                 seen.append(dict(self.headers.items()))
+                # read the body first: a socket closed with unread data resets, and on Windows the client then loses
+                # the answer (WinError 10053) instead of reading it
+                self.rfile.read(int(self.headers.get("Content-Length") or 0))
                 self.send_response(answer)
                 if location:
                     self.send_header("Location", location)

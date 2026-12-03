@@ -280,9 +280,9 @@ class CheckAllBetweenSessions(unittest.TestCase):
 
     def test_cmd_uses_bridge_env(self):
         with mock.patch.object(rcode.shutil, "which", return_value="/u/uv"):
-            cmd = rcode.check_all_cmd(Path("/r/x.json"))
+            cmd = rcode.check_all_cmd(Path("/r/x.json"))  # its path in the platform's form below
         self.assertEqual(cmd[:2], ["/u/uv", "run"])
-        self.assertEqual(cmd[-3:], [str(renv.CHECK_ALL), "--json", "/r/x.json"])
+        self.assertEqual(cmd[-3:], [str(renv.CHECK_ALL), "--json", str(Path("/r/x.json"))])
 
     def _runner(self, d: Path, last=None):
         r = lpt.Runner.__new__(lpt.Runner)
@@ -420,14 +420,14 @@ class SelfRestart(unittest.TestCase):
             self.assertEqual(sorted(w.changed([])), sorted([a, b]))
 
     def test_loaded_code_files(self):
-        repo = Path("/r")
-        mods = {"play": mock.Mock(__file__="/r/runner/play.py"),
-                "metrics": mock.Mock(__file__="/r/bridge/src/bg3ai/metrics.py"),
-                "dep": mock.Mock(__file__="/r/bridge/.venv/lib/site-packages/x.py"),
+        repo = Path("/r").resolve()  # absolute on this OS (Windows: C:\\r)
+        mods = {"play": mock.Mock(__file__=str(repo / "runner/play.py")),
+                "metrics": mock.Mock(__file__=str(repo / "bridge/src/bg3ai/metrics.py")),
+                "dep": mock.Mock(__file__=str(repo / "bridge/.venv/lib/site-packages/x.py")),
                 "json": mock.Mock(__file__="/usr/lib/python3/json/__init__.py"),
-                "ext": mock.Mock(__file__="/r/x.so"), "builtin": object()}
+                "ext": mock.Mock(__file__=str(repo / "x.so")), "builtin": object()}
         self.assertEqual(rcode.loaded_code_files(repo, mods),
-                         [Path("/r/bridge/src/bg3ai/metrics.py"), Path("/r/runner/play.py")])
+                         [repo / "bridge/src/bg3ai/metrics.py", repo / "runner/play.py"])
         self.assertIn(Path(P.__file__).resolve(), rcode.loaded_code_files())
 
     def test_handover(self):
@@ -483,8 +483,9 @@ class SelfRestart(unittest.TestCase):
         r.last_triage = ("S007", Path("/x/S007.triage.md"))
         d = json.loads(json.dumps(r.handover_data(123.0, 100.0)))
         self.assertEqual((d["run_end"], d["run_started"], d["pending_notes"]), (123.0, 100.0, ["note"]))
-        self.assertEqual(d["last_triage"], ["S007", "/x/S007.triage.md"])
+        self.assertEqual(d["last_triage"], ["S007", str(Path("/x/S007.triage.md"))])
 
+    @unittest.skipIf(sys.platform == "win32", "os.execv on Windows starts a new process (another pid)")
     def test_fake_runner_execs_itself(self):
         """A real execv: same pid, same argv, the lock taken again, the handover read by the successor."""
         script = (
@@ -830,7 +831,7 @@ class PlanCheck(unittest.TestCase):
 
     def test_cmd_points_at_memory(self):
         cmd = rcode.check_plans_cmd(Path("/tmp/x.json"), Path("/m"))
-        self.assertEqual(cmd[-4:], ["--json", "/tmp/x.json", "--memory", "/m"])
+        self.assertEqual(cmd[-4:], ["--json", str(Path("/tmp/x.json")), "--memory", str(Path("/m"))])
         self.assertTrue(cmd[-5].endswith("check_plans.py"))
 
 

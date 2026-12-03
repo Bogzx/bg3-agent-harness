@@ -50,17 +50,16 @@ def uv(*args: str) -> Step:
     return Step(("uv", "run", *args))
 
 
-# The offline tests the windows job runs (grows as modules are ported to Windows: bg3ai.hostos)
+# The offline tests the windows job runs: whole folders green on Windows (win-suites, 2026-12-03: ~13 min on the
+# test box at low priority, under the job's 20). Not yet: packages/harness/tests (test_preflight needs Windows
+# library paths in steam_paths.libraries), packages/playthrough/tests (green, ~6 min more than the job's time).
 WINDOWS_SUBSET = (
     "tools/ci/test_portable_imports.py",
     "tools/ci/test_windows_lint.py",
-    "bridge/tests/test_hostos.py",
-    "bridge/tests/test_bg3se_profile.py",
-    "bridge/tests/test_luadebug_bg3se.py",
-    "packages/bench/tests/test_predicates.py",
-    "packages/bench/tests/test_luck.py",
-    "packages/bench/tests/test_rank_ranges.py",
-    "packages/bench/tests/test_graders.py",
+    "bridge/tests",
+    "packages/bench/tests",
+    "packages/harness/prompts/tests",
+    "runner",
 )
 
 JOBS: dict[str, tuple[Step, ...]] = {

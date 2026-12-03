@@ -14,6 +14,9 @@ import time
 import unittest
 from pathlib import Path
 
+if sys.platform == "win32":
+    raise unittest.SkipTest("the Linux game kill (process groups, /proc); Windows: test_game_windows, test_winlaunch")
+
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import testenv  # noqa: F401  (first: the game's profile folders are a temp dir before play)
 

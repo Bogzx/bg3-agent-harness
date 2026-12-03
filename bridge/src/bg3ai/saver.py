@@ -82,7 +82,7 @@ def on_disk(save_dir: Path, label: str, since: float) -> str:
     for d in sorted((d for d in save_dir.iterdir() if d.is_dir() and want(d.name)),
                     key=lambda d: d.stat().st_mtime, reverse=True)[:3]:
         files = []
-        for f in sorted(d.iterdir()):
+        for f in sorted(d.iterdir(), key=lambda f: f.name):  # by name: WindowsPath sorts case-blind
             try:
                 st = f.stat()
                 files.append(f"{f.name} {st.st_size}B {st.st_mtime - since:+.0f}s")

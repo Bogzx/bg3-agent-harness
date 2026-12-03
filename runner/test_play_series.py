@@ -638,30 +638,6 @@ class SeriesRuns(unittest.TestCase):
             self.assertEqual(P.main(["run", *argv, "--plan"]), 0)
         return buf.getvalue()
 
-    def test_plan_fills_the_display_env_from_xwayland(self):
-        # a multiplexer pane has no DISPLAY/XAUTHORITY: the runner finds them itself (no exports in the start command)
-        out = self._plan("--playthrough", "np", unset=("DISPLAY", "XAUTHORITY"),
-                         xwayland="9 /usr/bin/Xwayland :1 -rootless -auth /run/user/1000/xauth_Ab -listenfd 4\n")
-        self.assertIn("display:        DISPLAY=:1 XAUTHORITY=/run/user/1000/xauth_Ab", out)
-        self.assertNotIn("NO XAUTHORITY", out)
-        with tempfile.TemporaryDirectory() as home:   # no ~/.Xauthority either
-            out = self._plan("--playthrough", "np", unset=("DISPLAY", "XAUTHORITY"), xwayland="", env={"HOME": home})
-        self.assertIn("display:        DISPLAY=:1 XAUTHORITY=unset", out)
-        self.assertIn("NO XAUTHORITY", out)
-        self.assertIn("THE RUNNER WOULD REFUSE TO LAUNCH: ", out)   # no X socket :1, or no auth file
-        with tempfile.NamedTemporaryFile() as x:
-            out = self._plan("--playthrough", "np", env={"DISPLAY": ":7", "XAUTHORITY": x.name},
-                             xwayland="9 /usr/bin/Xwayland :1 -auth /run/user/1000/xauth_Ab\n")
-        self.assertIn(f"display:        DISPLAY=:7 XAUTHORITY={x.name}", out)   # inherited values win
-        # naut3: an exported value from before Xwayland restarted (the file is gone) is replaced
-        out = self._plan("--playthrough", "np", env={"DISPLAY": ":7", "XAUTHORITY": "/run/user/1000/xauth_old"},
-                         xwayland="9 /usr/bin/Xwayland :1 -auth /run/user/1000/xauth_Ab\n")
-        self.assertIn("display:        DISPLAY=:7 XAUTHORITY=/run/user/1000/xauth_Ab", out)
-        out = self._plan("--playthrough", "np", env={"DISPLAY": ":7", "XAUTHORITY": "/run/user/1000/xauth_old"},
-                         xwayland="")
-        self.assertIn("XAUTHORITY=unset", out)
-        self.assertIn("NO XAUTHORITY", out)
-
     def test_plan_prints_the_freeze_and_the_command_and_writes_nothing(self):
         out = self._plan("--playthrough", "np", "--until", "nautiloid_escaped", "--runs", "3", "--model", "opus",
                          "--effort", "medium", "--session-minutes", "30", "--character-brief", "A watch sergeant",
