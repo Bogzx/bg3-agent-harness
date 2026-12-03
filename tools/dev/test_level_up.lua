@@ -453,6 +453,31 @@ openPage(PAL)
 j = run({ uuid = "claude", plan = { feat = "Heavy Armour Master" } })
 check(j.status == "failed" and tostring(j.error):find("not available") and not page.finished, "unavailable feat refused")
 
+-- 9b. bg3se: a Noesis proxy kept from an earlier tick has expired (any use, tostring too, raises), while a re-read of
+-- the same object prints the same pointer. Live 00:06 (2/2): level_up failed at "feat?" with Progression.lua:74
+-- (same()) "Param 1: got Noesis::BaseComponent whose lifetime has expired" on the feat picked in the "feat" stage.
+openPage(PAL)
+do
+    local EXPIRED = "Param 1: got Noesis::BaseComponent whose lifetime has expired"
+    local set0, expire = dc.SetProperty, nil
+    function dc.SetProperty(self, k, v)
+        set0(self, k, v)
+        if k ~= "SelectedFeat" or v == nil then return end
+        local gone, id = false, "VMItem (userdata: " .. v._p.Name .. ")"
+        setmetatable(v, { __tostring = function() if gone then error(EXPIRED, 0) end return id end })
+        expire = function()   -- the tick after the pick: the old proxy expires, the page hands out a fresh one
+            gone = true
+            local fresh = { _t = v._t, _p = v._p, GetProperty = v.GetProperty, SetProperty = v.SetProperty }
+            self._p.SelectedFeat = setmetatable(fresh, { __tostring = function() return id end })
+        end
+    end
+    page.on_tick = function() if expire then expire() expire = nil end end
+    j = run({ uuid = "claude", plan = { feat = "Ability Improvement", abilities = { Strength = 2 } } })
+    check(j.status == "done" and j.result.set.feat == "Ability Improvement" and #(j.result.problems or {}) == 0,
+        "bg3se: the feat picked a tick earlier is read back after its proxy expired: " .. tostring(j.status) .. " "
+        .. tostring(j.error))
+end
+
 -- 10. the page is closed: ui.level_up opens it through the hotbar (portrait shows level up available)
 closePage()
 page = { spec = GALE }
@@ -916,6 +941,22 @@ BG3AI.Progression.clearNameCaches()
 openPage(PREY)
 j = run({ uuid = "gale", plan = { passives = { "Elemental Adept: Fire" }, passive_lists = { "elements", "styles" } } })
 check(anyProblem(j.result, "the page has 1 selectors, the row 2"), "subclass level: a count off is named")
+
+-- 38. closing the page on bg3se: the button's "CloseWidget" string needs Ext.UI.Box, which SE v33 Release lacks (live
+--     22:06): ESCAPE closes it there; with Box (newer SE) and on bg3le the button/command path stays.
+openPage(GALE)
+local escapes0 = page.escapes or 0
+Ext.UI = { Defer = function(f) f() end }
+BG3AI.Progression.closeLevelUp()
+check((page.escapes or 0) == escapes0 + 1 and page.closes == nil, "bg3se without Ext.UI.Box: the page closes by ESCAPE")
+Ext.UI.Box = function(v) return v end
+BG3AI.Progression.closeLevelUp()
+check(page.closes == 1 and (page.escapes or 0) == escapes0 + 1, "bg3se with Ext.UI.Box: the close command, no key")
+Ext.UI = nil
+openPage(GALE)
+escapes0 = page.escapes or 0
+BG3AI.Progression.closeLevelUp()
+check(page.closes == 1 and (page.escapes or 0) == escapes0, "bg3le: the close command, as before")
 
 print(fails == 0 and "ALL OK" or (fails .. " FAILED"))
 os.exit(fails == 0 and 0 or 1)

@@ -138,7 +138,7 @@ RPC.register("ui.new_game", function(args)
             if not preset then return "fail", err end
             local ok, serr = set(dc, "PresetSelectedIndex", idx - 1)
             if not ok then return "fail", serr end
-            ctx.preset = preset
+            ctx.presetIdx = idx -- not the proxy: on bg3se it expires with this tick (F-live 22:19)
             ctx.result.difficulty = str(UI.path(preset, "Title"))
             return "next", 300
         end },
@@ -163,7 +163,9 @@ RPC.register("ui.new_game", function(args)
             local dc = widgetDC("DMSettings")
             if not dc then return "fail", "difficulty page closed" end
             local name = (norm(want) == "custom") and "StartNewCustomGame" or "StartNewGame"
-            local ok, err = UI.command(dc, name, ctx.preset)
+            local preset = list(UI.prop(dc, "Presets"))[ctx.presetIdx] -- read again in this tick
+            if not preset then return "fail", "difficulty preset " .. tostring(ctx.presetIdx) .. " gone" end
+            local ok, err = UI.command(dc, name, preset)
             if not ok and name == "StartNewCustomGame" then ok, err = UI.command(dc, name, nil) end
             if not ok then return "fail", name .. ": " .. tostring(err) end
             ctx.result.started = true
@@ -282,6 +284,13 @@ end)
 -- Shared apply stages
 ------------------------------------------------------------------------
 
+-- A pick verifyStage reads back on a later tick, kept as strings read now: the item's identity (what same() compares:
+-- its printed pointer) and its label. bg3se expires a Noesis proxy kept across ticks, and same() on it raised
+-- "Param 1: got Noesis::BaseComponent whose lifetime has expired" (live 00:06, level_up's feat? stage, 2/2).
+local function pendingPick(key, prop, item)
+    return { key = key, prop = prop, id = tostring(item), name = label(item), at = RPC.now_ms() }
+end
+
 -- Two-way selection: write Selected<Name> from Selectable<Name>s. Records what ended up selected.
 local function selectStage(getDC, ctx, key, prop, collection, want, required)
     return function()
@@ -319,7 +328,7 @@ local function selectStage(getDC, ctx, key, prop, collection, want, required)
                         if not ok then return "fail", err end
                         ctx.result.defaulted = ctx.result.defaulted or {}
                         ctx.result.defaulted[#ctx.result.defaulted + 1] = key
-                        ctx.pending = { key = key, prop = prop, item = it, at = RPC.now_ms() }
+                        ctx.pending = pendingPick(key, prop, it)
                         ctx.lastPickAt = RPC.now_ms()
                         break
                     end
@@ -338,7 +347,7 @@ local function selectStage(getDC, ctx, key, prop, collection, want, required)
             local ok, serr = set(dc, prop, item)
             if not ok then return "fail", serr end
         end
-        ctx.pending = { key = key, prop = prop, item = item, at = RPC.now_ms() }
+        ctx.pending = pendingPick(key, prop, item)
         ctx.lastPickAt = RPC.now_ms()
         return "next", after
     end
@@ -352,14 +361,15 @@ local function verifyStage(getDC, ctx)
         if not pend then return "next", 0 end
         if ctx.widget then P.refreshLabels(ctx.widget) end
         local cur = UI.prop(getDC(), pend.prop)
-        if ctx.fast and not same(cur, pend.item) and RPC.now_ms() - (pend.at or 0) < P.CC_PICK_MS then
+        local took = cur ~= nil and tostring(cur) == pend.id
+        if ctx.fast and not took and RPC.now_ms() - (pend.at or 0) < P.CC_PICK_MS then
             ctx.pending = pend  -- ctx.fast: give a pick that hasn't read back yet the old 300 ms
             return "wait", P.CC_POLL_MS
         end
         ctx.result.set[pend.key] = label(cur)
-        if not same(cur, pend.item) then
+        if not took then
             ctx.result.problems[#ctx.result.problems + 1] =
-                pend.key .. ": asked for " .. tostring(label(pend.item)) .. ", page shows " .. tostring(label(cur))
+                pend.key .. ": asked for " .. tostring(pend.name) .. ", page shows " .. tostring(label(cur))
         end
         return "next", 0
     end
@@ -855,7 +865,7 @@ RPC.register("ui.cc_apply", function(args)
                 if UI.prop(o, "IsCustom") == true then
                     local ok, err = set(dc, "SelectedOrigin", o)
                     if not ok then return "fail", err end
-                    ctx.pending = { key = "origin", prop = "SelectedOrigin", item = o, at = RPC.now_ms() }
+                    ctx.pending = pendingPick("origin", "SelectedOrigin", o)
                     return "next", ctx.fast and P.CC_SETTLE_MS or 400
                 end
             end
@@ -979,6 +989,7 @@ RPC.register("ui.cc_apply", function(args)
 end)
 
 P.inner.runJob, P.inner.selectStage, P.inner.verifyStage = runJob, selectStage, verifyStage
+P.inner.pendingPick = pendingPick
 P.inner.skillsStage, P.inner.skillsReport, P.inner.missingPick = skillsStage, skillsReport, missingPick
 P.inner.passivesStage, P.inner.passivesReport = passivesStage, passivesReport
 P.inner.wantList, P.inner.passiveOn = wantList, passiveOn

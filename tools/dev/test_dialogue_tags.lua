@@ -45,6 +45,7 @@ BG3AI = {
             return function() i = i + 1 if i <= n then return i, c._items[i] end end
         end,
         count = function(c) return #c._items end,
+        atRaw = function(c, i) return c:At(i) end,
         typeName = function(o) return o and o.Type end,
         byName = function(root, name)
             local hit = findAll(root, function(e) return e._name == name end)

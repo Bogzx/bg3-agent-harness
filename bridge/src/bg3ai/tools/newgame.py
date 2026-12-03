@@ -25,11 +25,18 @@ def new_game(difficulty: str = "Explorer") -> str:
     if not saving.PLAYTHROUGH:
         raise GameError("new_game is only available in an AI playthrough session")
     difficulty, fixed = scenario_difficulty(difficulty)
-    if not NEW_GAME_ASYNC:
-        out = plumbing._act("new_game", "ui.new_game", {"difficulty": difficulty}, context="client",
-                            wait_s=NEW_GAME_WAIT_S)
-        return f"{fixed}\n{out}" if fixed else out
     t0 = time.monotonic()
+    if not NEW_GAME_ASYNC:
+        started: list[int] = []
+        try:
+            out = plumbing._act("new_game", "ui.new_game", {"difficulty": difficulty}, context="client",
+                                wait_s=NEW_GAME_WAIT_S, on_start=lambda _ctx, jid: started.append(jid))
+        except GameError as e:
+            if not _job_lost(e, started):
+                raise
+            r = _character_creation_after_restart(t0 + NEW_GAME_WAIT_S)
+            out = reporting._finish("new_game", {"difficulty": difficulty}, plumbing._job_text("new_game", r), t0)
+        return f"{fixed}\n{out}" if fixed else out
     if core._session_over():
         return reporting._finish("new_game", {}, "REFUSED: the session is over. Save and write your handoff notes.", t0)
     args = {"difficulty": difficulty}
@@ -67,12 +74,43 @@ _NEW_GAME_NO_WAIT = reporting._SAVE_UNGATED | {"note", "recall"}   # no game scr
 
 
 def _new_game_bg(args: dict) -> None:
+    deadline, started = time.monotonic() + NEW_GAME_WAIT_S, []
     try:
         with plumbing._InputHeld():
-            r = core.game.run_job("ui.new_game", args, context="client", wait_s=NEW_GAME_WAIT_S)
+            r = core.game.run_job("ui.new_game", args, context="client", wait_s=NEW_GAME_WAIT_S,
+                                  on_start=lambda _ctx, jid: started.append(jid))
     except Exception as e:
-        r = JobResult("failed", None, f"{type(e).__name__}: {e}")
+        r = _character_creation_after_restart(deadline) if _job_lost(e, started) \
+            else JobResult("failed", None, f"{type(e).__name__}: {e}")
     _new_game["result"] = r
+
+
+# bg3se restarts the client scripts while the new game loads, and ui.new_game's job goes with them (live 00:17: the SE
+# log shows "LUA VM reset" right after "client> ui.new_game"; the tool said "FAILED: no such job 1" with character
+# creation on screen; 00:48 and 00:50: the poll met the load itself, "NOT READY ... still loading", 2/2). Once the job
+# had started, its outcome is read from the screen, within the job's own time. A refusal before the job started
+# (NotReady from the start call: no new game began) is reported as before.
+RESTART_POLL_S = 0.5
+
+
+def _job_lost(err: Exception, started: list[int]) -> bool:
+    return bool(started) and (isinstance(err, NotReady) or "no such job" in str(err))
+
+
+def _character_creation_after_restart(deadline: float) -> JobResult:
+    """ui.new_game's job died with the client scripts: done once character creation shows its origins."""
+    last = ""
+    while True:
+        try:
+            o = core.game.rpc("ui.cc_options", {}, context="client")
+            if isinstance(o, dict) and o.get("origins"):
+                return JobResult("done", {"character_creation": True, "scripts_restarted": True})
+        except GameError as e:   # loading, or character creation not open yet
+            last = str(e)
+        if time.monotonic() >= deadline:
+            return JobResult("failed", None, "the game's client scripts restarted during the load and character "
+                             "creation didn't open" + (f" ({last})" if last else ""))
+        time.sleep(RESTART_POLL_S)
 
 
 def _await_new_game() -> str:
@@ -167,7 +205,7 @@ def create_character(plan: dict[str, Any] | str) -> str:
     if want:
         saving._set_save_owner(want)  # now, before the wait: a client timeout during the load mustn't lose it (I3)
     left = max(0.0, CC_BUDGET_S - (time.monotonic() - t0))
-    got = _avatar_name(left, want)
+    got = _avatar_name(left, want, after_finish=True)
     timing.update(ok=got is not None, world_ms=round((time.monotonic() - t_named) * 1000),
                   total_ms=round((time.monotonic() - t0) * 1000))
     if got is not None and want is not None and got.casefold() != want.casefold():
@@ -243,19 +281,29 @@ def _log_cc_timing(rec: dict) -> None:
 CC_LEVEL = "SYS_CC_I"  # the character creation scene's level (render.REGION_NAMES "Character creation")
 
 
-def _avatar_name(timeout: float, want: str | None = None) -> str | None:
+def _avatar_name(timeout: float, want: str | None = None, after_finish: bool = False) -> str | None:
     """The created character's name once the world has loaded (state.status's party: on the Nautiloid only the
     avatar), or None if nothing readable came within `timeout`. With `want`, a party member of that name wins.
     Only on the game view (or the opening dialogue), never on the CC scene: right after "Venture forth" it reads
     as screen=game with the page's dummy in the party (naut3, all 3 runs: name "checked" 0.3 s after the press,
-    then the FIRST LOOK showed "WHERE Character creation" and the agent re-read 10 s later on the Nautiloid)."""
+    then the FIRST LOOK showed "WHERE Character creation" and the agent re-read 10 s later on the Nautiloid).
+    after_finish: right after "Venture forth", only once the load has been seen (a game state other than Running, or
+    a client that can't answer: bg3se restarts its scripts in the load). Live 01:13 (bg3se, origin Lae'zel): before
+    the load the client said Running on screen game and the server read the origin's pre-placed entity (WLD_Main_A),
+    so the name was "checked" and the FIRST LOOK said "WHERE Wilderness ... Nothing visible" under the loading
+    screen."""
     end = time.monotonic() + timeout
+    loaded = not after_finish
     while True:
         st = None
         try:
-            if core.game.game_state() == "Running" and uitools._ui_screen()[0] in ("game", "dialogue"):
+            gs = core.game.game_state()
+            loaded = loaded or gs != "Running"
+            if loaded and gs == "Running" and uitools._ui_screen()[0] in ("game", "dialogue"):
                 st = core.game.try_rpc("state.status", context="server")
-        except (GameError, NotReady, OSError):
+        except NotReady:
+            loaded = True
+        except (GameError, OSError):
             st = None
         if isinstance(st, dict) and st.get("level") == CC_LEVEL:
             st = None

@@ -136,6 +136,59 @@ local NIGHT_END_MS = 30000      -- after the sleep press: the night must end wit
 local BOOK_OPEN = "a book or note page is open (Book): the rest button can't be pressed under it, so long_rest "
     .. "didn't press it"
 
+-- bg3se: the rest screen's AutoSelectCommand takes the list's SelectedItems, a collection, and bg3se can't pass a
+-- collection as a command argument (bg3se LuaCppObjectProxy.inl:94; H9 rerun 2026-12-03: "CanExecute failed:
+-- Argument 2: Expected Noesis::BaseComponent, got Noesis::BaseCollection", and an Auto-Select(nil) while the list
+-- wasn't readable yet selected nothing, so long_rest said "only 0/40" with 75 carried). So the supply rows are
+-- selected the way a player's clicks select them: IsSelected on each ListBoxItem of SuppliesView (as ui.donate
+-- selects its slot), and the list's own SelectionChanged trigger hands the selection to the screen. One row per pass,
+-- in list order, read back (SelectedSuppliesAmount) before the next, until the requirement is met or no row is left.
+-- picks = {n, at, used, start (the picking phase's start), [tostring(row)] = true}. Returns "selected" (go on to
+-- Rest), nil (wait), or a failure.
+local PICK_WAIT_MS = 1000       -- a selected row must raise the selected amount within this
+local ROWS_WAIT_MS = 3000       -- the supply list fills a few frames after the rest screen shows: wait this for rows
+local function supplyRows(sv)
+    local function isRow(e) return (UI.typeName(e) or ""):find("ListBoxItem", 1, true) ~= nil end
+    return UI.findAll(sv, isRow, { hidden = true, prune = true, max = 4000 })
+end
+local function pickSupplies(w, picks, now)
+    if now - picks.at < 250 then return nil end
+    local mdc = w.DataContext
+    local used = tonumber(UI.prop(mdc, "SelectedSuppliesAmount")) or 0
+    local required = tonumber(UI.path(mdc, "CurrentPlayer.RequiredPartySupplies"))
+    local function fail(why)
+        return "failed", { step = "supplies", select_via = "rows", select_failed = true, supplies_used = used,
+                           supplies_required = required, rows_picked = picks.n },
+            "the rest screen's supplies couldn't be selected (" .. why .. "; " .. used .. "/" .. tostring(required)
+            .. " selected). Auto-Select can't run on this Script Extender, so this says nothing about the food "
+            .. "the party carries. The rest screen is still open (press_key escape closes it)"
+    end
+    if picks.n > 0 and used <= picks.used then
+        if now - picks.at < PICK_WAIT_MS then return nil end
+        return fail("selecting a supply row didn't change the selected amount")
+    end
+    if required and used >= required then return "selected" end
+    local sv = UI.byName(w, "SuppliesView", { hidden = true })
+    if not sv then return fail("the rest screen has no supply list") end
+    local row
+    for _, r in ipairs(supplyRows(sv)) do
+        if not picks[tostring(r)] and UI.get(r, "IsSelected") ~= true then row = r break end
+    end
+    if not row then
+        if picks.n == 0 and used == 0 then
+            -- live 23:57 and 00:03: "no rows" 2/2 in the call that opened the screen, 7 supplies on screen; the next
+            -- call found them. Wait for the list to fill (job ticks), then fail.
+            if now - picks.start < ROWS_WAIT_MS then return nil end
+            return fail("the supply list shows no rows")
+        end
+        return "selected" -- every row is selected: the screen's total is all the party has
+    end
+    local ok, err = UI.pcall(row.SetProperty, row, "IsSelected", true)
+    if not ok then return fail("selecting a supply row failed: " .. tostring(err)) end
+    picks[tostring(row)], picks.n, picks.at, picks.used = true, picks.n + 1, now, used
+    return nil
+end
+
 RPC.register("ui.long_rest", function(args)
     local dc = hotbarDC()
     if selected(dc, "PlayerCharacterProperties.IsInCamp") ~= true then
@@ -211,6 +264,7 @@ RPC.register("ui.long_rest", function(args)
     end
 
     local phase, sawActive, used, phaseStart = "open", false, nil, RPC.now_ms()
+    local picks -- bg3se: the supply rows this call selected (pickSupplies)
     if night then phase, step = "sleep", "at night camp: CampTravel = go to sleep" end
     local sleepAt, sleepRetried = night and RPC.now_ms() or nil, false
     -- The night ends (IsAtNightCamp false) after the sleep press; a camp scene or the rest screen may come first.
@@ -315,6 +369,11 @@ RPC.register("ui.long_rest", function(args)
                 return nil
             end
             local mdc = w.DataContext
+            if Ext.UI and Ext.UI.Defer then -- bg3se: no Auto-Select (see pickSupplies)
+                R.boxAt = nil
+                phase, phaseStart, picks = "picking", RPC.now_ms(), { n = 0, at = 0, used = 0, start = RPC.now_ms() }
+                return nil
+            end
             local sv = UI.byName(w, "SuppliesView", { hidden = true })
             local sel = sv and UI.prop(sv, "SelectedItems") or nil
             if not isNoesis(sel) then sel = nil end
@@ -326,6 +385,19 @@ RPC.register("ui.long_rest", function(args)
             R.boxAt = nil
             phase, phaseStart = "selected", RPC.now_ms()
             return nil
+        end
+        if phase == "picking" then
+            if not w then
+                return "failed", { step = "supplies", select_via = "rows", confirmed = job.confirms },
+                    "the rest screen closed while supplies were being selected. On screen: " .. screenNow()
+            end
+            local st, res, err = pickSupplies(w, picks, RPC.now_ms())
+            if st == "selected" then
+                phase, phaseStart = "selected", RPC.now_ms() - 250
+                return nil
+            end
+            if res then res.confirmed = job.confirms end
+            return st, res, err
         end
         if phase == "selected" then
             if not w then
@@ -340,7 +412,7 @@ RPC.register("ui.long_rest", function(args)
             -- and went on at 34/88 HP: stop and say so unless the agent asked for it (partial=true).
             if used and required and used < required and not args.partial then
                 return "failed", { step = "supplies", supplies_used = used, supplies_required = required,
-                                   partial_refused = true },
+                                   partial_refused = true, select_via = picks and "rows" or nil },
                     "only " .. used .. "/" .. required .. " camp supplies: resting now is a PARTIAL rest (half HP "
                     .. "and spell slots). Get food first (get_inventory filter=food; traders sell it: trade wares "
                     .. "marked supply=N), or long_rest(partial=true) to rest anyway. The rest screen is still open "

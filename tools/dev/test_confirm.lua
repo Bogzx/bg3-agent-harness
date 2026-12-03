@@ -152,7 +152,7 @@ end
 -- ---- the tests: these files, in order, on the stubs above (split for the 1000-line cap) ----
 local DIR = arg[0]:match("^(.*)/[^/]*$") or "."
 for _, part in ipairs({ "test_confirm_boxes.lua", "test_confirm_map.lua",
-    "test_confirm_panels.lua" }) do dofile(DIR .. "/" .. part) end
+    "test_confirm_panels.lua", "test_confirm_rest_se.lua" }) do dofile(DIR .. "/" .. part) end
 
 print(("%d passed, %d failed"):format(passes, fails))
 os.exit(fails == 0 and 0 or 1)

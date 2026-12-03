@@ -12,7 +12,7 @@ local check, try, waitJob = I.check, I.try, I.waitJob
 -- ui.menu {action, dry?}
 --   open_menu / close_menu : Escape (game menu), checked against ui.state.
 --   continue               : main menu "Continue" (loads the latest save).
---   load {name, owner?, index?, date?} : loads a named save (job, see MENU.load);
+--   load {name, owner?, index?, date?, title?} : loads a named save (job, see MENU.load);
 --                            without a name it only opens the Load page.
 --   quickload              : QuickLoadCommand.
 --   quicksave              : QuickSaveCommand.
@@ -150,6 +150,17 @@ local function loadItems(owner)
     return w, out, matched
 end
 
+-- A shown date ("9/10/2026 22:45", "22/10/2026 07:15 PM") -> {a, b, y, H, M} or nil.
+function A.parseDate(s)
+    if type(s) ~= "string" then return nil end
+    local a, b, y, H, M = s:match("(%d+)%D(%d+)%D(%d%d%d%d)%D+(%d+):(%d+)")
+    if not a then return nil end
+    H = tonumber(H)
+    if s:find("[Pp]%.?[Mm]") and H < 12 then H = H + 12 end
+    if s:find("[Aa]%.?[Mm]") and H == 12 then H = 0 end
+    return { tonumber(a), tonumber(b), tonumber(y), H, tonumber(M) }
+end
+
 -- Info pane date of the selected save -> {a, b, y, H, M} or nil.
 local function paneDate(w)
     local el = UI.find(w, function(e)
@@ -157,16 +168,11 @@ local function paneDate(w)
     end)
     local s = el and UI.text(el)
     if not s then return nil end
-    local a, b, y, H, M = s:match("(%d+)%D(%d+)%D(%d%d%d%d)%D+(%d+):(%d+)")
-    if not a then return nil, s end
-    H = tonumber(H)
-    if s:find("[Pp]%.?[Mm]") and H < 12 then H = H + 12 end
-    if s:find("[Aa]%.?[Mm]") and H == 12 then H = 0 end
-    return { tonumber(a), tonumber(b), tonumber(y), H, tonumber(M) }, s
+    return A.parseDate(s), s
 end
 
 -- Pane date vs want {y,m,d,H,M}: either day/month order, +-1 minute.
-local function dateMatches(p, want)
+function A.dateMatches(p, want)
     if not p or not want then return false end
     if p[3] ~= tonumber(want.y) then return false end
     local m, d = tonumber(want.m), tonumber(want.d)
@@ -212,6 +218,39 @@ A.PRESS_STATES = { Menu = true, Running = true, Paused = true, [""] = true }
 -- right one) was dropped after 400 ms with the pane not yet on it, and the scan timed out 16 rows away at 388.
 A.LOAD_PANE_MS = 2500
 
+-- bg3se (Ext.UI.Defer: Windows; bg3le has none and keeps the path above). The page's list is virtualized: only the
+-- groups in view are built, and on Windows Steam Cloud put the owner's ~110 saves (PROMPTIUS, Claude groups) above
+-- ours (F-live 19:56), and the playthrough a save is filed under is the game's, not the LeaderName the caller derives
+-- from the folder (F-live row 7: 'Tav' vs 'Claude'). So the save is found in the page's model, which holds every
+-- save drawn or not: DCSavegames.ExistingSaves (ls.VMSavegame: Title = SaveInfo "Save Name", TimeString, Validity),
+-- selected as the page's SelectedSave, and loaded by pressing LoadSaveBtn and then the Mod Verification
+-- box's Start Game (F-live 20:48-20:55, every step through Ext.UI.Defer: the job tick runs inside it, 715b19c2).
+-- The pane and the Load button follow DCSavegames.SelectedSave (the newest save when the page opens): a view model's
+-- IsSelected=true moved neither (live 2026-12-04 01:36: "the info pane did not show the selected save").
+-- Nothing on the page is sorted, collapsed or changed but the one selection.
+function A.seLoad()
+    return Ext.UI ~= nil and Ext.UI.Defer ~= nil
+end
+
+-- The saves in the Load page's model titled `title`: { {i, vm, time, validity} } in list order; `want` (a date as
+-- in MENU.load) keeps those whose TimeString shows it (an unreadable TimeString is kept: the pane check follows).
+-- Also returns how many saves the model lists.
+function A.savesTitled(dc, title, want)
+    local saves = dc and UI.get(dc, "ExistingSaves")
+    local n, out = UI.count(saves), {}
+    for i = 1, n do
+        local vm = UI.at(saves, i)
+        if vm and UI.get(vm, "Title") == title then
+            local time = UI.get(vm, "TimeString")
+            local p = A.parseDate(time)
+            if not want or not p or A.dateMatches(p, want) then
+                out[#out + 1] = { i = i, vm = vm, time = time, validity = UI.get(vm, "Validity") }
+            end
+        end
+    end
+    return out, n
+end
+
 function MENU.load(args)
     if not args.dry and not A.LOAD_ENABLED then error("loading is disabled (UIActions.LOAD_ENABLED=false)") end
     local name = args.name
@@ -225,6 +264,8 @@ function MENU.load(args)
     local owner = args.owner or tostring(name):match("^(.-)%-%d+__") or tostring(name):match("^([^%-_]+)")
     local index = tonumber(args.index) or 1
     local want = type(args.date) == "table" and args.date or nil
+    local title = args.title or tostring(name):match("__(.+)$") or tostring(name)
+    local se = A.seLoad()
     local stage, since, tries, cand = "open", RPC.now_ms(), 0, nil
     local started, pageAt, foundAt, collapsed, track = since, nil, nil, nil, nil
     local function enter(st) stage, since, tries, track = st, RPC.now_ms(), 0, {} end
@@ -256,6 +297,45 @@ function MENU.load(args)
                 return "failed", { stage = stage, error = "the load page did not open" }
             end
             return nil
+        end
+        if se and (stage == "select" or stage == "verify") then
+            if not pageUp then return "failed", { stage = stage, error = "the load page closed" } end
+            local hits, n = A.savesTitled(UI.dc("LoadGame"), title, want)
+            job.n_items = n
+            if stage == "select" then
+                if #hits == 0 then
+                    -- the model fills over frames after the page opens: wait until its count settles
+                    if A.loadGroupsSettled(track, { tostring(n) }, now, pageAt, A.loadGroupsCap(pageAt - started)) then
+                        return "failed", { stage = stage, saves = n, error = string.format("no save titled '%s'%s"
+                            .. " in the load page's list (%d saves)", title, want and " at that time" or "", n) }
+                    end
+                    return nil
+                end
+                if #hits > 1 then
+                    local seen = {}
+                    for k = 1, math.min(#hits, 6) do seen[k] = "#" .. hits[k].i .. " " .. tostring(hits[k].time) end
+                    local at = want and " at that time" or ""
+                    return "failed", { stage = stage, saves = n, error = string.format(
+                        "%d saves titled '%s'%s: %s; refusing to guess", #hits, title, at, table.concat(seen, ", ")) }
+                end
+                local h = hits[1]
+                job.paneBefore = select(2, paneDate(page))
+                local dc = UI.dc("LoadGame")
+                UI.pcall(dc.SetProperty, dc, "SelectedSave", h.vm)
+                job.picked, job.tried, job.validity = h.i, (job.tried or 0) + 1, h.validity
+                enter("verify")
+                return nil
+            end
+            -- verify: the info pane follows the selection; without a date, the view model says it is selected
+            local p, raw = paneDate(page)
+            job.pane = raw
+            local cur = UI.get(UI.dc("LoadGame"), "SelectedSave")
+            local sel = hits[1] and hits[1].i == job.picked and cur ~= nil and UI.get(cur, "Title") == title
+                and UI.get(cur, "TimeString") == hits[1].time
+            if (want and A.dateMatches(p, want)) or (not want and sel) then enter("accept") return nil end
+            if now - since < A.LOAD_PANE_MS then return nil end
+            return "failed", { stage = stage, picked = job.picked, pane = raw, validity = job.validity,
+                error = "the info pane did not show the selected save '" .. title .. "'" }
         end
         if stage == "select" or stage == "verify" then
             if not pageUp then return "failed", { stage = stage, error = "the load page closed" } end
@@ -306,7 +386,7 @@ function MENU.load(args)
             if not want then enter("accept") return nil end
             local p, raw = paneDate(w)
             job.pane = raw
-            if dateMatches(p, want) then enter("accept") return nil end
+            if A.dateMatches(p, want) then enter("accept") return nil end
             local followed = raw ~= nil and raw ~= job.paneBefore
             if not followed and now - since < A.LOAD_PANE_MS then return nil end
             enter("select")
@@ -318,13 +398,41 @@ function MENU.load(args)
         end
         local box = UI.widget("Dialog_box")
         local boxUp = box ~= nil and UI.isVisible(box)
-        if not pageUp and not boxUp then
-            if now - since > 300 then
+        local mv = se and UI.widget("ModVerification")
+        local mvUp = mv ~= nil and mv ~= false and UI.isVisible(mv)
+        if not pageUp and not boxUp and not mvUp then
+            -- bg3se: the Mod Verification box comes up some frames after the page closes; 2 s with nothing up = none
+            job.quietAt = job.quietAt or now
+            if (se and now - job.quietAt > 2000) or (not se and now - since > 300) then
                 return "done", { loading = true, name = name, picked = job.picked, pane = job.pane, state = st }
             end
             return nil
         end
+        job.quietAt = nil
         if boxUp and stage ~= "confirm" then enter("confirm") end
+        if se then
+            -- bg3se: press the page's Load button, then the Mod Verification box's Start Game (BG3AI is ticked by
+            -- default), a confirm box by RETURN; a press goes through UI.press (inside Defer: 7cc805d2)
+            if mvUp and stage ~= "modcheck" then enter("modcheck") end
+            if now - since > 4000 then
+                return "failed", { stage = stage, name = name, picked = job.picked, validity = job.validity,
+                    error = "the save did not start loading after the " .. (stage == "modcheck" and "Start Game"
+                        or stage == "confirm" and "confirm box's RETURN" or "Load") .. " press" }
+            end
+            if tries < 2 and now - (job.lastKey or 0) > 1200 then
+                tries, job.lastKey = tries + 1, now
+                if stage == "confirm" then
+                    pcall(Ext.Input.InjectKeyPress, "RETURN")
+                else
+                    local btn = stage == "modcheck" and UI.byName(mv, "StartGameButton")
+                        or UI.byName(page, "LoadSaveBtn")
+                    local ok, err = UI.press(btn)
+                    job.pressed = (stage == "modcheck" and "StartGameButton" or "LoadSaveBtn")
+                        .. (ok and "" or (" (" .. tostring(err) .. ")"))
+                end
+            end
+            return nil
+        end
         if now - since > 3000 then
             return "failed", { needs_key = "RETURN", stage = stage, name = name,
                 error = "in-game RETURN did not load the save; send RETURN via the input shim" }

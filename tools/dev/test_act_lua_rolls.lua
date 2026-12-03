@@ -76,6 +76,26 @@ test("cast rolls: CastOptions that don't read as names fail the cast", function(
     eq(j.status, "failed", "status"); assert(j.error:find("don't read as flag names", 1, true), j.error)
 end)
 
+-- win-live 2026-12-03 (W001): on bg3se every Osiris cast was "refused (no reason given)": CastOptions is a bitfield
+-- cpp object there (names only through __Labels), so the clear read no names and purged the cast. Plain Lua can't
+-- make a non-table object; this one has nothing but __Labels, as bg3se's has no array part.
+test("cast rolls: a bg3se bitfield (names under __Labels) is read and cleared", function()
+    cast_opts = nil
+    bolt()
+    local j = job(op("cast", { char = P1, spell = "Projectile_Bolt", target = NPC }))
+    local cur = USESPELL_OPTS
+    local function bitfield(names)
+        return setmetatable({}, { __index = function(_, k) if k == "__Labels" then return names end end })
+    end
+    local st = setmetatable({ Caster = { Uuid = { EntityUuid = P1 } }, SpellId = { OriginatorPrototype =
+        "Projectile_Bolt" } }, { __index = function(_, k) if k == "CastOptions" then return bitfield(cur) end end,
+        __newindex = function(_, k, val) assert(k == "CastOptions" and type(val) == "table"); cur = val end })
+    create_hooks.SpellCastState({ SpellCastState = st })
+    eq(table.concat(cur, ","), KEPT, "flags"); eq(j.roll.state, "cleared", "cleared")
+    tick(math.ceil(A.ROLL_STOP_MS / 60) + 1)
+    eq(#called("PurgeOsirisQueue"), 0, "no purge")
+end)
+
 test("cast rolls: CastedSpell with no cast state seen -> done, marked unrolled (F7)", function()
     cast_seen = "none"
     bolt()

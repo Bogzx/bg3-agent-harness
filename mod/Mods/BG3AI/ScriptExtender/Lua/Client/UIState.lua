@@ -297,7 +297,7 @@ function S.dialogueAnswers(widget, ad)
         local textEl = UI.byName(item, "AnswerText")
         local text = textEl and answerText(textEl) or UI.allText(item)
         if text then
-            local vm = try(vms.At, vms, idx)
+            local vm = try(UI.atRaw, vms, idx)
             local tags, body = S.splitTags(text)
             local ai = vm and tonumber(props(vm).AnswerIdx)
             local a = { i = #out + 1, text = body, vm = vm, num = ai and ai + 1, runs = try(S.tagRuns, textEl) }
@@ -314,7 +314,7 @@ end
 function S.answersFromVMs(vms, n)
     local out = {}
     for idx = 1, n do
-        local vm = try(vms.At, vms, idx)
+        local vm = try(UI.atRaw, vms, idx)
         local text = vm and try(S.answerTextFromVM, vm)
         if not text then return nil end
         local tags, body = S.splitTags(text)
@@ -338,7 +338,7 @@ end
 function S.textedAnswersFromVMs(vms, n, items)
     local out, keys = {}, {}
     for idx = 1, n do
-        local vm = try(vms.At, vms, idx)
+        local vm = try(UI.atRaw, vms, idx)
         local text = vm and try(S.answerTextFromVM, vm)
         if text then
             local tags, body = S.splitTags(text)
@@ -367,7 +367,7 @@ end
 function S.pairRenderedWithVMs(items, vms, n)
     local pool = {}
     for idx = 1, n do
-        local vm = try(vms.At, vms, idx)
+        local vm = try(UI.atRaw, vms, idx)
         local key = vm and answerKey(try(S.answerTextFromVM, vm))
         if key then pool[#pool + 1] = { vm = vm, key = key } end
     end
@@ -429,7 +429,7 @@ function S.pairRenderedByPosition(items, vms, first)
         local text = textEl and answerText(textEl) or UI.allText(item)
         if not clean(text) then return nil end
         local idx = first + k - 1
-        local vm = try(vms.At, vms, idx)
+        local vm = try(UI.atRaw, vms, idx)
         if not vm then return nil end
         local tags, body = S.splitTags(text)
         local a = { i = idx, text = body, vm = vm, row = k, runs = try(S.tagRuns, textEl) }
@@ -469,7 +469,7 @@ end
 function S.vmsByNumber(vms, n)
     local by, last = {}, 0
     for k = 1, n do
-        local vm = try(vms.At, vms, k)
+        local vm = try(UI.atRaw, vms, k)
         local idx = vm and tonumber(props(vm).AnswerIdx)
         if idx then
             by[idx + 1] = vm
@@ -686,7 +686,7 @@ function S.reaction(wmap)
     local dc = try(function() return w.el.DataContext end)
     local events = UI.path(dc, "Data.InterruptEvents")
     if UI.count(events) == 0 then return nil end
-    local ev = try(events.At, events, 1)
+    local ev = try(UI.atRaw, events, 1)
     local out = { prompt = UI.allText(w.el, " | ", 3000), options = S.reactionRows(w.el) }
     if #out.options > 0 then
         if UI.count(events) > 1 then out.pending = UI.count(events) end
