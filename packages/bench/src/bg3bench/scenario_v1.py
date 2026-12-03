@@ -163,7 +163,7 @@ def load_scenario(path: Path, milestone_ids, roleplays, difficulties) -> dict:
     """scenarios/<name>.json, validated and with its defaults filled (runs 3, every cap key, the reset);
     ScenarioError when it can't be read or is invalid."""
     try:
-        sc = json.loads(path.read_text())
+        sc = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as e:
         raise ScenarioError(f"{path}: {e}") from None
     errs = validate_scenario(sc, path.stem, milestone_ids, roleplays, difficulties)

@@ -40,7 +40,7 @@ _WAIT_KINDS = {"combat_started", "combat_ended", "turn_started", "dialogue_start
 def _load_markers() -> list[dict]:
     p = core.MEMORY / "markers.json"
     try:
-        data = json.loads(p.read_text())
+        data = json.loads(p.read_text(encoding="utf-8"))
         return data if isinstance(data, list) else data.get("markers", [])
     except (OSError, json.JSONDecodeError):
         return []
@@ -66,7 +66,7 @@ def place_marker(label: str, target: str = "", x: float | None = None, y: float 
     markers.append({"id": mid, "label": label, "pos": p, "region": st.get("region") or st.get("level"),
                     "level": st.get("level"), "t": time.strftime("%Y-%m-%d %H:%M")})
     core.MEMORY.mkdir(parents=True, exist_ok=True)
-    (core.MEMORY / "markers.json").write_text(json.dumps(markers, indent=1))
+    (core.MEMORY / "markers.json").write_text(json.dumps(markers, indent=1), encoding="utf-8")
     return reporting._finish("place_marker", {"label": label}, f"marker {mid} '{label}' @{render.pos(p)}", t0)
 
 
@@ -81,7 +81,7 @@ def delete_marker(marker_id: str) -> str:
         ids = ", ".join(str(m.get("id")) for m in old) or "none"
         return reporting._finish("delete_marker", {"id": marker_id}, f"FAILED: no marker {marker_id} (yours: {ids})", t0,
                                  events=False)
-    (core.MEMORY / "markers.json").write_text(json.dumps(markers, indent=1))
+    (core.MEMORY / "markers.json").write_text(json.dumps(markers, indent=1), encoding="utf-8")
     return reporting._finish("delete_marker", {"id": marker_id}, f"deleted {marker_id}", t0, events=False)
 
 

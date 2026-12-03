@@ -146,7 +146,7 @@ def load_state(mem: Path) -> dict[str, Any]:
     if not p.exists():
         return {}
     try:
-        return json.loads(p.read_text())
+        return json.loads(p.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
         return {}
 
@@ -154,7 +154,7 @@ def load_state(mem: Path) -> dict[str, Any]:
 def save_state(mem: Path, state: dict[str, Any]) -> None:
     p = mem / STATE_FILE
     tmp = p.with_suffix(".tmp")
-    tmp.write_text(json.dumps(state, indent=2) + "\n")
+    tmp.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
     tmp.replace(p)
 
 
@@ -310,7 +310,7 @@ def reusable_session(mem: Path) -> int | None:
     if not n:
         return None
     try:
-        text = (mem / "sessions" / f"{session_id(n)}.md").read_text()
+        text = (mem / "sessions" / f"{session_id(n)}.md").read_text(encoding="utf-8")
     except OSError:
         return None
     return n if "Goal: (write one line" in text and "\n- " not in text.split("## Log", 1)[-1] else None

@@ -83,13 +83,13 @@ def write_status(runtime: Path, **fields: Any) -> None:
     path = runtime / "runner.status.json"
     with _STATUS_LOCK:
         try:
-            cur = json.loads(path.read_text())
+            cur = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             cur = {}
         cur.update(fields, updated=time.time())
         runtime.mkdir(parents=True, exist_ok=True)
         tmp = path.with_suffix(f".{os.getpid()}.tmp")  # another process writing it has its own
-        tmp.write_text(json.dumps(cur, indent=1))
+        tmp.write_text(json.dumps(cur, indent=1), encoding="utf-8")
         tmp.replace(path)
 
 
@@ -102,7 +102,7 @@ def append_event(sdir: Path, kind: str, fields: dict[str, Any], log: Callable[[s
     """sdir/runner_events.jsonl: faults, recoveries, refused launches (the dashboard's crash/recovery counts).
     Never raises."""
     try:
-        with open(sdir / "runner_events.jsonl", "a") as f:
+        with open(sdir / "runner_events.jsonl", "a", encoding="utf-8") as f:
             f.write(json.dumps({"t": round(time.time(), 1), "kind": kind, **fields}, default=str) + "\n")
     except OSError as e:
         log(f"event log failed: {e}")
@@ -117,7 +117,7 @@ class JsonStore:
 
     def load(self) -> dict[str, Any]:
         try:
-            d = json.loads(self.path.read_text())
+            d = json.loads(self.path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return {}
         return d if isinstance(d, dict) else {}
@@ -130,7 +130,7 @@ class JsonStore:
         d[k] = v
         self.path.parent.mkdir(parents=True, exist_ok=True)
         tmp = self.path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(d, indent=1))
+        tmp.write_text(json.dumps(d, indent=1), encoding="utf-8")
         tmp.replace(self.path)
 
 

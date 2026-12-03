@@ -55,7 +55,9 @@ def isolate_nav(se_bg3ai: Path, dest: Path, marker: Path, archive: bool) -> list
     before = se_files(se_bg3ai)
     names = [n for n in before if n.startswith("nav_")] if archive else []
     marker.parent.mkdir(parents=True, exist_ok=True)
-    marker.write_text(json.dumps({"se": str(se_bg3ai), "dest": str(dest), "files": names, "before": before}))
+    marker.write_text(
+        json.dumps({"se": str(se_bg3ai), "dest": str(dest), "files": names, "before": before}), encoding="utf-8"
+    )
     return archive_nav_state(se_bg3ai, dest) if names else []
 
 
@@ -64,7 +66,7 @@ def restore_nav(marker: Path) -> list[str]:
     a file of the same name the run wrote meanwhile is kept in <dest>/run/, and so is every file of the mod's that
     wasn't there before the run. Idempotent; the marker goes last. No marker: nothing was moved, []."""
     try:
-        m = json.loads(marker.read_text())
+        m = json.loads(marker.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return []
     se, dest = Path(m["se"]), Path(m["dest"])
@@ -97,7 +99,9 @@ def mark_run_saves(marker: Path, story: Path, dest: Path, after: float, start_sa
     """At a run's start: which saves will be the run's (isolate_saves), written before the game loads anything, so
     a run that dies without a record is isolated by the next start."""
     marker.parent.mkdir(parents=True, exist_ok=True)
-    marker.write_text(json.dumps({"story": str(story), "dest": str(dest), "after": after, "start": start_save}))
+    marker.write_text(
+        json.dumps({"story": str(story), "dest": str(dest), "after": after, "start": start_save}), encoding="utf-8"
+    )
 
 
 def isolate_saves(marker: Path) -> list[str]:
@@ -109,7 +113,7 @@ def isolate_saves(marker: Path) -> list[str]:
     a restored copy keeps its own SaveTime and stays where it is. Idempotent; the marker goes last. No marker: []
     (nothing to do)."""
     try:
-        m = json.loads(marker.read_text())
+        m = json.loads(marker.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return []
     story, dest = Path(m["story"]), Path(m["dest"])

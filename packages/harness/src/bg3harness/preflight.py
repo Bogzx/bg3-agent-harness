@@ -80,14 +80,16 @@ class Ctx:
 
 def read_vdf(ctx: Ctx, path: Path) -> dict:
     try:
-        return ctx.steam.parse_vdf(path.read_text(errors="replace"))
+        return ctx.steam.parse_vdf(path.read_text(encoding="utf-8", errors="replace"))
     except OSError:
         return {}
 
 
 def pinned_build(repo: Path) -> str:
     try:
-        m = re.search(r"^WANT_BUILD=(\d+)", (repo / "tools/dev/first_launch.sh").read_text(), re.MULTILINE)
+        m = re.search(
+            r"^WANT_BUILD=(\d+)", (repo / "tools/dev/first_launch.sh").read_text(encoding="utf-8"), re.MULTILINE
+        )
     except OSError:
         m = None
     return m.group(1) if m else PINNED_BUILD
@@ -188,7 +190,7 @@ def check_native(ctx: Ctx) -> list[tuple[str, str, str]]:
 def series_build(ctx: Ctx, series: str) -> tuple[str | None, str]:
     path = Path(ctx.env.get("BG3AI_RUNTIME", ctx.repo / "runtime")) / "sessions" / series / "series.json"
     try:
-        data = json.loads(path.read_text())
+        data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None, f"no readable {path}"
     build = (data.get("pins") or {}).get("game_build")
@@ -323,7 +325,7 @@ def check_mod(ctx: Ctx) -> list[tuple[str, str, str]]:
         meta = mod / "meta.lsx"
         if meta.is_file() and (mod / "ScriptExtender").is_dir():
             try:
-                ver = mod_version(meta.read_text(errors="replace"))
+                ver = mod_version(meta.read_text(errors="replace", encoding="utf-8"))
             except OSError:
                 ver = None
             return [(PASS, "mod", f"{mod} (version {ver or '?'}), loaded loose by bg3le via BG3LE_MOD_PATH")]
@@ -367,7 +369,7 @@ def parse_size(s: str) -> int | None:
 def meminfo(path: Path) -> dict[str, int]:
     out = {}
     try:
-        for ln in path.read_text().splitlines():
+        for ln in path.read_text(encoding="utf-8").splitlines():
             k, _, v = ln.partition(":")
             if v.strip().endswith("kB"):
                 out[k] = int(v.split()[0]) * 1024

@@ -180,7 +180,7 @@ class LegacyCli:
             code: Any = None
             while code is None:
                 if stop.is_set() and not stopped:
-                    (self.runtime / "STOP").write_text("bg3play supervisor stop\n")
+                    (self.runtime / "STOP").write_text("bg3play supervisor stop\n", encoding="utf-8")
                     stopped = True
                 try:
                     code = proc.wait(self.poll_s)

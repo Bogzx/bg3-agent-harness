@@ -14,7 +14,9 @@ from bg3harness import runs, triage
 
 # the wait_for result, verbatim: events.jsonl seq 1611 of runtime/sessions/diverse-2026-10-25-act3_gold_max-
 # claude-opus-5-5-claude-medium-rules/S001
-WAIT_FOR_RESULT = (Path(__file__).resolve().parent / "fixtures" / "results" / "act3_gold_max_wait_for.txt").read_text()
+WAIT_FOR_RESULT = (Path(__file__).resolve().parent / "fixtures" / "results" / "act3_gold_max_wait_for.txt").read_text(
+    encoding="utf-8"
+)
 
 
 def _session(d: Path, text: str) -> Path:
@@ -32,9 +34,9 @@ def _session(d: Path, text: str) -> Path:
         },
         {"v": 1, "seq": 2, "t": 1792925461.019, "src": "client", "kind": "tool_result", "text": text, "call_id": "c1"},
     ]
-    (d / "S001.events.jsonl").write_text("".join(json.dumps(e) + "\n" for e in evs))
+    (d / "S001.events.jsonl").write_text("".join(json.dumps(e) + "\n" for e in evs), encoding="utf-8")
     stream = d / "S001.jsonl"
-    stream.write_text("")
+    stream.write_text("", encoding="utf-8")
     return stream
 
 

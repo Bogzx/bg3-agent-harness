@@ -339,7 +339,7 @@ def is_harness_pid(pid: int) -> bool:
     """The process was started by runner/launch_game.sh (this harness), not by a user from Steam."""
     proc = Path(f"/proc/{pid}")
     try:
-        if "/bg3ai-game-" in (proc / "cgroup").read_text(errors="replace"):
+        if "/bg3ai-game-" in (proc / "cgroup").read_text(errors="replace", encoding="utf-8"):
             return True
     except OSError:
         pass
@@ -372,7 +372,7 @@ def proc_start(pid: int) -> int | None:
     """The process's start time (clock ticks since boot, /proc/<pid>/stat field 22): with the pid, its identity
     (a pid reused after a reboot or a wrap has another start time)."""
     try:
-        stat = Path(f"/proc/{pid}/stat").read_text()
+        stat = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8")
         return int(stat[stat.rindex(")") + 2 :].split()[19])
     except (OSError, ValueError, IndexError):
         return None

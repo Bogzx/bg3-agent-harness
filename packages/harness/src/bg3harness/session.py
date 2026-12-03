@@ -37,7 +37,7 @@ def fight_hold_path(state_dir: Path, sid: str) -> Path:
 def held_deadline(path: Path, deadline: float) -> float:
     """The session deadline with the MCP server's fight hold applied (bounded), or `deadline`."""
     try:
-        held = float(json.loads(path.read_text()).get("deadline") or 0)
+        held = float(json.loads(path.read_text(encoding="utf-8")).get("deadline") or 0)
     except (OSError, ValueError, AttributeError, TypeError):
         return deadline
     return max(deadline, min(held, deadline + FIGHT_HOLD_S))

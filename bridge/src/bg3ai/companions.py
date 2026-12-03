@@ -61,7 +61,7 @@ def ties(path: Path) -> dict[str, dict]:
         return {}
     if _ties_cache["path"] != str(path) or _ties_cache["mtime"] != mt:
         try:
-            _ties_cache.update(path=str(path), mtime=mt, ties=load_ties(path.read_text()))
+            _ties_cache.update(path=str(path), mtime=mt, ties=load_ties(path.read_text(encoding="utf-8")))
         except OSError:
             return {}
     return _ties_cache["ties"]

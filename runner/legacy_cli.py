@@ -61,7 +61,7 @@ from bg3harness.runner import state as rstate
 
 def acquire_lock():
     renv.RUNTIME.mkdir(parents=True, exist_ok=True)
-    f = open(renv.RUNTIME / "runner.lock", "w")
+    f = open(renv.RUNTIME / "runner.lock", "w", encoding="utf-8")
     try:
         hostos.lock(f, blocking=False)
     except BlockingIOError:
@@ -294,14 +294,14 @@ def resume_preview(pt: str, save_owner: str | None, session_minutes: float, allo
         return None
     d = renv.RUNTIME / "sessions" / pt
     try:
-        rs = json.loads((d / "runner.json").read_text())
+        rs = json.loads((d / "runner.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         rs = {}
     reuse = M.reusable_session(mem)
     sid = rpolicy.session_id(reuse) if reuse else rpolicy.session_id(
         rpolicy.predict_session_number(M.session_numbers(mem), M.load_state(mem).get("current")))
     handoff = mem / "HANDOFF.md"
-    text = handoff.read_text() if handoff.exists() else ""
+    text = handoff.read_text(encoding="utf-8") if handoff.exists() else ""
     label = parse_handoff_save(text)
     ours = set(rs.get("runner_saves") or []) | set(rs.get("agent_saves") or [])
     windows = play_windows(rs.get("history") or [], d)
@@ -421,7 +421,7 @@ def plan_run(a, scenario: dict | None, save_sha1: str | None, caps: dict, use_ju
 
 def _lock_free(path: Path) -> bool:
     """Nobody holds an flock on path (probed with a separate open; released at once)."""
-    with open(path, "a") as f:
+    with open(path, "a", encoding="utf-8") as f:
         try:
             hostos.lock(f, blocking=False)
         except BlockingIOError:
@@ -439,7 +439,7 @@ def persona_line(p: dict) -> str:
 
 def cmd_stop(_a) -> int:
     renv.RUNTIME.mkdir(parents=True, exist_ok=True)
-    (renv.RUNTIME / "STOP").write_text(str(time.time()))
+    (renv.RUNTIME / "STOP").write_text(str(time.time()), encoding="utf-8")
     print("stop requested: the runner exits after the current session")
     return 0
 
@@ -455,7 +455,7 @@ def _ago(t: float | None) -> str:
 
 def cmd_status(a) -> int:
     try:
-        st = json.loads((renv.RUNTIME / "runner.status.json").read_text())
+        st = json.loads((renv.RUNTIME / "runner.status.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         st = {}
     pt = a.playthrough or st.get("playthrough")
@@ -495,7 +495,7 @@ def cmd_status(a) -> int:
         logfile = Path(st["log"]) if st.get("log") and Path(st["log"]).exists() else (logs[-1] if logs else None)
         if logfile:
             print(f"\n--- {logfile} (last 10 lines)")
-            print("\n".join(logfile.read_text(errors="replace").splitlines()[-10:]))
+            print("\n".join(logfile.read_text(errors="replace", encoding="utf-8").splitlines()[-10:]))
     return 0
 
 

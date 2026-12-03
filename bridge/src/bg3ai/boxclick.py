@@ -49,7 +49,7 @@ def _stored() -> dict:
     if HITS_PATH is None:
         return {}
     try:
-        d = json.loads(HITS_PATH.read_text())
+        d = json.loads(HITS_PATH.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
     return d if isinstance(d, dict) else {}
@@ -69,7 +69,7 @@ def _remember(k: str, title: str | None, p: tuple[float, float]) -> None:
     try:
         HITS_PATH.parent.mkdir(parents=True, exist_ok=True)
         tmp = HITS_PATH.with_suffix(".tmp")
-        tmp.write_text(json.dumps(d, indent=1))
+        tmp.write_text(json.dumps(d, indent=1), encoding="utf-8")
         tmp.replace(HITS_PATH)
     except OSError:
         pass

@@ -712,7 +712,7 @@ def summarize_rows(metrics: Mapping[str, Sequence[Json]], recording_index: Json 
 
 def _read_jsonl(path: Path) -> list[Json]:
     out: list[Json] = []
-    with path.open(errors="replace") as fh:
+    with path.open(encoding="utf-8", errors="replace") as fh:
         for line in fh:
             try:
                 rec = json.loads(line)

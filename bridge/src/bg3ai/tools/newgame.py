@@ -234,7 +234,7 @@ def _log_cc_timing(rec: dict) -> None:
     and attempts from there (never shown)."""
     try:
         core.RUNTIME.mkdir(parents=True, exist_ok=True)  # a new runtime dir (core._log's)
-        with open(core.RUNTIME / "stage_ms.jsonl", "a") as f:
+        with open(core.RUNTIME / "stage_ms.jsonl", "a", encoding="utf-8") as f:
             f.write(json.dumps({"t": round(time.time(), 1), "op": "create_character", **rec}) + "\n")
     except OSError:
         pass

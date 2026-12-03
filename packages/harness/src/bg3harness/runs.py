@@ -119,7 +119,7 @@ def failure(t, kind: str, cls: str, detail: str, n: int = 1) -> dict:
 def read_jsonl(path: Path) -> list[dict]:
     out = []
     try:
-        lines = path.read_text(errors="replace").splitlines()
+        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
     except OSError:
         return out
     for ln in lines:
@@ -249,7 +249,7 @@ def stream_failures(stream: Path) -> list[dict[str, Any]]:
     sid = stream.name[: -len(".jsonl")]
     try:
         t_end = stream.stat().st_mtime
-        lines = stream.read_text(errors="replace").splitlines()
+        lines = stream.read_text(encoding="utf-8", errors="replace").splitlines()
     except OSError:
         return []
     out = []
@@ -770,7 +770,7 @@ def latency_summary(state_dir: Path, since: float, until: float | None = None) -
     idle_med, idle_p90, rt, gaps, n = [], [], [], 0, 0
     for f in _recent(state_dir, since, LATENCY_RE, until):
         try:
-            d = json.loads(f.read_text())
+            d = json.loads(f.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             continue
         n += 1
@@ -800,7 +800,7 @@ def result_tokens_summary(state_dir: Path, since: float, until: float | None = N
     sources = set()
     for f in _recent(state_dir, since, LATENCY_RE, until):
         try:
-            d = json.loads(f.read_text())
+            d = json.loads(f.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             continue
         rt = d.get("result_tokens") if isinstance(d.get("result_tokens"), dict) else {}

@@ -72,7 +72,7 @@ def isolate_nav(se_bg3ai: Path, dest: Path, marker: Path, start_kind: str, host:
     if not names:
         return []
     marker.parent.mkdir(parents=True, exist_ok=True)
-    marker.write_text(json.dumps({"se": str(se_bg3ai), "dest": str(dest), "files": names}))
+    marker.write_text(json.dumps({"se": str(se_bg3ai), "dest": str(dest), "files": names}), encoding="utf-8")
     dest.mkdir(parents=True, exist_ok=True)
     for n in names:
         shutil.move(str(se_bg3ai / n), str(dest / n))
@@ -83,7 +83,7 @@ def restore_nav(marker: Path) -> list[str]:
     """After a run: the moved files go back; the run's own versions of them are kept in <dest>/run/. Idempotent (a
     file already back is skipped); the marker goes last. No marker: nothing was moved, []."""
     try:
-        m = json.loads(marker.read_text())
+        m = json.loads(marker.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return []
     se, dest = Path(m["se"]), Path(m["dest"])
@@ -139,7 +139,7 @@ def snapshot_tree(root: Path) -> dict[str, str]:
     for p in sorted(root.rglob("*")):
         if p.is_file():
             try:
-                out[str(p.relative_to(root))] = p.read_text(errors="replace")
+                out[str(p.relative_to(root))] = p.read_text(errors="replace", encoding="utf-8")
             except OSError:
                 continue
     return out
@@ -152,14 +152,14 @@ def lock_tree(root: Path, record: Path) -> int:
     record first; an existing record (an execv'd successor re-locking, or a runner killed while locked) is merged,
     never overwritten, so unlock_tree always restores the modes from before the first lock. Returns files locked."""
     try:
-        saved = json.loads(record.read_text())
+        saved = json.loads(record.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         saved = {}
     files = [p for p in sorted(root.rglob("*")) if p.is_file() and not p.is_symlink()] if root.is_dir() else []
     for p in files:
         saved.setdefault(str(p.relative_to(root)), p.stat().st_mode & 0o7777)
     record.parent.mkdir(parents=True, exist_ok=True)
-    record.write_text(json.dumps(saved, indent=1, sort_keys=True))
+    record.write_text(json.dumps(saved, indent=1, sort_keys=True), encoding="utf-8")
     n = 0
     for p in files:
         try:
@@ -173,7 +173,7 @@ def lock_tree(root: Path, record: Path) -> int:
 def unlock_tree(root: Path, record: Path) -> int:
     """Undo lock_tree: put back every recorded mode, then delete the record. No record = nothing locked: 0."""
     try:
-        saved = json.loads(record.read_text())
+        saved = json.loads(record.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return 0
     n = 0
@@ -244,7 +244,7 @@ def restore_agent_edits(root: Path, snap: dict[str, str], agent_files: set[str],
                 p.unlink(missing_ok=True)
             else:
                 p.parent.mkdir(parents=True, exist_ok=True)
-                p.write_text(snap[rel])
+                p.write_text(snap[rel], encoding="utf-8")
             restored.append(f"{rel} ({how})")
         except OSError as e:
             other.append(f"{rel} ({how}; restore failed: {e})")
@@ -254,7 +254,7 @@ def restore_agent_edits(root: Path, snap: dict[str, str], agent_files: set[str],
 def _read_jsonl(path: Path) -> list[dict]:
     out = []
     try:
-        lines = path.read_text(errors="replace").splitlines()
+        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
     except OSError:
         return out
     for ln in lines:

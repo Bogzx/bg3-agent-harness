@@ -198,7 +198,7 @@ def _jsonl(data: bytes) -> list[Any]:
 
 
 def _schema_errors(doc: Any, schema_file: str) -> list[str]:
-    v = jsonschema.Draft202012Validator(json.loads((SCHEMA_DIR / schema_file).read_text()))
+    v = jsonschema.Draft202012Validator(json.loads((SCHEMA_DIR / schema_file).read_text(encoding="utf-8")))
     return [f"{'/'.join(map(str, e.absolute_path))}: {e.message}"[:200] for e in v.iter_errors(doc)]
 
 
@@ -292,7 +292,7 @@ def f03_schemas(raw: dict[str, bytes], env: Json) -> Outcome:
             last = seq
     if VALIDITY in raw:
         errs += [f"{VALIDITY} {e}" for e in _schema_errors(_loads(raw[VALIDITY]), "validity.v1.schema.json")]
-    fights_schema = json.loads((SCHEMA_DIR / "fights.v1.schema.json").read_text())
+    fights_schema = json.loads((SCHEMA_DIR / "fights.v1.schema.json").read_text(encoding="utf-8"))
     for n in (n for n in raw if bundle.FIGHTS.fullmatch(n)):
         if n.replace(".fights.", ".events.") not in raw:
             errs.append(f"{n}: no events log of its play process")
@@ -979,7 +979,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     a = ap.parse_args(argv)
     path = a.release or release_default_path()
     try:
-        rel = Release.from_json(json.loads(path.read_text()))
+        rel = Release.from_json(json.loads(path.read_text(encoding="utf-8")))
     except (OSError, ValueError) as e:
         print(f"no usable release file {path}: {e}", file=sys.stderr)
         return 2

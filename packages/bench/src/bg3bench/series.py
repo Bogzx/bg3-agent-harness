@@ -22,7 +22,7 @@ def series_records(path: Path, base: str) -> list[dict[str, Any]]:
     """The series' runs.jsonl records (runtime/sessions/<base>/runs.jsonl), in file order."""
     out: list[dict[str, Any]] = []
     try:
-        lines = path.read_text().splitlines()
+        lines = path.read_text(encoding="utf-8").splitlines()
     except OSError:
         return out
     for ln in lines:
@@ -44,7 +44,7 @@ def update_record(path: Path, record: dict, fields: dict) -> bool:
     """Merge fields into the runs.jsonl line of `record` (same_record), in place: the other lines stay byte for
     byte, the file is replaced atomically. False when the record isn't there or the file can't be written."""
     try:
-        lines = path.read_text().splitlines(keepends=True)
+        lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
     except OSError:
         return False
     hit = False
@@ -60,7 +60,7 @@ def update_record(path: Path, record: dict, fields: dict) -> bool:
         return False
     tmp = path.with_name(path.name + ".tmp")
     try:
-        tmp.write_text("".join(lines))
+        tmp.write_text("".join(lines), encoding="utf-8")
         tmp.replace(path)
     except OSError:
         return False

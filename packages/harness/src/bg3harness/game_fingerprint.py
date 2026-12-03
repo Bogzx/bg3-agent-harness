@@ -61,7 +61,7 @@ def make(game: Path, rels: list[str]) -> dict[str, Any]:
 def load(path: Path = PINS) -> dict[str, dict[str, Any]]:
     """{buildid: fingerprint}; {} when the file is missing or unreadable."""
     try:
-        data = json.loads(path.read_text())
+        data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
     return cast(dict[str, dict[str, Any]], data) if isinstance(data, dict) else {}

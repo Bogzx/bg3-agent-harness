@@ -35,7 +35,7 @@ SESSION_LOG_RE = re.compile(r"^S(\d{3,})\.md$")
 
 def read_json(path: Path) -> dict[str, Any]:
     try:
-        v = json.loads(path.read_text())
+        v = json.loads(path.read_text(encoding="utf-8"))
         return v if is_obj(v) else {}
     except (OSError, ValueError):
         return {}
@@ -45,7 +45,7 @@ def read_text(path: Path | None, strip_comments: bool = True, limit: int = 20000
     if path is None:
         return None
     try:
-        t = path.read_text(errors="replace")
+        t = path.read_text(errors="replace", encoding="utf-8")
     except OSError:
         return None
     if strip_comments:
