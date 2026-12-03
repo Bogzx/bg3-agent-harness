@@ -22,6 +22,7 @@ from pathlib import Path
 from statistics import mean, median
 
 from bg3bench import manifest as manifest_mod
+from bg3bench import pins as pins_mod
 from bg3bench import results as results_mod
 from bg3bench import stats
 from bg3bench.methods import METHODS
@@ -79,6 +80,8 @@ def _run(man: Mapping, res: Mapping, links: Mapping[str, str]) -> dict:
         "think_share": think / wall if think is not None and wall else None,
         "luck": res["luck"],
         "links": {k: v.format(run_id=res["run_id"]) for k, v in links.items()},
+        # a run on another platform than Linux is tagged (a Linux report stays as it was)
+        **({"platform": plat} if (plat := pins_mod.platform_of(man.get("pins"))["os"]) != "linux" else {}),
     }
 
 
@@ -210,7 +213,9 @@ def _cells(r: Mapping) -> list[str]:
     share = "" if r["think_share"] is None else f" ({r['think_share']:.0%})"
     return [
         str(r["run"]),
-        r["model"] + (f" · {r['condition']}" if r["condition"] else ""),
+        r["model"]
+        + (f" · {r['condition']}" if r["condition"] else "")
+        + (f" · {r['platform']}" if "platform" in r else ""),
         r["verdict"],
         _min(r["t_pass_s"]),
         _usd(r["cost_usd"]),
