@@ -239,7 +239,8 @@ with no game installed. `--supervise` adds the Launcher (start, stop, resume) an
 
 ## Getting started
 
-1. Set up the machine, build bg3le and do the first supervised launch: [docs/SETUP.md](docs/SETUP.md).
+1. Set up the machine, build bg3le and do the first supervised launch: [docs/SETUP.md](docs/SETUP.md). On Windows,
+   follow [docs/WINDOWS.md](docs/WINDOWS.md) instead (new, partly tested).
 2. Run the read-only doctor. It checks the game build, Steam, bg3le, the mod, the screenshot layer, the input shim,
    the display, ffmpeg, RAM, VRAM, disk, uv and Node, and prints PASS, WARN or FAIL per line with the fix for each
    failure. Fix every FAIL first.
