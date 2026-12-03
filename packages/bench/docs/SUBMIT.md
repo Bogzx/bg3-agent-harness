@@ -1,0 +1,58 @@
+# Submitting a run to the BG3 Bench site
+
+You play a bench run on your own machine and send it to the site. If it passes the site's checks it shows on the
+board straight away, marked "community, not verified". It counts as verified once we have checked or re-run it.
+
+You do four things by hand. The rest is automatic.
+
+1. Log in once. Run `bg3bench login --site https://<the site>`. It tells you to open the site's Account page,
+   sign in with GitHub and create a token. Paste the token when it asks. You won't see it as you paste, and the
+   command never prints it. It goes into `~/.config/bg3bench/site-token` (only your user can read that file), next
+   to the site's URL. The panel's Settings use the same file.
+2. Run the bench as usual, from the panel or with `bench run`, with recording on. Once you are logged in, a run
+   of a suite that uses tickets gets one from the site on its own (see "Tickets" below). If the site can't be
+   reached, the run plays anyway.
+3. Upload the evidence video to YouTube. `bg3bench submit runtime/sessions/<run>` packs and checks the run,
+   renders its evidence video, and prints the file's path along with the exact title and description to use. Upload
+   it as unlisted or public, and leave embedding on. The title has to contain the run id, so copy it exactly.
+4. Send it. Run `bg3bench submit runtime/sessions/<run> --video <the YouTube URL>`. It checks the run again,
+   prints the result and the full list of files that will leave your machine, then uploads them and prints the
+   submission's status. Add `--dry-run` if you want to see all of that without uploading anything.
+
+Running `bg3bench submit <run>` again picks up where it stopped. Once a run is submitted, the same command shows its
+status. If something goes wrong, the error ends with a line starting `next:` that says what to do.
+
+## What leaves your machine
+
+- When the run starts (only for a run with a ticket), the site gets your account, plus the scenario, model, client and
+  condition. While it plays, the site gets a heartbeat every minute: line counts and hashes of the run's record
+  files, but no text from them. At the end it gets whether the run was valid (and if not, a reason from a fixed
+  list). The site gets this even for runs you never submit.
+- When you submit, the site gets the bundle, one `bundle.tar.gz`. `submit` lists every file in it, with its size, before
+  anything is sent. It holds the run's manifest and result, the game facts, the dice rolls, the agent's event log
+  (its tool calls and replies, without hidden reasoning), the tools and instructions it was given, the video's
+  timing file and one small still frame every 30 seconds. Home folders, e-mail addresses, Steam IDs, things shaped
+  like API keys, and every value in your `.env` are replaced before packing. The check refuses a bundle if any of
+  them are still in it. Your saves, the game's logs and the client's raw session files are never included.
+- The site also learns which model played, taken from the client's own log: the model id the provider's API reported for each
+  response, the provider and API host, and the reasoning effort. You don't type it. You can add what you know with
+  `--model-name`, `--base-model` and `--model-link`, which the site shows as "declared by submitter". If the base
+  model you declare doesn't match the logged id, the run goes to review.
+- Your site token goes in the request header. It is never written to the bundle.
+
+## Tickets
+
+A ticket is the site's record that a run started at a certain time. You never handle it: the run takes one when you
+are logged in. The ticket's video code (for example `T-hhgrrqk6`) is drawn on the evidence video's id line and
+written into the bundle, so a reviewer can check that the video belongs to this run. You don't type it anywhere.
+`bg3bench ticket-code <run>` prints it.
+
+A run without a ticket can still be submitted, for example if you weren't logged in or the site was down. It goes to
+review instead of straight onto the board, and it doesn't get the "ticketed" badge.
+
+## When a run goes to review instead
+
+The site routes a run with missing evidence to review: no ticket, a video title without the run id, or a check that
+couldn't run. An admin then decides. A run whose evidence contradicts itself is rejected: edited files, hashes that
+don't match, a ticket that was reused or belongs to another run, a tool the condition doesn't allow, or a result
+that re-grading doesn't reproduce.
