@@ -215,6 +215,15 @@ class SessionRunner(rgame.GameSide, ragent.AgentSide, rchecks.ChecksSide):
         if not stale or self.stop_requested or (renv.RUNTIME / "STOP").exists():
             return
         names = [str(p.relative_to(renv.REPO)) for p in stale]
+        if hostos.WINDOWS:
+            # os.execv on Windows starts a new process (new pid): the successor would drop the handover (its pid
+            # check) and could find the series lock still held. So the self-restart is Linux-only.
+            renv.log(f"runner code changed ({', '.join(names)}): the runner restarts itself only on Linux (os.execv "
+                     "starts a new process on Windows); keeping the running code until the runner is restarted")
+            self.event("runner_restart_skipped", files=names, why="windows")
+            for f in stale:
+                self.code_watch.hashes[f] = rcode._sha1(f)
+            return
         try:
             p = subprocess.run(rcode.code_check_cmd(renv.REPO / "runner" / "play.py"), capture_output=True, text=True,
                                timeout=60, cwd=os.getcwd())
