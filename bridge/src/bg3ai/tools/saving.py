@@ -376,6 +376,13 @@ def _load_once(save: str, boot0: str | None, alive_at_start: bool | None) -> tup
     # The mod selects the save on the Load page (by playthrough, position and date) and presses Load; the
     # load then resets the mod's Lua, so a poll may fail mid-way: wait for the game to be Running again.
     args = saves.load_args(core.SAVE_DIR, save)
+    copies = args.pop("copies", None)
+    # bg3se only (the Windows game, as boxclick's key path): there the game exited loading a save with a copy beside
+    # it (live 2026-12-04 02:03/02:11); bg3le has loaded saves with same-meta copies (the PROBE- copies, live N7).
+    if copies and hostos.WINDOWS:
+        return JobResult("failed", None, f"{save}: not loaded: the save folder also holds an identical copy of it "
+                         f"({', '.join(copies)}); with a copy there the game exited while loading the save. One of "
+                         "them has to be moved out of the save folder by a person"), False
     if "index" not in args:  # without a row and a date the mod would load the playthrough's row 1 unchecked
         return JobResult("failed", None, f"{save}: not on the Load page (gone or unknown)"), False
     try:
@@ -424,6 +431,19 @@ def _load_once(save: str, boot0: str | None, alive_at_start: bool | None) -> tup
     return JobResult("failed", None, "the game did not come back to Running within 120 s"), False
 
 
+def _close_load_page() -> None:
+    """After a load that failed: close the Load page and the game menu under it, so the game view (or the main
+    menu) is back. The screen is read before each ESCAPE: one more on the main menu or the game view would open a menu.
+    Live 2026-12-04 01:37 (Windows): a final failure ("the info pane did not show the selected save") left the page
+    open over the game; only the retry path closed it (same code on Linux)."""
+    for _ in range(2):
+        ui = core.game.try_rpc("ui.state", context="client") or {}
+        if not (isinstance(ui, dict) and ui.get("screen") in ("save_load", "game_menu")):
+            return
+        core.game.try_rpc("ui.key", {"key": "ESCAPE"}, context="client")
+        time.sleep(0.4)
+
+
 @core.mcp.tool()
 @reporting._guard
 def load_game(save: str = "latest") -> str:
@@ -455,12 +475,10 @@ def load_game(save: str = "latest") -> str:
         # next call loaded fine. Press again here: the job reuses an open Load page, reselects and presses.
         retried += 1
         time.sleep(1.0)
-    if retry:  # still not loading: close the Load page and the game menu under it, so the game view is back
-        ui = core.game.try_rpc("ui.state", context="client") or {}
-        if isinstance(ui, dict) and ui.get("screen") in ("save_load", "game_menu"):
-            for _ in range(2):
-                core.game.try_rpc("ui.key", {"key": "ESCAPE"}, context="client")
-                time.sleep(0.4)
+    # Not still_running: the mod's job still works the page (REVIEW-mod S7). Every other end (failed, or the job's own
+    # 30 s "timeout" / "interrupted") leaves no job on the page.
+    if r.status not in ("done", "still_running"):
+        _close_load_page()
     elif retried and r.status == "done" and isinstance(r.result, dict):
         r.result["pressed"] = f"{retried + 1} times (the first press didn't start a load)"
     core.game.event_seq = {"server": 0, "client": 0}

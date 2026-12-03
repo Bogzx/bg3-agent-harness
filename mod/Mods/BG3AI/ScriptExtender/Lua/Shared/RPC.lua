@@ -452,12 +452,131 @@ local function tick_jobs()
     end
 end
 
+local function run_tick()
+    local ok, err = pcall(tick_jobs)
+    if not ok then Ext.Utils.PrintWarning("[BG3AI] job tick: " .. tostring(err)) end
+end
+
+------------------------------------------------------------------------
+-- bg3se's Noesis rule (SE v33, Docs/API.md "Accessing Noesis"): UI objects are read on the render thread, inside an
+-- Ext.UI.Defer callback (it runs at the UI's next update, holding the client Lua lock). bg3le has no Defer: its
+-- patches serialise the UI calls instead, and everything here keeps today's path there.
+--   * the client's job ticks (their on_tick reads the UI) run inside Defer, at most one queued at a time;
+--   * BG3AI.rpc_defer(json) runs an op inside Defer and returns a ticket; BG3AI.rpc_take(ticket) returns its answer
+--     (BG3AI.rpc's JSON) once it ran, else {"ok":false,"pending":true}. Its end is printed as
+--     "BG3AI.rpc <context> <ticket>" (the job push's channel). Without Defer it runs at once.
+-- RPC.uiDefer: Defer in use (client with Ext.UI.Defer); sys.ui_defer {on=false} turns it off for a live A/B test.
+-- RPC.inDefer: our code runs inside one of these callbacks now; RPC.deferNeeded() is Ext.UI.Defer when Defer is in
+-- use and we are not inside one (Client/UI.lua runs a command's Execute through it: F-live 20:12, a press from the
+-- bridge's eval returned OK on bg3se and the game did nothing; the same Execute inside Defer closed the box).
+------------------------------------------------------------------------
+local function defer_fn()
+    return CONTEXT == "client" and Ext.UI and Ext.UI.Defer or nil
+end
+if RPC.uiDefer == nil then RPC.uiDefer = defer_fn() ~= nil end
+RPC.tickQueued = false
+RPC.TICKET_CAP = 64
+RPC.tickets = RPC.tickets or {} -- ticket -> answer JSON, or false while it waits for the UI
+RPC.ticketOrder = RPC.ticketOrder or {}
+RPC.nextTicket = RPC.nextTicket or 1
+
+local function deferring()
+    return RPC.uiDefer and defer_fn() ~= nil
+end
+
+RPC.inDefer = false
+-- f() with RPC.inDefer set (reset even when f raises; the error goes on)
+local function in_defer(f)
+    RPC.inDefer = true
+    local ok, err = pcall(f)
+    RPC.inDefer = false
+    if not ok then error(err, 0) end
+end
+
+function RPC.deferNeeded()
+    if RPC.inDefer or not deferring() then return nil end
+    return defer_fn()
+end
+
+-- f in the UI's next update (inside Ext.UI.Defer) when Defer is in use and we aren't in it, at most one queued per key
+-- (the last hasn't run: no pile-up); else f() at once (bg3le, the server, already inside Defer). For client code that
+-- reads the UI on its own (AutoSkip's tick, the saved UI settings): on bg3se, Noesis access outside Defer is the crash
+-- class bg3se warns about ("Accessing Noesis state ... from the global context", live 22:06). A Defer that refuses
+-- skips this call (warned).
+RPC.uiQueued = RPC.uiQueued or {}
+function RPC.uiCall(key, f)
+    local defer = RPC.deferNeeded()
+    if not defer then return f() end
+    if RPC.uiQueued[key] then return end
+    RPC.uiQueued[key] = true
+    local ok, err = pcall(defer, function()
+        RPC.uiQueued[key] = false
+        in_defer(f)
+    end)
+    if not ok then
+        RPC.uiQueued[key] = false
+        Ext.Utils.PrintWarning("[BG3AI] Ext.UI.Defer refused " .. tostring(key) .. ": " .. tostring(err))
+    end
+end
+
+local function on_game_tick()
+    if not deferring() then return run_tick() end
+    if RPC.tickQueued then return end -- the last one hasn't run yet (the UI didn't update): no pile-up
+    RPC.tickQueued = true
+    local ok, err = pcall(defer_fn(), function()
+        RPC.tickQueued = false
+        in_defer(run_tick)
+    end)
+    if not ok then
+        RPC.tickQueued = false
+        Ext.Utils.PrintWarning("[BG3AI] Ext.UI.Defer refused the job tick: " .. tostring(err))
+        run_tick()
+    end
+end
+RPC.on_game_tick = on_game_tick
+
 if not RPC.tickSubscribed then
     RPC.tickSubscribed = true
-    Ext.Events.Tick:Subscribe(function()
-        local ok, err = pcall(tick_jobs)
-        if not ok then Ext.Utils.PrintWarning("[BG3AI] job tick: " .. tostring(err)) end
-    end)
+    Ext.Events.Tick:Subscribe(function() RPC.on_game_tick() end)
+end
+
+function BG3AI.rpc_defer(json)
+    local t = RPC.nextTicket
+    RPC.nextTicket = t + 1
+    RPC.tickets[t] = false
+    RPC.ticketOrder[#RPC.ticketOrder + 1] = t
+    while #RPC.ticketOrder > RPC.TICKET_CAP do
+        RPC.tickets[table.remove(RPC.ticketOrder, 1)] = nil
+    end
+    local function run()
+        if RPC.tickets[t] == nil then return end -- dropped by the cap
+        RPC.tickets[t] = BG3AI.rpc(json)
+        pcall(Ext.Utils.Print, "BG3AI.rpc " .. CONTEXT .. " " .. tostring(t))
+    end
+    if deferring() then
+        local ok, err = pcall(defer_fn(), function() in_defer(run) end)
+        if not ok then
+            RPC.tickets[t] = encode({ ok = false, error = "Ext.UI.Defer refused the op: " .. tostring(err) })
+        end
+    else
+        run()
+    end
+    return encode({ ok = true, ticket = t })
+end
+
+function BG3AI.rpc_take(ticket)
+    local t = tonumber(ticket)
+    local ans = t and RPC.tickets[t]
+    if ans == nil then return encode({ ok = false, error = "no such ticket " .. tostring(ticket) }) end
+    if ans == false then return encode({ ok = false, pending = true }) end
+    RPC.tickets[t] = nil
+    for i, x in ipairs(RPC.ticketOrder) do
+        if x == t then
+            table.remove(RPC.ticketOrder, i)
+            break
+        end
+    end
+    return ans
 end
 
 ------------------------------------------------------------------------
@@ -471,6 +590,11 @@ RPC.BOOT = BOOT
 -- No version field: the mod's identity is its tree's sha1 (mod.sha1 in a release; REVIEW-16 A6).
 RPC.register("sys.ping", function()
     return { context = CONTEXT, t = now_ms(), boot = BOOT }
+end)
+
+RPC.register("sys.ui_defer", function(args)
+    if args.on ~= nil then RPC.uiDefer = args.on == true end
+    return { on = RPC.uiDefer, available = defer_fn() ~= nil, queued = RPC.tickQueued }
 end)
 
 RPC.register("sys.info", function()

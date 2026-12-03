@@ -18,7 +18,7 @@ from test_turn_macros import Base, FakeGame  # sets BG3AI_RUNTIME before importi
 
 from bg3ai import naming, settings
 from bg3ai.tools import core, reporting, world_tools, newgame, saving, session
-from bg3ai.game import GameError, JobResult
+from bg3ai.game import GameError, JobResult, NotReady
 
 
 class CCGame(FakeGame):
@@ -35,6 +35,11 @@ class CCGame(FakeGame):
         self.cc_scene_reads = 0   # state.status reads after "Venture forth" that still see the CC scene (SYS_CC_I)
         self.world_screen = "game"
         self.in_dialogue = False
+        # After "Venture forth": reads that still see the world before the load (live 01:13, bg3se, origin Lae'zel:
+        # client Running, screen game, the origin's pre-placed entity in WLD_Main_A), then the load's game states.
+        self.pre_load_reads = 0
+        self.pre_load_world = False
+        self.load_states = ["LoadLevel"]
 
     def run_job(self, op, args, context="server", wait_s=25.0, poll_s=0.01, on_start=None):
         if op == "ui.cc_apply":
@@ -47,6 +52,15 @@ class CCGame(FakeGame):
 
     def game_state(self):
         self.owner_seen.append(saving.SAVE_OWNER)
+        if self.page.finished and self.pre_load_reads > 0:
+            self.pre_load_reads -= 1     # polls before the load starts: the old world still reads
+            return "Running"
+        if self.page.finished and self.load_states:
+            self.pre_load_world = False
+            st = self.load_states.pop(0)
+            if st == "NotReady":   # bg3se: the client's scripts restart during the load
+                raise NotReady("the game is still loading")
+            return st
         return "Running"
 
     def rpc(self, op, args=None, context="server", timeout=12.0):
@@ -60,6 +74,9 @@ class CCGame(FakeGame):
         if op == "state.status":
             if not self.page.finished or self.world_name is None:
                 raise GameError("server not ready")
+            if self.pre_load_world:
+                return {"level": "WLD_Main_A", "region": "Wilderness",
+                        "party": [{"uuid": "p9", "name": self.world_name}]}
             if self.cc_scene_reads > 0:   # live: screen=game, the page's dummy already carries the typed name
                 self.cc_scene_reads -= 1
                 return {"level": "SYS_CC_I", "region": "Character creation",
@@ -137,6 +154,92 @@ class NewGameAsync(Base):
         self.assertIsNone(newgame._new_game["thread"])
 
 
+class NewGameRestartGame(FakeGame):
+    """bg3se: the client scripts restart while the new game loads, so polling ui.new_game's job raises "no such job 1"
+    (live 00:17) or meets the load itself, NotReady (live 00:48, 00:50); started=False: the start call itself raised
+    (no job, no new game). Character creation shows its origins after `open_after` reads (None: never)."""
+
+    def __init__(self, open_after: int | None = 2, error: Exception | None = None, started: bool = True) -> None:
+        super().__init__()
+        self.open_after, self.reads, self.started = open_after, 0, started
+        self.error = error or GameError("no such job 1")
+        self.ops: list[str] = []
+
+    def run_job(self, op, args, context="server", wait_s=25.0, poll_s=0.01, on_start=None):
+        self.ops.append(op)
+        if op == "ui.new_game":
+            if self.started and on_start is not None:
+                on_start(context, 1)
+            raise self.error
+        return super().run_job(op, args, context, wait_s, poll_s, on_start)
+
+    def rpc(self, op, args=None, context="server", timeout=12.0):
+        self.ops.append(op)
+        if op == "ui.cc_options":
+            self.reads += 1
+            if self.open_after is None or self.reads <= self.open_after:
+                raise GameError("character creation is not open (pages: LoadingScreen)")
+            return {"origins": [{"i": 1, "name": "Custom"}], "races": ["Elf"]}
+        return super().rpc(op, args, context, timeout)
+
+
+@mock.patch.object(newgame, "RESTART_POLL_S", 0.01)
+class NewGameScriptsRestart(Base):
+    """new_game on bg3se: the job dies with the client scripts during the load; the screen says how it went."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        p = mock.patch.object(saving, "PLAYTHROUGH", "pt-new")
+        p.start()
+        self.addCleanup(p.stop)
+        self.addCleanup(newgame._new_game.update, thread=None, result=None)
+
+    def test_character_creation_open_after_the_restart_is_done(self):
+        core.game = g = NewGameRestartGame(open_after=2)
+        with mock.patch.object(newgame, "NEW_GAME_ASYNC", False):
+            out = newgame.new_game("Explorer")
+        self.assertNotIn("FAILED", out)
+        self.assertNotIn("no such job", out)
+        self.assertIn("character_creation", out)
+        self.assertEqual(g.reads, 3)
+
+    def test_character_creation_never_opening_fails_saying_why(self):
+        core.game = NewGameRestartGame(open_after=None)
+        with mock.patch.object(newgame, "NEW_GAME_ASYNC", False), mock.patch.object(newgame, "NEW_GAME_WAIT_S", 0.05):
+            out = newgame.new_game("Explorer")
+        self.assertIn("FAILED", out)
+        self.assertIn("client scripts restarted during the load and character creation didn't open", out)
+
+    def test_the_poll_meeting_the_load_reads_the_screen_too(self):
+        core.game = NewGameRestartGame(open_after=1, error=NotReady("EVAL_ENGINE_NOT_READY"))
+        with mock.patch.object(newgame, "NEW_GAME_ASYNC", False):
+            out = newgame.new_game("Explorer")
+        self.assertNotIn("NOT READY", out)
+        self.assertIn("character_creation", out)
+
+    def test_not_ready_before_the_job_started_is_reported_as_before(self):
+        core.game = g = NewGameRestartGame(error=NotReady("EVAL_ENGINE_NOT_READY"), started=False)
+        with mock.patch.object(newgame, "NEW_GAME_ASYNC", False):
+            out = newgame.new_game("Explorer")
+        self.assertIn("NOT READY", out)
+        self.assertNotIn("ui.cc_options", g.ops)
+
+    def test_another_error_is_reported_as_before(self):
+        core.game = g = NewGameRestartGame(error=GameError("not at the main menu"))
+        with mock.patch.object(newgame, "NEW_GAME_ASYNC", False):
+            out = newgame.new_game("Explorer")
+        self.assertIn("not at the main menu", out)
+        self.assertNotIn("ui.cc_options", g.ops)
+
+    def test_async_the_next_game_tool_sees_the_load_done(self):
+        core.game = NewGameRestartGame(open_after=1)
+        with mock.patch.object(newgame, "NEW_GAME_ASYNC", True):
+            newgame.new_game("Explorer")
+            opts = newgame.character_creation_options()
+        self.assertNotIn("did NOT open character creation", opts)
+        self.assertIn("Elf", opts)
+
+
 @mock.patch.object(naming.time, "sleep", lambda s: None)
 class CreateCharacter(Base):
     def setUp(self) -> None:
@@ -211,6 +314,31 @@ class CreateCharacter(Base):
         self.assertIn("WHERE Nautiloid", out)
         self.assertNotIn("Character creation", out)
         self.assertNotIn("NEXT", out)  # D630: no 'NEXT: issue the first move now; write PLAYTHROUGH.md ...'
+
+    def test_world_before_the_load_is_not_checked(self):
+        # live 01:13 (bg3se, origin Lae'zel): 2.8 s after "Venture forth" the client still said Running on screen
+        # game and the server read the origin's pre-placed entity (WLD_Main_A, 12/12): "name checked in game" and a
+        # FIRST LOOK of "WHERE Wilderness ... Nothing visible", taken while the loading screen showed. The world
+        # counts once the load has been seen.
+        for load in (["LoadLevel"], ["NotReady", "LoadLevel"], ["NotReady"]):
+            with self.subTest(load=load):
+                saving.SAVE_OWNER, saving.SAVE_PREFIX = "", ""   # the previous subtest adopted Lae'zel
+                g, _ = self.use(FakePage(can_edit=False), world_name="Lae'zel")
+                g.pre_load_reads, g.pre_load_world, g.load_states = 2, True, list(load)
+                with mock.patch.object(newgame, "CC_WORLD_POLL_S", 0.01):
+                    out = newgame.create_character(json.dumps({"origin": "Lae'zel"}))
+                self.assertIn("'Lae'zel' (name checked in game)", out)
+                self.assertIn("WHERE Nautiloid", out)
+                self.assertNotIn("Wilderness", out)
+
+    def test_no_load_seen_is_not_the_world(self):
+        g, _ = self.use(FakePage(can_edit=False), world_name="Lae'zel")
+        g.load_states = []          # Running throughout: the load never showed within the budget
+        newgame.CC_BUDGET_S = 0.5
+        with mock.patch.object(newgame, "CC_WORLD_POLL_S", 0.01):
+            out = newgame.create_character(json.dumps({"origin": "Lae'zel"}))
+        self.assertIn("hadn't loaded yet", out)
+        self.assertNotIn("FIRST LOOK", out)
 
     def test_first_look_in_the_opening_dialogue_says_advance_first(self):
         g, _ = self.use(FakePage())

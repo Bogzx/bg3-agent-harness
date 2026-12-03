@@ -10,7 +10,7 @@ local tabStage, passivesView, selectorState, norm = I.tabStage, I.passivesView, 
 local view, try, isObj, abilityOf, pick = I.view, I.try, I.isObj, I.abilityOf, I.pick
 local spellsView, missingPick, skillsStage = I.spellsView, I.missingPick, I.skillsStage
 local passivesReport, spellsReport, spellsStage = I.passivesReport, I.spellsReport, I.spellsStage
-local verifyStage, runJob, passivesStage = I.verifyStage, I.runJob, I.passivesStage
+local verifyStage, runJob, passivesStage, pendingPick = I.verifyStage, I.runJob, I.passivesStage, I.pendingPick
 local skillsReport, selectStage = I.skillsReport, I.selectStage
 
 ------------------------------------------------------------------------
@@ -108,7 +108,10 @@ end
 function P.closeLevelUp(useKey)
     local w = visibleWidget("CharacterLevelUp")
     if not w then return true end
-    if useKey then return pcall(Ext.Input.InjectKeyPress, "ESCAPE") end
+    -- The button's parameter is the string "CloseWidget": bg3se passes it only boxed (Ext.UI.Box), which its v33
+    -- Release build lacks (live 22:06), so there the page closes by ESCAPE, as a player's key does.
+    local noBox = Ext.UI ~= nil and Ext.UI.Defer ~= nil and Ext.UI.Box == nil
+    if useKey or noBox then return pcall(Ext.Input.InjectKeyPress, "ESCAPE") end
     local b = UI.byName(w, "CloseLevelUpButton", { hidden = true, max = 80000 })
     if b and UI.press(b) then return true end
     return UI.command(P.luDC(), "CustomEvent", "CloseWidget")
@@ -442,7 +445,7 @@ RPC.register("ui.level_up", function(args)
             end
             local ok, err = set(dc, "SelectedMultiClass", item)
             if not ok then return "fail", err end
-            ctx.pending = { key = "class", prop = "SelectedMultiClass", item = item }
+            ctx.pending = pendingPick("class", "SelectedMultiClass", item)
             return "next", 600
         end },
         { "class?", verifyStage(get, ctx) },
@@ -490,7 +493,7 @@ RPC.register("ui.level_up", function(args)
                 ctx.result.defaulted = ctx.result.defaulted or {}
                 ctx.result.defaulted[#ctx.result.defaulted + 1] = "feat"
             end
-            ctx.pending = { key = "feat", prop = "SelectedFeat", item = item }
+            ctx.pending = pendingPick("feat", "SelectedFeat", item)
             return "next", 500
         end },
         { "feat?", verifyStage(get, ctx) },

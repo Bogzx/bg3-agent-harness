@@ -422,7 +422,7 @@ end)
 
 if not K.subscribed then
     K.subscribed = true
-    Ext.Events.Tick:Subscribe(function()
+    local function onTick()
         -- S086 hang: off the UI while it is busy (Client/UI.lua UI.busy); a tick that met it is no error
         if UI.busy and UI.busy() then return end
         K.phase = "enter"
@@ -433,7 +433,9 @@ if not K.subscribed then
             K.errors = (K.errors or 0) + 1
             if K.errors <= 5 then Ext.Utils.PrintWarning("[BG3AI] autoskip: " .. tostring(err)) end
         end
-    end)
+    end
+    -- It reads the UI tree: inside Ext.UI.Defer on bg3se (RPC.uiCall), in the game tick on bg3le as before.
+    Ext.Events.Tick:Subscribe(function() RPC.uiCall("autoskip", onTick) end)
     -- Movies follow loads and level changes: probe on the next tick.
     pcall(function()
         Ext.Events.GameStateChanged:Subscribe(function() K.state.nextMovie = 0 end)

@@ -282,6 +282,26 @@ class BoxAct(Base):
         self.assertNotIn("didn't land", out)
         self.assertTrue(out.startswith("long_rest: done"), out)
 
+    def _supply_refusal(self, res: dict) -> str:
+        self.g.run_job = lambda op, args, context="server", wait_s=25.0, **kw: JobResult(  # pyright: ignore
+            "failed", res, "the rest screen's supplies couldn't be selected")
+        scr_rpc = self.g.rpc
+        self.g.rpc = lambda op, args=None, context="server", **kw: (  # pyright: ignore
+            {"supplies": 75, "camp_supplies": 0} if op == "state.inventory" else scr_rpc(op, args, context))
+        return inventory.long_rest()
+
+    def test_bg3se_supply_shortfall_says_what_the_party_carries(self):
+        # H9 rerun 2026-12-03: "only 0/40 camp supplies ... Get food first" with 75 carried (the screen's selection)
+        out = self._supply_refusal({"step": "supplies", "select_via": "rows", "select_failed": True,
+                                    "supplies_used": 0, "supplies_required": 40})
+        self.assertIn("The party has 75/40 (75 carried + 0 in the camp chest): enough for a full rest; only 0 of "
+                      "them are selected on the rest screen, so this is not a lack of food.", out)
+
+    def test_bg3le_supply_refusal_unchanged(self):
+        out = self._supply_refusal({"step": "supplies", "partial_refused": True, "supplies_used": 18,
+                                    "supplies_required": 40})
+        self.assertNotIn("The party has", out)
+
     def test_long_rest_no_click_without_needs_click(self):
         self.g.run_job = lambda op, args, context="server", wait_s=25.0, **kw: JobResult(
             "failed", None, "not at camp")
