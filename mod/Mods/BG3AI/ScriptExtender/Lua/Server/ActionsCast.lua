@@ -666,14 +666,14 @@ reg("cast", function(args)
                             target = targets[1] and { uuid = targets[1] } or nil })
                         return
                     end
+                    local t = targets[1]
                     if #job.hits > 0 then
                         -- H10 (v011-day-opus-moonrise fight_act2_moonrise_assault r001: Reckless Attack's 14 + 2
                         -- landed, then the game's Canceled): the hit landed, so the cast did; its damage is the result
-                        local total = 0
-                        for _, h in ipairs(job.hits) do total = total + (h.amount or 0) end
-                        RPC.finish_job(job, "done", { cast = spell, extra_attack = check.extra_attack,
-                            damage = job.hits, total_damage = total, canceled_after_hit = true,
-                            target = targets[1] and { uuid = targets[1] } or nil })
+                        local seen = t and G.visible(t)
+                        RPC.finish_job(job, "done", A.hits_into({ cast = spell, extra_attack = check.extra_attack,
+                            canceled_after_hit = true, target = t and { uuid = t, dead = seen and G.is_dead(t) or nil,
+                                downed = seen and G.is_downed(t) or nil } or nil }, job))
                         return
                     end
                     RPC.finish_job(job, "failed", nil, string.format(A.CAST_CANCELED_SPENT, spent))
@@ -896,15 +896,8 @@ reg("cast", function(args)
                 local res = { cast = spell, extra_attack = check.extra_attack, walked_into_range = job.walked,
                     upcast_ignored = upcast_ignored, landed_m_from_target = landing, fell_m = job.fell_m,
                     via = ui and "hotbar" or nil, targets_n = ui and #targets or nil }
-                if #job.hits > 0 then
-                    res.damage = job.hits
-                    local total = 0
-                    for _, h in ipairs(job.hits) do total = total + (h.amount or 0) end
-                    res.total_damage = total
-                elseif harmful then
-                    res.no_damage = true -- missed, saved, or no damage component
-                end
-                if #job.statuses > 0 then res.statuses = job.statuses end
+                A.hits_into(res, job)
+                if #job.hits == 0 and harmful then res.no_damage = true end -- missed, saved, or no damage component
                 if allies then
                     res.allies = #allies > 0 and allies or nil
                     res.no_allies = #allies == 0 and string.format("nobody arrived within %.0f m of the point %.0f s"
