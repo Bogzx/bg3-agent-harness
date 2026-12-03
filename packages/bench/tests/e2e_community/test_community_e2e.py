@@ -133,7 +133,8 @@ def test_with_the_jobs_youtube_lookups_only_the_sites_own_checks_stay_unrun(worl
     bdir = pack_cli(r.run_dir, world.tmp / "out", capsys)
     v = job_with_youtube(world, bdir, world.site.ticket_doc(r.ticket["id"]))
     assert v.accepted and v.flags == []
-    assert {c.code for c in v.checks if c.ok is not True} == {"T02", "X07"}  # X07: no verified reference passed
+    # X07: no verified reference passed; V01: the fixture has no metrics file, so pack wrote no validity.json
+    assert {c.code for c in v.checks if c.ok is not True} == {"T02", "X07", "V01"}
 
 
 def test_the_bundles_video_code_is_the_tickets(world, capsys):
