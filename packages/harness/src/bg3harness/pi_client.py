@@ -201,10 +201,13 @@ class PiParser:
         if msg.get("thinkingLevel"):
             self.efforts.append(str(msg["thinkingLevel"]))
         sid = self.session
+        # H8: a message whose stream failed (stopReason "error") runs none of its tool calls: pi retries and asks the
+        # model again, so its calls are not logged (they would stay open, with no tool_result)
+        failed = msg.get("stopReason") == "error"
         for c in map(_obj, msg.get("content") or ()):
             if c.get("type") == "text" and str(c.get("text") or "").strip():
                 out.append(clients.Event("text", text=c["text"].strip(), session_id=sid))
-            elif c.get("type") == "toolCall":
+            elif c.get("type") == "toolCall" and not failed:
                 args = _obj(c.get("arguments"))
                 if c.get("argumentsError"):
                     self.malformed += 1

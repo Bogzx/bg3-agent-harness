@@ -170,6 +170,17 @@ class Streams(unittest.TestCase):
         self.assertTrue(err.is_error)
         self.assertIn("boom", err.text)
 
+    def test_a_tool_call_of_a_message_that_ended_in_a_stream_error_is_not_logged(self):
+        # H8, v011-night-luna-fight_act2_balthazar-gpt-6-luna-pi-medium-rules-r002: get_status came in a message whose
+        # stream failed ("WebSocket error", usage 0); pi retried and re-asked the model, the call never ran, and
+        # events.jsonl kept it open with no tool_result.
+        call = {"type": "toolCall", "id": "call_1", "name": "mcp__bg3__get_status", "arguments": {}}
+        _, events = parse([TOOLS, SYSTEM, assistant("error", "WebSocket error", cost=0, content=[call])])
+        self.assertEqual([e.kind for e in events if e.kind != "init"], ["usage", "error"])
+        self.assertEqual(next(e for e in events if e.kind == "error").text, "WebSocket error")
+        _, events = parse([TOOLS, SYSTEM, assistant("toolUse", content=[call])])
+        self.assertEqual([e.tool for e in events if e.kind == "tool_call"], ["get_status"], "a whole message's call")
+
     def test_abort(self):
         res = result(parse(lines("abort"))[1])
         self.assertEqual((res.subtype, res.is_error, res.api_error), ("aborted", True, False))
