@@ -15,6 +15,7 @@ from test_submission_validate import (
     FIGHT,
     GOLD,
     NOT_TICKET_CODES,
+    PLATFORM_CODES,
     TICKET_CODES,
     VIDEO,
     ctx_for,
@@ -120,7 +121,7 @@ def test_a_ticketed_run_is_accepted(ticketed):
     v = job(bdir, release, ticket)
     assert v.accepted, [(r.code, r.detail) for r in v.checks if r.ok is not True]
     assert [ok_of(v, c) for c in TICKET_CODES] == [True, None, True, True, True, True, True]  # T02 is the Worker's
-    assert [r.code for r in v.checks] == [c.code for c in codes.CHECKS]
+    assert [r.code for r in v.checks] == [c.code for c in codes.CHECKS if c.code not in PLATFORM_CODES]
     assert v.flags == []
 
 

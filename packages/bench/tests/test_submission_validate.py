@@ -132,7 +132,8 @@ def release_for(d: Path) -> validate.Release:
 
 VIDEO = {"youtube_id": "dQw4w9WgXcQ", "duration_s": 0, "mp4_sha256": None}
 TICKET_CODES = ("T01", "T02", "T03", "T04", "T05", "T06", "T07")
-NOT_TICKET_CODES = [c.code for c in codes.CHECKS if c.code not in TICKET_CODES]
+PLATFORM_CODES = ("P03",)  # run only for a bundle from another platform than Linux (the fixtures are Linux runs)
+NOT_TICKET_CODES = [c.code for c in codes.CHECKS if c.code not in TICKET_CODES + PLATFORM_CODES]
 
 
 def ctx_for(env: dict, duplicate: str | None = None) -> validate.Context:
@@ -195,7 +196,7 @@ def test_panel_runs_its_checks_offline(good):
     v = validate.validate(bdir, release, where="panel")
     assert v.accepted
     codes_run = {r.code for r in v.checks}
-    assert codes_run == {c.code for c in codes.CHECKS if "panel" in c.where} - set(TICKET_CODES)
+    assert codes_run == {c.code for c in codes.CHECKS if "panel" in c.where} - set(TICKET_CODES + PLATFORM_CODES)
     assert {r.code for r in v.checks if r.ok is None} == {"E01", "V01"}  # no YouTube lookup injected; no summary
 
 
@@ -897,7 +898,8 @@ def test_validate_cli_prints_the_verdict(good, tmp_path, capsys):
 def test_worker_scope_runs_only_the_workers_checks(good):
     bdir, release = good
     v = validate.validate(bdir, release, where="worker")
-    assert {r.code for r in v.checks} == {c.code for c in codes.CHECKS if "worker" in c.where} - set(TICKET_CODES)
+    want = {c.code for c in codes.CHECKS if "worker" in c.where} - set(TICKET_CODES + PLATFORM_CODES)
+    assert {r.code for r in v.checks} == want
 
 
 def test_f01_holds_the_total_to_8_mib(tmp_path):
