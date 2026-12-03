@@ -297,7 +297,7 @@ if [ "${BG3AI_GAME_SCOPE:-1}" = 1 ]; then
     if command -v systemd-run >/dev/null 2>&1 &&
        systemd-run --user --scope --quiet --collect -p OOMPolicy=continue true >/dev/null 2>&1; then
         swap_max="${BG3AI_GAME_SWAP_MAX:-}"
-        [ -n "$swap_max" ] || swap_max="$(PYTHONPATH="$REPO/packages/harness/src" python3 -c \
+        [ -n "$swap_max" ] || swap_max="$(PYTHONPATH="$REPO/packages/harness/src:$REPO/bridge/src" python3 -c \
             'import sys; from bg3harness.ramwatch import default_swap_max; print(default_swap_max(sys.argv[1]))' \
             "${BG3AI_GAME_MEMORY_MAX:-}")"
         scope=(systemd-run --user --scope --quiet --collect "--unit=$SCOPE_UNIT"

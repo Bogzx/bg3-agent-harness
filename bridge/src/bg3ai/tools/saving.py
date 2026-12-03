@@ -10,7 +10,7 @@ import time
 from collections.abc import Iterable
 from pathlib import Path
 
-from .. import delta, metrics, saver, saves
+from .. import delta, hostos, metrics, saver, saves
 from ..game import GameError, JobResult, NotReady
 from . import batch, core, plumbing, queueing, reporting, travel, turn_plan, world_tools
 
@@ -244,7 +244,10 @@ GAME_ALIVE_MIN_MB = 256  # the Steam runtime's `bg3` parent is ~60 MB; the game 
 def _game_process_alive(proc: Path = Path("/proc")) -> bool | None:
     """Whether the game runs on this machine (None when /proc can't be read). The Steam runtime starts two "bg3"
     processes, a ~60 MB parent and the game as its child: only a bg3 of GAME_ALIVE_MIN_MB+ counts, so a dead game
-    child with a lingering parent takes the crash fast path instead of waiting out the load."""
+    child with a lingering parent takes the crash fast path instead of waiting out the load. Windows: a bg3.exe /
+    bg3_dx11.exe of that size (hostos.windows_processes)."""
+    if hostos.WINDOWS:
+        return any(mb >= GAME_ALIVE_MIN_MB for _, mb in hostos.windows_processes())
     try:
         for d in proc.iterdir():
             if d.name.isdigit():

@@ -35,10 +35,8 @@ from __future__ import annotations
 import argparse
 import contextlib
 import json
-import os
 import re
 import shutil
-import signal
 import subprocess
 import sys
 import time
@@ -47,6 +45,8 @@ from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
+
+from bg3ai import hostos
 
 from bg3harness import bg3le_buildinfo, bg3le_prebuilt, clients, display_env, preflight, steam_paths
 from bg3harness import recorder as hrec
@@ -354,7 +354,7 @@ def check_claude_probe(ctx: Ctx, timeout: float = PROBE_TIMEOUT_S) -> Check:
     try:
         proc = subprocess.Popen(
             client.command(req), cwd=play, env={**ctx.env, **client.env(req)}, stdin=subprocess.DEVNULL,
-            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True,
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, **hostos.group_popen_kwargs(),
         )  # fmt: skip
     except OSError as e:
         return Check(PROBE, FAIL, f"can't start {binary}: {e}", PREFLIGHT_FIXES["claude"](ctx, ""))
@@ -362,7 +362,7 @@ def check_claude_probe(ctx: Ctx, timeout: float = PROBE_TIMEOUT_S) -> Check:
         out, err = proc.communicate(timeout=timeout)
     except subprocess.TimeoutExpired:
         with contextlib.suppress(ProcessLookupError):
-            os.killpg(proc.pid, signal.SIGKILL)  # claude and the MCP server it started
+            hostos.signal_group(proc.pid, hostos.SIGKILL)  # claude and the MCP server it started
         left = ""
         try:
             _, err = proc.communicate(timeout=PROBE_KILL_WAIT_S)

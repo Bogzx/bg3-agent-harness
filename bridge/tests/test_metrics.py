@@ -479,6 +479,17 @@ class Recording(unittest.TestCase):
             self.assertIsNone(M.rss_mb(99, proc))
             self.assertIsNone(M.rss_mb(None, proc))
 
+    def test_windows_game_pid_is_the_biggest_game_exe(self):
+        from unittest import mock
+
+        from bg3ai import hostos
+
+        with mock.patch.object(hostos, "WINDOWS", True), \
+                mock.patch.object(hostos, "windows_processes", return_value=[(10, 60), (11, 5003)]):
+            self.assertEqual(M.game_pid(), 11)
+        with mock.patch.object(hostos, "WINDOWS", True), mock.patch.object(hostos, "windows_processes", return_value=[]):
+            self.assertIsNone(M.game_pid())
+
     def test_client_state_unknown(self):
         class Boom:
             def eval(self, *a, **k):

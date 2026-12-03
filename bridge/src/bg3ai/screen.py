@@ -15,7 +15,6 @@ PNG write.
 from __future__ import annotations
 
 import contextlib
-import fcntl
 import io
 import os
 import socket
@@ -23,6 +22,8 @@ import threading
 import time
 from pathlib import Path
 from typing import Iterator
+
+from . import hostos
 
 DEFAULT_SOCKET = "bg3ai-shot"
 LOCK_NAME = ".lock"
@@ -36,7 +37,7 @@ def shot_lock(path: Path, timeout: float = 10.0) -> Iterator[None]:
         deadline = time.monotonic() + timeout
         while True:
             try:
-                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                hostos.lock(fd, blocking=False)
                 break
             except BlockingIOError:
                 if time.monotonic() > deadline:
@@ -45,9 +46,12 @@ def shot_lock(path: Path, timeout: float = 10.0) -> Iterator[None]:
                         "no frame was taken)"
                     ) from None
                 time.sleep(0.05)
-        yield
+        try:
+            yield
+        finally:
+            hostos.unlock(fd)
     finally:
-        os.close(fd)  # closing the descriptor releases the flock
+        os.close(fd)  # closing the descriptor releases the flock (Windows: only eventually, hence unlock first)
 
 
 def launch_env(output_dir: Path, socket_name: str = DEFAULT_SOCKET) -> dict[str, str]:
