@@ -155,8 +155,13 @@ class AgentProcess:
             stdin=subprocess.DEVNULL,
             text=True,
             bufsize=1,
-            **hostos.group_popen_kwargs(),
+            **hostos.group_popen_kwargs(suspended=True),
         )
+        try:  # Windows: its job, so kill_group also ends the MCP server of a client that already exited
+            hostos.contain(self.proc.pid, resume=True)
+        except OSError:
+            agent_group.kill_group(self.proc.pid, self.proc)
+            raise
         self.exit: AgentExit | None = None
         self.reason: str | None = None  # a fault the runner saw (agent_hang, mcp_failed) before the exit
         self.pump = threading.Thread(target=self._pump, args=(client,), name=f"arena-{side}{tag}", daemon=True)

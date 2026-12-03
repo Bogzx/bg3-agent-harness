@@ -14,7 +14,7 @@ import subprocess
 import sys
 import time
 from datetime import datetime
-from pathlib import Path
+from pathlib import Path, PurePath
 
 from bg3ai.luadebug import LuaDebugError
 
@@ -32,13 +32,19 @@ MOD_LIVE = renv.RUNTIME / "mod-live"
 RELOAD_TIMEOUT = 60
 
 
+def tree_key(path: PurePath, root: PurePath) -> str:
+    """A file's key in mod_tree_hashes: its path under root with "/" on every OS (Windows' "\\" would give the same
+    files another tree digest there: the mod pins)."""
+    return path.relative_to(root).as_posix()
+
+
 def mod_tree_hashes(root: Path | None = None) -> dict[str, str]:
     """{relative path: sha1} for every file under root (default MOD_LIVE: the Lua tree the runner's game loads)."""
     root = MOD_LIVE if root is None else root
     out = {}
     for p in sorted(root.rglob("*")) if root.is_dir() else []:
         if p.is_file() and "__pycache__" not in p.parts:
-            out[str(p.relative_to(root))] = hashlib.sha1(p.read_bytes()).hexdigest()
+            out[tree_key(p, root)] = hashlib.sha1(p.read_bytes()).hexdigest()
     return out
 
 

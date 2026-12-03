@@ -9,7 +9,6 @@ import subprocess
 import time
 from datetime import datetime
 
-from bg3ai import saves as bsaves
 from bg3ai.luadebug import LuaDebugError
 
 from bg3harness.game import host as ghost
@@ -237,22 +236,8 @@ class GameSide:
             state = game.game_state()
             if state != "Running" and not self.wait_menu():   # splash included: press past it first
                 raise RuntimeError(f"the main menu never came up (state {game.game_state()})")
-            # The mod refuses a load while its persisted load gate is off (the default on a fresh profile). This
-            # is this playthrough's own save, which is exactly when the gates may open; apply_play_settings
-            # re-decides them by the loaded character's name.
             try:
-                game.rpc("ui.config", {"save_enabled": True, "load_enabled": True}, context="client")
-            except Exception as e:
-                renv.log(f"opening the save/load gates before the load failed: {e}")
-            try:
-                # ui.menu load works from the main menu and from in-game (it opens the load screen itself). The
-                # page's row hint counts the save's playthrough as the game groups it (meta GameSessionID, as the
-                # agent's load_game): live N7 counted by folder prefix and missed the PROBE- copies in Vessa's group.
-                args = bsaves.load_args(renv.SAVE_DIR, save.folder)
-                if "index" not in args:  # without a row and a date the mod would load row 1 unchecked: setup fails,
-                    # and the recovery picks a save again
-                    raise RuntimeError(f"{save.folder}: not on the Load page (gone or unknown)")
-                game.rpc("ui.menu", args, context="client", timeout=30)
+                self.gamectl.menu_load(save.folder)  # gates, then ui.menu (from the menu or in game)
             except (RpcError, LuaDebugError, OSError) as e:
                 # Refused (gate, no such playthrough or date on the page), the eval failed, or the save dir couldn't
                 # be read: restart the game with -loadSaveGame, which needs neither the gate nor the Load page.
