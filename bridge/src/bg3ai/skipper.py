@@ -23,13 +23,13 @@ never gets two ESCAPEs (the second would open the game menu). `start_background(
 
 from __future__ import annotations
 
-import fcntl
 import os
 import threading
 import time
 from pathlib import Path
 from typing import Any, Callable, Mapping
 
+from . import hostos
 from .game import GameError, NotReady
 
 DEFAULT_LOCK = Path(os.environ.get("BG3AI_RUNTIME", Path(__file__).resolve().parents[3] / "runtime")) / "skipper.lock"
@@ -74,7 +74,7 @@ class MovieSkipper:
         except OSError:
             return True  # can't lock (read-only runtime dir): better two skippers than none
         try:
-            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            hostos.lock(f, blocking=False)
         except OSError:
             f.close()
             return False
@@ -89,7 +89,7 @@ class MovieSkipper:
     def release(self) -> None:
         if self._lock_file is not None:
             try:
-                fcntl.flock(self._lock_file, fcntl.LOCK_UN)
+                hostos.unlock(self._lock_file)
                 self._lock_file.close()
             except OSError:
                 pass

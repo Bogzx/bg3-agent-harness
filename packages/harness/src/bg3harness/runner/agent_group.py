@@ -17,35 +17,19 @@ from __future__ import annotations
 
 import contextlib
 import json
-import os
-import signal
 import subprocess
 import time
 from collections.abc import Callable
 from pathlib import Path
 
+from bg3ai import hostos
+
 FILE = "agent.json"  # under the runtime dir
 WAIT_S = 10.0  # SIGKILL to the group, then up to this long for its members to be gone
 
 
-def start_time(pid: int) -> int | None:
-    """The process's start time in clock ticks since boot (/proc/<pid>/stat field 22), None when it doesn't exist."""
-    try:
-        stat = Path(f"/proc/{pid}/stat").read_text()
-    except OSError:
-        return None
-    return int(stat.rsplit(")", 1)[1].split()[19])
-
-
-def alive(pgid: int) -> bool:
-    """Any process left in the group (a zombie member counts until its parent reaps it)."""
-    try:
-        os.killpg(pgid, 0)
-    except ProcessLookupError:
-        return False
-    except PermissionError:
-        return True
-    return True
+start_time = hostos.start_time  # the leader's identity with its pid (/proc stat ticks; Windows: creation time)
+alive = hostos.group_alive  # any process left in the group (a zombie member counts until its parent reaps it)
 
 
 def kill_group(
@@ -58,7 +42,7 @@ def kill_group(
     """SIGKILL every process of the group and wait (proc, the leader we started, is reaped) until none is left or
     `timeout` passed. True: the group is gone."""
     with contextlib.suppress(ProcessLookupError, PermissionError):
-        os.killpg(pgid, signal.SIGKILL)
+        hostos.signal_group(pgid, hostos.SIGKILL)
     end = clock() + timeout
     if proc is not None:
         try:

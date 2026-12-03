@@ -16,7 +16,6 @@ from __future__ import annotations
 
 import collections
 import json
-import os
 import signal
 import subprocess
 import threading
@@ -25,6 +24,8 @@ import uuid
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
+
+from bg3ai import hostos
 
 from bg3harness import client_setup, clients, events, pi_client, spend
 from bg3harness.arena.match import CONTEXT_OVERFLOW, KICKOFF_OVERFLOW, AgentExit
@@ -152,9 +153,9 @@ class AgentProcess:
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             stdin=subprocess.DEVNULL,
-            start_new_session=True,
             text=True,
             bufsize=1,
+            **hostos.group_popen_kwargs(),
         )
         self.exit: AgentExit | None = None
         self.reason: str | None = None  # a fault the runner saw (agent_hang, mcp_failed) before the exit
@@ -245,7 +246,7 @@ class AgentProcess:
     def _signal_out(self) -> None:
         for sig, grace in ((signal.SIGINT, STOP_GRACE_S[0]), (signal.SIGTERM, STOP_GRACE_S[1])):
             try:
-                os.killpg(self.proc.pid, sig)
+                hostos.signal_group(self.proc.pid, sig)
                 self.proc.wait(timeout=grace)
                 return
             except (ProcessLookupError, PermissionError):

@@ -14,6 +14,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
+from bg3ai import hostos
 from bg3ai import metrics as latency
 
 from bg3harness import (
@@ -196,8 +197,9 @@ class AgentSide:
             # neither; start read 428, the save's gold is 410)
             self.facts_before_agent(sid + tag)
         try:
-            proc = subprocess.Popen(cmd, cwd=renv.PLAY_DIR, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                    stdin=subprocess.DEVNULL, start_new_session=True, text=True, bufsize=1)
+            proc = subprocess.Popen(hostos.resolve_command(cmd, env), cwd=renv.PLAY_DIR, env=env, stdout=subprocess.PIPE,
+                                    stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, text=True, bufsize=1,
+                                    **hostos.group_popen_kwargs())
         except OSError as e:
             self.sandbox_cleanup()
             human.close()
@@ -363,7 +365,7 @@ class AgentSide:
                 signals_sent.append("term")
                 kill_at = now + renv.SIGTERM_GRACE
             if "term" in signals_sent and "kill" not in signals_sent and now >= kill_at:
-                self._signal(proc, signal.SIGKILL)
+                self._signal(proc, hostos.SIGKILL)  # Windows has no signal.SIGKILL
                 signals_sent.append("kill")
         self.agent_proc = None
         if not agent_group.end_group(renv.RUNTIME / agent_group.FILE, proc):  # its MCP server too: nothing of it plays on

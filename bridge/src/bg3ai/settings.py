@@ -12,6 +12,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
+from . import hostos
+
 REPO = Path(__file__).resolve().parents[3]  # the checkout (bridge/src/bg3ai -> repo root)
 
 
@@ -67,7 +69,7 @@ def _float(env: Mapping[str, str], key: str) -> float:
 def from_env(env: Mapping[str, str], repo: Path = REPO, home: Path | None = None) -> Settings:
     play = Path(env.get("BG3AI_PLAY_DIR") or repo / "play")
     home = home or Path.home()
-    profile = Path(env.get("BG3AI_PROFILE_DIR") or home / ".local/share/Larian Studios/Baldur's Gate 3")
+    profile = hostos.profile_dir(env, home)
     metrics = env.get("BG3AI_METRICS_PATH", "")
     return Settings(
         repo=repo,
