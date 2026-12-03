@@ -12,6 +12,7 @@ inputs and the runner's paths. play.py's host reads its module globals on each c
 
 from __future__ import annotations
 
+import atexit
 import contextlib
 import dataclasses
 import os
@@ -29,9 +30,10 @@ from typing import Any, Protocol
 from bg3ai import lspk
 from bg3ai import saves as bsaves
 
-from .. import display_env, ramwatch
+from .. import display_env, ramwatch, steam_paths
 from . import io as game
 from . import oom as O  # noqa: N812
+from . import switches
 
 KILL_GRACE = 3  # the game ignores SIGTERM (S024: still up after 10 s): SIGKILL it after this many s
 KILL_CONFIRM = 30  # then wait this long for the processes and port 9998 to go away
@@ -186,6 +188,18 @@ class GameController:
         self.host = host
         self.proc: subprocess.Popen[bytes] | None = None
         self.watch: game.LaunchWatch | None = None
+        self.clear_stale_switches()
+        atexit.register(self.clear_stale_switches)  # a normal exit, the signal handlers' stop and KeyboardInterrupt
+
+    def clear_stale_switches(self) -> None:
+        """bg3se (switches.used()): with no game of this harness running, remove a switch file an earlier harness left
+        (a crash or a kill, or a game that exited by itself: kill() alone missed those), so a game started from Steam
+        reads none and the mod keeps every switch off. While our game runs the file stays: a restarted runner resumes
+        that game, and a save load there reads the file again."""
+        if not switches.used() or game.pids_of_game():
+            return
+        with contextlib.suppress(OSError):
+            switches.clear(steam_paths.se_dir())
 
     def resume_watch(self) -> None:
         """The game a previous run of the runner launched (runner.json's record): keep watching its bg3le logs."""
@@ -272,11 +286,12 @@ class GameController:
         n = 1
         while list((h.runtime / "logs").glob(f"*-{stamp}.log*")):  # never another launch's logs (LaunchWatch)
             stamp, n = f"{base}-{n}", n + 1
+        env = {**os.environ, "BG3AI_LAUNCH_STAMP": stamp, **h.setup_env()}
+        on = switches.write(steam_paths.se_dir(), env, stamp) if switches.used() else {}  # bg3se has no os.getenv
         logf = open(h.runtime / f"launch-{stamp}.out", "w", encoding="utf-8")  # noqa: SIM115 - handed to the game, closed below
-        h.log(f"launching game: {' '.join(args)}")
+        h.log(f"launching game: {' '.join(args)}" + (f" (switches {on})" if on else ""))
         self.proc = subprocess.Popen(args, stdout=logf, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
-                                     start_new_session=True,
-                                     env={**os.environ, "BG3AI_LAUNCH_STAMP": stamp, **h.setup_env()})  # fmt: skip
+                                     start_new_session=True, env=env)  # fmt: skip
         logf.close()  # the game has its own copy of the descriptor
         now = time.time()
         self.watch = game.LaunchWatch(stamp, h.runtime / "logs", now)
@@ -365,6 +380,9 @@ class GameController:
         self.watch = None
         h.state["game"] = None
         h.state["game_killed_at"] = time.time()
+        if switches.used():
+            with contextlib.suppress(OSError):  # a game started outside the harness gets no switches
+                switches.clear(steam_paths.se_dir())
         if game.pids_of_game():
             raise RuntimeError(f"bg3 processes survive SIGKILL: {game.pids_of_game()}")
         if game.port_open():
