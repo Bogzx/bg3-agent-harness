@@ -1,0 +1,12 @@
+{"v": 1, "kind": "mark", "t": 1794409956.08, "game_t": 0.0, "mark": "run_start"}
+{"v": 1, "kind": "event", "t": 1794410573.45, "game_t": 617.4, "ev": "party_down", "gt": 639.942, "party": true, "name": "Karlach"}
+{"v": 1, "kind": "event", "t": 1794410577.0, "game_t": 620.9, "ev": "party_down", "gt": 643.492, "party": true, "name": "Tav"}
+{"v": 1, "kind": "event", "t": 1794410579.69, "game_t": 623.6, "ev": "downed", "party": true, "name": "Karlach"}
+{"v": 1, "kind": "event", "t": 1794410582.07, "game_t": 626.0, "ev": "party_down", "gt": 648.554, "party": true, "name": "Tav"}
+{"v": 1, "kind": "event", "t": 1794410585.44, "game_t": 629.4, "ev": "kill", "gt": 651.932}
+{"v": 1, "kind": "event", "t": 1794410588.27, "game_t": 632.2, "ev": "died", "gt": 654.76, "party": false, "name": "Harper Lymn"}
+{"v": 1, "kind": "event", "t": 1794410594.84, "game_t": 638.8, "ev": "downed", "party": true, "name": "Tav"}
+{"v": 1, "kind": "event", "t": 1794410598.5, "game_t": 642.4, "ev": "kill", "gt": 664.986}
+{"v": 1, "kind": "event", "t": 1794410598.85, "game_t": 642.8, "ev": "died", "gt": 665.341, "party": false, "name": "Harper Naysa"}
+{"v": 1, "kind": "event", "t": 1794410625.31, "game_t": 669.2, "ev": "pos", "name": "Karlach"}
+{"v": 1, "kind": "event", "t": 1794410655.63, "game_t": 699.6, "ev": "revived", "party": true, "name": "Tav"}

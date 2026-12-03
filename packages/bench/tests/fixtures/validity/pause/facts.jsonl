@@ -1,0 +1,15 @@
+{"v": 1, "kind": "mark", "t": 1794442911.19, "game_t": 0.0, "mark": "run_start"}
+{"v": 1, "kind": "event", "t": 1794442937.1, "game_t": 25.9, "ev": "trade_open", "gt": 48.334}
+{"v": 1, "kind": "event", "t": 1794442945.11, "game_t": 33.9, "ev": "item_added", "gt": 56.337, "name": "Gold"}
+{"v": 1, "kind": "event", "t": 1794442945.12, "game_t": 33.9, "ev": "gold", "gt": 26.348}
+{"v": 1, "kind": "event", "t": 1794442946.71, "game_t": 35.5, "ev": "item_added", "gt": 27.938, "name": "Gold"}
+{"v": 1, "kind": "event", "t": 1794442946.71, "game_t": 35.5, "ev": "gold", "gt": 27.941}
+{"v": 1, "kind": "event", "t": 1794442952.34, "game_t": 41.1, "ev": "trade_end", "gt": 33.575}
+{"v": 1, "kind": "event", "t": 1794442957.54, "game_t": 46.3, "ev": "pos", "name": "Gale"}
+{"v": 1, "kind": "event", "t": 1794442987.83, "game_t": 76.6, "ev": "level_up", "name": "Gale"}
+{"v": 1, "kind": "event", "t": 1794443018.86, "game_t": 107.7, "ev": "crime", "gt": 100.09}
+{"v": 1, "kind": "event", "t": 1794443018.89, "game_t": 107.7, "ev": "crime", "gt": 100.124}
+{"v": 1, "kind": "event", "t": 1794443018.92, "game_t": 107.7, "ev": "crime", "gt": 100.157}
+{"v": 1, "kind": "event", "t": 1794443019.43, "game_t": 108.2, "ev": "crime", "gt": 100.66}
+{"v": 1, "kind": "event", "t": 1794443019.46, "game_t": 108.3, "ev": "crime", "gt": 100.69}
+{"v": 1, "kind": "event", "t": 1794443019.82, "game_t": 108.6, "ev": "combat_started", "gt": 101.049}
