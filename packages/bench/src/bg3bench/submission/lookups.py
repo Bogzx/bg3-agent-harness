@@ -190,7 +190,7 @@ def read_json(path: Path) -> Json:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(prog="python -m bg3bench.submission.lookups", description=__doc__.split("\n\n")[0])
+    ap = argparse.ArgumentParser(prog="python -m bg3bench.submission.lookups", description="X07 and D02 data files.")
     sub = ap.add_subparsers(dest="cmd", required=True)
     ref = sub.add_parser("reference", help="the X07 reference file from a release's results.json")
     ref.add_argument("results", type=Path)

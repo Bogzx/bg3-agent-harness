@@ -356,7 +356,7 @@ def _status(s: Submitting) -> int:
 
 
 def parser() -> argparse.ArgumentParser:
-    ap = argparse.ArgumentParser(prog="bg3bench", description=__doc__.split("\n\n")[0])
+    ap = argparse.ArgumentParser(prog="bg3bench", description="Submit a bench run to the site (docs/SUBMIT.md).")
     sub = ap.add_subparsers(dest="cmd", required=True)
     lg = sub.add_parser("login", help="save the site token (pasted once) and the site's URL")
     lg.add_argument("--site", help=f"the site's URL (default ${tickets.SITE_ENV}, else the one saved)")
@@ -395,14 +395,15 @@ def parser() -> argparse.ArgumentParser:
 
 def main(argv: Sequence[str] | None = None, *, deps: Deps | None = None, out: TextIO | None = None) -> int:
     a = parser().parse_args(argv)
-    deps, out = deps or Deps(), out or sys.stdout
+    deps = deps or Deps()
+    stream: TextIO = out or sys.stdout
     try:
         if a.cmd == "login":
-            return login(a, deps, out)
+            return login(a, deps, stream)
         if a.cmd == "ticket-code":
-            return ticket_code(a, out)
+            return ticket_code(a, stream)
         if a.cmd == "submit":
-            return submit_cmd(a, deps, out)
+            return submit_cmd(a, deps, stream)
         if a.cmd == "reference":
             return lookups.main(["reference", str(a.results), *(["-o", str(a.out)] if a.out else [])])
         return lookups.main(
