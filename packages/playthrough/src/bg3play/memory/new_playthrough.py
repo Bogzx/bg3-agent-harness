@@ -39,9 +39,9 @@ def create_memory(name: str, dest: Path, template: Path = memlib.TEMPLATE_DIR) -
     shutil.copytree(template, dest, dirs_exist_ok=True, ignore=shutil.ignore_patterns(lint.CHARACTER_FILE))
     created = memlib.now_local().strftime("%Y-%m-%d")
     for p in dest.rglob("*.md"):
-        t = p.read_text()
+        t = p.read_text(encoding="utf-8")
         if "{{" in t:
-            p.write_text(t.replace("{{PLAYTHROUGH_NAME}}", name).replace("{{CREATED}}", created))
+            p.write_text(t.replace("{{PLAYTHROUGH_NAME}}", name).replace("{{CREATED}}", created), encoding="utf-8")
     memlib.git(dest, "init", "-q")
     h = memlib.git_commit_all(dest, f"S000 init {name}")
     return h or ""

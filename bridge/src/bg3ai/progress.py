@@ -447,14 +447,14 @@ class Timeline:
         self.stuck_since: float | None = None
         self.polls = 0
         try:
-            self.seen = json.loads(self.state_path.read_text())
+            self.seen = json.loads(self.state_path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             self.seen = empty_seen()
 
     def _write(self, rec: dict) -> None:
         try:
             self.path.parent.mkdir(parents=True, exist_ok=True)
-            with self.path.open("a") as f:
+            with self.path.open("a", encoding="utf-8") as f:
                 f.write(json.dumps(rec, ensure_ascii=False) + "\n")
         except OSError:
             pass
@@ -470,7 +470,7 @@ class Timeline:
             self._write({"type": "poll", "t": now, "ok": True})
         self.seen, evs = diff(self.seen, got, now)
         try:
-            self.state_path.write_text(json.dumps(self.seen, ensure_ascii=False))
+            self.state_path.write_text(json.dumps(self.seen, ensure_ascii=False), encoding="utf-8")
         except OSError:
             pass
         for e in evs:
@@ -494,7 +494,7 @@ def actions_in(metrics_path: Path) -> Callable[[float], int | None]:
     (top-level calls only; None if the file isn't there)."""
     def count(t: float) -> int | None:
         try:
-            lines = Path(metrics_path).read_text().splitlines()
+            lines = Path(metrics_path).read_text(encoding="utf-8").splitlines()
         except OSError:
             return None
         n = 0
@@ -511,7 +511,7 @@ def actions_in(metrics_path: Path) -> Callable[[float], int | None]:
 
 def load(path: Path) -> list[dict]:
     try:
-        lines = Path(path).read_text().splitlines()
+        lines = Path(path).read_text(encoding="utf-8").splitlines()
     except OSError:
         return []
     out = []
@@ -548,9 +548,9 @@ def summarize(records: list[dict], start: float, end: float) -> dict:
 
 
 def write_summary(summary: dict, path: Path, history: Path, session: str) -> None:
-    Path(path).write_text(json.dumps(summary, indent=1, ensure_ascii=False))
+    Path(path).write_text(json.dumps(summary, indent=1, ensure_ascii=False), encoding="utf-8")
     row = {"session": session, "t": time.time(), **{k: v for k, v in summary.items() if k != "last"}}
-    with Path(history).open("a") as f:
+    with Path(history).open("a", encoding="utf-8") as f:
         f.write(json.dumps(row, ensure_ascii=False) + "\n")
 
 

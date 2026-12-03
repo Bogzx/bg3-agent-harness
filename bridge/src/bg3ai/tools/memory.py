@@ -39,7 +39,7 @@ def _append_note(text: str, tag: str = "note") -> tuple[int, Path | None]:
     path = session._session_log()
     if not lines or path is None:
         return 0, path
-    with open(path, "a+") as f:
+    with open(path, "a+", encoding="utf-8") as f:
         f.seek(0, os.SEEK_END)
         if f.tell() > 0:
             f.seek(f.tell() - 1)

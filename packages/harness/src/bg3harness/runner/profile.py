@@ -44,7 +44,7 @@ def parse_profile(raw: object) -> dict[str, Any]:
 def load_profile(path: Path) -> dict[str, Any]:
     """playthroughs/<pt>/profile.json; a missing or broken file is the empty profile (parse_profile)."""
     try:
-        raw = json.loads(path.read_text())
+        raw = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
     return parse_profile(raw)

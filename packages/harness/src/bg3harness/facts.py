@@ -195,7 +195,7 @@ class FactsWriter:
         self.pos_last: tuple | None = None   # (leader, region, pos) last recorded, in a snapshot or a pos event
         self.lock = threading.Lock()
         try:   # a later process of the same run: time zero is the file's run_start
-            with open(self.path) as f:
+            with open(self.path, encoding="utf-8") as f:
                 for ln in f:
                     if '"run_start"' in ln:
                         self.t0 = json.loads(ln)["t"]
@@ -216,7 +216,7 @@ class FactsWriter:
                 return line
             self.ended = line["kind"] == "mark" and line.get("mark") == "run_end"
             try:
-                with open(self.path, "a") as f:
+                with open(self.path, "a", encoding="utf-8") as f:
                     f.write(json.dumps(line, ensure_ascii=False, separators=(",", ":")) + "\n")
             except OSError:
                 pass
@@ -361,7 +361,7 @@ class RingFeed:
             self.roll = self.roll or self._reader(referee.rolls)
             rows = [referee.to_roll(r) for r in self.roll.poll()]
             if rows:
-                with open(self.rolls_path, "a") as f:
+                with open(self.rolls_path, "a", encoding="utf-8") as f:
                     f.writelines(json.dumps(r, ensure_ascii=False, separators=(",", ":")) + "\n" for r in rows)
             n_rolls = len(rows)
         except Exception:  # noqa: BLE001 - rolls never break a session

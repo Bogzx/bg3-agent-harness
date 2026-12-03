@@ -169,7 +169,7 @@ def _log(tool: str, args: dict, result: str, ms: float, extra: dict | None = Non
     METRICS.tool_done(tool, ms, nested=reporting._batch["active"], ok=not tool_classes.failed(result, tool), extra=extra)
     try:
         RUNTIME.mkdir(parents=True, exist_ok=True)
-        with open(RUNTIME / "actions.jsonl", "a") as f:
+        with open(RUNTIME / "actions.jsonl", "a", encoding="utf-8") as f:
             f.write(json.dumps({"t": time.time(), "tool": tool, "args": args, "ms": round(ms),
                                 "result": result[:4000]}) + "\n")
     except OSError:
@@ -320,7 +320,7 @@ def _read_hold() -> dict:
     if not HOLD_PATH:
         return {}
     try:
-        d = json.loads(Path(HOLD_PATH).read_text())
+        d = json.loads(Path(HOLD_PATH).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
     return d if isinstance(d, dict) else {}
@@ -335,7 +335,7 @@ def _write_hold(wrap: float, end: float, held: bool) -> None:
         return  # nothing held yet: no file
     try:
         tmp = Path(HOLD_PATH + ".tmp")
-        tmp.write_text(json.dumps({**row, "t": int(time.time())}))
+        tmp.write_text(json.dumps({**row, "t": int(time.time())}), encoding="utf-8")
         os.replace(tmp, HOLD_PATH)
         _hold["written"] = row
     except OSError:

@@ -403,7 +403,7 @@ class PiClient:
         d.mkdir(parents=True, exist_ok=True)
         files = {"settings.json": self.settings, "models.json": models_json(self.p), "bg3.json": self.bg3_config(req)}
         for name, obj in files.items():
-            (d / name).write_text(json.dumps(obj, indent=1) + "\n")
+            (d / name).write_text(json.dumps(obj, indent=1) + "\n", encoding="utf-8")
         return [d / n for n in files]
 
     def env(self, req: clients.Request) -> dict[str, str]:

@@ -120,7 +120,7 @@ class Store:
             return []
         if m != self._mtime:
             try:
-                self._lessons = parse(self.path.read_text(errors="replace"))
+                self._lessons = parse(self.path.read_text(errors="replace", encoding="utf-8"))
             except OSError:
                 self._lessons = []
             self._mtime = m

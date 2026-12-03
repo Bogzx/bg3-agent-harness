@@ -243,7 +243,7 @@ def check_record(ctx: Ctx, ffmpeg: str, encoders: set[str]) -> Check:
             if rc == 0:
                 try:
                     Path(where).parent.mkdir(parents=True, exist_ok=True)
-                    Path(where).write_text(encoder + "\n")
+                    Path(where).write_text(encoder + "\n", encoding="utf-8")
                 except OSError as e:
                     detail = f"{encoder} encodes a test frame but {where} can't be written: {e}"
                     return Check("record", FAIL, detail, f"set {RECORD_ENCODER_ENV}={encoder}, or make it writable")

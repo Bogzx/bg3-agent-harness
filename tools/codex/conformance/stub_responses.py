@@ -64,7 +64,7 @@ def events(step: dict, n: int) -> list[bytes]:
 
 
 def main(script_path: str, log_path: str, port_path: str) -> None:
-    script = json.loads(Path(script_path).read_text())
+    script = json.loads(Path(script_path).read_text(encoding="utf-8"))
     log = Path(log_path)
 
     class Handler(BaseHTTPRequestHandler):
@@ -73,7 +73,7 @@ def main(script_path: str, log_path: str, port_path: str) -> None:
 
         def do_POST(self):
             body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
-            with log.open("a") as f:
+            with log.open("a", encoding="utf-8") as f:
                 f.write(json.dumps({"path": self.path, "body": body}) + "\n")
             if not self.path.endswith("/responses"):
                 self.send_error(404)
@@ -87,7 +87,7 @@ def main(script_path: str, log_path: str, port_path: str) -> None:
             self.wfile.flush()
 
     srv = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-    Path(port_path).write_text(str(srv.server_address[1]))
+    Path(port_path).write_text(str(srv.server_address[1]), encoding="utf-8")
     srv.serve_forever()
 
 

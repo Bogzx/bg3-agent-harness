@@ -123,7 +123,7 @@ def _own_lessons(rec: dict | None) -> list[str]:
     if path is None or not path.is_file():
         path = session._session_log()
     try:
-        text = path.read_text(errors="replace") if path is not None else ""
+        text = path.read_text(errors="replace", encoding="utf-8") if path is not None else ""
     except OSError:
         return []
     # a retry chain (attempt 1 → reload → attempt 2 …) counts from its first attempt

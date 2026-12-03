@@ -251,7 +251,7 @@ def _run_started(status: dict, state_dir: Path) -> float | None:
     if status.get("run_started"):
         return float(status["run_started"])
     try:
-        run = json.loads((state_dir / "runner.json").read_text()).get("run") or {}
+        run = json.loads((state_dir / "runner.json").read_text(encoding="utf-8")).get("run") or {}
     except (OSError, ValueError):
         return None
     return run.get("started")
@@ -287,7 +287,7 @@ def live_row(
     usage = live.usage(d, started)
     story = live.story(d, started)
     try:
-        hist = json.loads((d / "runner.json").read_text()).get("history") or []
+        hist = json.loads((d / "runner.json").read_text(encoding="utf-8")).get("history") or []
     except (OSError, ValueError):
         hist = []
     done = [h for h in hist if (h.get("started") or 0) >= started and h.get("kind", "play") == "play"]
@@ -354,7 +354,7 @@ def series_payload(
         return empty
     recs = S.series_records(runtime / "sessions" / base / "runs.jsonl", base)
     try:
-        meta = json.loads((runtime / "sessions" / base / "series.json").read_text())
+        meta = json.loads((runtime / "sessions" / base / "series.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         meta = {}
     frozen = {k: meta.get(k) for k in ("runs", "until", "client", "judge_model", "caps", "created")}

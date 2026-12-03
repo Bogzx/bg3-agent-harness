@@ -21,7 +21,7 @@ MAX_TEXT = 20000     # chars kept per text
 def _load(path: Path) -> list[dict]:
     out = []
     try:
-        for line in path.read_text().splitlines():
+        for line in path.read_text(encoding="utf-8").splitlines():
             try:
                 row = json.loads(line)
             except ValueError:
@@ -43,7 +43,7 @@ def remember(memory: Path, title: Any, text: Any, where: str = "") -> bool:
         return False
     try:
         memory.mkdir(parents=True, exist_ok=True)
-        with path.open("a") as f:
+        with path.open("a", encoding="utf-8") as f:
             f.write(json.dumps({"title": title, "text": text[:MAX_TEXT], "where": where,
                                 "t": time.strftime("%Y-%m-%d %H:%M")}) + "\n")
     except OSError:

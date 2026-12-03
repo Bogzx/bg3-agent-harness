@@ -55,7 +55,7 @@ class ChecksSide:
             rc, out = -1, str(e)
         secs = time.time() - t0
         try:
-            report = json.loads(json_path.read_text())
+            report = json.loads(json_path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             report = None
         res = rcode.check_all_result(rc, out, report, menu=rc == 2 and game.at_main_menu())
@@ -79,7 +79,7 @@ class ChecksSide:
                                 "line": res["line"], "fails": bad[:5], "why": res["why"]})
         if triage_path is not None:
             try:
-                with open(triage_path, "a") as f:
+                with open(triage_path, "a", encoding="utf-8") as f:
                     f.write(rcode.check_all_markdown(res, now, secs, "after the session "))
             except OSError as e:
                 renv.log(f"check_all: triage append failed: {e}")
@@ -327,7 +327,7 @@ class ChecksSide:
                          if (e.get("kind") == "fault" and e.get("fault") in GAME_FAULTS) or e.get("kind") == "setup_failed")
             line = rpolicy.status_line(now, self.opt.playthrough, state, t0, n, rpolicy.read_seen(self.state.dir),
                                rpolicy.day_cost(self.state.dir, now), self.opt.max_cost_per_day, faults)
-            (renv.RUNTIME / renv.STATUS_LINE).write_text(line + "\n")
+            (renv.RUNTIME / renv.STATUS_LINE).write_text(line + "\n", encoding="utf-8")
             rstate.write_status(status_line=line)
             return line
         except Exception as e:

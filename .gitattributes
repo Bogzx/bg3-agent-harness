@@ -1,0 +1,6 @@
+# Every text file checks out with LF on every OS, whatever core.autocrlf says (Git for Windows defaults it to true).
+# The pins hash working-tree bytes: the mod tree (mod_sha1), the bench suite's files (suite.json digest), so a CRLF
+# checkout on Windows would pin other values than Linux for the same commit. Binary files are detected and left alone.
+* text=auto eol=lf
+# committed with mixed line ends: left byte-for-byte as it is
+packages/harness/src/bg3harness/video/fonts/LICENSE-OFL -text

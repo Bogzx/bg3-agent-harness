@@ -40,7 +40,7 @@ def read_budget(path: Path) -> Budget | None:
     """budget.json as {"cap", "spent", ...}, None when there is none. A file that is there but unreadable raises:
     a broken budget must stop paid runs, not lift the cap."""
     try:
-        raw = json.loads(path.read_text())
+        raw = json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError:
         return None
     except (OSError, json.JSONDecodeError) as e:
@@ -95,7 +95,7 @@ def ensure_budget(path: Path, usd: float | None, write: bool = True) -> Budget |
                 return ensure_budget(path, usd)
             new["created"] = round(time.time(), 1)
             tmp = path.with_suffix(".tmp")
-            tmp.write_text(json.dumps(new, indent=1) + "\n")
+            tmp.write_text(json.dumps(new, indent=1) + "\n", encoding="utf-8")
             os.replace(tmp, path)
     return new
 
@@ -103,7 +103,7 @@ def ensure_budget(path: Path, usd: float | None, write: bool = True) -> Budget |
 @contextmanager
 def _locked(path: Path) -> Generator[None]:
     path.parent.mkdir(parents=True, exist_ok=True)
-    with open(path.with_name(path.name + ".lock"), "a") as lk:
+    with open(path.with_name(path.name + ".lock"), "a", encoding="utf-8") as lk:
         hostos.lock(lk)
         try:
             yield
@@ -123,7 +123,7 @@ def add_spend(path: Path, usd: float, now: float | None = None, **what: Any) -> 
         b["updated"] = round(time.time() if now is None else now, 1)
         b["last"] = {"usd": round(usd, 6), **what}
         tmp = path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(b, indent=1) + "\n")
+        tmp.write_text(json.dumps(b, indent=1) + "\n", encoding="utf-8")
         os.replace(tmp, path)
         return b
 

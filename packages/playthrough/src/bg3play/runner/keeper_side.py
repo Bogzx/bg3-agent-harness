@@ -52,7 +52,7 @@ class KeeperSide:
                 env=env,
                 timeout=renv.CHECK_PLANS_TIMEOUT,
             )
-            rows = json.loads(json_path.read_text())
+            rows = json.loads(json_path.read_text(encoding="utf-8"))
         except Exception as e:
             tail = (getattr(p, "stderr", "") or "")[-300:]
             renv.log(f"plan check ({when}) skipped: {type(e).__name__}: {e} {tail}".rstrip())
@@ -120,7 +120,7 @@ class KeeperSide:
                 client=client,
             )
             try:
-                with open(self.state.dir / "keeper_history.jsonl", "a") as f:
+                with open(self.state.dir / "keeper_history.jsonl", "a", encoding="utf-8") as f:
                     row = {"t": round(time.time(), 1), "client": client, "model": model, "effort": effort, **r.__dict__}
                     f.write(json.dumps(row) + "\n")
             except OSError as e:

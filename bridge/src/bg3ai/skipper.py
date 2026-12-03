@@ -70,7 +70,7 @@ class MovieSkipper:
             return True
         try:
             Path(self.lock_path).parent.mkdir(parents=True, exist_ok=True)
-            f = open(self.lock_path, "a+")
+            f = open(self.lock_path, "a+", encoding="utf-8")
         except OSError:
             return True  # can't lock (read-only runtime dir): better two skippers than none
         try:

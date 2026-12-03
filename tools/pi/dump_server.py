@@ -29,17 +29,20 @@ def main(argv: list[str] | None = None) -> int:
         os.environ["BG3AI_SERVE_RULES"] = "1"
         from bg3ai import rules, server
 
+        # newline="\n": the validator hashes these files' bytes (C02), and Windows' text mode would write "\r\n"
         if a.system:
-            a.system.write_text(rules.instructions(server.INSTRUCTIONS, server.RULES.rules) + "\n", encoding="utf-8")
+            a.system.write_text(
+                rules.instructions(server.INSTRUCTIONS, server.RULES.rules) + "\n", encoding="utf-8", newline="\n"
+            )
         if a.instructions:  # for the served tool set (BG3AI_TOOLS*): bg3harness.run_manifest hashes them
-            a.instructions.write_text(server.INSTRUCTIONS + "\n", encoding="utf-8")
+            a.instructions.write_text(server.INSTRUCTIONS + "\n", encoding="utf-8", newline="\n")
         if a.tools:
             # the wire form, as tools/list sends it
             tools = [
                 t.model_dump(mode="json", by_alias=True, exclude_none=True)
                 for t in asyncio.run(server.mcp.list_tools())
             ]
-            a.tools.write_text(json.dumps(tools, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+            a.tools.write_text(json.dumps(tools, indent=1, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
     return 0
 
 

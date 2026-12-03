@@ -102,7 +102,7 @@ def read_dotenv(path: Path) -> dict[str, str]:
     """KEY=VALUE lines of a .env file (`export ` and quotes allowed, # comments); {} when there is none."""
     out: dict[str, str] = {}
     try:
-        text = path.read_text()
+        text = path.read_text(encoding="utf-8")
     except OSError:
         return out
     for ln in text.splitlines():
@@ -122,7 +122,7 @@ def codex_token(path: Path) -> str:
     as the account header, so a token for another account than the file's is refused, as are no login and an expired
     token. No refusal names a value, and `from None` keeps the parsed file out of a traceback."""
     try:
-        tokens = json.loads(path.read_text())["tokens"]
+        tokens = json.loads(path.read_text(encoding="utf-8"))["tokens"]
         access, account = tokens["access_token"], tokens["account_id"]
         claims = json.loads(base64.urlsafe_b64decode(access.split(".")[1] + "=="))
         claim, expires = claims[CODEX_ACCOUNT_CLAIM]["chatgpt_account_id"], float(claims["exp"])
@@ -248,7 +248,7 @@ def sha256(path: Path) -> str:
 
 def tool_names(path: Path) -> list[str]:
     """The names in a dumped tools/list."""
-    return [t["name"] for t in json.loads(path.read_text())]
+    return [t["name"] for t in json.loads(path.read_text(encoding="utf-8"))]
 
 
 def served_tools(registry: list[str], env: Mapping[str, str]) -> list[str]:

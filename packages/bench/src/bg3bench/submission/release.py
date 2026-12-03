@@ -104,7 +104,7 @@ def default_path(tag: str | None = None) -> Path:
 
 def errors(doc: Any) -> list[str]:
     """Where `doc` breaks release.v1 ([] = a release file)."""
-    v = jsonschema.Draft202012Validator(json.loads(SCHEMA_PATH.read_text()))
+    v = jsonschema.Draft202012Validator(json.loads(SCHEMA_PATH.read_text(encoding="utf-8")))
     return [f"{'/'.join(map(str, e.absolute_path))}: {e.message}"[:200] for e in v.iter_errors(doc)]
 
 
@@ -279,7 +279,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             raise ReleaseError(f"{a.suite} is not the installed suite {suite.suite_version()}")
         if bad := suite.check():
             raise ReleaseError("; ".join(bad))
-        game_pins = common_pins([json.loads(p.read_text()) for p in a.pins_from])
+        game_pins = common_pins([json.loads(p.read_text(encoding="utf-8")) for p in a.pins_from])
         game_pins |= {k: getattr(a, k) for k in PIN_KEYS if getattr(a, k)}
         if not (code := harness_pins.code_digest(a.repo)):
             raise ReleaseError(f"no code digest: {a.repo} is not a git checkout")

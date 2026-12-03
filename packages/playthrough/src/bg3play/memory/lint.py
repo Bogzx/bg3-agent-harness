@@ -72,7 +72,7 @@ def check_structure(mem: Path, r: Report) -> None:
     mk = mem / "markers.json"
     if mk.is_file():
         try:
-            data = json.loads(mk.read_text())
+            data = json.loads(mk.read_text(encoding="utf-8"))
             # The MCP server (place_marker) writes a bare list; an object with "markers" is accepted too.
             markers = data if is_list(data) else (data.get("markers") if is_obj(data) else None)
             if not is_list(markers):
@@ -90,7 +90,7 @@ def check_budgets(mem: Path, r: Report) -> None:
         p = mem / name
         if not p.is_file():
             continue
-        lines = memlib.content_lines(p.read_text())
+        lines = memlib.content_lines(p.read_text(encoding="utf-8"))
         if len(lines) > max_lines:
             r.error(
                 "budget",
@@ -107,13 +107,13 @@ def check_budgets(mem: Path, r: Report) -> None:
     chapters = mem / "chapters"
     if chapters.is_dir():
         for f in sorted(chapters.glob("*.md")):
-            n = len(memlib.content_lines(f.read_text()))
+            n = len(memlib.content_lines(f.read_text(encoding="utf-8")))
             if n > memlib.CHAPTER_MAX_LINES:
                 r.error("budget", f"chapters/{f.name}: {n} content lines > {memlib.CHAPTER_MAX_LINES}")
     sessions = mem / "sessions"
     if sessions.is_dir():
         for f in sorted(sessions.glob("S*.md")):
-            n = len(memlib.content_lines(f.read_text()))
+            n = len(memlib.content_lines(f.read_text(encoding="utf-8")))
             if n > memlib.SESSION_LOG_MAX_LINES:
                 r.warn(
                     "budget",
@@ -148,7 +148,7 @@ def check_provenance(mem: Path, r: Report) -> None:
         p = mem / name
         if not p.is_file():
             continue
-        text = p.read_text()
+        text = p.read_text(encoding="utf-8")
         missing = untagged_bullets(text)
         for lineno, body in missing[:15]:
             short = body if len(body) <= 70 else body[:67] + "..."
@@ -163,7 +163,7 @@ def handoff_session(mem: Path) -> int | None:
     p = mem / "HANDOFF.md"
     if not p.is_file():
         return None
-    m = memlib.HANDOFF_RE.search(p.read_text())
+    m = memlib.HANDOFF_RE.search(p.read_text(encoding="utf-8"))
     return int(m.group(1)) if m else None
 
 
@@ -171,7 +171,7 @@ def check_handoff(mem: Path, r: Report, phase: str, current: int | None) -> None
     p = mem / "HANDOFF.md"
     if not p.is_file():
         return
-    text = memlib.strip_comments(p.read_text())
+    text = memlib.strip_comments(p.read_text(encoding="utf-8"))
     hs = handoff_session(mem)
     if hs is None:
         r.error("handoff", 'HANDOFF.md must start with a heading like "# Handoff S042 → S043"')
@@ -274,7 +274,7 @@ def check_hypotheses(mem: Path, r: Report, current: int | None) -> None:
     p = mem / "hypotheses.md"
     if current is None or not p.is_file():
         return
-    for m in memlib.OPEN_HYPOTHESIS_RE.finditer(memlib.strip_comments(p.read_text())):
+    for m in memlib.OPEN_HYPOTHESIS_RE.finditer(memlib.strip_comments(p.read_text(encoding="utf-8"))):
         age = current - int(m.group(2))
         if age > HYPOTHESIS_MAX_AGE:
             r.warn(
@@ -314,7 +314,7 @@ def check_lessons(mem: Path, r: Report) -> None:
     p = mem / "lessons.md"
     if not p.is_file():
         return
-    for ln in memlib.content_lines(p.read_text()):
+    for ln in memlib.content_lines(p.read_text(encoding="utf-8")):
         if memlib.BULLET_RE.match(ln) and not LESSON_RE.match(ln):
             r.error(
                 "lessons",
@@ -358,7 +358,7 @@ def check_character(mem: Path, r: Report) -> None:
                 f"{CHARACTER_FILE} was deleted; it is who you play: restore it (the operator can restore it from git)",
             )
         return
-    text = memlib.strip_comments(p.read_text())
+    text = memlib.strip_comments(p.read_text(encoding="utf-8"))
     for key in CHARACTER_HEADER:
         m = re.search(rf"^{key}:[ \t]*(\S.*)?$", text, re.MULTILINE)
         if not m or not m.group(1) or m.group(1).startswith("("):
@@ -420,7 +420,11 @@ def check_staleness(mem: Path, r: Report, phase: str, current: int | None) -> No
             r.warn("stale", msg + ".")
     p = mem / "PLAYTHROUGH.md"
     if p.is_file():
-        m = re.search(r"^## Party\n(.*?)(?=^## |\Z)", memlib.strip_comments(p.read_text()), re.MULTILINE | re.DOTALL)
+        m = re.search(
+            r"^## Party\n(.*?)(?=^## |\Z)",
+            memlib.strip_comments(p.read_text(encoding="utf-8")),
+            re.MULTILINE | re.DOTALL,
+        )
         if m and LEVEL_COPY_RE.search(m.group(1)):
             r.warn(
                 "copy",
