@@ -410,6 +410,18 @@ function A.cast_missed(job)
     return any
 end
 
+-- A cast's hits (AttackedBy) and statuses into its done result res: a finished cast's, and one the game Canceled after
+-- its hit landed (H10). Returns res.
+function A.hits_into(res, job)
+    if #job.hits > 0 then
+        local total = 0
+        for _, h in ipairs(job.hits) do total = total + (h.amount or 0) end
+        res.damage, res.total_damage = job.hits, total
+    end
+    if #job.statuses > 0 then res.statuses = job.statuses end
+    return res
+end
+
 -- countered-read part 1 (live.md, 2 of 2): countered on a prompt, the cast's CastSpellFailed comes after its job has
 -- ended, about +4.9 s from the answer, and its outcome reads Countered at that moment only: nil before and after. A
 -- decline has no such failed. From here the entry goes as hold_countered's does: its audit waits for the game's charge.
