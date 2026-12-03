@@ -40,8 +40,9 @@ class FakeBg3le:
     def __init__(self, server_tick_s: float = 0.030, client_tick_s: float = 0.016, max_conns: int = 0,
                  status_lines: int = 0, leak_failed_replay: bool = False, protocol: int = 4):
         self.server_tick_s, self.client_tick_s, self.max_conns = server_tick_s, client_tick_s, max_conns
-        # 4 = bg3le (answers 4 to any version); 5 = bg3se's handshake: answers 5, then drops a client that asked for
-        # another version (with max_conns=1 for its one client at a time)
+        # 4 = bg3le (answers 4 to any version), a thread per client. 5 = bg3se: answers 5, then drops a client that
+        # asked for another version, and serves one client at a time (DebugInterface.cpp SocketInterface::Run: accept,
+        # that client's message loop until it leaves, then the next accept); the others wait in the listen backlog.
         self.protocol = protocol
         self.handshakes: list[int] = []  # the version each client asked for
         # bg3le replays its recent status lines (DebugOutput) to every new client before reading anything;
@@ -152,7 +153,10 @@ class FakeBg3le:
                 fd.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
             except OSError:
                 pass  # the peer already hung up (a port probe): the client thread sees it
-            threading.Thread(target=self._client, args=(fd,), daemon=True).start()
+            if self.protocol == 5:
+                self._client(fd)
+            else:
+                threading.Thread(target=self._client, args=(fd,), daemon=True).start()
 
     @staticmethod
     def _recv(fd, n):
