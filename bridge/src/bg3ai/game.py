@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from . import busywait, jobpush, rpc_record, sideview
-from .luadebug import LuaDebugClient, LuaDebugError
+from .luadebug import BG3SE_PROTOCOL_VERSION, LuaDebugClient, LuaDebugError
 
 RPC_EXPR = "return Mods.BG3AI.BG3AI.rpc([{eq}[{payload}]{eq}])"
 
@@ -74,6 +74,9 @@ def client_held() -> str:
 
 
 POOL_MAX = 4  # the default pool; the server passes settings.rpc_conns ($BG3AI_RPC_CONNS)
+# bg3se (protocol 5) serves one debugger client at a time (DebugInterface.cpp SocketInterface::Run: accept, then that
+# client's message loop until it leaves) and prints no job marks to a second listener: one connection, polling.
+BG3SE_POOL = 1
 RECORD = rpc_record.from_env()  # BG3AI_RPC_RECORD=<file>: every eval and its answer as a fixture line
 # After a refused connect the pool stays at the connections that worked for this long, then tries to grow again
 # (a load or the game's boot refuses connections for a while; bg3se takes one for good and refuses again).
@@ -88,18 +91,21 @@ class Game:
     lock made each read wait for whatever another thread had in flight (a queue worker's job.poll, a
     wait_for poll), so S009's reads took ~155 ms with a queue running vs ~60 ms without. Each eval now
     takes an idle connection (opening one up to pool_max), so concurrent RPCs run in the same tick.
-    pool_max=1 (BG3AI_RPC_CONNS=1) brings back the single serialised connection (bg3se under Proton may want that).
+    pool_max=1 (BG3AI_RPC_CONNS=1) brings back the single serialised connection.
     job_push: wait on the mod's job-finished prints (jobpush.py; BG3AI_JOB_PUSH=0 polls instead).
+    Either one None (the default): set by the first handshake. bg3le (protocol 4) gets POOL_MAX connections and
+    push; bg3se (protocol 5) gets BG3SE_POOL and polling. Until that handshake: POOL_MAX and push.
     """
 
     def __init__(self, host: str = "127.0.0.1", port: int = 9998, pool_max: int | None = None,
-                 job_push: bool = True, side: str | None = None):
+                 job_push: bool | None = None, side: str | None = None):
         self.host = host
         # The team this server plays in a two-team match (settings.side, $BG3AI_SIDE): sent with every op (envelope).
         self.side = side
         self._team: set[str] | None = None  # its characters' names, read once per match (_team_names)
         self.port = port
         self.pool_max = self.pool_cap = pool_max or POOL_MAX
+        self._by_protocol = {"pool": pool_max is None, "push": job_push is None}  # still to be set by a handshake
         self._shrunk_at: float | None = None  # when a refused connect lowered pool_max below pool_cap
         self.now = time.monotonic  # the pool's clock (tests pass a fake one)
         self._idle: list[LuaDebugClient] = []
@@ -127,18 +133,29 @@ class Game:
         self._tl = threading.local()
         # Optional metrics.Recorder: gets every RPC's and job's wall-clock interval (set by the MCP server).
         self.metrics = None
-        self.job_push = job_push
+        self.job_push = True if job_push is None else job_push
 
     # ---- connection pool ----
 
     def _new_client(self) -> LuaDebugClient:
         client = LuaDebugClient(self.host, self.port, connect_timeout=3.0)
         try:
-            client.connect()
+            version = client.connect()
         except BaseException:
             client.close()
             raise
+        self._fit_protocol(version)
         return client
+
+    def _fit_protocol(self, version: int) -> None:
+        """The defaults left to the handshake (pool_max / job_push None): bg3se's one client and no push."""
+        with self._cond:
+            if self._by_protocol["pool"] and version >= BG3SE_PROTOCOL_VERSION:
+                self.pool_max = self.pool_cap = BG3SE_POOL
+                self._shrunk_at = None
+            if self._by_protocol["push"] and version >= BG3SE_PROTOCOL_VERSION:
+                self.job_push = False
+            self._by_protocol = {"pool": False, "push": False}
 
     def _acquire(self) -> LuaDebugClient:
         while True:
@@ -171,6 +188,14 @@ class Game:
             with self._cond:
                 self._gen_of[id(c)] = gen
             return c
+
+    def handshake(self) -> None:
+        """Connect once when the pool is still left to the game's protocol, so pool_cap says what the game serves
+        (bg3se: one client). The connection stays in the pool. Raises NotReady when the game doesn't answer."""
+        with self._cond:
+            undecided = self._by_protocol["pool"]
+        if undecided:
+            self._release(self._acquire())
 
     @property
     def open_connections(self) -> int:

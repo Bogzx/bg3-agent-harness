@@ -17,7 +17,6 @@ from typing import Any
 from mcp.server.mcpserver import MCPServer
 
 from . import memtools, metrics, skipper
-from .game import Game
 from .tools import core, reporting, session
 
 mcp = core.mcp  # the server every tools/ module registers its tools on (tools/__init__.py has the order)
@@ -136,7 +135,7 @@ def main(argv: list[str] | None = None) -> None:
             target=metrics.sampler_loop,
             args=(
                 core.METRICS,
-                Game(port=core.game.port, pool_max=core.game.pool_cap, side=core.game.side),
+                core.reader_connection(),
                 stop,
                 sample_s,
             ),

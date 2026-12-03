@@ -49,8 +49,12 @@ class Settings:
     progress_path: str  # $BG3AI_PROGRESS_PATH, else next to a $BG3AI_METRICS_PATH Sxxx.metrics.jsonl, else ""
     hold_path: str  # $BG3AI_FIGHT_HOLD_PATH: the fight hold the runner reads, "" = none
     port: int  # $BG3LE_DEBUG_PORT
-    rpc_conns: int  # $BG3AI_RPC_CONNS: LuaDebug connections in the pool (1 = one serialised connection)
-    job_push: bool  # $BG3AI_JOB_PUSH != "0": wait on the mod's job-finished prints (jobpush.py)
+    # $BG3AI_RPC_CONNS: LuaDebug connections in the pool (1 = one serialised connection); None (unset): by the game's
+    # protocol (Game: bg3le 4, bg3se 1)
+    rpc_conns: int | None
+    # $BG3AI_JOB_PUSH: "0" polls, anything else waits on the mod's job-finished prints (jobpush.py); None (unset): by
+    # the game's protocol (Game: bg3le push, bg3se polling)
+    job_push: bool | None
     saves: SaveIdentity
     # $BG3AI_SIDE "A"|"B": the team this server plays in a two-team match; every RPC carries it (Game.side).
     side: str | None = None
@@ -84,8 +88,8 @@ def from_env(env: Mapping[str, str], repo: Path = REPO, home: Path | None = None
         or (re.sub(r"\.metrics\.jsonl$", ".progress.jsonl", metrics) if metrics.endswith(".metrics.jsonl") else ""),
         hold_path=env.get("BG3AI_FIGHT_HOLD_PATH", ""),
         port=int(env.get("BG3LE_DEBUG_PORT") or 9998),
-        rpc_conns=max(1, int(env.get("BG3AI_RPC_CONNS") or 4)),
-        job_push=env.get("BG3AI_JOB_PUSH", "1") != "0",
+        rpc_conns=max(1, int(env["BG3AI_RPC_CONNS"])) if env.get("BG3AI_RPC_CONNS") else None,
+        job_push=env["BG3AI_JOB_PUSH"] != "0" if env.get("BG3AI_JOB_PUSH") else None,
         saves=save_identity(env),
         side=side(env),
         operator_dir=Path(env["BG3AI_OPERATOR_DIR"]) if env.get("BG3AI_OPERATOR_DIR") else None,
