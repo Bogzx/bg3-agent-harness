@@ -463,7 +463,10 @@ def cmd_status(a) -> int:
     alive_pid = st.get("runner_pid")
     if alive_pid:
         try:
-            os.kill(alive_pid, 0)
+            if hostos.WINDOWS:  # os.kill(pid, 0) there is CTRL_C_EVENT: a Ctrl-C to every process on the console
+                alive_pid = alive_pid if hostos.process_alive(alive_pid) else None
+            else:
+                os.kill(alive_pid, 0)
         except OSError:
             alive_pid = None
     up = game.port_open()
