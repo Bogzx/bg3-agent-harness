@@ -37,6 +37,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -60,7 +61,8 @@ def _run(cmd: list[str], timeout: float = 20) -> tuple[int, str]:
     try:
         p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, check=False)
     except (OSError, subprocess.SubprocessError) as e:
-        return 127, str(e)
+        msg = str(e)  # Linux names the missing program; Windows' "[WinError 2] ..." doesn't
+        return 127, msg if cmd[0] in msg else f"{cmd[0]}: {msg}"
     return p.returncode, (p.stdout or p.stderr).strip()
 
 
@@ -76,6 +78,7 @@ class Ctx:
     run: Callable[[list[str]], tuple[int, str]] = _run  # (cmd) -> (returncode, output)
     which: Callable[[str], str | None] = shutil.which
     meminfo: Path = Path("/proc/meminfo")
+    platform: str = field(default_factory=lambda: sys.platform)  # "win32": the Linux-only checks are left out
 
 
 def read_vdf(ctx: Ctx, path: Path) -> dict:
@@ -429,9 +432,14 @@ def check_vram(ctx: Ctx) -> list[tuple[str, str, str]]:
     return [(PASS, "vram", f"{name}: {total} MiB{note}, {free} MiB free now")]
 
 
+# Linux-only checks, left out on Windows: the native build + sniper, pgrep, bg3le, the loose mod for BG3LE_MOD_PATH and
+# /proc/meminfo (bg3harness.doctor_windows checks the game, bg3se and the mod pak there instead)
+LINUX_ONLY = ("native", "steam_running", "bg3le", "mod", "ram")
+
+
 def preflight(ctx: Ctx, series: str | None = None) -> list[tuple[str, str, str]]:
     out = []
-    for check in (
+    checks: list[Callable[[Ctx], list[tuple[str, str, str]]]] = [
         check_install,
         check_native,
         lambda c: check_build(c, series),
@@ -443,7 +451,10 @@ def preflight(ctx: Ctx, series: str | None = None) -> list[tuple[str, str, str]]
         check_docker,
         check_ram,
         check_vram,
-    ):
+    ]
+    if ctx.platform == "win32":
+        checks = [c for c in checks if getattr(c, "__name__", "").removeprefix("check_") not in LINUX_ONLY]
+    for check in checks:
         try:
             out += check(ctx)
         except Exception as e:  # noqa: BLE001  (one broken check must not hide the others)

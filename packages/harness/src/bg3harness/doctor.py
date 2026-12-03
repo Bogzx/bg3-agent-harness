@@ -16,10 +16,13 @@ this adds what a first install misses:
   shim       the SDL input shim build/bg3sdl/libbg3sdl.so ($BG3AI_INPUT_LIB): the agent's clicks and keys
   display    DISPLAY / XAUTHORITY the game can open a window with, as the launcher fills them (bg3harness.display_env)
   ffmpeg     ffmpeg with libx264 (the evidence video), and the bench recording's encoder encoding a test frame
-             ($BG3AI_BENCH_RECORD_ENCODER, else ~/.config/bg3ai/record-encoder; with neither, the first of h264_nvenc
-             and libx264 that encodes is written there)
+             ($BG3AI_BENCH_RECORD_ENCODER, else ~/.config/bg3ai/record-encoder; with neither, the first of h264_nvenc,
+             h264_amf and libx264 that encodes is written there); the h264 encoders ffmpeg lists; on Windows, whether
+             it has the ddagrab screen grab the recorder uses
   disk       free space for the runtime dir: recordings take 1-2 GB per hour
   uv/python  uv on PATH and a Python >= 3.14 it can use (the packages require it)
+  windows    on Windows only, instead of screenshot/shim/display: bg3harness.doctor_windows (bg3.exe + build,
+             bg3se + pin + debugger, mod pak + modsettings, desktop session, a capture of the game)
   node/pi    Node.js >= 22.19 and tools/pi's pinned pi (only for the non-Claude clients: WARN, never FAIL)
 and, only with --claude-probe (it spends about $0.005 and needs a logged-in claude):
   claude-probe  the real play command (clients.ClaudeClient, same flags and --settings) with haiku in play/, asked
@@ -58,7 +61,7 @@ NODE = ".".join(map(str, MIN_NODE))
 DISK_WARN_GB, DISK_FAIL_GB = 20, 5
 LAYER = "VkLayer_MESA_screenshot.json"
 RECORD_ENCODER_ENV = hrec.ENCODER_ENV  # bg3harness.runner.run_host reads the same variable
-RECORD_PROBE = ("h264_nvenc", "libx264")  # the encoder check_record writes when none is set: the GPU's first
+RECORD_PROBE = ("h264_nvenc", "h264_amf", "libx264")  # the encoder check_record writes when none is set: a GPU's first
 PROBE = "claude-probe"
 PROBE_MODEL = "haiku"
 PROBE_TOOL = "session_clock"  # answers without the game (runs.GAME_FREE)
@@ -217,15 +220,26 @@ def check_ffmpeg(ctx: Ctx) -> list[Check]:
                       "apt install ffmpeg")]  # fmt: skip
     rc, out = ctx.run([ffmpeg, "-hide_banner", "-encoders"])
     encoders: set[str] = set(re.findall(r"^\s*V\S*\s+(\S+)", out, re.M)) if rc == 0 else set()
+    h264 = ", ".join(sorted(e for e in encoders if "264" in e)) or "none"
     checks = [
-        Check("ffmpeg", PASS, f"{ffmpeg} with libx264 (the evidence video's default encoder)")
+        Check("ffmpeg", PASS, f"{ffmpeg} with libx264 (the evidence video's default encoder); h264 encoders: {h264}")
         if "libx264" in encoders
         else Check(
             "ffmpeg", FAIL, f"{ffmpeg} has no libx264 encoder", "install a full ffmpeg build (apt install ffmpeg)"
         )
     ]
     checks.append(check_record(ctx, ffmpeg, encoders))
+    if hostos.WINDOWS:
+        checks.append(check_grab(ctx, ffmpeg))
     return checks
+
+
+def check_grab(ctx: Ctx, ffmpeg: str) -> Check:
+    """Windows: ffmpeg has the screen grab the recorder uses (ddagrab, a filter since ffmpeg 6.1)."""
+    rc, out = ctx.run([ffmpeg, "-hide_banner", "-filters"])
+    if rc == 0 and re.search(r"\bddagrab\b", out):
+        return Check("grab", PASS, "ffmpeg has ddagrab (the bench recording's screen grab)")
+    return Check("grab", FAIL, "ffmpeg lists no ddagrab", "install an ffmpeg 6.1+ full build (gyan.dev or BtbN)")
 
 
 def check_record(ctx: Ctx, ffmpeg: str, encoders: set[str]) -> Check:
@@ -249,13 +263,13 @@ def check_record(ctx: Ctx, ffmpeg: str, encoders: set[str]) -> Check:
                     return Check("record", FAIL, detail, f"set {RECORD_ENCODER_ENV}={encoder}, or make it writable")
                 return Check("record", PASS, f"{encoder} encodes a test frame: wrote it to {where} (bench recordings)")
             tried.append(f"{encoder}: {_last_line(out, rc)}")
-        fix = "install the NVIDIA driver with NVENC, or an ffmpeg with libx264 (apt install ffmpeg)"
+        fix = "install the GPU driver (NVENC / AMF), or an ffmpeg with libx264 (apt install ffmpeg)"
         return Check("record", FAIL, f"no recording encoder encodes here ({'; '.join(tried)})", fix)
     rc, out = encode(encoder)
     if rc == 0:
         return Check("record", PASS, f"the bench recording's encoder {encoder} ({where}) encodes a test frame")
     fix = (
-        f"set {RECORD_ENCODER_ENV} to an encoder that works here (h264_nvenc or libx264)"
+        f"set {RECORD_ENCODER_ENV} to an encoder that works here (h264_nvenc, h264_amf or libx264)"
         if where == RECORD_ENCODER_ENV
         else f"delete {where} and rerun the doctor (it writes the encoder that works), or write one there"
     )
@@ -453,16 +467,27 @@ def judge_probe(client: clients.ClaudeClient, out: str, err: str, rc: int, secs:
     return Check(PROBE, PASS, f"claude {PROBE_MODEL} in play/ called {PROBE_TOOL}: {shown!r} ({cost}, {secs:.0f} s)")
 
 
+def _windows_checks(ctx: Ctx) -> list[Check]:
+    from bg3harness.doctor_windows import windows_checks
+
+    return windows_checks(ctx)
+
+
 def doctor(ctx: Ctx | None = None, claude_probe: bool = False) -> list[Check]:
     """Every check, in order; a check that crashes is a FAIL of its own, never an abort. claude_probe adds
     check_claude_probe (it spends money: the CLI's --claude-probe only)."""
     ctx = ctx or default_ctx()
     out: list[Check] = []
-    steps: list[tuple[str, Callable[[Ctx], Check | list[Check]]]] = [
-        ("preflight", from_preflight),
+    native: list[tuple[str, Callable[[Ctx], Check | list[Check]]]] = [
         ("screenshot", check_screenshot),
         ("shim", check_shim),
         ("display", check_display),
+    ]
+    if ctx.platform == "win32":  # no Mesa layer, shim or X display there: bg3harness.doctor_windows instead
+        native = [("windows", _windows_checks)]
+    steps: list[tuple[str, Callable[[Ctx], Check | list[Check]]]] = [
+        ("preflight", from_preflight),
+        *native,
         ("ffmpeg", check_ffmpeg),
         ("disk", check_disk),
         ("uv", check_python),

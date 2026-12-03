@@ -5,5 +5,4 @@ bridge/src/bg3ai/input.py  # abstract AF_UNIX socket to the bg3sdl input shim: W
 bridge/src/bg3ai/screen.py  # abstract AF_UNIX socket to the Mesa screenshot layer: Windows needs WGC/DXGI capture
 packages/harness/src/bg3harness/display_env.py  # X11/Xwayland discovery: Linux-only by design
 packages/harness/src/bg3harness/ramwatch.py  # /proc RAM watchdog and kills: not ported (Job Objects)
-packages/harness/src/bg3harness/recorder.py  # game_running reads /proc with os.getuid: the Windows recorder is not ported
 packages/harness/src/bg3harness/sandbox.py  # docker + nft container sandbox: Linux-only for now

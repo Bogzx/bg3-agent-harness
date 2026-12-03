@@ -10,6 +10,7 @@ import json
 import os
 import signal
 import sys
+import unittest
 from contextlib import redirect_stdout, suppress
 from pathlib import Path
 from typing import NamedTuple
@@ -36,6 +37,7 @@ class DoctorFixture(Fixture):
         self.cmds.update({"uv": (0, "uv 0.12.6"), "node": (0, "v24.20.0")})
         self.encoders = (0, ENCODERS)
         self.encode: dict[str, tuple[int, str]] = {"h264_nvenc": (0, ""), "libx264": (0, "")}
+        self.grabs = (0, " ... ddagrab           |->V       Grab Windows Desktop images (Desktop Duplication)\n")
         self.python = (0, "/home/someone/.local/share/uv/python/cpython-3.14.0/bin/python3.14")
         self.free_gb = 100.0
         self.layers = self.tmp / "layers"
@@ -62,6 +64,8 @@ class DoctorFixture(Fixture):
         def run(cmd: list[str]) -> tuple[int, str]:
             name = Path(cmd[0]).name
             if name == "ffmpeg":
+                if "-filters" in cmd or "-devices" in cmd:
+                    return self.grabs
                 return self.encoders if "-encoders" in cmd else self.encode[cmd[cmd.index("-c:v") + 1]]
             if name == "uv" and cmd[1:2] == ["python"]:
                 return self.python
@@ -76,6 +80,7 @@ class DoctorFixture(Fixture):
             run=run,
             which=base.which,
             meminfo=base.meminfo,
+            platform=base.platform,
             disk_usage=lambda p: Usage(0, 0, int(self.free_gb * 1e9)),
             xwayland=lambda: self.ps,
             x11_dir=str(self.x11),
@@ -86,7 +91,12 @@ class DoctorFixture(Fixture):
         return {c.name: c for c in doctor.doctor(self.dctx(**env))}
 
 
+# the Linux doctor's display check reads the uid (os.getuid); the Windows doctor: test_doctor_windows
+LINUX_DISPLAY = unittest.skipIf(sys.platform == "win32", "the Linux doctor's display check (os.getuid)")
+
+
 class TestDoctor(DoctorFixture):
+    @LINUX_DISPLAY
     def test_a_ready_machine(self):
         checks = doctor.doctor(self.dctx())
         got = {c.name: c.status for c in checks}
@@ -126,11 +136,13 @@ class TestDoctor(DoctorFixture):
         c = self.checks(BG3AI_BG3LE_PREBUILT_URL="https://example.invalid/p.tar.gz")["shim"]
         self.assertIn("bg3le_prebuilt.py fetch (the prebuilt carries the shim)", c.fix)
 
+    @LINUX_DISPLAY
     def test_display_from_the_desktop_xwayland(self):
         c = self.checks()["display"]
         self.assertEqual(c.status, PASS, c.detail)
         self.assertIn(f"XAUTHORITY={self.xauth}", c.detail)
 
+    @LINUX_DISPLAY
     def test_no_display(self):
         self.ps = ""
         c = self.checks(DISPLAY=":1", XAUTHORITY=str(self.tmp / "gone"))["display"]
@@ -185,8 +197,26 @@ class TestDoctor(DoctorFixture):
         self.encode.update({"h264_nvenc": (1, "no libcuda"), "libx264": (1, "broken x264")})
         c = self.checks()["record"]
         self.assertEqual(c.status, FAIL)
-        self.assertIn("h264_nvenc: no libcuda; libx264: broken x264", c.detail)
+        tried = "h264_nvenc: no libcuda; h264_amf: ffmpeg lists no h264_amf encoder; libx264: broken x264"
+        self.assertIn(tried, c.detail)
         self.assertFalse(self.setting().exists())
+
+    def test_an_amd_machine_records_with_amf(self):
+        self.encoders = (0, ENCODERS + " V....D h264_amf             AMD AMF H.264 Encoder\n")
+        self.encode.update({"h264_nvenc": (1, "[h264_nvenc] Cannot load nvEncodeAPI64.dll"), "h264_amf": (0, "")})
+        checks = self.checks()
+        self.assertEqual(checks["record"].status, PASS)
+        self.assertEqual(self.setting().read_text(), "h264_amf\n")
+        self.assertIn("h264 encoders: h264_amf, h264_nvenc, libx264", checks["ffmpeg"].detail)
+
+    def test_windows_checks_the_screen_grab(self):
+        self.assertNotIn("grab", self.checks())  # Linux records with x11grab
+        with mock.patch.object(doctor.hostos, "WINDOWS", True):
+            self.assertEqual(self.checks()["grab"].status, PASS)
+            self.grabs = (0, " ... gdigrab\n")
+            c = self.checks()["grab"]
+            self.assertEqual((c.status, c.detail), (FAIL, "ffmpeg lists no ddagrab"))
+            self.assertEqual(self.checks(BG3AI_RECORD_GRAB="gdigrab")["grab"].status, FAIL)  # no GDI grab switch
 
     def test_the_encoder_variable_is_the_bench_hosts(self):
         from bg3harness.runner import run_host
@@ -259,6 +289,7 @@ class TestDoctor(DoctorFixture):
         self.assertIn("boom", crashed[0].detail)
         self.assertIn("pi", [c.name for c in checks])  # later checks still ran
 
+    @LINUX_DISPLAY
     def test_main_json_and_exit(self):
         out = io.StringIO()
         with redirect_stdout(out):
@@ -360,6 +391,7 @@ sys.exit(3 if case == "bad-rc" else 0)
 """
 
 
+@unittest.skipIf(sys.platform == "win32", "the fake claude is a /bin/sh script")
 class TestClaudeProbe(DoctorFixture):
     def setUp(self):
         super().setUp()

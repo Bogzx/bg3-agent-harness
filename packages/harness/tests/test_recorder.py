@@ -2,6 +2,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -30,8 +31,8 @@ def test_args_window_capture_nvenc(tmp_path: Path):
     assert "scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720" in s and "fps=15," in s
     assert "-c:v h264_nvenc -preset p4" in s and "-g 30" in s
     assert "-segment_time 600 -reset_timestamps 1 -segment_format mp4" in s
-    assert f"-segment_list {tmp_path}/rec-100.csv -segment_list_type csv" in s
-    assert f"{tmp_path}/rec-100-%04d.mp4" in a
+    assert f"-segment_list {tmp_path / 'rec-100.csv'} -segment_list_type csv" in s
+    assert f"{tmp_path / 'rec-100-%04d.mp4'}" in a
     assert a[-6:] == ["-c:v", "mjpeg", "-q:v", "7", "-f", "mpjpeg", "pipe:1"][-6:]
     assert "split=2[rec][lv0];[lv0]fps=3,scale=640:-2[lv]" in s
 
@@ -44,6 +45,148 @@ def test_args_full_display_x264_no_live(tmp_path: Path):
     assert "-window_id" not in a and "-i :0" in s and "-framerate 10" in s
     assert "-c:v libx264 -preset ultrafast" in s and "-segment_time 60" in s
     assert "mpjpeg" not in a and "split" not in s
+
+
+def test_args_windows_ddagrab_amf(tmp_path: Path):
+    a = recorder.ffmpeg_args(RecordSpec(tmp_path, encoder="h264_amf", live=False), Capture("1:2", grab="ddagrab"), "p")
+    s = " ".join(a)
+    # the game window's adapter's D3D11 device, ddagrab as the graph's source on it (no lavfi input)
+    assert "-init_hw_device d3d11va=dda:1 -filter_hw_device dda -filter_complex " in s and "x11grab" not in s
+    assert "ddagrab=output_idx=2:framerate=15:draw_mouse=0,hwdownload,format=bgra,fps=15,scale=1280:720" in s
+    assert "-i " not in s and "[0:v]" not in s
+    assert "-nostdin" not in a  # stop() sends "q" on stdin
+    assert "-c:v h264_amf -quality speed -rc cqp -qp_i 28 -qp_p 28" in s
+
+
+def test_args_linux_keep_nostdin_and_the_input_label(tmp_path: Path):
+    a = recorder.ffmpeg_args(RecordSpec(tmp_path, live=False), Capture(":1", "0x5"), "p")
+    assert a[:6] == ["ffmpeg", "-hide_banner", "-loglevel", "warning", "-nostdin", "-y"]
+    assert a[a.index("-filter_complex") + 1].startswith("[0:v]fps=15,")
+
+
+def test_windows_probe_follows_the_game_windows_output(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    running, at, asked = [False], [None], []
+
+    def locate() -> tuple[int, int] | None:
+        asked.append(1)
+        return at[0]
+
+    probe = recorder.windows_probe(lambda: running[0], locate)
+    assert probe() is None and not asked  # no game: no window lookup
+    running[0] = True
+    assert probe() is None  # the game runs, its window isn't up (or is minimized)
+    at[0] = (0, 1)  # live 2026-12-03: the game on the middle monitor, which is DXGI output 1, not 0
+    assert probe() == Capture("0:1", grab="ddagrab")
+    at[0] = (1, 0)
+    assert probe() == Capture("1:0", grab="ddagrab")  # moved: Recorder.poll restarts on "capture changed"
+    monkeypatch.setattr(recorder.hostos, "WINDOWS", True)
+    monkeypatch.setattr(recorder.hostos, "windows_processes", lambda: [(5120, 5003)])
+    assert recorder.game_running()
+    monkeypatch.setattr(recorder.hostos, "windows_processes", lambda: [])
+    assert not recorder.game_running()
+
+
+def test_windows_run_recording_locates_through_screen_win(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    from bg3ai import screen_win
+
+    seen: list[Path | None] = []
+
+    def locator(runtime: Path | None = None):
+        seen.append(runtime)
+        return lambda: (1, 2)
+
+    monkeypatch.setattr(screen_win, "output_locator", locator)
+    monkeypatch.setattr(recorder.hostos, "WINDOWS", True)
+    monkeypatch.setattr(recorder.hostos, "windows_processes", lambda: [(5120, 5003)])
+    rr = recorder.run_recording(tmp_path / "rec", {}, tmp_path / "runtime", encoder="libx264")
+    assert rr.rec.probe() == Capture("1:2", grab="ddagrab") and seen == [tmp_path / "runtime"]
+    # ddagrab only: gdigrab of BG3's Vulkan window is black (live 2026-12-03), so there is no switch to it
+    rr = recorder.run_recording(tmp_path / "rec", {"BG3AI_RECORD_GRAB": "gdigrab"}, tmp_path / "rt", encoder="libx264")
+    assert rr.rec.probe() == Capture("1:2", grab="ddagrab")
+    monkeypatch.setattr(recorder.hostos, "windows_processes", lambda: [])
+    assert rr.rec.probe() is None
+
+
+class PipeProc:
+    """A Windows ffmpeg as spawn_ffmpeg starts it there: stdin is a pipe."""
+
+    def __init__(self, exits_on_q: bool = True):
+        self.stdin, self.stdout, self.code, self.exits_on_q = self, None, None, exits_on_q
+        self.got, self.closed, self.signals = b"", False, []
+
+    def write(self, b: bytes) -> int:
+        self.got += b
+        if b == b"q" and self.exits_on_q:
+            self.code = 0
+        return len(b)
+
+    def flush(self) -> None: ...
+
+    def close(self) -> None:
+        self.closed = True
+
+    def poll(self) -> int | None:
+        return self.code
+
+    def terminate(self) -> None:
+        self.signals.append("terminate")
+
+    def kill(self) -> None:
+        self.signals.append("kill")
+        self.code = 1
+
+    def wait(self, timeout: float | None = None) -> int:
+        if self.code is None:
+            raise subprocess.TimeoutExpired("ffmpeg", timeout or 0)
+        return self.code
+
+
+@pytest.mark.parametrize("exits_on_q", [True, False])
+def test_stop_sends_q_on_a_stdin_pipe_not_terminate(tmp_path: Path, exits_on_q: bool):
+    proc = PipeProc(exits_on_q)
+    rec = Recorder(RecordSpec(tmp_path), lambda: Capture("0:0", grab="ddagrab"), Clock(), spawn=lambda _a, _l: proc)
+    rec.poll()
+    assert rec.run is not None
+    rec.stop("run end")
+    # TerminateProcess would cut the open segment's last fragment; a wedged ffmpeg is still killed after the wait
+    assert proc.got == b"q" and proc.closed and rec.run is None
+    assert proc.signals == ([] if exits_on_q else ["kill"])
+
+
+def test_spawn_gives_ffmpeg_a_stdin_pipe_exactly_when_its_args_read_stdin(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    # one condition: a pipe beside -nostdin would make stop()'s "q" go unread and TerminateProcess cut the segment
+    got: list[object] = []
+    monkeypatch.setattr(recorder.subprocess, "Popen", lambda *_a, **kw: got.append(kw["stdin"]))
+    for windows in (False, True):
+        monkeypatch.setattr(recorder.hostos, "WINDOWS", windows)
+        for capture in (Capture(":1"), Capture("0:0", grab="ddagrab")):
+            args = recorder.ffmpeg_args(RecordSpec(tmp_path, live=False, source=("-i", "x")), capture, "p")
+            recorder.spawn_ffmpeg(args, tmp_path / "ffmpeg.log")
+            assert ("-nostdin" in args) == (got[-1] == subprocess.DEVNULL), (windows, capture)
+    assert got == [subprocess.DEVNULL, subprocess.PIPE] * 2
+
+
+@pytest.mark.integration
+@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="needs ffmpeg")
+def test_real_ffmpeg_stops_cleanly_on_q(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    # the Windows path on a real ffmpeg: a stdin pipe, no -nostdin, "q" -> exit 0 with the open segment listed
+    monkeypatch.setattr(recorder.hostos, "WINDOWS", True)
+    out = tmp_path / "video"
+    spec = RecordSpec(out, encoder="libx264", live=False, source=("-re", "-f", "lavfi", "-i", "testsrc=rate=15"))
+    rec = Recorder(spec, probe=lambda: Capture("0:0", grab="ddagrab"), clock=time.time)
+    rec.poll()
+    run = rec.run
+    assert run is not None
+    deadline = time.time() + 30
+    while not any(out.glob(f"{run.prefix}-*.mp4")) and time.time() < deadline:
+        time.sleep(0.1)
+    time.sleep(1.5)
+    rec.stop("run end")
+    assert run.proc.poll() == 0  # SIGTERM would be 255 on Linux; TerminateProcess 1 on Windows
+    listed = recorder.parse_segment_list((out / f"{run.prefix}.csv").read_text())
+    assert [f for f, _s, _e in listed] == [f"{run.prefix}-0000.mp4"]
 
 
 def test_args_source_override_and_bad_encoder(tmp_path: Path):
@@ -133,6 +276,7 @@ def test_game_probe_modes():
     assert recorder.game_probe(":2", "display", running=lambda: True, tree=lambda d: "")() == Capture(":2")
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="the /proc reader (Linux); Windows lists bg3.exe processes")
 def test_game_running(tmp_path: Path):
     (tmp_path / "123").mkdir()
     (tmp_path / "123" / "comm").write_text("bash\n")
@@ -211,6 +355,8 @@ def test_resource_guard_resumes_inside_the_limits_and_watches_the_disk(tmp_path:
 
 @pytest.fixture
 def fake_env(monkeypatch):
+    if sys.platform == "win32":
+        pytest.skip("tests/bin/fake-ffmpeg is a /bin/sh script (the Windows recorder ran live: recbundle)")
     for k in ("FAKE_SEGMENTS", "FAKE_BYTES", "FAKE_EXIT"):
         monkeypatch.delenv(k, raising=False)
     return monkeypatch
@@ -507,9 +653,10 @@ def test_recorder_restarts_in_a_new_format(tmp_path: Path, fake_env):
     rec.stop()
 
 
-def test_a_bench_run_is_recorded_at_the_evidence_videos_game_size(tmp_path: Path):
+def test_a_bench_run_is_recorded_at_the_evidence_videos_game_size(tmp_path: Path, monkeypatch):
     from bg3harness.video import draw
 
+    monkeypatch.setattr(recorder.hostos, "WINDOWS", False)  # the X11 capture (Windows' DXGI probe needs a desktop)
     run = recorder.run_recording(tmp_path, {"DISPLAY": ":9"}, tmp_path, "libx264")
     spec = run.rec.spec
     assert (spec.width, spec.height, spec.live, spec.encoder) == (draw.GAME_W, draw.GAME_H, False, "libx264")
@@ -522,6 +669,7 @@ def test_a_bench_runs_recording_stops_under_1_gb_free(tmp_path: Path, monkeypatc
     seen: list[Path] = []
     monkeypatch.setattr(recorder, "disk_free_mb", lambda p: seen.append(p) or 900)
     monkeypatch.setattr(recorder, "mem_available_mb", lambda text: 8000)  # not this host's RAM
+    monkeypatch.setattr(recorder.hostos, "WINDOWS", False)  # the X11 capture (Windows' DXGI probe needs a desktop)
     run = recorder.run_recording(tmp_path / "rec", {"DISPLAY": ":9"}, tmp_path, "libx264")
     assert run.rec.guard() == "disk: 900 MB free < 1024"
     assert seen == [tmp_path / "rec"]
