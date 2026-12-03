@@ -63,6 +63,7 @@ METRICS = re.compile(r"S\d{3,}(?:-[rc]\d+)?\.metrics\.jsonl")
 CHECKS = ("V01", "V02", "V03", "V04", "V05")
 
 HANG_S = 120.0
+CLOSE_S = 2.0  # a failed message's usage and its error / abort come in one burst (never_run)
 STUCK_MIN_REPEATS = 3
 STUCK_ACTED_S = 10.0
 RETRY_GAP_TRIES = 4.0
@@ -458,9 +459,35 @@ def fault_kinds(tool: str, text: str, run_tools: Iterable[str] = ()) -> list[str
     return kinds
 
 
+def never_run(events: Mapping[str, Sequence[Json]]) -> set[tuple[str, int]]:
+    """(file, line) of the tool calls the client never ran: the client logs a message as its text and tool calls, then
+    its usage, then an `error` when the message ended in an error; an aborted turn ends in a `result` "aborted". pi
+    runs no tool of such a message, so those calls have no result by design (a stream error, not a hang). The client
+    writes the usage and that closing row in one burst: a closing row more than CLOSE_S later doesn't count."""
+    out: set[tuple[str, int]] = set()
+    for f, rows in events.items():
+        pending: list[int] = []  # the calls of the message being read, until its usage
+        ended: float | None = None  # the usage's time: the row after it closes that message's calls
+        for i, r in enumerate(rows, 1):
+            kind = r.get("kind")
+            if ended is not None:
+                closing = kind == "error" or (kind == "result" and r.get("subtype") == "aborted")
+                if closing and float(r.get("t", ended)) - ended <= CLOSE_S:
+                    out |= {(f, n) for n in pending}
+                pending, ended = [], None
+            if kind == "tool_call":
+                pending.append(i)
+            elif kind == "usage":
+                ended = float(r.get("t", 0.0)) if pending else None
+            elif kind != "text":
+                pending = []
+    return out
+
+
 def tool_faults(events: Mapping[str, Sequence[Json]], start: float) -> list[Finding]:
     """V02 core."""
     calls = pair_calls(events)
+    unsent = never_run(events)
     worked = {c.tool for c in calls if c.result is not None and not c.refused}
     last_t = max((c.session_end_t for c in calls), default=start)
     out: list[Finding] = []
@@ -469,6 +496,8 @@ def tool_faults(events: Mapping[str, Sequence[Json]], start: float) -> list[Find
         if c.result is None:
             if c.session_end_reason in STOPPED_ENDS:
                 continue  # the runner stopped the client at a decided goal or the cap while a call ran
+            if (c.call.file, c.call.line) in unsent:
+                continue  # its message ended in an error or an abort: the client never ran it
             out.append(Finding("unanswered", at, round(c.dur, 1), round(c.dur, 1),
                                (c.call.evidence(f"{c.tool} called, no result in its session"),),
                                open_at_end=c.session_end_t >= last_t))  # fmt: skip
