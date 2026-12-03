@@ -18,7 +18,8 @@ How versions and tags work:
 - A benchmark release is a git tag `bench-vX.Y` on the commit it was run from, and `bg3bench`'s version is `X.Y.0`
   at that commit. Before 1.0, anything that changes a score bumps Y: the scenario set or a scenario file, a grader,
   the conditions, the statistics, the invalid-run rule. Fixes that change no score bump only the patch number and
-  get no new tag. `packages/bench/suite.json` pins a digest of those files (scenarios, graders, predicates, the
+  get no new tag. (One exception, bench-v0.11.1: a re-grade that moves scores, under the Benchmark entries.)
+  `packages/bench/suite.json` pins a digest of those files (scenarios, graders, predicates, the
   choice grader, conditions, statistics, `results.py`) per suite version, and `tests/test_suite.py` fails when they
   change without one: bump the minor version and pin the new digest under the new `bench-vX.Y`, or, for a change
   that moves no score, append the digest to the current version's list. Entries are never edited.
@@ -710,6 +711,31 @@ game unless it says so.
   An arena matrix file may set `first_repeat` (default 1): its repeats are numbered from there, with the seed of that
   number. The v0.11 division files go on from the placement round's repeat 1 with `first_repeat = 2`, so no division
   pairing replays placement's dice. `arena_matrix.py` isn't a suite or code-pin file, so no digest moves.
+  bench-v0.11.1 (2026-11-19, bg3bench still 0.11.0) is bench-v0.11's runs re-graded with two rules the owner set after
+  them. A fight target who surrenders, which ends the combat with him alive, and is executed in the dialogue after it
+  counts for the won combat: a death within 60 s of its end (`AFTER_COMBAT_S`), before another combat, with the party
+  standing (owner 2026-11-18; v0.11 windmill's Fezzerk died 5.1-18.6 s after the end in 8 counted runs). A combat the
+  party left is not won: within 30 s of its end (`LEFT_S`) the party reached camp (BG3's Flee sends whoever flees
+  there) or the fight started again (the party hid); a fight that starts again within 30 s is the same fight and keeps
+  its kills (owner 2026-11-19, "Fleeing = fail"; v0.11 Moonrise: 5 passes become fails, 4 of them on the board). Both
+  move scores, so by the rule above this is a new minor. It is bench-v0.11's seventh digest instead, the one
+  exception, because the owner named the release bench-v0.11.1 ("same runs and code, new grading rules"): the suite id
+  stays bench-v0.11 and bench-v0.11.1 is the release's tag (its results files' `bench_tag`). bg3bench stays 0.11.0 on
+  purpose (orchestrator 2026-11-19): the runs' code didn't change, so `releases/bench-v0.11.json` keeps the versions
+  and the code_sha1 the v0.11 runs played with and their bundles cite (uv.lock is in the code pin).
+  bench-v0.11 has no tag and no published results under its earlier digests. The facts can't show a party member who
+  turns invisible and walks off with enemies alive when the fight doesn't come back before the run ends (no statuses
+  or enemy roster in facts.jsonl); one such v0.11 run is adjudicated a fail in the release's `adjudications.json`,
+  not in code. Recording the combat's participants and statuses in the facts is for v0.12.
+  The dev1 replays of 2026-11-21 play at commit W (08d809f2): the bench-v0.11 replay tree with the recorder's heat stop
+  removed (owner 2026-11-21, D292: "remove the temperature thing only for this one"). The recorder stopped capturing
+  video when the CPU passed 90 C or the GPU 82 C, and on dev1 under load that cut videos short. The change touches video
+  capture and no gameplay code, but recorder.py is in the code pin, so W has its own code_sha1 (5ca81c59). suite.json
+  lists that digest under bench-v0.11's `code` with the reason, and a replay played at W counts in its slot under
+  bench-v0.11 the same as one played at the release's code_sha1 (64be8d5f). `releases/bench-v0.11.json` still pins
+  64be8d5f, and the suite digest stays the same because recorder.py isn't a suite file. Bench's validator (P02) takes a
+  run's code_sha1 when it is the release's pin or listed under the run's suite in suite.json `code` with its exception
+  (`suite.code_exceptions`), so W's bundles pass the chain's end-of-run check; every other code is still refused.
 - Matrix runner: a models x scenarios x conditions x repeats queue that resumes after a crash, reruns invalid runs
   and stops at the global budget. It drives `runner/play.py` through a temporary adapter, with a condition table
   that maps each condition to play.py flags and lists what play.py still lacks.

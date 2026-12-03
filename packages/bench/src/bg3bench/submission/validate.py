@@ -42,7 +42,7 @@ import jsonschema
 from bg3harness.run_manifest import tools_digest
 
 import bg3bench
-from bg3bench import facts, luck, scenario
+from bg3bench import facts, luck, scenario, suite
 from bg3bench.submission import bundle, codes, consistency, pack, scrub, ticket_hash
 from bg3bench.submission.release import CODE_PIN, condition_entry, defs_digest
 from bg3bench.submission.release import default_path as release_default_path
@@ -349,9 +349,11 @@ def p02_pins(man: Json, release: Release) -> Outcome:
         return False, f"pins differ from the release: {', '.join(wrong)}"
     if (pins.get("repo") or {}).get("dirty") is not False:
         return False, "the repo was dirty (or not recorded)"
-    want = release.pins.get(CODE_PIN)
-    if want and (pins.get("repo") or {}).get(CODE_PIN) != want:  # releases before bench-v0.10 have no code pin
-        return False, f"the code differs from the release's (repo.code_sha1 {(pins.get('repo') or {}).get(CODE_PIN)})"
+    want, code = release.pins.get(CODE_PIN), (pins.get("repo") or {}).get(CODE_PIN)
+    # releases before bench-v0.10 have no code pin; suite.json `code` lists the code a suite's runs may cite besides
+    # it, each with its exception (suite.code_exceptions)
+    if want and code != want and code not in suite.code_exceptions(release.suite):
+        return False, f"the code differs from the release's (repo.code_sha1 {code})"
     return True, ""
 
 
