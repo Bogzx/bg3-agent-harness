@@ -79,6 +79,49 @@ mcp = Server("bg3", instructions=rules.instructions(INSTRUCTIONS, RULES.rules))
 SANDBOX = memtools.Sandbox(lambda: MEMORY, lambda: KNOWLEDGE)  # memory/ + read-only knowledge/ (memtools.py)
 LIFE = memtools.Lifecycle(lambda: MEMORY)  # opens/ends the memory session without client hooks
 game = Game(port=SETTINGS.port, pool_max=SETTINGS.rpc_conns, job_push=SETTINGS.job_push, side=SETTINGS.side)
+
+
+def own_connection(watch: bool = False) -> Game:
+    """A Game on its own LuaDebug connection for a background reader (the queue watch, the movie skipper, the activity
+    sampler), or the tools' own `game` when its pool is one connection: bg3se serves one debugger client, and a second
+    connection waits in connect until the first closes (live Windows 2026-12-03). A pool left to the protocol is
+    decided first (game.handshake), so a reader on bg3se never holds a connection of its own (DECISIONS W27).
+    watch: the do_actions watch, which waits on jobs like `game` and counts its evals in the tools' rt_n / watch_n."""
+    game.handshake()
+    if game.pool_cap == 1:
+        return game
+    own = Game(port=game.port, pool_max=game.pool_cap, job_push=game.job_push if watch else None, side=game.side)
+    if watch:
+        own.metrics = METRICS.watch_view()
+    return own
+
+
+class _Reader:
+    """A background reader's connection, picked by own_connection at its first call, not when the reader is made: the
+    game may not answer yet. A failed pick raises NotReady from that call (the readers treat a failed call as no
+    answer), and the next call picks again. side / port, which its own Game copies from `game`, need no pick."""
+
+    def __init__(self, watch: bool = False):
+        self._watch, self._game = watch, None
+
+    def _picked(self) -> Game:
+        if self._game is None:
+            self._game = own_connection(self._watch)
+        return self._game
+
+    def __getattr__(self, name: str) -> Any:
+        if self._game is None and name in ("side", "port"):
+            return getattr(game, name)
+        if self._game is None and callable(getattr(Game, name, None)):
+            return lambda *a, **kw: getattr(self._picked(), name)(*a, **kw)
+        return getattr(self._picked(), name)
+
+
+def reader_connection(watch: bool = False) -> Any:
+    """own_connection(watch) at the reader's first call (_Reader): for the readers made before the game may answer."""
+    return _Reader(watch)
+
+
 H = Handles(os.environ.get("BG3AI_HANDLES_PATH"))  # a side's ids across a restart (arena); else this process only
 DELTA = delta.TRACKER.bind(H)  # the agent's last look; get_status/look/get_map diff against it
 METRICS = metrics.Recorder.from_env(RUNTIME)  # $BG3AI_METRICS_PATH (set by the runner) or runtime/metrics.jsonl
