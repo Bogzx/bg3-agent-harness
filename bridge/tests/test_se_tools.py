@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_turn_macros import P1, Base  # noqa: E402,F401  (sets BG3AI_RUNTIME before importing server)
 from bg3ai.render import Handles
 from bg3ai.tools import core, reporting, plumbing, observe, world_tools, travel, dialogue, inventory, uitools, batch, queueing, macro_tools, saving  # noqa: E402,F401  (F401: test_se_tools_world.py imports from here)
-from bg3ai.game import Game, GameError, JobResult, NotReady  # noqa: E402
+from bg3ai.game import EngineLoading, Game, GameError, JobResult, NotReady  # noqa: E402
 from bg3ai.luadebug import LuaDebugError  # noqa: E402
 
 
@@ -523,6 +523,33 @@ class BootErrors(unittest.TestCase):
                 self.eval_raising(msg)()
             self.assertIn("still loading", str(cm.exception))
 
+    def test_bg3se_engine_not_ready_is_loading(self):
+        with self.assertRaises(EngineLoading) as cm:
+            self.eval_raising("EVAL_ENGINE_NOT_READY")()  # bg3se's refusal code, as luadebug names it
+        self.assertIn("loading", str(cm.exception))
+
+    def test_a_job_polled_through_its_load_finishes(self):
+        # Windows 22:23: new_game's poll got EVAL_ENGINE_NOT_READY 15 s in, while the game loaded; the tool said
+        # FAILED and the job went on
+        g = Game()
+        g.job_push = False
+        polls = iter([EngineLoading("loading")] * 3 + [{"status": "done", "result": {"ok": True}}])
+
+        def rpc(op, args=None, context="server", timeout=12.0):
+            if op == "ui.new_game":
+                return {"job": 7, "status": "running"}
+            got = next(polls)
+            if isinstance(got, Exception):
+                raise got
+            return got
+
+        g.rpc = rpc
+        r = g.run_job("ui.new_game", {}, context="client", wait_s=60, poll_s=0)
+        self.assertEqual((r.status, r.result), ("done", {"ok": True}))
+        polls = iter([EngineLoading("loading")] * 1000)
+        r = g.run_job("ui.new_game", {}, context="client", wait_s=0, poll_s=0)
+        self.assertEqual(r.status, "still_running")  # a load past the job's deadline: still running, not failed
+
     def test_other_lua_errors_stay_game_errors(self):
         with self.assertRaises(GameError) as cm:
             self.eval_raising("attempt to index a nil value (field 'foo')")()
@@ -671,6 +698,11 @@ class FastTravelReadyCheck(unittest.TestCase):
 
 class GameProcessAlive(unittest.TestCase):
     """load_game's crash fast path: the Steam runtime's ~60 MB `bg3` parent alone is no running game."""
+
+    def setUp(self):
+        p = unittest.mock.patch.object(saving.hostos, "WINDOWS", False)  # the /proc path (Windows: the last test)
+        p.start()
+        self.addCleanup(p.stop)
 
     def _proc(self, procs):
         import tempfile

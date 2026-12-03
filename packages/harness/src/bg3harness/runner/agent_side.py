@@ -37,6 +37,20 @@ from bg3harness.runner import env as renv
 from bg3harness.runner import policy as rpolicy
 from bg3harness.runner import state as rstate
 
+BATCH_SHIMS = (".cmd", ".bat")
+
+
+def client_argv(cmd: list[str], env: dict[str, str]) -> list[str]:
+    """cmd with its program found on env's PATH (hostos.resolve_command). Windows: a batch shim (an npm install's
+    claude.cmd) is refused: CreateProcess runs it through cmd.exe, which ends the command at the prompt's first line
+    break and re-reads its quotes and & | < > ^, so the client would get a cut prompt and a broken --settings JSON."""
+    argv = hostos.resolve_command(cmd, env)
+    if hostos.WINDOWS and argv and argv[0].lower().endswith(BATCH_SHIMS):
+        raise OSError(f"{argv[0]} is a batch file: cmd.exe would cut the prompt at its first line break; install the "
+                      "client's own executable (Claude Code's installer, irm https://claude.ai/install.ps1 | iex, puts "
+                      "claude.exe in %USERPROFILE%\\.local\\bin)")  # fmt: skip
+    return argv
+
 
 class AgentSide:
     # a paid process's cost goes into runtime/budget.json as it ends (play.py run); a bench run's host turns this
@@ -197,9 +211,14 @@ class AgentSide:
             # neither; start read 428, the save's gold is 410)
             self.facts_before_agent(sid + tag)
         try:
-            proc = subprocess.Popen(hostos.resolve_command(cmd, env), cwd=renv.PLAY_DIR, env=env, stdout=subprocess.PIPE,
+            proc = subprocess.Popen(client_argv(cmd, env), cwd=renv.PLAY_DIR, env=env, stdout=subprocess.PIPE,
                                     stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, text=True, bufsize=1,
-                                    **hostos.group_popen_kwargs())
+                                    **hostos.group_popen_kwargs(suspended=True))
+            try:  # Windows: its job (the MCP server it starts outlives a client that exited, and holds bg3se's slot)
+                hostos.contain(proc.pid, resume=True)
+            except OSError:
+                agent_group.kill_group(proc.pid, proc)
+                raise
         except OSError as e:
             self.sandbox_cleanup()
             human.close()

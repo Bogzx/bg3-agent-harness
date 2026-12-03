@@ -26,6 +26,7 @@ from ..runner import policy as rpolicy
 from . import controller as gamectl
 from .io import Save
 from .saves import pick_save, play_windows, save_lsv
+from .winlaunch import launch_script
 
 SNAPSHOT_TRIES = 3  # a merge landing during the mod copy is copied again, at most this often
 
@@ -146,7 +147,7 @@ class AppHost:
                  log: Callable[[str], None] = lambda msg: None, aborted: Callable[[], bool] = lambda: False,
                  saves: Callable[[], Iterable[Save]] | None = None):  # fmt: skip
         self.runtime, self.repo = runtime, repo
-        self.launch_sh = repo / "runner" / "launch_game.sh"
+        self.launch_sh = launch_script(repo)  # runner/launch_game.sh; on Windows bg3harness.game.winlaunch
         self.mod_src = repo / "mod"
         self.mod_live = runtime / "mod-live"
         self.save_dir = steam_paths.saves_dir() if save_dir is None else save_dir

@@ -27,8 +27,9 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Protocol
 
-from bg3ai import lspk
+from bg3ai import hostos, lspk
 from bg3ai import saves as bsaves
+from bg3ai.luadebug import LuaDebugError
 
 from .. import display_env, ramwatch, steam_paths
 from . import io as game
@@ -37,6 +38,7 @@ from . import switches
 
 KILL_GRACE = 3  # the game ignores SIGTERM (S024: still up after 10 s): SIGKILL it after this many s
 KILL_CONFIRM = 30  # then wait this long for the processes and port 9998 to go away
+WIN_STOP_TIMEOUT = 90  # winlaunch stop: its 20 s grace + 15 s for a task-run close + three schtasks calls
 WAIT_REPORT_AFTER = 90  # a runner wait longer than this logs what it waits for ...
 WAIT_REPORT_EVERY = 30  # ... every this many seconds
 LAUNCH_ATTEMPTS = 3  # a launch that dies before the save plays is retried; the 3rd try loads the previous
@@ -45,6 +47,7 @@ MENU_STATES = ("Menu", "LoadMenu")  # client game states at the main menu or its
 SPLASH_LOADMENU_S = 10  # LoadMenu this long without the main menu = the splash waiting for a key
 MENU_TIMEOUT = 180  # debug port up → main menu (splash pressed past), else wait_menu fails
 MENU_POLL = 3  # seconds between menu/splash checks
+LOAD_START_TIMEOUT = 60  # Windows launch: ui.menu load -> the game leaves the menu (as runner.env's for the runner)
 STALE_EXIT_WITHIN_S = 30  # launch_game.sh exiting STALE_EXIT this soon after the launch = its stale-bg3le refusal
 OTHER_BUILD_EXIT = 6  # launch_game.sh's exit status for a game build other than the pinned one (as soon after)
 BUILD_REFUSAL_RE = re.compile(r"REFUSING TO LAUNCH: installed buildid (\d+) is not the pinned (\d+)")
@@ -65,6 +68,7 @@ class GameHost(Protocol):
     mod_live: Path  # the session's mod snapshot the game loads
     stale_exit: int  # launch_game.sh's exit status for a stale bg3le build
     rebuild_hint: str  # how to rebuild bg3le (the refusal's log line)
+    save_dir: Path  # the game's save folder (the Load page's rows: bg3ai.saves.load_args)
 
     @property
     def state(self) -> StateStore: ...
@@ -100,8 +104,12 @@ def steam_ready(steam_paths: SteamPaths) -> tuple[bool, str]:
         why = f"{why} [offline required: {req_why}]"
     if not ok:
         return False, why
-    r = subprocess.run(["pgrep", "-x", "steam"], capture_output=True, text=True, check=False)
-    if not r.stdout.strip():
+    if hostos.WINDOWS:  # no pgrep there (live 2026-12-03: FileNotFoundError on every launch)
+        running = bool(hostos.windows_processes(("steam.exe",)))
+    else:
+        r = subprocess.run(["pgrep", "-x", "steam"], capture_output=True, text=True, check=False)
+        running = bool(r.stdout.strip())
+    if not running:
         # libsteam_api would start Steam itself, maybe online
         return False, f"Steam isn't running ({why})"
     return True, why
@@ -110,7 +118,7 @@ def steam_ready(steam_paths: SteamPaths) -> tuple[bool, str]:
 def bg3le_problems(problems: Callable[[Path], list[str]], dist: Path) -> list[str]:
     """Why the bg3le build launch_game.sh would preload is stale ([] = current, or $BG3AI_ALLOW_STALE_BG3LE=1).
     problems = tools/bg3le_buildinfo.problems, dist its DIST."""
-    if os.environ.get("BG3AI_ALLOW_STALE_BG3LE") == "1":
+    if os.environ.get("BG3AI_ALLOW_STALE_BG3LE") == "1" or hostos.WINDOWS:  # Windows: bg3se, whose pin winlaunch checks
         return []
     lib = Path(os.environ.get("BG3AI_BG3LE_LIB", dist / "libbg3le.so"))
     return problems(lib.parent)
@@ -216,12 +224,14 @@ class GameController:
         if not pg:
             return None
         # after a self-restart (execv) the game is still our child: reap it if it exited, or it stays a zombie
-        with contextlib.suppress(OSError):
-            os.waitpid(pg, os.WNOHANG)
+        if sys.platform != "win32":
+            with contextlib.suppress(OSError):
+                os.waitpid(pg, os.WNOHANG)
         start = game.proc_start(pg)
         if start is None:  # the leader (launch_game.sh) is gone: the group is ours only if it holds a harness game
             return pg if any(game._pgid(p) == pg for p in game.pids_of_game()) else None
-        if b"launch_game.sh" not in game.proc_cmdline(pg):
+        # Windows: the leader is bg3harness-winlaunch.exe, known by its start time alone (no command line read)
+        if not hostos.WINDOWS and b"launch_game.sh" not in game.proc_cmdline(pg):
             return None
         if g.get("pg_start") is not None and g["pg_start"] != start:
             return None
@@ -234,6 +244,8 @@ class GameController:
         pg = self.owned_group()
         if pg is None:
             return False
+        if sys.platform == "win32" or hostos.WINDOWS:
+            return hostos.group_alive(pg)
         try:
             os.killpg(pg, 0)
             return True
@@ -269,11 +281,12 @@ class GameController:
             raise game.ForeignGameRunning(why)
         if game.port_open():
             raise RuntimeError(f"port {game.DEBUG_PORT} is still in use; can't launch another game")
-        # Xwayland restarted since the runner started: its new -auth file
-        filled = display_env.fill(os.environ)  # pyright: ignore[reportArgumentType]
+        # Xwayland restarted since the runner started: its new -auth file (Windows: no X; winlaunch shows the game on
+        # the logged-in desktop or refuses with exit 5)
+        filled = {} if hostos.WINDOWS else display_env.fill(os.environ)  # pyright: ignore[reportArgumentType]
         if filled:
             h.log("display env refreshed from the desktop session: " + " ".join(f"{k}={v}" for k, v in filled.items()))
-        no_display = display_env.problem(dict(os.environ))
+        no_display = None if hostos.WINDOWS else display_env.problem(dict(os.environ))
         if no_display:
             h.log(f"!!!!! REFUSING TO LAUNCH BG3: no usable display: {no_display}; the runner keeps retrying. !!!!!")
             h.event("display_refused", why=no_display)
@@ -291,7 +304,9 @@ class GameController:
         logf = open(h.runtime / f"launch-{stamp}.out", "w", encoding="utf-8")  # noqa: SIM115 - handed to the game, closed below
         h.log(f"launching game: {' '.join(args)}" + (f" (switches {on})" if on else ""))
         self.proc = subprocess.Popen(args, stdout=logf, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
-                                     start_new_session=True, env=env)  # fmt: skip
+                                     start_new_session=not hostos.WINDOWS,  # Windows: a group for winlaunch
+                                     creationflags=hostos.CREATE_NEW_PROCESS_GROUP if hostos.WINDOWS else 0,
+                                     env=env)  # fmt: skip
         logf.close()  # the game has its own copy of the descriptor
         now = time.time()
         self.watch = game.LaunchWatch(stamp, h.runtime / "logs", now)
@@ -355,7 +370,7 @@ class GameController:
         def send(sig: int) -> None:
             for pgid in groups:
                 with contextlib.suppress(ProcessLookupError, PermissionError):
-                    os.killpg(pgid, sig)
+                    hostos.signal_group(pgid, sig)  # POSIX: killpg; Windows: taskkill /T /F of the launcher
             for pid in game.pids_of_game() + game.crash_reporter_pids():
                 with contextlib.suppress(ProcessLookupError, PermissionError):
                     os.kill(pid, sig)
@@ -363,13 +378,24 @@ class GameController:
         def gone() -> bool:
             return not game.pids_of_game() and not game.crash_reporter_pids() and not game.port_open()
 
-        send(signal.SIGTERM)
-        end = time.time() + KILL_GRACE
+        grace = KILL_GRACE
+        if hostos.WINDOWS:  # winlaunch stop: WM_CLOSE to the recorded game, TerminateProcess after its grace
+            name = Path(h.launch_sh).name
+            try:
+                r = subprocess.run([str(h.launch_sh), "stop"], capture_output=True, text=True, check=False,
+                                   timeout=WIN_STOP_TIMEOUT)  # fmt: skip
+                h.log(f"{name} stop: exit {r.returncode}: {(r.stdout + r.stderr).strip()[-300:]}")
+            except subprocess.TimeoutExpired:  # a hung schtasks call: kill instead of waiting forever
+                h.log(f"{name} stop: no answer in {WIN_STOP_TIMEOUT} s; killing")
+                grace = 0
+        else:
+            send(signal.SIGTERM)
+        end = time.time() + grace
         while time.time() < end and not gone():
             time.sleep(1)
         if not gone():
-            h.log(f"game still running {KILL_GRACE} s after SIGTERM; SIGKILL")
-            send(signal.SIGKILL)
+            h.log(f"game still running {grace} s after the stop; SIGKILL")
+            send(hostos.SIGKILL)
             end = time.time() + KILL_CONFIRM
             while time.time() < end and not gone():
                 time.sleep(1)
@@ -518,9 +544,12 @@ class GameController:
         target = save
         for attempt in range(1, LAUNCH_ATTEMPTS + 1):
             try:
-                self.launch(target.folder)
-                if not self.wait_for("debug port", game.port_open, 240):
-                    raise game.GameDied("the debug port never opened")
+                if hostos.WINDOWS:
+                    self.launch_from_menu(target.folder)
+                else:
+                    self.launch(target.folder)
+                    if not self.wait_for("debug port", game.port_open, 240):
+                        raise game.GameDied("the debug port never opened")
                 if not self.wait_running():
                     raise game.GameDied(f"save {target.folder} didn't finish loading")
             except game.GameDied as e:
@@ -553,6 +582,40 @@ class GameController:
         raise game.LaunchGaveUp(
             f"{LAUNCH_ATTEMPTS} launches in a row died before the save played: " + "; ".join(errors)
         )
+
+    def launch_from_menu(self, folder: str) -> None:
+        """Windows: launch to the main menu and load `folder` from its Load page. bg3se's -loadSaveGame drops BG3AI
+        from the loaded game; an unmodified save loaded from the menu keeps it (live 2026-12-03), so the start
+        saves stay the Linux ones. A refused or never-started load is a GameDied (launch_and_load retries it)."""
+        self.launch(None)
+        if not self.wait_menu():
+            raise game.GameDied("the main menu never came up")
+        try:
+            self.menu_load(folder)
+        except (game.RpcError, LuaDebugError, OSError, RuntimeError) as e:
+            raise game.GameDied(f"the menu load of {folder} failed: {e}") from e
+        if not self.wait_for("the load to start", lambda: game.game_state() not in MENU_STATES, LOAD_START_TIMEOUT,
+                             0.5):  # fmt: skip
+            raise game.GameDied(f"the load of {folder} never started (state {game.game_state()})")
+
+    def menu_load(self, folder: str) -> None:
+        """Start the load of `folder` through ui.menu (from the main menu or in game: it opens the Load page itself).
+        Raises RpcError / LuaDebugError / OSError when refused (gate, no such playthrough or date on the page, the
+        eval failed, the save dir unreadable), RuntimeError when the save isn't on the Load page."""
+        # The mod refuses a load while its persisted load gate is off (the default on a fresh profile). This is the
+        # playthrough's own save, which is exactly when the gates may open; apply_play_settings re-decides them by
+        # the loaded character's name.
+        try:
+            game.rpc("ui.config", {"save_enabled": True, "load_enabled": True}, context="client")
+        except Exception as e:
+            self.host.log(f"opening the save/load gates before the load failed: {e}")
+        # The page's row hint counts the save's playthrough as the game groups it (meta GameSessionID, as the agent's
+        # load_game): live N7 counted by folder prefix and missed the PROBE- copies in Vessa's group.
+        args = bsaves.load_args(self.host.save_dir, folder)
+        if "index" not in args:  # without a row and a date the mod would load row 1 unchecked: setup fails, and the
+            # recovery picks a save again
+            raise RuntimeError(f"{folder}: not on the Load page (gone or unknown)")
+        game.rpc("ui.menu", args, context="client", timeout=30)
 
     def give_up_launch(self, e: game.LaunchGaveUp) -> None:
         """The loud stop after LaunchGaveUp: runner log, runner_events (dashboard) and a status alert."""

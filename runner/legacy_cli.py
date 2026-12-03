@@ -190,7 +190,7 @@ def cmd_run(a) -> int:
             renv.log("runner stopped (sandbox mode differs from the series: run refused)")
             return 2
     # a multiplexer/ssh shell has no display env: the game (launch_game.sh inherits os.environ) gets the desktop's
-    filled = display_env.fill(os.environ)
+    filled = {} if hostos.WINDOWS else display_env.fill(os.environ)  # X/Wayland only (as the game controller)
     if a.plan:   # after every refusal above, before the lock: nothing written, nothing launched
         return plan_run(a, scenario, save_sha1, caps, use_judge, judge_model, client, choice.profile)
     lock = acquire_lock()  # held for the process lifetime (released only to exec the new runner code)
@@ -239,7 +239,7 @@ def cmd_run(a) -> int:
     # (one skipper per game, runtime/skipper.lock).
     from bg3ai.skipper import start_background
     skip_stop = start_background(DEBUG_PORT, lambda m: renv.log(f"autoskip: {m}"), renv.RUNTIME / "skipper.lock")
-    ram_stop = ramwatch.start_background(renv.log)
+    ram_stop = None if hostos.WINDOWS else ramwatch.start_background(renv.log)  # its /proc logic: Linux only
     renv.log("ramwatch: started (free RAM per minute → runtime/ram.log)" if ram_stop is not None else
         "ramwatch: not started here: another watchdog holds runtime/ramwatch.lock (that one guards the game)")
 
@@ -367,12 +367,13 @@ def plan_run(a, scenario: dict | None, save_sha1: str | None, caps: dict, use_ju
     off, owhy = steam_paths.steam_offline()
     print(f"steam:          offline required: {req_off} ({why}); offline now: {off} ({owhy})"
           + ("  -> THE RUNNER WOULD REFUSE TO LAUNCH" if req_off and not off else ""))
-    no_display = display_env.problem(os.environ)
-    print(f"display:        {display_env.describe(os.environ)} (unset ones found from the desktop session)"
-          + ("" if os.environ.get("XAUTHORITY") else "  -> NO XAUTHORITY")
-          + (f"  -> THE RUNNER WOULD REFUSE TO LAUNCH: {no_display}" if no_display else ""))
-    bad = bg3le_buildinfo.problems()
-    print("bg3le:          " +("STALE: " + "; ".join(bad) + " -> the runner would stop" if bad else "dist has every patch"))
+    if not hostos.WINDOWS:  # the display env and bg3le are Linux-only: the Windows controller checks neither
+        no_display = display_env.problem(os.environ)
+        print(f"display:        {display_env.describe(os.environ)} (unset ones found from the desktop session)"
+              + ("" if os.environ.get("XAUTHORITY") else "  -> NO XAUTHORITY")
+              + (f"  -> THE RUNNER WOULD REFUSE TO LAUNCH: {no_display}" if no_display else ""))
+        bad = bg3le_buildinfo.problems()
+        print("bg3le:          " +("STALE: " + "; ".join(bad) + " -> the runner would stop" if bad else "dist has every patch"))
     ours = game.pids_of_game()
     print(f"game:           {'harness bg3 up: ' + str(ours) if ours else 'not running: the runner launches it'}"
           + (f"; a user's own bg3 runs {game.foreign_bg3_pids()}: the runner won't launch beside it"
@@ -622,7 +623,8 @@ def cmd_bench(argv: list[str]) -> int:
     stop_on_signals(host)
     from bg3ai.skipper import start_background
     skip_stop = start_background(DEBUG_PORT, lambda m: renv.log(f"autoskip: {m}"), renv.RUNTIME / "skipper.lock")
-    ram_stop = ramwatch.start_background(renv.log)
+    # Windows: no RAM watchdog (its /proc logic is Linux-only by design)
+    ram_stop = None if hostos.WINDOWS else ramwatch.start_background(renv.log)
     try:
         return matrix_cli.main(argv, repo=renv.REPO, host=host, out=sys.stdout)
     finally:

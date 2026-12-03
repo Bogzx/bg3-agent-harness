@@ -14,13 +14,14 @@ from datetime import datetime
 from pathlib import Path
 
 from bg3harness import clients, steam_paths
+from bg3harness.game.winlaunch import launch_script
 
 REPO = Path(__file__).resolve().parents[5]
 
 PLAY_DIR = REPO / "play"
 PLAYTHROUGHS = Path(os.environ.get("BG3AI_PLAYTHROUGHS", REPO / "playthroughs"))
 RUNTIME = Path(os.environ.get("BG3AI_RUNTIME", REPO / "runtime"))
-LAUNCH_SH = REPO / "runner" / "launch_game.sh"
+LAUNCH_SH = launch_script(REPO)  # runner/launch_game.sh; on Windows bg3harness.game.winlaunch
 CHECK_ALL = REPO / "tools" / "dev" / "check_all.py"
 CHECK_PLANS = REPO / "tools" / "dev" / "check_plans.py"   # party-build.md plan lines vs the game's level-up offers
 CHECK_PLANS_TIMEOUT = 90
@@ -69,7 +70,9 @@ RELAUNCH_RAM_MB = int(os.environ.get("BG3AI_RELAUNCH_RAM_MB", "7000"))
 RELAUNCH_UNDER_KILL_MB = 1200
 READY_FAIL_RE = re.compile(r"\b(?:ready_failed|end_day_failed)\b(?::\w+)?")
 JUDGE_TIMEOUT_S = 15 * 60      # the persona judge's whole budget after a run (two chunks, a retry each, fit)
-KILLED_EXITS = (-2, -9, -15, 130, 137, 143)   # claude ended by a signal (SIGINT/KILL/TERM, raw or as 128+n)
+STATUS_CONTROL_C_EXIT = 0xC000013A  # Windows: a process ended by Ctrl-C/Ctrl-Break (signal_group's SIGINT/SIGTERM)
+KILLED_EXITS = (-2, -9, -15, 130, 137, 143,  # claude ended by a signal (SIGINT/KILL/TERM, raw or as 128+n)
+                STATUS_CONTROL_C_EXIT)
 
 
 def classify_api_failure(texts: list[str], rejected: bool) -> str | None:

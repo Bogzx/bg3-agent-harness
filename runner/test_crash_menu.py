@@ -277,7 +277,7 @@ class SplashMenu(unittest.TestCase):
         gone = FileNotFoundError(2, "No such file or directory", "Story/Claude-1__AutoSave_3")
         lpt.Runner = R
         try:
-            with mock.patch.object(rgame.bsaves, "load_args", side_effect=gone):
+            with mock.patch.object(C.bsaves, "load_args", side_effect=gone):
                 r, label, _secs, log = self.run_ensure(g)
         finally:
             lpt.Runner = real_runner

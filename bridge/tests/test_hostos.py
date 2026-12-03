@@ -158,14 +158,133 @@ class FakeKernel32:
         return 1
 
 
+class FakeJobKernel32(FakeKernel32):
+    """FakeKernel32 plus the job object calls: one job (handle 90), `active` processes in it."""
+
+    def __init__(self, active: int = 2, assign_ok: bool = True, threads: tuple[tuple[int, int], ...] = ()):
+        super().__init__()
+        self.active, self.assign_ok = active, assign_ok
+        self.threads = list(threads)  # (thread id, owner pid) in Toolhelp's order
+        self.calls: list[tuple] = []
+        self.limit_flags: int | None = None
+        self._next = 0
+
+    def CreateToolhelp32Snapshot(self, flags: int, pid: int) -> int:  # noqa: N802
+        self.calls.append(("snapshot", flags))
+        return 60
+
+    def _entry(self, entry) -> int:
+        if self._next >= len(self.threads):
+            return 0
+        entry._obj.th32ThreadID, entry._obj.th32OwnerProcessID = self.threads[self._next]
+        self._next += 1
+        return 1
+
+    def Thread32First(self, snap: int, entry) -> int:  # noqa: N802
+        self._next = 0
+        return self._entry(entry)
+
+    def Thread32Next(self, snap: int, entry) -> int:  # noqa: N802
+        return self._entry(entry)
+
+    def OpenThread(self, access: int, inherit: bool, tid: int) -> int:  # noqa: N802
+        self.calls.append(("open_thread", access, tid))
+        return 1000 + tid
+
+    def ResumeThread(self, h: int) -> int:  # noqa: N802
+        self.calls.append(("resume", h))
+        return 1  # it was suspended once
+
+    def CreateJobObjectW(self, attrs, name) -> int:  # noqa: N802
+        self.calls.append(("create",))
+        return 90
+
+    def SetInformationJobObject(self, job: int, cls: int, info, size: int) -> int:  # noqa: N802
+        self.limit_flags = info._obj.BasicLimitInformation.LimitFlags
+        self.calls.append(("set", job, cls))
+        return 1
+
+    def OpenProcess(self, access: int, inherit: bool, pid: int) -> int:  # noqa: N802
+        self.calls.append(("open", access, pid))
+        return super().OpenProcess(access, inherit, pid)
+
+    def AssignProcessToJobObject(self, job: int, h: int) -> int:  # noqa: N802
+        self.calls.append(("assign", job, h))
+        return int(self.assign_ok)
+
+    def TerminateJobObject(self, job: int, code: int) -> int:  # noqa: N802
+        self.calls.append(("terminate", job))
+        self.active = 0
+        return 1
+
+    def QueryInformationJobObject(self, job: int, cls: int, info, size: int, ret) -> int:  # noqa: N802
+        info._obj.ActiveProcesses = self.active
+        return 1
+
+    def CloseHandle(self, h: int) -> int:  # noqa: N802
+        self.calls.append(("close", h))
+        return super().CloseHandle(h)
+
+
 class WindowsProcesses(unittest.TestCase):
     def setUp(self):
         self.enterContext(mock.patch.object(hostos, "WINDOWS", True))
+        self.enterContext(mock.patch.dict(hostos._jobs, clear=True))
+
+    def test_a_contained_group_is_killed_and_counted_as_its_job(self):
+        # the client exited, its MCP server didn't: taskkill /T on the dead leader can't find the server
+        k = FakeJobKernel32()
+        self.enterContext(mock.patch.object(hostos, "_kernel32", return_value=k))
+        hostos.contain(4242)
+        self.assertEqual(k.limit_flags, hostos.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE)
+        self.assertEqual(
+            k.calls,
+            [("create",), ("open", hostos.PROCESS_SET_QUOTA | hostos.PROCESS_TERMINATE, 4242),
+             ("set", 90, hostos.JOB_EXTENDED_LIMITS), ("assign", 90, 7), ("close", 7)],
+        )  # fmt: skip
+        self.assertEqual(hostos._jobs, {4242: 90})
+        with mock.patch.object(hostos, "process_alive", return_value=False):  # the leader is gone, its child isn't
+            self.assertTrue(hostos.group_alive(4242))
+        hostos.signal_group(4242, hostos.SIGKILL, run=mock.Mock(side_effect=AssertionError("taskkill")))
+        self.assertIn(("terminate", 90), k.calls)
+        self.assertFalse(hostos.group_alive(4242))  # nothing left: the job is closed
+        self.assertEqual((k.calls[-1], hostos._jobs), (("close", 90), {}))
+
+    def test_a_group_that_cant_join_a_job_raises_and_leaks_no_handle(self):
+        k = FakeJobKernel32(assign_ok=False)
+        with self.assertRaises(OSError):
+            hostos.contain(4242, k)
+        self.assertIn(("close", 90), k.calls)
+        self.assertEqual(hostos._jobs, {})
+
+    def test_a_suspended_leader_runs_only_once_it_is_in_the_job(self):
+        # box 2026-12-04: contained after it ran, a launcher's grandchild left the job and outlived the runner
+        k = FakeJobKernel32(threads=((11, 999), (21, 4242), (31, 5)))
+        hostos.contain(4242, k, resume=True)
+        assign = k.calls.index(("assign", 90, 7))
+        self.assertEqual(k.calls[assign + 1:],
+                         [("close", 7), ("snapshot", hostos.TH32CS_SNAPTHREAD),
+                          ("open_thread", hostos.THREAD_SUSPEND_RESUME, 21), ("resume", 1021), ("close", 1021),
+                          ("close", 60)])  # fmt: skip
+        self.assertEqual(hostos._jobs, {4242: 90})
+
+    def test_a_leader_whose_thread_cant_be_resumed_raises(self):
+        k = FakeJobKernel32(threads=((11, 999),))
+        with self.assertRaisesRegex(OSError, "none of its threads"):
+            hostos.contain(4242, k, resume=True)
+        self.assertEqual(hostos._jobs, {4242: 90})  # the caller's kill_group ends it through the job
+
+    def test_contain_is_nothing_on_posix(self):
+        with mock.patch.object(hostos, "WINDOWS", False):
+            hostos.contain(4242, mock.Mock(side_effect=AssertionError("kernel32 on POSIX")))
+        self.assertEqual(hostos._jobs, {})
 
     def test_the_agent_starts_in_a_new_process_group(self):
         self.assertEqual(hostos.group_popen_kwargs(), {"creationflags": 0x200})
+        self.assertEqual(hostos.group_popen_kwargs(suspended=True), {"creationflags": 0x204})
         with mock.patch.object(hostos, "WINDOWS", False):
             self.assertEqual(hostos.group_popen_kwargs(), {"start_new_session": True})
+            self.assertEqual(hostos.group_popen_kwargs(suspended=True), {"start_new_session": True})
 
     def test_sigint_is_a_ctrl_break_to_the_group(self):
         with mock.patch.object(hostos.os, "kill") as kill:

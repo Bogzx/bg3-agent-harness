@@ -11,10 +11,12 @@ import os
 import signal
 import subprocess
 import sys
+import time
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from bg3ai import hostos, win32
 from bg3harness.runner import agent_group as A  # noqa: N812
 from bg3harness.runner import env as renv
 from bg3harness.runner.agent_side import AgentSide
@@ -38,7 +40,13 @@ def agent(tmp_path: Path, mode: str = "plays") -> tuple[subprocess.Popen[str], i
     """The fake agent (a session leader, as agent_side starts it) and its child's pid, once both run."""
     script = tmp_path / "agent.py"
     script.write_text(AGENT)
-    p = subprocess.Popen([sys.executable, str(script), mode], stdout=subprocess.PIPE, text=True, start_new_session=True)
+    p = subprocess.Popen(
+        [sys.executable, str(script), mode],
+        stdout=subprocess.PIPE,
+        text=True,
+        **hostos.group_popen_kwargs(suspended=True),
+    )
+    hostos.contain(p.pid, resume=True)  # as agent_side (Windows: the job; POSIX: nothing)
     assert p.stdout is not None
     seen: dict[str, str] = {}
     for line in p.stdout:
@@ -51,6 +59,8 @@ def agent(tmp_path: Path, mode: str = "plays") -> tuple[subprocess.Popen[str], i
 
 def gone(pid: int) -> bool:
     """No such process any more (a zombie still waiting for its parent counts as gone: it can't act)."""
+    if sys.platform == "win32":
+        return not hostos.process_alive(pid)
     try:
         state = Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0]
     except OSError:
@@ -58,6 +68,10 @@ def gone(pid: int) -> bool:
     return state == "Z"
 
 
+@pytest.mark.skipif(
+    sys.platform == "win32",
+    reason="SIGINT to a child and -SIGKILL exit codes are POSIX (Windows: test_hostos signal_group)",
+)
 def test_end_group_takes_the_agent_and_its_child_down(tmp_path: Path):
     p, child = agent(tmp_path)
     path = tmp_path / "agent.json"
@@ -65,7 +79,7 @@ def test_end_group_takes_the_agent_and_its_child_down(tmp_path: Path):
     assert json.loads(path.read_text()) == {"pgid": p.pid, "start": A.start_time(p.pid)}
     p.send_signal(signal.SIGINT)  # deaf to the hard stop's first signals: only the group's SIGKILL ends it
     assert A.end_group(path, p)
-    assert p.returncode == -signal.SIGKILL and gone(child) and not A.alive(p.pid)
+    assert p.returncode == -hostos.SIGKILL and gone(child) and not A.alive(p.pid)
     assert not path.exists()
 
 
@@ -91,22 +105,24 @@ def test_kill_agent_kills_the_whole_group_even_when_the_client_already_exited(
 
 
 RUNNER = r"""
-import signal, subprocess, sys
+import os, subprocess, sys, time
 sys.path.insert(0, sys.argv[1])
 from pathlib import Path
 from bg3harness.runner import agent_group as A
+from bg3ai import hostos
 p = subprocess.Popen([sys.executable, sys.argv[2], "plays"], stdout=subprocess.PIPE, text=True,
-                     start_new_session=True)
+                     **hostos.group_popen_kwargs(suspended=True))
+hostos.contain(p.pid, resume=True)
 A.record(Path(sys.argv[3]), p)
 lines = [p.stdout.readline(), p.stdout.readline()]
-print(*[ln.strip() for ln in lines], flush=True)
+print("RUNNER", os.getpid(), *[ln.strip() for ln in lines], flush=True)
 while True:
-    signal.pause()
+    time.sleep(60)
 """
 
 
 def dead_runner_leftover(tmp_path: Path, path: Path) -> tuple[int, int]:
-    """A runner that started an agent and was SIGKILLed: the agent group lives on (reparented), agent.json names it."""
+    """A runner that started an agent and was killed: agent.json names the agent group (its leader and child)."""
     (tmp_path / "agent.py").write_text(AGENT)
     (tmp_path / "runner.py").write_text(RUNNER)
     tests = str(Path(__file__).resolve().parent)
@@ -116,17 +132,21 @@ def dead_runner_leftover(tmp_path: Path, path: Path) -> tuple[int, int]:
     )  # fmt: skip
     assert runner.stdout is not None
     words = runner.stdout.readline().split()
-    runner.kill()
+    if sys.platform == "win32":  # the venv's python.exe is a launcher: the runner is its child interpreter
+        assert win32.terminate(int(words[words.index("RUNNER") + 1]))
+    else:
+        runner.kill()
     runner.wait()
     leader = json.loads(path.read_text())["pgid"]
     child = int(words[words.index("AGENT") + 1])
-    assert A.alive(leader) and not gone(child)
     return leader, child
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX: the group outlives its runner (Windows: the next test)")
 def test_a_leftover_group_of_a_dead_runner_is_killed_before_the_next_start(tmp_path: Path):
     path = tmp_path / "agent.json"
     leader, child = dead_runner_leftover(tmp_path, path)
+    assert A.alive(leader) and not gone(child)  # SIGKILLed runner: the group lives on (reparented)
     said: list[str] = []
     A.reap_leftover(path, said.append)
     assert not A.alive(leader) and gone(child) and not path.exists()
@@ -142,3 +162,16 @@ def test_a_pid_now_used_by_another_process_is_left_alone(tmp_path: Path):
     A.reap_leftover(path, lambda m: pytest.fail(m))
     assert not path.exists()
     A.reap_leftover(path, lambda m: pytest.fail(m))  # no file: nothing to do
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows: the runner's job object (KILL_ON_JOB_CLOSE)")
+def test_a_dead_runners_job_takes_its_agent_group_down(tmp_path: Path):
+    # the job's last handle closes with the killed runner: no leftover bg3ai-mcp holds bg3se's debugger slot
+    path = tmp_path / "agent.json"
+    leader, child = dead_runner_leftover(tmp_path, path)
+    end = time.monotonic() + 30
+    while not (gone(leader) and gone(child)):
+        assert time.monotonic() < end, "the agent group outlived its killed runner"
+        time.sleep(0.05)
+    A.reap_leftover(path, lambda m: pytest.fail(m))
+    assert not path.exists()
