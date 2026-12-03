@@ -219,3 +219,9 @@ def test_every_check_says_what_to_do_next_when_it_fails():
     for c in codes.as_json()["checks"]:
         assert c["next"] == codes.NEXT[c["code"]] and c["next"].endswith(".") and "\n" not in c["next"]
         assert 10 < len(c["next"]) <= 160, c["code"]
+
+
+def test_next_lines_use_apostrophes_not_double_quotes():
+    """F03's "the run"s files" (and its siblings) printed a double quote where an apostrophe belongs."""
+    bad = {code: line for code, line in codes.NEXT.items() if '"' in line}
+    assert bad == {}

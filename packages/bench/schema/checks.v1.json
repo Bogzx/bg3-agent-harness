@@ -35,7 +35,7 @@
       "flag": null,
       "weekly": false,
       "summary": "bundle, manifest, result and every facts/rolls/events/fights line match their schemas; bundle.json's fields and attempt.cell agree with the manifest; video_code is its ticket's",
-      "next": "Re-pack with the released bench (bg3bench submit); if it still fails, the run\"s files were edited: play it again."
+      "next": "Re-pack with the released bench (bg3bench submit); if it still fails, the run's files were edited: play it again."
     },
     {
       "code": "F04",
@@ -165,7 +165,7 @@
       "flag": null,
       "weekly": false,
       "summary": "the first facts snapshot matches the scenario's start-state fingerprint",
-      "next": "Start the run from the scenario\"s released save, then submit that run."
+      "next": "Start the run from the scenario's released save, then submit that run."
     },
     {
       "code": "X02",
@@ -177,7 +177,7 @@
       "flag": null,
       "weekly": false,
       "summary": "run_start and run_end marks; wall_s equals their distance; events lie between",
-      "next": "The run\"s time marks don\"t hold together: play it again."
+      "next": "The run's time marks don't hold together: play it again."
     },
     {
       "code": "X03",
@@ -189,7 +189,7 @@
       "flag": null,
       "weekly": false,
       "summary": "loads match load_game calls; trades and party kills follow the agent's tool calls",
-      "next": "The facts don\"t follow the agent\"s tool calls: play the run again without changing its files."
+      "next": "The facts don't follow the agent's tool calls: play the run again without changing its files."
     },
     {
       "code": "X04",
@@ -201,7 +201,7 @@
       "flag": null,
       "weekly": false,
       "summary": "the rolls agree with the facts; luck recomputed equals result.luck",
-      "next": "The rolls don\"t match the facts: play the run again without changing its files."
+      "next": "The rolls don't match the facts: play the run again without changing its files."
     },
     {
       "code": "X05",
@@ -225,7 +225,7 @@
       "flag": null,
       "weekly": false,
       "summary": "no resumed process counted twice; first_stop_s consistent with the events",
-      "next": "The run\"s processes are counted twice: play it again."
+      "next": "The run's processes are counted twice: play it again."
     },
     {
       "code": "X07",
@@ -248,7 +248,7 @@
       "flag": null,
       "weekly": false,
       "summary": "the graders over the submitted facts give the result's verdict, time and score",
-      "next": "Re-grading gives another result: submit the run\"s own result.json, or play it again."
+      "next": "Re-grading gives another result: submit the run's own result.json, or play it again."
     },
     {
       "code": "G02",
@@ -260,7 +260,7 @@
       "flag": null,
       "weekly": false,
       "summary": "deaths and reloads equal the facts' party losses and load marks",
-      "next": "Deaths or reloads differ from the facts: submit the run\"s own result.json, or play it again."
+      "next": "Deaths or reloads differ from the facts: submit the run's own result.json, or play it again."
     },
     {
       "code": "A01",
@@ -284,7 +284,7 @@
       "flag": null,
       "weekly": false,
       "summary": "no tool outside the allowlist; no load_game without the reloads condition",
-      "next": "The run used a tool its condition doesn\"t allow: play it again under the condition\"s tool list."
+      "next": "The run used a tool its condition doesn't allow: play it again under the condition's tool list."
     },
     {
       "code": "E01",
@@ -344,7 +344,7 @@
       "flag": null,
       "weekly": false,
       "summary": "no home path, e-mail, Steam ID, key shape or .env value in any file",
-      "next": "Remove the personal value from the run\"s files or add it to .env, then run bg3bench submit again."
+      "next": "Remove the personal value from the run's files or add it to .env, then run bg3bench submit again."
     },
     {
       "code": "S02",
@@ -415,7 +415,7 @@
       "flag": null,
       "weekly": false,
       "summary": "the lines' times fit the server's: clock offset, a start after issue, no stale beat, a watched wall_s, no line past expiry",
-      "next": "Set this machine\"s clock right (NTP) and play the run again."
+      "next": "Set this machine's clock right (NTP) and play the run again."
     },
     {
       "code": "T06",
@@ -427,7 +427,7 @@
       "flag": null,
       "weekly": false,
       "summary": "at most half the run is outside beat range",
-      "next": "Most of the run was outside the ticket\"s heartbeats: keep the site reachable and play it again."
+      "next": "Most of the run was outside the ticket's heartbeats: keep the site reachable and play it again."
     },
     {
       "code": "T07",
