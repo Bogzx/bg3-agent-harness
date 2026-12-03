@@ -204,6 +204,20 @@ def replay(
     return Replayed(dst, ticket, result)
 
 
+def flip_time_digit(path: Path, line: int) -> None:
+    """Change one byte of a stream: the last digit of line `line`'s time (a hundredth of a second, still valid JSON,
+    nothing but the hashes notices)."""
+    data = bytearray(path.read_bytes())
+    start = 0
+    for _ in range(line):
+        start = data.index(b"\n", start) + 1
+    i = data.index(b'"t":', start) + 4
+    while chr(data[i + 1]).isdigit() or data[i + 1] == ord("."):
+        i += 1
+    data[i] = ord("1") if data[i] != ord("1") else ord("2")
+    path.write_bytes(bytes(data))
+
+
 # ------------------------------------------------------------------------------------------------- render (fake)
 
 JPEG = b"\xff\xd8\xff\xe0" + b"\0" * 64 + b"\xff\xd9"

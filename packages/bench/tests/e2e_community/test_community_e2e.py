@@ -4,8 +4,8 @@ from a site (community_fake_site, real HTTP on 127.0.0.1), the run's recorded li
 own ticket client (community_replay), then the real command lines: `python -m bg3bench.submission.pack` (pack,
 --add-render, --add-video) and `python -m bg3bench.submission.validate` (--where job --ticket <the site's document>).
 
-The release is the shipped bench-v0.11.json with `tickets` added (a ticketed suite: CONTRACT.md revision 2), served
-from a tmp releases dir, so pack takes the ticket and writes model_identity as it will for a ticketed suite.
+The release is the shipped bench-v0.11.json with `tickets` added (conftest.world): a ticketed suite, CONTRACT.md
+revision 2.
 
 What only the website can check (T02: the ticket's owner and its reuse by a second submission; sign-in, bans, rate
 limits, the board) is the website E2E's; tests here say where the bench's part ends.
@@ -13,7 +13,6 @@ limits, the board) is the website E2E's; tests here say where the bench's part e
 
 from __future__ import annotations
 
-import dataclasses
 import itertools
 import json
 from pathlib import Path
@@ -21,47 +20,15 @@ from pathlib import Path
 import community_fake_site as fs
 import community_replay as cr
 import pytest
+from community_world import World, fixture_run
 
 from bg3bench import tickets
 from bg3bench.submission import bundle, model_identity, pack, ticket_hash, validate
 
 pytestmark = pytest.mark.integration
 
-SHIPPED = pack.RELEASES / "bench-v0.11.json"
 YOUTUBE = "https://youtu.be/dQw4w9WgXcQ"
 TICKET_CODES = ("T01", "T02", "T03", "T04", "T05", "T06", "T07")
-
-
-@dataclasses.dataclass
-class World:
-    tmp: Path
-    clock: fs.FakeClock
-    site: fs.FakeSite
-    url: str
-    token: str
-    release_file: Path
-
-    def replay(self, src: Path, name: str, *, optional: bool = False) -> cr.Replayed:
-        self.clock.t = cr.run_start(src) - 3  # a ticket taken a moment before the game starts
-        site = tickets.http_site(self.url, {})
-        return cr.replay(src, self.tmp / name, site, self.token, self.clock, optional=optional)
-
-
-@pytest.fixture
-def world(tmp_path, monkeypatch):
-    doc = json.loads(SHIPPED.read_text(encoding="utf-8")) | {"tickets": {"version": 1}}
-    releases = tmp_path / "releases"
-    releases.mkdir()
-    (releases / SHIPPED.name).write_text(json.dumps(doc), encoding="utf-8")
-    monkeypatch.setattr(pack, "RELEASES", releases)  # requires_ticket reads the suite's release from here
-    clock = fs.FakeClock(0)
-    site = fs.FakeSite(clock)
-    with fs.serving(site) as url:
-        yield World(tmp_path, clock, site, url, site.add_user("alice"), releases / SHIPPED.name)
-
-
-def fixture_run(world: World, name: str) -> Path:
-    return cr.unpack_fixture(world.tmp / name)
 
 
 def pack_cli(run_dir: Path, out: Path, capsys) -> Path:
@@ -108,20 +75,6 @@ def job_with_youtube(world: World, bdir: Path, ticket: dict | None) -> validate.
         duration=lambda vid: env["video"]["duration_s"],
     )
     return validate.validate(bdir, release(world), where="job", ctx=ctx, ticket=ticket)
-
-
-def flip_byte(path: Path, line: int) -> None:
-    """Change one byte of a stream: the last digit of line `line`'s time (a hundredth of a second, still valid JSON,
-    nothing but the hashes notices)."""
-    data = bytearray(path.read_bytes())
-    start = 0
-    for _ in range(line):
-        start = data.index(b"\n", start) + 1
-    i = data.index(b'"t":', start) + 4
-    while chr(data[i + 1]).isdigit() or data[i + 1] == ord("."):
-        i += 1
-    data[i] = ord("1") if data[i] != ord("1") else ord("2")
-    path.write_bytes(bytes(data))
 
 
 # ------------------------------------------------------------------------------------------------ the replay
@@ -211,7 +164,7 @@ def test_a_run_moved_to_another_time_replays_and_validates(world, capsys):
 def test_one_byte_changed_in_a_packed_stream_is_rejected(world, capsys):
     r = world.replay(fixture_run(world, "src"), "run")
     bdir = pack_cli(r.run_dir, world.tmp / "out", capsys)
-    flip_byte(bdir / ticket_hash.FACTS, 10)
+    cr.flip_time_digit(bdir / ticket_hash.FACTS, 10)
     rc, v = validate_cli(world, bdir, world.site.ticket_doc(r.ticket["id"]), capsys)
     assert rc == 1 and not v["accepted"]
     assert oks(v)["F02"] is False, [c for c in v["checks"] if c["ok"] is False]
@@ -222,7 +175,7 @@ def test_one_byte_changed_in_the_run_dir_before_pack_fails_the_beats(world, caps
     but the site's beats were sent over the lines as played. The job rejects it; so does the panel, from the end the
     run's own ticket.json kept (T03)."""
     r = world.replay(fixture_run(world, "src"), "run")
-    flip_byte(r.run_dir / ticket_hash.FACTS, 10)
+    cr.flip_time_digit(r.run_dir / ticket_hash.FACTS, 10)
     bdir = pack_cli(r.run_dir, world.tmp / "out", capsys)
     rc, v = validate_cli(world, bdir, world.site.ticket_doc(r.ticket["id"]), capsys)
     assert rc == 1 and oks(v)["T04"] is False
