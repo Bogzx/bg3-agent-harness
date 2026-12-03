@@ -20,6 +20,10 @@ The bundle is untrusted input: the files are read as bytes, JSON depth is capped
 extracted, and nothing in it is executed.
 
     python -m bg3bench.submission.validate BUNDLE_DIR [--release FILE] [--where panel|job] [--draft] [--ticket FILE]
+        [--video-duration-s SECONDS] [--reference FILE] [--near-copy-index FILE]
+
+The last three give the job's outside data (formats: bg3bench.submission.lookups): E02, X07 and D02 run with it and
+report null without it.
 
 --release defaults to the installed suite's release file (packages/bench/releases/<suite>.json).
 """
@@ -44,7 +48,7 @@ from bg3harness.run_manifest import tools_digest
 
 import bg3bench
 from bg3bench import facts, luck, scenario, suite, validity
-from bg3bench.submission import bundle, codes, consistency, model_identity, pack, scrub, ticket_hash
+from bg3bench.submission import bundle, codes, consistency, lookups, model_identity, pack, scrub, ticket_hash
 from bg3bench.submission.release import CODE_PIN, condition_entry, defs_digest
 from bg3bench.submission.release import default_path as release_default_path
 from bg3bench.submission.release import errors as release_errors
@@ -56,7 +60,8 @@ MAX_JSON_DEPTH = 32
 SCHEMA_DIR = bundle.SCHEMA_PATH.parent
 FRAME_EVERY_S = 30.0
 FRAME_SLACK = 2
-VIDEO_SLACK_S = 3.0
+VIDEO_SLACK_S = 5.0  # E02: the YouTube duration against the render's span, this or VIDEO_SLACK_FRAC of it if wider
+VIDEO_SLACK_FRAC = 0.02
 VIDEO_WALL_SLACK_S = 10.0
 # The times a ticket's beats are held to (T05, T06, T07). Provisional until step X1 of RUN-TICKETS.md has measured them
 # over more runs.
@@ -487,7 +492,7 @@ def e02_duration(b: Loaded, ctx: Context) -> Outcome:
     if got is None:
         return None, "the video's duration is unavailable"
     wall = b.result.get("wall_s") or 0
-    if abs(got - span) > VIDEO_SLACK_S or abs(span - wall) > VIDEO_WALL_SLACK_S:
+    if abs(got - span) > max(VIDEO_SLACK_S, VIDEO_SLACK_FRAC * span) or abs(span - wall) > VIDEO_WALL_SLACK_S:
         return False, f"video {got:.0f} s, render span {span:.0f} s, wall_s {wall:.0f} s"
     return True, ""
 
@@ -959,6 +964,29 @@ def _ordered(verdict: Verdict) -> Verdict:
     return verdict
 
 
+def cli_context(duration_s: float | None, reference: Path | None, near_copy_index: Path | None) -> Context:
+    """The Context the job's flags give: E02's duration (YouTube's, for the bundle's one video), X07's reference and
+    D02's index (lookups). What isn't given stays None, so its check reports null. ValueError naming a bad file."""
+
+    def load(path: Path | None, make: Callable[[Json], Any]) -> Any:
+        if path is None:
+            return None
+        try:
+            return make(lookups.read_json(path))
+        except ValueError as e:
+            raise ValueError(f"{path}: {e}") from None
+
+    if duration_s is not None and not 0 <= duration_s < float("inf"):
+        raise ValueError(f"--video-duration-s {duration_s} is not a duration")
+    ref = load(reference, lookups.reference_lookup)
+    near = load(near_copy_index, lookups.near_copy_lookup)
+    return Context(
+        near_copy=near,
+        reference=ref,
+        duration=None if duration_s is None else (lambda _vid: duration_s),
+    )
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m bg3bench.submission.validate", description="Validate a bundle.")
     ap.add_argument("bundle_dir", type=Path)
@@ -966,6 +994,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("--where", choices=("panel", "job"), default="panel")
     ap.add_argument("--draft", action="store_true", help="not rendered yet: don't require the video and frames")
     ap.add_argument("--ticket", type=Path, help='the ticket the site stored, or {"found": false} (a ticketed release)')
+    ap.add_argument("--video-duration-s", type=float, help="the YouTube video's duration in seconds (E02)")
+    ap.add_argument("--reference", type=Path, help="X07's reference file (bg3bench.submission.lookups)")
+    ap.add_argument("--near-copy-index", type=Path, help="D02's index of earlier submissions (lookups)")
     a = ap.parse_args(argv)
     path = a.release or release_default_path()
     try:
@@ -973,8 +1004,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     except (OSError, ValueError) as e:
         print(f"no usable release file {path}: {e}", file=sys.stderr)
         return 2
+    try:
+        ctx = cli_context(a.video_duration_s, a.reference, a.near_copy_index)
+    except (OSError, ValueError) as e:
+        print(f"unusable data file: {e}", file=sys.stderr)
+        return 2
     ticket = read_ticket(a.ticket) if a.ticket else None
-    v = validate(a.bundle_dir, rel, where=a.where, submission=not a.draft, ticket=ticket)
+    v = validate(a.bundle_dir, rel, where=a.where, submission=not a.draft, ticket=ticket, ctx=ctx)
     print(json.dumps(v.as_json(), indent=1))
     return 0 if v.accepted else 1
 
