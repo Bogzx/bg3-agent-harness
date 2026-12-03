@@ -13,7 +13,8 @@ YouTube lookups (E01, E02) are injected by the caller; without them those checks
 
 The T checks run only against a release with `tickets`. They compare the bundle with the ticket the site stored
 (`ticket`, the job's --ticket file), and they fail closed: where the job has no ticket data T04-T06 are false, not
-null, because a null never rejects. The panel has no server data, so it reports T04-T07 null.
+null, because a null never rejects. The panel has no server data, so it reports T04-T07 null. A bundle that names no
+ticket gets null for every T check: tickets are optional, and the site sends such a run to review.
 
 The bundle is untrusted input: the files are read as bytes, JSON depth is capped, frames.tar is listed, never
 extracted, and nothing in it is executed.
@@ -66,6 +67,7 @@ MAX_FACTS_LAG_S = 400  # how far the committed facts may: a snapshot every 300 s
 WALL_SLACK_S = 300  # wall_s past what the server watched
 MAX_GAP_S = 300  # between beats inside the run
 MAX_UNCOVERED = 0.5  # of wall_s
+NO_TICKET = "no ticket: the run goes to review without the ticketed badge"
 
 
 @dataclass(frozen=True)
@@ -309,6 +311,12 @@ def f03_schemas(raw: dict[str, bytes], env: Json) -> Outcome:
     cell = f"{same['scenario']}/{model.get('slug')}/{same['condition']}"
     if (env.get("attempt") or {}).get("cell") != cell:
         errs.append(f"bundle.json attempt.cell {(env.get('attempt') or {}).get('cell')!r} != {cell!r}")
+    ticket = env.get("ticket")
+    want_code = (
+        ticket_hash.ticket_video_code(ticket["nonce"]) if isinstance(ticket, dict) and "nonce" in ticket else None
+    )
+    if env.get("video_code") != want_code:
+        errs.append(f"bundle.json video_code {env.get('video_code')!r} is not its ticket's ({want_code!r})")
     return (False, "; ".join(errs[:10])) if errs else (True, "")
 
 
@@ -740,18 +748,22 @@ def _ticket_checks(
     b: Loaded, ticket: Json | None, where: codes.Where, local_end: Json | None
 ) -> list[tuple[str, Outcome]]:
     """T01 and T03-T07 (T02 is the Worker's, at the verdict: the job reports it null, as D01). `ticket`: what the site
-    stored, None when the job got none. The panel has no server data; the job fails closed without it."""
+    stored, None when the job got none. The panel has no server data; the job fails closed without it. A bundle that
+    names no ticket contradicts nothing: tickets are optional (CONTRACT.md revision 2), so every T check is null and the
+    site sends the submission to review."""
     env = b.envelope
     named = "ticket" in env  # its form is the schema's: F03 has passed
+    if not named:
+        return [(c, (None, NO_TICKET)) for c in ("T01", "T02", "T03", "T04", "T05", "T06", "T07")]
     out: list[tuple[str, Outcome]] = [
-        ("T01", (True, "") if named else (False, "bundle.json names no ticket")),
+        ("T01", (True, "")),
         ("T02", (None, "the site checks this at the verdict")),
-        ("T03", _guarded(t03_recompute, b.raw, env, local_end) if named else (False, "no ticket to recompute")),
+        ("T03", _guarded(t03_recompute, b.raw, env, local_end)),
     ]
     if where != "job":
         return [*out, *((c, (None, "no server data here")) for c in ("T04", "T05", "T06", "T07"))]
-    if ticket is None or not named:
-        why = "the site holds no such ticket" if named else "bundle.json names no ticket"
+    if ticket is None:
+        why = "the site holds no such ticket"
         return [*out, *((c, (False, why)) for c in ("T04", "T05", "T06")), ("T07", (None, why))]
     out.append(("T04", _guarded(t04_beats, b, ticket)))
     out.append(("T05", _guarded(t05_times, b, ticket)))

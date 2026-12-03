@@ -32,7 +32,7 @@
       "severity": "reject",
       "flag": null,
       "weekly": false,
-      "summary": "bundle, manifest, result and every facts/rolls/events/fights line match their schemas; bundle.json's fields and attempt.cell agree with the manifest"
+      "summary": "bundle, manifest, result and every facts/rolls/events/fights line match their schemas; bundle.json's fields and attempt.cell agree with the manifest; video_code is its ticket's"
     },
     {
       "code": "F04",
@@ -326,7 +326,7 @@
       "severity": "reject",
       "flag": null,
       "weekly": false,
-      "summary": "bundle.json names a ticket (F03 holds its id, nonce, root and lines to the schema)"
+      "summary": "bundle.json names a ticket (F03 holds its id, nonce, root and lines to the schema); none: every T check is null"
     },
     {
       "code": "T02",

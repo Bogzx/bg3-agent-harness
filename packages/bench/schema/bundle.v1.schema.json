@@ -43,6 +43,17 @@
       "not": {
         "pattern": "\\.\\."
       }
+    },
+    "id_counts": {
+      "type": "object",
+      "maxProperties": 33,
+      "propertyNames": {
+        "maxLength": 200
+      },
+      "additionalProperties": {
+        "type": "integer",
+        "minimum": 0
+      }
     }
   },
   "properties": {
@@ -352,6 +363,125 @@
             "type": "integer",
             "minimum": 0
           }
+        }
+      }
+    },
+    "video_code": {
+      "type": "string",
+      "pattern": "^T-[a-z2-7]{8}$",
+      "description": "the ticket's video code (bg3bench.submission.ticket_hash.ticket_video_code of ticket.nonce), burned into the evidence video's id line; present exactly when `ticket` is (F03). Optional, added 2026-12-03"
+    },
+    "model_identity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "client",
+        "source",
+        "model_ids",
+        "mixed"
+      ],
+      "properties": {
+        "schema": {
+          "const": 1
+        },
+        "client": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "client_version": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 64
+        },
+        "source": {
+          "enum": [
+            "logged",
+            "requested",
+            "missing"
+          ]
+        },
+        "id_from": {
+          "enum": [
+            "response",
+            "request",
+            null
+          ]
+        },
+        "model_ids": {
+          "$ref": "#/$defs/id_counts"
+        },
+        "requested": {
+          "$ref": "#/$defs/id_counts"
+        },
+        "responses": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "mixed": {
+          "type": "boolean"
+        },
+        "provider": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 128
+        },
+        "providers": {
+          "$ref": "#/$defs/id_counts"
+        },
+        "api": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 128
+        },
+        "api_host": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 253
+        },
+        "params": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "type": "array",
+              "maxItems": 8,
+              "items": {
+                "type": "string",
+                "maxLength": 32
+              }
+            }
+          }
+        }
+      }
+    },
+    "declared": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "bg3bench submit --model-name/--base-model/--model-link: shown as 'declared by submitter'",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "base_model": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "link": {
+          "type": "string",
+          "maxLength": 500,
+          "pattern": "^https://"
         }
       }
     }

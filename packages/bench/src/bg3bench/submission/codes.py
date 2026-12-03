@@ -47,7 +47,7 @@ CHECKS: tuple[Check, ...] = (
         _PW,
         "reject",
         "bundle, manifest, result and every facts/rolls/events/fights line match their schemas; bundle.json's"
-        " fields and attempt.cell agree with the manifest",
+        " fields and attempt.cell agree with the manifest; video_code is its ticket's",
     ),
     Check("F04", _PW, "reject", "not a pilot, valid, no invalid_reason, not a holdout scenario"),
     Check("P01", _PW, "reject", "released suite; harness/bench versions, scenario digest and start save match it"),
@@ -103,7 +103,12 @@ CHECKS: tuple[Check, ...] = (
     Check("S01", _PWJ, "reject", "no home path, e-mail, Steam ID, key shape or .env value in any file"),
     Check("S02", _PJ, "reject", "no hidden reasoning in the events"),
     # Run tickets: run only when the release has `tickets`. Without the server's data the panel reports T04-T07 null.
-    Check("T01", _PJ, "reject", "bundle.json names a ticket (F03 holds its id, nonce, root and lines to the schema)"),
+    Check(
+        "T01",
+        _PJ,
+        "reject",
+        "bundle.json names a ticket (F03 holds its id, nonce, root and lines to the schema); none: every T check is null",
+    ),
     Check(
         "T02",
         ("worker",),

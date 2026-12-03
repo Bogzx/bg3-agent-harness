@@ -27,7 +27,7 @@ from test_submission_validate import (
     release_for,
 )
 
-from bg3bench.submission import bundle, codes, pack, ticket_hash, validate
+from bg3bench.submission import bundle, codes, model_identity, pack, ticket_hash, validate
 from bg3bench.submission.release import RELEASES
 
 NONCE = "ab" * 32
@@ -43,6 +43,7 @@ def sign(bdir: Path, nonce: str = NONCE) -> None:
     raw, env = streams_of(bdir), env_of(bdir)
     lines = ticket_hash.counts(raw)
     env["ticket"] = {"id": TICKET_ID, "nonce": nonce, "root": ticket_hash.root_at(nonce, raw, lines), "lines": lines}
+    env["video_code"] = ticket_hash.ticket_video_code(nonce)
     (bdir / bundle.ENVELOPE).write_bytes(bundle.canonical_bytes(env))
 
 
@@ -139,14 +140,18 @@ def test_the_panel_reports_what_it_can_and_null_for_the_servers_data(ticketed):
     assert "T02" not in {r.code for r in v.checks}
 
 
-def test_a_run_without_a_ticket_fails_t01_and_t03(tmp_path):
+def test_a_run_without_a_ticket_is_accepted_with_the_t_checks_not_run(tmp_path):
+    """Tickets are optional (CONTRACT.md revision 2): a run without one is no contradiction, so every T check is null
+    (the site sends a submission with a null check to review) and nothing rejects it."""
     d = good_run(tmp_path, FIGHT)
     bdir = pack.pack(d, tmp_path / "out", attempt=pack.Attempt(1), video=VIDEO | {"duration_s": 432.6}).bundle_dir
     release = dataclasses.replace(release_for(d), tickets={"version": 1})
     panel = validate.validate(bdir, release, where="panel")
-    assert not panel.accepted and {"T01", "T03"} <= set(panel.failed)
+    assert panel.accepted and not panel.failed, panel.failed
+    assert {c: ok_of(panel, c) for c in ("T01", "T03", "T04")} == {"T01": None, "T03": None, "T04": None}
     v = job(bdir, release, None)
-    assert {"T01", "T03", "T04", "T05", "T06"} <= set(v.failed)
+    assert v.accepted and [ok_of(v, c) for c in TICKET_CODES] == [None] * 7
+    assert detail_of(v, "T01") == "no ticket: the run goes to review without the ticketed badge"
 
 
 def test_a_malformed_ticket_is_rejected_by_the_schema(ticketed):
@@ -482,16 +487,39 @@ def test_pack_names_the_ticket_and_recomputes_it_from_the_scrubbed_files(tmp_pat
     release = dataclasses.replace(release_for(d), tickets={"version": 1})
     v = validate.validate(p.bundle_dir, release, where="panel", submission=False)
     assert ok_of(v, "F03") is True and ok_of(v, "T01") is True and ok_of(v, "T03") is True
+    assert p.envelope["video_code"] == ticket_hash.ticket_video_code(NONCE)
+
+
+@pytest.mark.parametrize("code", [None, "T-aaaaaaaa"])
+def test_a_video_code_that_is_not_the_tickets_fails_f03(tmp_path, code):
+    """bundle.json's video_code is what the reviewer compares with the code burned into the video's id line."""
+    d = run_with_ticket(tmp_path)
+    bdir = pack.pack(d, tmp_path / "out", attempt=pack.Attempt(1), ticket_required=True).bundle_dir
+    edit_json(bdir, bundle.ENVELOPE, lambda e: e.pop("video_code") if code is None else e.update(video_code=code))
+    rehash(bdir)
+    release = dataclasses.replace(release_for(d), tickets={"version": 1})
+    v = validate.validate(bdir, release, where="panel", submission=False)
+    assert ok_of(v, "F03") is False and "video_code" in detail_of(v, "F03")
+
+
+def test_a_video_code_without_a_ticket_fails_f03(tmp_path):
+    d = good_run(tmp_path, FIGHT)
+    bdir = pack.pack(d, tmp_path / "out", attempt=pack.Attempt(1)).bundle_dir
+    edit_json(bdir, bundle.ENVELOPE, lambda e: e.update(video_code="T-aaaaaaaa"))
+    rehash(bdir)
+    v = validate.validate(bdir, release_for(d), where="panel", submission=False)
+    assert ok_of(v, "F03") is False and "video_code" in detail_of(v, "F03")
 
 
 @pytest.mark.parametrize("ticket", [None, "not json", "[]", '{"id": "only an id"}'])
-def test_pack_refuses_a_run_without_a_ticket_when_the_suite_requires_one(tmp_path, ticket):
+def test_pack_packs_a_run_without_a_usable_ticket_for_a_ticketed_suite(tmp_path, ticket):
+    """Tickets are optional: no ticket.json (or one that isn't a ticket) packs a bundle without `ticket`."""
     d = good_run(tmp_path, FIGHT)
     if ticket:
         (d / pack.TICKET).write_text(ticket)
-    with pytest.raises(pack.PackError, match="takes only runs played with a ticket"):
-        pack.pack(d, tmp_path / "out", attempt=pack.Attempt(1), ticket_required=True)
-    assert not (tmp_path / "out").exists()
+    p = pack.pack(d, tmp_path / "out", attempt=pack.Attempt(1), ticket_required=True)
+    assert "ticket" not in p.envelope and "video_code" not in p.envelope
+    assert not (tmp_path / "out" / pack.TICKET).exists()
 
 
 def test_pack_leaves_the_ticket_out_for_a_suite_that_has_none(tmp_path):
@@ -538,3 +566,45 @@ def test_t03_compares_the_end_the_run_reported(ticketed):
     assert ok_of(same, "T03") is True
     other = validate.validate(bdir, release, where="panel", local_end={"root": "0" * 64})
     assert ok_of(other, "T03") is False and ".env value" in detail_of(other, "T03")
+
+
+def test_pack_writes_the_logged_model_identity_for_a_ticketed_suite(tmp_path, monkeypatch):
+    """CONTRACT.md revision 3: the model comes from the client's log (model_identity.extract), not typed."""
+    seen = []
+    fake = {"schema": 1, "client": "pi", "source": "logged", "model_ids": {"deepseek-chat": 3}, "mixed": False}
+    monkeypatch.setattr(model_identity, "extract", lambda d: seen.append(Path(d)) or fake)
+    d = run_with_ticket(tmp_path)
+    p = pack.pack(d, tmp_path / "out", attempt=pack.Attempt(1), ticket_required=True)
+    assert p.envelope["model_identity"] == fake and seen == [d]
+    assert "model_identity" not in pack.pack(d, tmp_path / "old", attempt=pack.Attempt(1)).envelope  # bench-v0.8
+
+
+def test_the_bundle_schema_holds_model_identitys_properties():
+    schema = bundle.schema()
+    for k, v in model_identity.BUNDLE_SCHEMA_PROPERTIES.items():
+        assert schema["properties"][k] == v
+    for k, v in model_identity.BUNDLE_SCHEMA_DEFS.items():
+        assert schema["$defs"][k] == v
+
+
+def test_add_declared_sets_the_submitters_block_and_keeps_the_rest(tmp_path):
+    d = run_with_ticket(tmp_path)
+    p = pack.pack(d, tmp_path / "out", attempt=pack.Attempt(1), ticket_required=True)
+    declared = {"name": "My tune", "base_model": "deepseek-chat", "link": "https://example.org/m"}
+    q = pack.add_declared(tmp_path / "out", declared)
+    assert q.envelope == {**p.envelope, "declared": declared}
+    assert env_of(q.bundle_dir) == q.envelope and q.bundle_sha256 != p.bundle_sha256
+    release = dataclasses.replace(release_for(d), tickets={"version": 1})
+    assert ok_of(validate.validate(q.bundle_dir, release, where="panel", submission=False), "F03") is True
+    assert "declared" not in pack.add_declared(tmp_path / "out", {}).envelope  # nothing declared: the block goes
+
+
+@pytest.mark.parametrize(
+    "declared",
+    [{"link": "http://example.org"}, {"name": ""}, {"name": "x" * 121}, {"other": "x"}, {"name": 3}],
+)
+def test_add_declared_refuses_what_the_schema_would(tmp_path, declared):
+    d = run_with_ticket(tmp_path)
+    pack.pack(d, tmp_path / "out", attempt=pack.Attempt(1), ticket_required=True)
+    with pytest.raises(pack.PackError, match="declared"):
+        pack.add_declared(tmp_path / "out", declared)
