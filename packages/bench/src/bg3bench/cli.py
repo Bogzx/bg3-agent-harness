@@ -1,0 +1,417 @@
+# pyright: basic
+"""bg3bench: the submitter's command line (packages/bench/docs/SUBMIT.md; CONTRACT.md revisions 2 and 3).
+
+    bg3bench login [--site URL]                  save the site token (pasted once, never shown) and the site's URL
+    bg3bench submit RUN_DIR                      pack, validate, render the evidence video; print its YouTube text
+    bg3bench submit RUN_DIR --video URL [--dry-run] [--model-name N] [--base-model M] [--model-link URL]
+                                                 name the video, validate, show what leaves the machine, upload
+    bg3bench ticket-code RUN_DIR                 the run's ticket video code (shown on the video's id line)
+    bg3bench reference build RESULTS_JSON [-o F] X07's reference file from a release's results.json (the site's job)
+    bg3bench near-copy entry BUNDLE --id ID [--index F]   D02's index entry of a bundle (the site's job)
+
+`submit` is the panel's Submit, step by step (bg3bench.serve.submit: prepare, add_render, add_video, upload, poll),
+with its state in <runtime>/submissions/<run>/ as the panel keeps it, so the panel and this command see the same
+bundle. Run it again after any step: it goes on from where the run is. The site token is read from its file (the
+panel's, `--token-file`) and never printed; the .env values and the token are scrubbed out of the bundle.
+
+Every error ends with a line saying what to do next. Exit codes: 0 done (or a dry run), 1 refused, 2 bad usage.
+"""
+
+from __future__ import annotations
+
+import argparse
+import getpass as getpass_mod
+import json
+import os
+import subprocess
+import sys
+import time
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, TextIO
+
+from bg3bench import __version__, accepted, suite, tickets
+from bg3bench.adapters import legacy_cli
+from bg3bench.serve import panel, security, settings, submit, video
+from bg3bench.serve.panel import PanelError
+from bg3bench.submission import lookups, pack, ticket_hash
+
+Json = dict[str, Any]
+
+
+class Refused(Exception):
+    """A step that can't go on: `message`, and `next` the one line saying what to do about it."""
+
+    def __init__(self, message: str, next_step: str):
+        super().__init__(message)
+        self.next_step = next_step
+
+
+def render_process(job: video.Job) -> None:
+    """Render the evidence video in this process's foreground (bg3harness.video), its output in <out>/render.log."""
+    if not (job.run_dir / video.RECORDING_INDEX).is_file():
+        raise PanelError(f"{job.run_id} has no recording ({video.RECORDING_INDEX} in its run dir)")
+    job.out.mkdir(parents=True, exist_ok=True)
+    with (job.out / video.LOG).open("ab") as log:
+        rc = subprocess.run(
+            video.command(sys.executable, job),
+            stdin=subprocess.DEVNULL,
+            stdout=log,
+            stderr=subprocess.STDOUT,
+            check=False,
+        ).returncode
+    if rc != 0 or not (job.out / video.VIDEO).is_file():
+        raise PanelError(f"the render failed (exit {rc}): see {job.out / video.LOG}")
+
+
+@dataclass
+class Deps:
+    """What the commands reach outside this process; tests swap them."""
+
+    render: Callable[[video.Job], None] = render_process
+    site: Callable[[str], submit.Site] = submit.HttpSite
+    ticket_site: Callable[[str, Mapping[str, str]], tickets.Site] = tickets.http_site
+    getpass: Callable[[str], str] = getpass_mod.getpass
+    now: Callable[[], float] = time.time
+    environ: Mapping[str, str] = field(default_factory=lambda: dict(os.environ))
+
+
+# ------------------------------------------------------------------------------------------------------- login
+
+
+def login(a: argparse.Namespace, deps: Deps, out: TextIO) -> int:
+    base = _base(a.site or tickets.site_url(deps.environ), "bg3bench login --site https://<the site>")
+    cfg = tickets.config_dir(deps.environ)
+    print(f"Open {base}/account, sign in with GitHub, create a token, and paste it here (it isn't shown).", file=out)
+    try:
+        token = settings.check_secret(deps.getpass("site token: ").strip())
+    except settings.SettingsError as e:
+        raise Refused(f"that isn't a token: {e}", "copy the whole token from the site's Account page and try again")
+    security.write_private(cfg / tickets.SITE_TOKEN, token + "\n")
+    security.write_private(cfg / tickets.SITE_FILE, base + "\n")
+    print(f"Saved: the token in {cfg / tickets.SITE_TOKEN} (only you can read it), the site {base}.", file=out)
+    print("Runs of a suite that takes tickets now take one automatically.", file=out)
+    return 0
+
+
+def _base(url: str | None, how: str) -> str:
+    try:
+        return tickets.base_url(url)
+    except ValueError as e:
+        raise Refused(str(e), f"name the site: {how}") from None
+
+
+# ----------------------------------------------------------------------------------------------------- tickets
+
+
+def ticket_code(a: argparse.Namespace, out: TextIO) -> int:
+    run_dir = _run_dir(a.run_dir)
+    t = pack.run_ticket(run_dir)
+    if t is None:
+        print(
+            f"{run_dir.name} played without a ticket: it can still be submitted, the site reviews it by hand.", file=out
+        )
+        return 0
+    code = ticket_hash.ticket_video_code(t["nonce"])
+    print(f"video code: {code}", file=out)
+    print("The evidence video shows it on its id line and the bundle carries it: nothing to type.", file=out)
+    return 0
+
+
+# ------------------------------------------------------------------------------------------------------ submit
+
+
+@dataclass
+class Submitting:
+    run_dir: Path
+    root: Path  # <runtime>/submissions
+    runtime: Path
+    bundler: submit.BenchSubmission
+    literals: list[str]
+    token: str | None
+    base: str | None  # the site, when one is known
+    deps: Deps
+    out: TextIO
+
+    @property
+    def run(self) -> str:
+        return self.run_dir.name
+
+    def say(self, *lines: str) -> None:
+        for ln in lines:
+            print(ln, file=self.out)
+
+    def resend_end(self, run: str) -> None:
+        """A ticketed run's end the site never got: one more try, never in the way."""
+        if self.base:
+            site = self.deps.ticket_site(self.base, self.deps.environ)
+            tickets.deliver_end(self.runtime / "sessions" / run, site, self.token, self.literals, self.deps.now)
+
+
+def _run_dir(p: Path) -> Path:
+    d = p.resolve()
+    if not ((d / "manifest.json").is_file() and (d / "result.json").is_file()):
+        raise Refused(f"{p} is not a finished run (no manifest.json and result.json)", "pass runtime/sessions/<run>")
+    return d
+
+
+def submit_cmd(a: argparse.Namespace, deps: Deps, out: TextIO) -> int:
+    run_dir = _run_dir(a.run_dir)
+    runtime = a.runtime or (run_dir.parent.parent if run_dir.parent.name == "sessions" else None)
+    if runtime is None:
+        raise Refused(f"{run_dir} is not under a runtime's sessions/", "pass --runtime <the dir holding sessions/>")
+    token_path = a.token_file or tickets.config_dir(deps.environ) / tickets.SITE_TOKEN
+    token = tickets.read_token(token_path)
+    url = a.site or tickets.site_url(deps.environ)
+    s = Submitting(
+        run_dir=run_dir,
+        root=Path(runtime) / submit.SUBMISSIONS,
+        runtime=Path(runtime),
+        bundler=submit.BenchSubmission(a.release, __version__),
+        literals=tickets.literals(Path(a.repo) / ".env", token),
+        token=token,
+        base=_base(url, "--site https://<the site>, or bg3bench login") if url else None,
+        deps=deps,
+        out=out,
+    )
+    st = submit.state(s.root, s.run)
+    if st["submission"]:
+        return _status(s)
+    prepared = st["prepared"]
+    if not (isinstance(prepared, dict) and prepared.get("final") and "added" in (prepared.get("render") or {})):
+        prepared = _pack_and_render(s)
+    declared = {k: v for k, v in (("name", a.model_name), ("base_model", a.base_model), ("link", a.model_link)) if v}
+    if declared:
+        prepared = _declare(s, prepared, declared)
+    if not a.video:
+        return _video_todo(s, prepared)
+    try:
+        prepared = submit.add_video(
+            s.root, s.run, s.bundler, bundle_sha256=prepared["bundle_sha256"], youtube_url=a.video, literals=s.literals
+        )
+    except PanelError as e:
+        raise Refused(str(e), "pass the video's YouTube URL (youtube.com/watch?v=..., youtu.be/...)") from None
+    _show(s, prepared)
+    if not prepared["verdict"].get("accepted"):
+        raise Refused("the local validation rejects this bundle; the site would too", _fix_hint(prepared["verdict"]))
+    if a.dry_run:
+        s.say("Dry run: nothing was uploaded. Run the same command without --dry-run to send it.")
+        return 0
+    if not s.token:
+        raise Refused(f"no site token in {token_path}", "run `bg3bench login` once, then submit again")
+    if not s.base:
+        raise Refused("no site URL", "run `bg3bench login --site https://<the site>` or pass --site")
+    try:
+        doc = submit.upload(
+            s.root,
+            s.run,
+            bundle_sha256=prepared["bundle_sha256"],
+            token=s.token,
+            site=deps.site(s.base),
+            resend_end=s.resend_end,
+        )
+    except PanelError as e:
+        raise Refused(str(e), "fix what the site names, or try again later (the bundle stays prepared)") from None
+    s.say(f"Uploaded: submission {doc['id']}, {doc['status']}.")
+    return _status(s)
+
+
+def _pack_and_render(s: Submitting) -> Json:
+    if why := accepted.refusal(s.run_dir, s.runtime / "matrix"):
+        raise Refused(why, "submit the run its matrix job accepted (bench status lists it)")
+    rows = panel.results(s.run_dir.parent)
+    try:
+        n, unsubmitted = submit.attempt(rows, s.run, lambda d: submit.submitted(s.root, d))
+        prepared = submit.prepare(
+            s.run_dir, s.root, s.bundler, attempt_n=n, unsubmitted_valid=unsubmitted, literals=s.literals,
+            resend_end=s.resend_end,
+        )  # fmt: skip
+    except PanelError as e:
+        raise Refused(str(e), "only a valid, finished run of a released suite can be submitted") from None
+    s.say(f"Packed and validated {s.run} (attempt {n} in its cell).")
+    if not prepared["verdict"].get("accepted"):
+        _show(s, prepared)
+        raise Refused("the local validation rejects this run", _fix_hint(prepared["verdict"]))
+    bdir = Path(prepared["bundle_dir"])
+    man, res = (json.loads((s.run_dir / f).read_text(encoding="utf-8")) for f in ("manifest.json", "result.json"))
+    sc = panel.load_scenarios(suite.PACKAGE_ROOT / "scenarios").get(str((man.get("scenario") or {}).get("name")))
+    job = video.job_for(
+        s.run_dir, man, res, sc, source=bdir, out=video.out_dir(bdir), run_hash=video.run_hash(bdir), site=s.base
+    )
+    s.say("Rendering the evidence video (this takes a few minutes per hour of run)...")
+    try:
+        s.deps.render(job)
+    except PanelError as e:
+        raise Refused(str(e), "a run needs its recording (play it with recording on) and ffmpeg on PATH") from None
+    prepared = submit.add_render(
+        s.root, s.run, s.bundler, bundle_dir=bdir, render_dir=job.out, literals=s.literals, now=s.deps.now()
+    )
+    if err := (prepared.get("render") or {}).get("error"):
+        raise Refused(err, "render again: bg3bench submit runs every step from the start when the render is missing")
+    return prepared
+
+
+def _declare(s: Submitting, prepared: Json, declared: Mapping[str, str]) -> Json:
+    bdir = Path(prepared["bundle_dir"])
+    env = json.loads((bdir / submit.ENVELOPE).read_text(encoding="utf-8"))
+    if env.get("declared") == dict(declared):
+        return prepared
+    if "model_identity" not in env:
+        raise Refused(
+            "this suite's bundles carry no model block", "leave out --model-name/--base-model/--model-link for this run"
+        )
+    try:
+        p = pack.add_declared(bdir.parent, declared)
+    except pack.PackError as e:
+        raise Refused(str(e), "--model-link takes an https:// URL; names are at most 120 characters") from None
+    view = {
+        **prepared,
+        "bundle_sha256": p.bundle_sha256,
+        "files": submit.bundle_listing(bdir),
+        "verdict": s.bundler.validate(bdir, literals=s.literals, submission=True),
+    }
+    submit.save_prepared(s.root, s.run, view)
+    return view
+
+
+def _video_todo(s: Submitting, prepared: Json) -> int:
+    bdir = Path(prepared["bundle_dir"])
+    env = json.loads((bdir / submit.ENVELOPE).read_text(encoding="utf-8"))
+    mp4 = Path(prepared["render"]["dir"]) / video.VIDEO
+    title, description = submit.video_text(env)
+    s.say(
+        f"Evidence video: {mp4}",
+        "Upload it to YouTube (unlisted or public, embedding allowed) with exactly this title and description:",
+        f"  title:       {title}",
+        f"  description: {description}",
+        f"Then: bg3bench submit {s.run_dir} --video <its YouTube URL>",
+    )
+    return 0
+
+
+def _show(s: Submitting, prepared: Json) -> None:
+    """The verdict, the ticket and model lines, and exactly what leaves the machine."""
+    v, bdir = prepared["verdict"], Path(prepared["bundle_dir"])
+    env = json.loads((bdir / submit.ENVELOPE).read_text(encoding="utf-8"))
+    flags = f", flags: {', '.join(v.get('flags') or [])}" if v.get("flags") else ""
+    s.say(f"Local validation: {'accepted' if v.get('accepted') else 'REJECTED'}{flags}")
+    for c in v.get("checks") or []:
+        if c.get("ok") is False:
+            s.say(f"  {c['code']} failed: {c.get('detail')}")
+    unrun = [c["code"] for c in v.get("checks") or [] if c.get("ok") is None]
+    if unrun:
+        s.say(f"  not checked here (the site runs them, or the run lacks their data): {', '.join(unrun)}")
+    if "ticket" in env:
+        s.say(f"Ticket: yes, video code {env.get('video_code')} (shown on the video's id line).")
+    else:
+        s.say("Ticket: none. The site takes the run into review, without the ticketed badge.")
+    mi = env.get("model_identity")
+    if isinstance(mi, dict):
+        ids = ", ".join(f"{k} x{n}" for k, n in (mi.get("model_ids") or {}).items()) or "none"
+        s.say(f"Model, from the client's log ({mi.get('source')}): {ids}")
+    if env.get("declared"):
+        s.say(f"Model, declared by you: {json.dumps(env['declared'], sort_keys=True)}")
+    files = prepared["files"]
+    archive = bdir.parent / submit.ARCHIVE
+    s.say(f"These {len(files)} files leave this machine, as {archive.name} ({_size(archive)}):")
+    for f in files:
+        s.say(f"  {f['name']:<32} {f['bytes']:>12,} bytes")
+    s.say("with your site token (your GitHub account) to " + (f"{s.base}/api/submissions" if s.base else "the site"))
+
+
+def _size(p: Path) -> str:
+    return f"{p.stat().st_size:,} bytes" if p.is_file() else "not written yet"
+
+
+def _fix_hint(verdict: Mapping[str, Any]) -> str:
+    failed = [c["code"] for c in verdict.get("checks") or [] if c.get("ok") is False]
+    if any(c.startswith("S") for c in failed):
+        return "a personal value is in the run's files: remove it from the files or add it to .env, then submit again"
+    if any(c.startswith(("P", "C")) for c in failed):
+        return "play the run again with an unmodified checkout of the released suite (git status clean)"
+    return "this run's files don't hold together; play it again (a re-pack can't fix the record)"
+
+
+def _status(s: Submitting) -> int:
+    if not s.token or not s.base:
+        doc = submit.state(s.root, s.run)["submission"] or {}
+        s.say(f"Submitted already: {doc.get('id')}, last seen {doc.get('status')}.")
+        return 0
+    try:
+        doc = submit.poll(s.root, s.run, token=s.token, site=s.deps.site(s.base))
+    except PanelError as e:
+        raise Refused(str(e), "try again later: bg3bench submit <run_dir> shows the status") from None
+    s.say(
+        f"Status of {doc['id']}: {doc.get('status')}"
+        + (f", flags {', '.join(doc['flags'])}" if doc.get("flags") else "")
+    )
+    if doc.get("run_url"):
+        s.say(f"Run page: {doc['run_url']}")
+    s.say(f"Your submissions: {s.base}/account (run this command again for the status)")
+    return 0
+
+
+# ------------------------------------------------------------------------------------------------------ parser
+
+
+def parser() -> argparse.ArgumentParser:
+    ap = argparse.ArgumentParser(prog="bg3bench", description=__doc__.split("\n\n")[0])
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    lg = sub.add_parser("login", help="save the site token (pasted once) and the site's URL")
+    lg.add_argument("--site", help=f"the site's URL (default ${tickets.SITE_ENV}, else the one saved)")
+    sm = sub.add_parser("submit", help="pack, validate, render, and with --video upload a run")
+    sm.add_argument("run_dir", type=Path)
+    sm.add_argument("--video", help="the evidence video's YouTube URL (after uploading it)")
+    sm.add_argument("--site", help="the site's URL (default: the one bg3bench login saved)")
+    sm.add_argument("--token-file", type=Path, help="the site token's file (default: the one bg3bench login saved)")
+    sm.add_argument("--dry-run", action="store_true", help="validate and list what would leave; upload nothing")
+    sm.add_argument("--model-name", help="declared by you: the model's name as you call it")
+    sm.add_argument("--base-model", help="declared by you: the base model it was made from (M01 compares the log)")
+    sm.add_argument("--model-link", help="declared by you: an https:// page about the model")
+    sm.add_argument("--runtime", type=Path, help="the dir holding sessions/ (default: the run dir's grandparent)")
+    sm.add_argument("--repo", type=Path, default=legacy_cli.REPO, help="the checkout whose .env values are scrubbed")
+    sm.add_argument(
+        "--release",
+        type=Path,
+        default=suite.PACKAGE_ROOT / "releases" / f"{suite.suite_version()}.json",
+        help="the suite's release file (default: the installed suite's)",
+    )
+    tc = sub.add_parser("ticket-code", help="the run's ticket video code")
+    tc.add_argument("run_dir", type=Path)
+    ref = sub.add_parser("reference", help="X07's reference file (the site's validation job)")
+    ref_sub = ref.add_subparsers(dest="what", required=True)
+    rb = ref_sub.add_parser("build", help="from a release's results.json")
+    rb.add_argument("results", type=Path)
+    rb.add_argument("-o", "--out", type=Path)
+    nc = sub.add_parser("near-copy", help="D02's index (the site's validation job)")
+    nc_sub = nc.add_subparsers(dest="what", required=True)
+    ne = nc_sub.add_parser("entry", help="a bundle's index entry")
+    ne.add_argument("bundle_dir", type=Path)
+    ne.add_argument("--id", required=True)
+    ne.add_argument("--index", type=Path)
+    return ap
+
+
+def main(argv: Sequence[str] | None = None, *, deps: Deps | None = None, out: TextIO | None = None) -> int:
+    a = parser().parse_args(argv)
+    deps, out = deps or Deps(), out or sys.stdout
+    try:
+        if a.cmd == "login":
+            return login(a, deps, out)
+        if a.cmd == "ticket-code":
+            return ticket_code(a, out)
+        if a.cmd == "submit":
+            return submit_cmd(a, deps, out)
+        if a.cmd == "reference":
+            return lookups.main(["reference", str(a.results), *(["-o", str(a.out)] if a.out else [])])
+        return lookups.main(
+            ["near-copy-entry", str(a.bundle_dir), "--id", a.id, *(["--index", str(a.index)] if a.index else [])]
+        )
+    except Refused as e:
+        print(f"error: {e}\nnext: {e.next_step}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":  # pragma: no cover
+    sys.exit(main())

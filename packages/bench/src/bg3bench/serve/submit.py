@@ -373,17 +373,30 @@ def videos_todo(root: Path) -> list[dict[str, Any]]:
         mp4 = Path(render["dir"]) / VIDEO
         if not isinstance(env, dict) or not mp4.is_file() or bundle_video(bdir):
             continue
-        run_id, model = str(env["run_id"]), (env.get("model") or {}).get("slug")
+        title, description = video_text(env)
         out.append({
             "run": d.name,
-            "run_id": run_id,
+            "run_id": str(env["run_id"]),
             "bundle_sha256": prepared["bundle_sha256"],
             "path": str(mp4),
             "bytes": mp4.stat().st_size,
-            "title": f"BG3 Bench {run_id}",
-            "description": f"BG3 Bench run {run_id}: {env.get('scenario')}, {model}. Evidence video of the recorded run.",
+            "title": title,
+            "description": description,
         })  # fmt: skip
     return out
+
+
+def video_text(env: Mapping[str, Any]) -> tuple[str, str]:
+    """The YouTube title and description to upload a bundle's evidence.mp4 with (bundle.json `env`): the title holds the
+    run id, which E01 checks against the video's YouTube title."""
+    run_id, model = str(env["run_id"]), (env.get("model") or {}).get("slug")
+    title = f"BG3 Bench {run_id}"
+    return title, f"BG3 Bench run {run_id}: {env.get('scenario')}, {model}. Evidence video of the recorded run."
+
+
+def save_prepared(root: Path, run: str, view: Mapping[str, Any]) -> None:
+    """Write a run's prepared view (what prepare, add_render and add_video keep) after another step changed it."""
+    _write_json(root / _safe_name(run) / PREPARED, view)
 
 
 def add_videos(root: Path, items: Any, bundler: Bundler, *, literals: Sequence[str]) -> list[dict[str, Any]]:
