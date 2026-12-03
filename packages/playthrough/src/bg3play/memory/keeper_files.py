@@ -8,12 +8,12 @@ import base64
 import contextlib
 import importlib
 import json
-import os
 import re
-import signal
 import time
 from pathlib import Path
 from typing import Any
+
+from bg3ai import hostos
 
 from bg3play.memory import lint, memlib
 
@@ -88,7 +88,7 @@ def keep_handoff_head(mem: Path, before: dict[str, bytes]) -> bool:
     if new_head == old_head:
         return False
     merged = old_head.rstrip("\n") + ("\n\n" + section.rstrip("\n") + "\n" if section else "\n")
-    p.write_text(merged if section else old, encoding="utf-8")
+    p.write_text(merged if section else old, encoding="utf-8", newline="\n")
     return True
 
 
@@ -119,7 +119,7 @@ def keep_character_core(mem: Path, before: dict[str, bytes]) -> bool:
         if not old_dev:
             merged += f"\n{lint.CHARACTER_DEV_HEADING}\n"
         merged += "\n".join(added) + "\n"
-    p.write_text(merged, encoding="utf-8")
+    p.write_text(merged, encoding="utf-8", newline="\n")
     return True
 
 
@@ -247,7 +247,7 @@ def drop_lines(mem: Path, found: dict[str, list[str]]) -> None:
                 left.remove(ln.rstrip("\n"))
                 continue
             keep.append(ln)
-        p.write_text("".join(keep), encoding="utf-8")
+        p.write_text("".join(keep), encoding="utf-8", newline="\n")
 
 
 # ---------------------------------------------------------------- crash recovery (MEM-1)
@@ -293,7 +293,7 @@ def recover(mem: Path, state_dir: Path) -> str | None:
     try:
         try:
             pgid = int(Path(f"{p}.pgid").read_text(encoding="utf-8").strip())
-            os.killpg(pgid, signal.SIGKILL)
+            hostos.signal_group(pgid, hostos.SIGKILL)
         except (OSError, ValueError):
             pass
         d = json.loads(p.read_text(encoding="utf-8"))

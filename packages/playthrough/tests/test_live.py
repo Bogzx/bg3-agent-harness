@@ -39,11 +39,11 @@ class ReadNewTest(TmpCase):
 
     def test_incremental_and_partial_lines(self):
         p = self.tmp / "a.log"
-        p.write_text("one\ntw")
+        p.write_bytes(b"one\ntw")  # bytes: text mode writes CRLF on Windows
         off, text, _ = read_new(p, 0)
         self.assertEqual((text, off), ("one\n", 4))
-        with p.open("a") as f:
-            f.write("o\nthree\n")
+        with p.open("ab") as f:
+            f.write(b"o\nthree\n")
         off, text, reset = read_new(p, off)
         self.assertEqual(text, "two\nthree\n")
         self.assertFalse(reset)
@@ -51,9 +51,9 @@ class ReadNewTest(TmpCase):
 
     def test_truncation_resets(self):
         p = self.tmp / "a.log"
-        p.write_text("x" * 50 + "\n")
+        p.write_bytes(b"x" * 50 + b"\n")
         off, _, _ = read_new(p, 0)
-        p.write_text("new\n")
+        p.write_bytes(b"new\n")
         off2, text, reset = read_new(p, off)
         self.assertTrue(reset)
         self.assertEqual(text, "new\n")

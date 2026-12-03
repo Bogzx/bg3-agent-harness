@@ -2,10 +2,12 @@
 import io
 import os
 import shutil
+import sys
 import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
+from unittest import mock
 
 from bg3play.memory import memlib, new_playthrough
 
@@ -44,8 +46,9 @@ class NewPlaythroughTest(unittest.TestCase):
         self.assertEqual(log[0], "S000 init run1")
         self.assertEqual(memlib.git(mem, "status", "--porcelain").stdout, "")
         link = self.root / "play" / "memory"
-        self.assertTrue(link.is_symlink())
-        self.assertFalse(os.path.isabs(os.readlink(link)))  # relative, so the repo can move
+        self.assertTrue(new_playthrough.is_link(link))  # a symlink; on Windows a junction (absolute)
+        if sys.platform != "win32":
+            self.assertFalse(os.path.isabs(os.readlink(link)))  # relative, so the repo can move
         self.assertEqual(link.resolve(), mem.resolve())
 
     def test_replaces_existing_symlink(self):
@@ -56,6 +59,29 @@ class NewPlaythroughTest(unittest.TestCase):
         self.assertEqual(
             (self.root / "play" / "memory").resolve(), (self.root / "playthroughs" / "run2" / "memory").resolve()
         )
+
+    def test_windows_links_with_a_junction_and_replaces_it(self):
+        # a symlink needs Developer Mode or admin rights on Windows; a junction (absolute target) needs neither
+        play, made = self.root / "play", []
+        mem1, mem2 = self.root / "pt1" / "memory", self.root / "pt2" / "memory"
+        mem1.mkdir(parents=True)
+        mem2.mkdir(parents=True)
+
+        def junction(target, link):
+            made.append((target, link))
+            os.mkdir(link)  # stands in for the junction (Linux has none)
+
+        prev = new_playthrough.link_play_memory(play, mem1, windows=True, junction=junction)
+        self.assertEqual((prev, made), (None, [(str(mem1.resolve()), str(play / "memory"))]))
+        with (
+            mock.patch.object(Path, "is_junction", lambda p: p == play / "memory"),
+            mock.patch.object(os, "readlink", lambda p: str(mem1.resolve())),
+        ):
+            self.assertTrue(new_playthrough.is_link(play / "memory"))
+            prev = new_playthrough.link_play_memory(play, mem2, windows=True, junction=junction)
+        self.assertEqual(prev, str(mem1.resolve()))
+        self.assertEqual(made[-1], (str(mem2.resolve()), str(play / "memory")))
+        self.assertTrue(mem1.is_dir())  # the old target is untouched
 
     def test_refuses_real_directory_at_link(self):
         (self.root / "play" / "memory").mkdir()
