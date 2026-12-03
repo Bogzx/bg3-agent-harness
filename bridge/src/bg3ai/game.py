@@ -94,10 +94,32 @@ POOL_MAX = 4  # the default pool; the server passes settings.rpc_conns ($BG3AI_R
 # bg3se (protocol 5) serves one debugger client at a time (DebugInterface.cpp SocketInterface::Run: accept, then that
 # client's message loop until it leaves) and prints no job marks to a second listener: one connection, polling.
 BG3SE_POOL = 1
+# ... and other processes (the runner's checks, its movie skipper) need that client slot too. A bg3se connection is
+# kept while evals come back to back (a tool's burst: milliseconds apart; a kept connection costs 0.07 ms per eval,
+# a new one 33 ms, one game tick: live 2026-12-03) and closed once idle for BG3SE_IDLE_S (tool calls are seconds
+# apart), or when released after BG3SE_HOLD_S open: readers polling faster than the idle time (the movie skipper,
+# 150 ms) or a job's 0.1 s polls would hold it forever. A client waiting in bg3se's backlog then gets the slot
+# within about BG3SE_HOLD_S, for at most one reconnect tick per second of steady use.
+BG3SE_IDLE_S = 0.3
+BG3SE_HOLD_S = 1.0
 RECORD = rpc_record.from_env()  # BG3AI_RPC_RECORD=<file>: every eval and its answer as a fixture line
 # After a refused connect the pool stays at the connections that worked for this long, then tries to grow again
 # (a load or the game's boot refuses connections for a while; bg3se takes one for good and refuses again).
 POOL_RETRY_S = 30.0
+
+
+_SHARED: dict[int, "Game"] = {}
+_SHARED_LOCK = threading.Lock()
+
+
+def shared(port: int = 9998) -> "Game":
+    """This process's one Game for `port` outside the MCP server: the runner's movie skipper (skipper.start_background)
+    and, once a handshake saw bg3se, the harness's lua_eval. bg3se serves one debugger client, so they take turns on
+    one connection, which is released when idle like every bg3se connection (BG3SE_IDLE_S)."""
+    with _SHARED_LOCK:
+        if port not in _SHARED:
+            _SHARED[port] = Game(port=port)
+        return _SHARED[port]
 
 
 class Game:
@@ -124,9 +146,14 @@ class Game:
         self.pool_max = self.pool_cap = pool_max or POOL_MAX
         self._by_protocol = {"pool": pool_max is None, "push": job_push is None}  # still to be set by a handshake
         # The server's protocol once a handshake saw it. bg3se (5) serves one client at a time, and a second Game
-        # (the sampler, the skipper, the queue watcher, another process) gets no handshake while any connection
-        # stays open: so on bg3se a connection is closed after each eval instead of kept idle.
+        # (another process, or a reader with its own Game) gets no handshake while any connection stays open: so on
+        # bg3se a connection is closed when idle or held too long (BG3SE_IDLE_S / BG3SE_HOLD_S, _reap_idle).
         self.protocol: int | None = None
+        self.idle_s, self.hold_s = BG3SE_IDLE_S, BG3SE_HOLD_S
+        self._born: dict[int, float] = {}  # id(client) -> when it connected (bg3se's hold cap)
+        self._last_use = 0.0  # when an eval last released a bg3se connection (monotonic)
+        self._reap_wake = threading.Event()
+        self._reaper: threading.Thread | None = None
         self._shrunk_at: float | None = None  # when a refused connect lowered pool_max below pool_cap
         self.now = time.monotonic  # the pool's clock (tests pass a fake one)
         self._idle: list[LuaDebugClient] = []
@@ -210,6 +237,7 @@ class Game:
                 raise NotReady(f"game not reachable on {self.host}:{self.port} ({e}); is it running?") from e
             with self._cond:
                 self._gen_of[id(c)] = gen
+                self._born[id(c)] = time.monotonic()
             return c
 
     def handshake(self) -> None:
@@ -228,14 +256,47 @@ class Game:
 
     def _release(self, client: LuaDebugClient, ok: bool = True) -> None:
         with self._cond:
+            keep = ok and client.connected and self._gen_of.get(id(client)) == self._gen
             one_client = (self.protocol or 0) >= BG3SE_PROTOCOL_VERSION
-            if ok and client.connected and self._gen_of.get(id(client)) == self._gen and not one_client:
+            if keep and one_client:
+                self._last_use = now = time.monotonic()
+                keep = now - self._born.get(id(client), now) < self.hold_s
+            if keep:
                 self._idle.append(client)
+                if one_client:
+                    self._wake_reaper()
             else:
                 self._open_n -= 1
                 self._gen_of.pop(id(client), None)
+                self._born.pop(id(client), None)
                 client.close()
             self._cond.notify()
+
+    def _wake_reaper(self) -> None:
+        """(Under _cond.) The idle timer of bg3se's kept connection: started once, woken at every release."""
+        if self._reaper is None:
+            self._reaper = threading.Thread(target=self._reap_idle, name="luadebug-idle", daemon=True)
+            self._reaper.start()
+        self._reap_wake.set()
+
+    def _reap_idle(self) -> None:
+        """Closes the idle connections once no eval released one for idle_s (bg3se: frees its one client slot)."""
+        while True:
+            with self._cond:
+                due = self._last_use + self.idle_s if self._idle else None
+                idle: list[LuaDebugClient] = []
+                if due is not None and time.monotonic() >= due:
+                    idle, self._idle = self._idle, []
+                    self._open_n -= len(idle)
+                    for c in idle:
+                        self._gen_of.pop(id(c), None)
+                        self._born.pop(id(c), None)
+                    due = None
+            for c in idle:
+                c.close()
+            # State decides, not the event: a release between this read and the wait only makes the wait short.
+            self._reap_wake.wait(None if due is None else max(due - time.monotonic(), 0.0))
+            self._reap_wake.clear()
 
     def close(self) -> None:
         """Close every connection (in-flight ones as they finish). A later RPC reopens the pool."""
@@ -291,6 +352,30 @@ class Game:
             finally:
                 self._release(client, ok)
         raise NotReady("unreachable")
+
+    def eval_raw(self, code: str, context: str = "client", timeout: float = 12.0) -> str:
+        """One eval with the LuaDebug client's own errors (LuaDebugError, TimeoutError, ConnectionError) and none of
+        eval()'s event sync, UI hold or error mapping: the harness's lua_eval on bg3se, on this process's one
+        connection (shared()). A connect that gets no handshake (another process has bg3se's one slot) is tried
+        again until `timeout` has passed; a refused one raises NotReady at once."""
+        end = time.monotonic() + timeout
+        while True:
+            try:
+                client = self._acquire()
+                break
+            except NotReady as e:
+                if not isinstance(e.__cause__, TimeoutError) or time.monotonic() >= end:
+                    raise
+        ok = False
+        try:
+            out = client.evaluate(code, context=context, timeout=max(end - time.monotonic(), 1.0))
+            ok = True
+            return out
+        except LuaDebugError:
+            ok = True  # the connection is fine; the Lua failed
+            raise
+        finally:
+            self._release(client, ok)
 
     def parallel(self, *thunks: Callable[[], Any]) -> list[Any]:
         """Run independent RPC thunks at once (each on its own pooled connection, so in one game tick);
