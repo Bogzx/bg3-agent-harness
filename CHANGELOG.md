@@ -281,6 +281,20 @@ game unless it says so.
   mod_sha1 (dbc83202), and suite.json `mod`, new, lists 90fc1070, the mod bench-v0.11's runs cite, under bench-v0.11:
   P02 takes a mod_sha1 listed there for the run's suite the way it takes `code` (`suite.mod_exceptions`,
   `test_submission_code_exceptions.py`). The code pin, the suite digest and bg3bench 0.11.0 are unchanged.
+- pick_up refuses an item nobody can walk to, mod only (harness 0.19.0 unchanged, as is uv.lock, so the code pin
+  stays): what the agent sees changes. `pick_up` refuses an item the walkable ground doesn't reach before anything is
+  sent: `can't reach it: the walkable ground ends 4.0m short of it, at (-164.0,24.0,-63.0)`. It is
+  path_preview's own read (its `NOT REACHED`), taken only when the tool would walk to a spot around the item (not from
+  within reach, and not for a big target's rim or a walk with no path answer) and only when all the free spots around
+  the item were checked. The game drops an order to such a target
+  without a word: v011-day-opus act3_gold_max (2026-11-10) sent Pickup on Omotola's Chest Key from 2.3 m twice, got no
+  failure back, waited out 40 s each time and the run was voided as a tool timeout. A `pick_up` whose order leaves the
+  game's queue a third time (sent, then re-sent twice) with nothing picked up now fails then, `the game didn't run the
+  pickup: sent 3 times, each order left the queue with nothing picked up and no failure from the game (2.3m from it)`,
+  not at the timeout. Offline only, not read live on this code. `interact` doesn't take this read: about 2460
+  `interact` calls in our action logs hold one timeout, after an 83.2 m walk, against 13 `pick_up` timeouts in about
+  440. Tool definitions don't change. The mod changed, so `releases/bench-v0.11.json` pins mod_sha1 a447c57b; the
+  runs' 90fc1070 stays listed in suite.json `mod`.
 - The runner's relaunch point between sessions follows the game's memory cap (the scope's, else
   `BG3AI_GAME_MEMORY_MAX`): 1200 MiB under ramwatch's anon+swap kill to the nearest 100, at most
   `BG3AI_RELAUNCH_RAM_MB`. 6500 at 8G (the flat 7000 left about 45 minutes of growth under the 7692 kill), 7000 at
