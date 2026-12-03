@@ -26,19 +26,15 @@ BG3AI.Scenario = S
 S.SWITCH = "BG3AI_SCENARIO_SETUP"
 S.RECORD = "BG3AI/scenario.json"
 
--- The game process's environment: bg3le keeps os.getenv for its own code as Ext._Internal.Getenv.
-function S.getenv(name)
-    local get = (os and os.getenv) or (Ext._Internal and Ext._Internal.Getenv)
-    if not get then return nil end
-    local ok, v = pcall(get, name)
-    return ok and v or nil
-end
+-- The game process's environment on bg3le, the runner's switch file on bg3se (Shared/Switches.lua).
+S.getenv = BG3AI.Switches.get
 
 function S.enabled() return S.getenv(S.SWITCH) == "1" end
 
 local function refuse()
     if not S.enabled() then
-        error("scenario setup is off: the game was not started with " .. S.SWITCH .. "=1")
+        error("scenario setup is off: the game was not started with " .. S.SWITCH .. "=1 ("
+            .. BG3AI.Switches.source() .. ")")
     end
 end
 

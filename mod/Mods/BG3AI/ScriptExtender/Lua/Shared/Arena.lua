@@ -11,13 +11,8 @@ BG3AI.Arena = Ar
 Ar.SWITCH = "BG3AI_ARENA"
 Ar.NET = { "65734c81-edd1-4b6f-b10e-663fec0e768e", "ArenaTeams" } -- module = meta.lsx UUID
 
--- The game process's environment: bg3le keeps os.getenv for its own code as Ext._Internal.Getenv.
-function Ar.getenv(name)
-    local get = (os and os.getenv) or (Ext._Internal and Ext._Internal.Getenv)
-    if not get then return nil end
-    local ok, v = pcall(get, name)
-    return ok and v or nil
-end
+-- The game process's environment on bg3le, the runner's switch file on bg3se (Shared/Switches.lua).
+Ar.getenv = BG3AI.Switches.get
 
 function Ar.enabled() return Ar.getenv(Ar.SWITCH) == "1" end
 
