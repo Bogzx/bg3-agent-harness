@@ -26,13 +26,13 @@ SESSION_PY = renv.REPO / "tools" / "memory" / "session.py"  # the path the runne
 
 class MemorySide:
     def check_memory(self) -> None:
-        from ..memory.new_playthrough import SetupError, link_play_memory
+        from ..memory.new_playthrough import SetupError, is_link, link_play_memory
 
         if not self.mem.is_dir():
             create = f"python3 tools/memory/new_playthrough.py {self.opt.playthrough}"
             raise SystemExit(f"no memory at {self.mem}; create it with: {create}")
         link = renv.PLAY_DIR / "memory"
-        if not (link.is_symlink() and link.resolve() == self.mem.resolve()) and not self.opt.dry_run:
+        if not (is_link(link) and link.resolve() == self.mem.resolve()) and not self.opt.dry_run:
             try:
                 prev = link_play_memory(renv.PLAY_DIR, self.mem)
             except SetupError as e:

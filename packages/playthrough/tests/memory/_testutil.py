@@ -69,10 +69,10 @@ class MemoryTestCase(unittest.TestCase):
     def write(self, rel: str, text: str) -> None:
         p = self.mem / rel
         p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text(text)
+        p.write_text(text, newline="\n")  # as the memory writers do (LF on Windows too)
 
     def append(self, rel: str, text: str) -> None:
-        with (self.mem / rel).open("a") as f:
+        with (self.mem / rel).open("a", newline="\n") as f:
             f.write(text)
 
     def read(self, rel: str) -> str:

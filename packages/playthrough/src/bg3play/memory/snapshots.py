@@ -328,7 +328,7 @@ def write_snapshots(mem: Path, docs: dict[str, str], session: str | None, now: f
     for key, body in docs.items():
         p = d / f"{key}.md"
         tmp = p.with_suffix(".tmp")
-        tmp.write_text(header(key, session, now) + body, encoding="utf-8")
+        tmp.write_text(header(key, session, now) + body, encoding="utf-8", newline="\n")
         tmp.replace(p)
         written.append(p.name)
     return written

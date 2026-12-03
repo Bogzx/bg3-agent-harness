@@ -13,6 +13,7 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
+from bg3ai import hostos
 from bg3harness.game import io as game
 from bg3harness.runner import codewatch as rcode
 from bg3harness.runner import env as renv
@@ -163,15 +164,16 @@ class KeeperSide:
                 renv.log("memory session committed after the keeper pass")
 
 
+BELOW_NORMAL_PRIORITY_CLASS = 0x4000  # subprocess.BELOW_NORMAL_PRIORITY_CLASS (Windows only)
+
+
 def write_review(sdir: Path, sid: str, runtime: Path, log: Callable[[str], None]) -> Path | None:
     """Sxxx.review.md (tools/logs/review_session.py) for the logs worker, once the keeper pass is done (its
     memory/keeper section and the session's runner events are in by then; tools/logs/wait_new_session.sh wakes
     on it). Covers the session and its resumes. Niced, with a timeout; nothing here raises. play.py's Runner and
     the app (bg3play.adapters.session_files) both write it here."""
     cmd = [
-        "nice",
-        "-n",
-        "15",
+        *([] if hostos.WINDOWS else ["nice", "-n", "15"]),  # Windows has no nice: the priority class instead
         sys.executable,
         str(REVIEW_PY),
         sdir.name,
@@ -182,7 +184,14 @@ def write_review(sdir: Path, sid: str, runtime: Path, log: Callable[[str], None]
         str(sdir.parent),
     ]
     try:
-        p = subprocess.run(cmd, capture_output=True, text=True, cwd=renv.REPO, timeout=renv.REVIEW_TIMEOUT)
+        p = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            cwd=renv.REPO,
+            timeout=renv.REVIEW_TIMEOUT,
+            creationflags=BELOW_NORMAL_PRIORITY_CLASS if hostos.WINDOWS else 0,
+        )
     except subprocess.TimeoutExpired:
         log(f"{sid}: review killed after {renv.REVIEW_TIMEOUT} s")
         return None

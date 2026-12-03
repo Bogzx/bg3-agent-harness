@@ -7,7 +7,8 @@
 
 The memory dir becomes its own git repository with an initial commit "S000 init NAME".
 An existing play/memory symlink is replaced (the old target is printed); a real directory or file
-at play/memory is never replaced.
+at play/memory is never replaced. On Windows play/memory is a directory junction instead (a symlink needs Developer
+Mode or admin rights there; a junction needs neither).
 """
 
 from __future__ import annotations
@@ -17,7 +18,10 @@ import os
 import re
 import shutil
 import sys
+from collections.abc import Callable
 from pathlib import Path
+
+from bg3ai import hostos
 
 from bg3play.memory import lint, memlib
 
@@ -41,24 +45,45 @@ def create_memory(name: str, dest: Path, template: Path = memlib.TEMPLATE_DIR) -
     for p in dest.rglob("*.md"):
         t = p.read_text(encoding="utf-8")
         if "{{" in t:
-            p.write_text(t.replace("{{PLAYTHROUGH_NAME}}", name).replace("{{CREATED}}", created), encoding="utf-8")
+            p.write_text(
+                t.replace("{{PLAYTHROUGH_NAME}}", name).replace("{{CREATED}}", created), encoding="utf-8", newline="\n"
+            )
     memlib.git(dest, "init", "-q")
     h = memlib.git_commit_all(dest, f"S000 init {name}")
     return h or ""
 
 
-def link_play_memory(play_dir: Path, dest: Path) -> str | None:
-    """Make play_dir/memory a relative symlink to dest. Returns the previous symlink target, if any."""
+def is_link(path: Path) -> bool:
+    """A symlink, or a Windows directory junction (what link_play_memory makes there)."""
+    return path.is_symlink() or path.is_junction()
+
+
+def _junction(target: str, link: str) -> None:
+    import _winapi  # pyright: ignore[reportMissingModuleSource]  # Windows only
+
+    _winapi.CreateJunction(target, link)  # pyright: ignore[reportAttributeAccessIssue,reportUnknownMemberType]
+
+
+def link_play_memory(
+    play_dir: Path, dest: Path, windows: bool = hostos.WINDOWS, junction: Callable[[str, str], None] = _junction
+) -> str | None:
+    """Make play_dir/memory point at dest: a relative symlink, on Windows a junction to dest's absolute path (a
+    symlink needs Developer Mode or admin rights there). Returns the previous link's target, if any."""
     link = play_dir / "memory"
     previous = None
-    if link.is_symlink():
+    if is_link(link):
         previous = os.readlink(link)
-        link.unlink()
+        if link.is_junction():
+            os.rmdir(link)  # removes the junction, not what it points at
+        else:
+            link.unlink()
     elif link.exists():
         raise SetupError(f"{link} exists and is not a symlink; move it away first (it may hold a playthrough)")
     play_dir.mkdir(parents=True, exist_ok=True)
-    rel = os.path.relpath(dest.resolve(), play_dir.resolve())
-    link.symlink_to(rel, target_is_directory=True)
+    if windows:
+        junction(str(dest.resolve()), str(link))
+    else:
+        link.symlink_to(os.path.relpath(dest.resolve(), play_dir.resolve()), target_is_directory=True)
     return previous
 
 

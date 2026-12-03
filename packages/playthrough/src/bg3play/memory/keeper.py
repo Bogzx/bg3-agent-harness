@@ -44,7 +44,6 @@ from __future__ import annotations
 import contextlib
 import json
 import os
-import signal
 import subprocess
 import sys
 import threading
@@ -54,6 +53,8 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+
+from bg3ai import hostos
 
 from bg3play.memory import lint, memlib
 from bg3play.memory.keeper_files import (
@@ -327,7 +328,7 @@ def _run_claude(
             stdout=out if watch is None else subprocess.PIPE,
             stderr=subprocess.STDOUT,
             stdin=subprocess.DEVNULL,
-            start_new_session=True,
+            **hostos.group_popen_kwargs(),  # Windows: CREATE_NEW_PROCESS_GROUP (no sessions there)
             text=True,
         )
         note_pgid(pending, proc.pid)  # its own process group: recover() kills it if the runner dies meanwhile
@@ -359,9 +360,9 @@ def _wait(proc: subprocess.Popen[str], timeout: float, stop: threading.Event | N
 
 
 def _kill_group(proc: subprocess.Popen[str]) -> None:
-    for sig, wait in ((signal.SIGINT, 10), (signal.SIGKILL, 10)):
+    for sig, wait in ((hostos.SIGINT, 10), (hostos.SIGKILL, 10)):
         with contextlib.suppress(ProcessLookupError, PermissionError):
-            os.killpg(proc.pid, sig)
+            hostos.signal_group(proc.pid, sig)  # Windows: CTRL_BREAK, then taskkill /T /F (os.killpg is POSIX-only)
         try:
             proc.wait(timeout=wait)
             return

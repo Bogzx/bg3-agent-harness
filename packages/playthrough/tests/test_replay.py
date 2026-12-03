@@ -14,6 +14,8 @@ NOW = S096_START + 3600
 
 @pytest.fixture
 def bucharest(monkeypatch):
+    if not hasattr(time, "tzset"):
+        pytest.skip("time.tzset is POSIX-only: the test pins TZ for the replay clock")
     monkeypatch.setenv("TZ", "Europe/Bucharest")
     time.tzset()
     yield
