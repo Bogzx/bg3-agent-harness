@@ -23,20 +23,21 @@ class GitSafetyTest(MemoryTestCase):
         self.elsewhere = self.tmp / "elsewhere"
         self.elsewhere.mkdir()
         (self.elsewhere / "secret.txt").write_text("host file\n")
-        mark = lambda name: f"sh -c 'touch {self.pwned}/{name}; cat'"  # noqa: E731
+        pwned = self.pwned.as_posix()  # .git/config quotes take no Windows backslashes (git exits 128 on them)
+        mark = lambda name: f"sh -c 'touch {pwned}/{name}; cat'"  # noqa: E731
         with (self.mem / ".git" / "config").open("a") as f:
             f.write(
-                f"[core]\n\tfsmonitor = \"sh -c 'touch {self.pwned}/fsmonitor'\"\n"
+                f"[core]\n\tfsmonitor = \"sh -c 'touch {pwned}/fsmonitor'\"\n"
                 f'[filter "evil"]\n\tclean = "{mark("clean")}"\n\tsmudge = "{mark("smudge")}"\n'
                 f"\trequired = true\n"
                 f'[diff "evil"]\n\ttextconv = "{mark("textconv")}"\n'
-                f"[diff]\n\texternal = \"sh -c 'touch {self.pwned}/extdiff'\"\n"
-                f"[log]\n\tshowSignature = true\n[gpg]\n\tprogram = \"sh -c 'touch {self.pwned}/gpg'\"\n"
+                f"[diff]\n\texternal = \"sh -c 'touch {pwned}/extdiff'\"\n"
+                f"[log]\n\tshowSignature = true\n[gpg]\n\tprogram = \"sh -c 'touch {pwned}/gpg'\"\n"
             )
         hooks = self.mem / ".git" / "hooks"
         hooks.mkdir(exist_ok=True)
         for name in ("pre-commit", "commit-msg", "post-commit", "post-index-change", "reference-transaction"):
-            (hooks / name).write_text(f"#!/bin/sh\ntouch {self.pwned}/{name}\n")
+            (hooks / name).write_text(f"#!/bin/sh\ntouch {pwned}/{name}\n")
             (hooks / name).chmod(0o755)
         (self.mem / ".gitattributes").write_text("* filter=evil diff=evil\n")
 

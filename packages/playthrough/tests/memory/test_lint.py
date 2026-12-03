@@ -1,10 +1,11 @@
 # pyright: basic
 import io
 import json
+import sys
 import unittest
 from contextlib import redirect_stdout
 
-from bg3play.memory import lint
+from bg3play.memory import lint, session
 
 from tests.memory._testutil import MemoryTestCase, character_text
 
@@ -304,3 +305,12 @@ class StalenessTest(MemoryTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LineEnds(MemoryTestCase):
+    @unittest.skipUnless(sys.platform == "win32", "text mode writes CRLF on Windows only")
+    def test_memory_is_written_with_lf(self):
+        # Windows suite 2026-12-03: memory text written with CRLF hid a 12-line deletion from the guard
+        self.open_session(1)
+        session.append_log(self.mem, 1, "- a line")
+        self.assertEqual([p.name for p in self.mem.rglob("*.md") if b"\r\n" in p.read_bytes()], [])

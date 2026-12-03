@@ -6,13 +6,15 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
 import sys
 import time
 import unittest
 from pathlib import Path
 
+from bg3ai import hostos
 from bg3harness import profiles
-from bg3play.memory import keeper, memlib
+from bg3play.memory import keeper, keeper_files, memlib
 
 from tests.memory._testutil import MemoryTestCase
 
@@ -102,6 +104,11 @@ def _pi_profile():
     )
 
 
+# The fake clients are `#!` python scripts: CreateProcess can't start them (WinError 193), so on Windows only the
+# tests that start a real program run (the keeper's own Windows route: _run_claude's stop, recover's kill).
+POSIX_FAKE = unittest.skipIf(sys.platform == "win32", "the fake client is a #! script, which Windows can't execute")
+
+
 class KeeperTest(MemoryTestCase):
     def setUp(self):
         super().setUp()
@@ -123,6 +130,7 @@ class KeeperTest(MemoryTestCase):
     def call_args(self) -> list[list[str]]:
         return [json.loads(ln)["args"] for ln in self.calls.read_text().splitlines()]
 
+    @POSIX_FAKE
     def test_ok_commits_with_session_prefix(self):
         r = self.run_keeper("ok")
         self.assertEqual(r.status, "ok", r.summary())
@@ -134,6 +142,7 @@ class KeeperTest(MemoryTestCase):
         self.assertNotIn("quests.md", [rel for rel, _ in keeper.lint.stale_files(self.mem, 4)])
         self.assertTrue(Path(f"{self.base}.jsonl").read_text().strip())
 
+    @POSIX_FAKE
     def test_command_is_sandboxed(self):
         self.run_keeper("ok")
         args = self.call_args()[0]
@@ -156,6 +165,7 @@ class KeeperTest(MemoryTestCase):
         self.assertIn("HARNESS FIXES", prompt)  # the real harness-news.md: retire fixed quirks
         self.assertIn("## Retired quirks", prompt)
 
+    @POSIX_FAKE
     def test_claude_via_mcp_keeper_server(self):
         os.environ["FAKE_MODE"] = "ok"
         r = keeper.run_keeper(self.mem, 3, self.base, minutes=1.0, claude=str(self.fake), mcp=True)
@@ -199,6 +209,7 @@ class KeeperTest(MemoryTestCase):
     def codex_config(args: list[str]) -> dict:
         return dict(args[i + 1].split("=", 1) for i, a in enumerate(args) if a == "-c")
 
+    @POSIX_FAKE
     def test_codex_via_mcp_keeper_server(self):
         r = self.run_codex("ok")
         self.assertEqual(r.status, "ok", r.summary())
@@ -214,6 +225,7 @@ class KeeperTest(MemoryTestCase):
         self.assertIn(keeper.HANDOFF_SECTION, cfg["mcp_servers.bg3.env"])
         self.assertIn("memory_write", args[-1])  # the prompt is codex's last argument
 
+    @POSIX_FAKE
     def test_codex_fix_attempt_resumes_its_thread(self):
         r = self.run_codex("fixable")
         self.assertEqual(r.status, "ok", r.summary())
@@ -223,17 +235,20 @@ class KeeperTest(MemoryTestCase):
         self.assertEqual(calls[1][-2], "thread-1")
         self.assertIn("NEW errors", calls[1][-1])
 
+    @POSIX_FAKE
     def test_codex_lint_failure_rolls_back(self):
         r = self.run_codex("bad_lint")
         self.assertEqual(r.status, "lint_failed")
         self.assertNotIn("Zevlor untagged", (self.mem / "npcs.md").read_text())
 
+    @POSIX_FAKE
     def test_codex_out_of_bounds_reverted(self):
         r = self.run_codex("out_of_bounds")
         self.assertEqual(r.status, "ok", r.summary())
         self.assertNotIn("keeper scribble", (self.mem / "sessions" / "S003.md").read_text())
         self.assertFalse((self.mem / "new-notes.md").exists())
 
+    @POSIX_FAKE
     def test_codex_failure_is_reported(self):
         r = self.run_codex("fail")
         self.assertEqual(r.status, "error")
@@ -257,6 +272,7 @@ class KeeperTest(MemoryTestCase):
     def spent(self) -> float:
         return json.loads(self.budget.read_text())["spent"]
 
+    @POSIX_FAKE
     def test_pi_via_mcp_keeper_server(self):
         r = self.run_pi("ok")
         self.assertEqual(r.status, "ok", r.summary())
@@ -273,6 +289,7 @@ class KeeperTest(MemoryTestCase):
         self.assertAlmostEqual(self.spent(), 0.01)  # added to runtime/budget.json
         self.assertIn("keeper cost $0.0100; budget $0.01 of $1", r.detail)
 
+    @POSIX_FAKE
     def test_pi_killed_at_its_cost_cap(self):
         t0 = time.monotonic()
         r = self.run_pi("spend", max_cost=0.05)
@@ -284,6 +301,7 @@ class KeeperTest(MemoryTestCase):
         self.assertAlmostEqual(self.spent(), r.cost_usd)
         self.assertEqual(r.status, "ok", r.summary())  # its edits so far are checked like a timed-out pass
 
+    @POSIX_FAKE
     def test_pi_cap_cut_to_the_budget_left(self):
         r = self.run_pi("spend", max_cost=1.0, budget={"cap": 1.0, "spent": 0.97})
         self.assertIn("cost cap $0.03 hit", r.detail)
@@ -329,6 +347,7 @@ class KeeperTest(MemoryTestCase):
         self.assertIn("[fight]", p)
         self.assertIn("- WHEN <trigger>", p)
 
+    @POSIX_FAKE
     def test_out_of_bounds_edits_are_reverted(self):
         handoff, log = self.read("HANDOFF.md"), self.read("sessions/S003.md")
         r = self.run_keeper("out_of_bounds")
@@ -347,6 +366,7 @@ class KeeperTest(MemoryTestCase):
         "## Character development\n- S002: distrusts mind flayers more after the nautiloid [seen]\n"
     )
 
+    @POSIX_FAKE
     def test_character_core_reverted_append_kept(self):
         self.write("CHARACTER.md", self.CHARACTER)
         self.commit("S002")
@@ -360,6 +380,7 @@ class KeeperTest(MemoryTestCase):
         self.assertIn("CHARACTER.md", r.files)
         self.assertEqual(keeper.lint.lint(self.mem, "any", 4).errors, [])
 
+    @POSIX_FAKE
     def test_character_pure_append_kept(self):
         self.write("CHARACTER.md", self.CHARACTER)
         self.commit("S002")
@@ -369,11 +390,13 @@ class KeeperTest(MemoryTestCase):
         self.assertEqual(self.read("CHARACTER.md"), self.CHARACTER + "- S003: swore to free the tieflings [seen]\n")
         self.assertEqual(self.git_log()[0], "S003 memory-keeper: CHARACTER.md")
 
+    @POSIX_FAKE
     def test_keeper_never_creates_character(self):
         r = self.run_keeper("character_new")
         self.assertIn("CHARACTER.md (core)", r.reverted)
         self.assertFalse((self.mem / "CHARACTER.md").exists())
 
+    @POSIX_FAKE
     def test_git_control_files_reverted_and_denied(self):
         r = self.run_keeper("git_meta")
         self.assertEqual(r.status, "ok", r.summary())
@@ -389,6 +412,7 @@ class KeeperTest(MemoryTestCase):
             self.assertIn(f"{tool}(/{m}/.git/**)", deny)
             self.assertIn(f"{tool}(/{m}/**/.git*)", deny)
 
+    @POSIX_FAKE
     def test_keeper_section_kept_player_part_restored(self):
         handoff = self.read("HANDOFF.md")
         self.assertIn("Save to load:", handoff)
@@ -402,6 +426,7 @@ class KeeperTest(MemoryTestCase):
             now.endswith("## From the logs (memory keeper)\n- S003 ended at the Priestess door; next: open it\n"), now
         )
 
+    @POSIX_FAKE
     def test_new_lint_errors_roll_back_everything(self):
         npcs = self.read("npcs.md")
         head = self.git_log()[0]
@@ -413,12 +438,14 @@ class KeeperTest(MemoryTestCase):
         self.assertEqual(len(self.call_args()), 2)  # one resumed fix attempt
         self.assertIn("--resume", self.call_args()[1])
 
+    @POSIX_FAKE
     def test_lint_fix_retry_succeeds(self):
         r = self.run_keeper("fixable")
         self.assertEqual(r.status, "ok", r.summary())
         self.assertIn("Zevlor [seen]", self.read("npcs.md"))
         self.assertEqual(self.git_log()[0], "S003 memory-keeper: npcs.md")
 
+    @POSIX_FAKE
     def test_timeout_keeps_lint_clean_partial_work(self):
         r = self.run_keeper("hang", minutes=3 / 60)
         self.assertTrue(r.timed_out)
@@ -426,11 +453,13 @@ class KeeperTest(MemoryTestCase):
         self.assertLess(r.seconds, 30)
         self.assertEqual(r.files, ["quests.md"])
 
+    @POSIX_FAKE
     def test_claude_failure_is_reported(self):
         r = self.run_keeper("fail")
         self.assertEqual(r.status, "error")
         self.assertIn("exit 3", r.summary())
 
+    @POSIX_FAKE
     def test_open_session_changes_are_not_committed(self):
         # the player's uncommitted session log (session left open by failed lint) stays out of the keeper commit
         self.append("sessions/S003.md", "- 10:05 [note] more\n")
@@ -624,6 +653,7 @@ class KeeperTest(MemoryTestCase):
         self.assertIn("COMPACTION DUE", p)
         self.assertIn("OLD FIGHT DEBRIEFS (a harness bug, fixed 2026-10-17 and 2026-10-18): in sessions/S002.md the", p)
 
+    @POSIX_FAKE
     def test_run_keeper_reads_the_records_beside_its_log(self):
         self.append("sessions/S003.md", self.FIGHT)
         self.commit("S003 fight")
@@ -696,6 +726,7 @@ class KeeperTest(MemoryTestCase):
 
     # ---- MEM-1 (audit 2026-10-13)
 
+    @POSIX_FAKE
     def test_ungrounded_names_are_dropped(self):
         r = self.run_keeper("hallucinate")
         self.assertEqual(r.status, "ok", r.summary())
@@ -735,6 +766,7 @@ class KeeperTest(MemoryTestCase):
         self.assertFalse((self.base.parent / keeper.PENDING).exists())
         self.assertIsNone(keeper.recover(self.mem, self.base.parent))
 
+    @POSIX_FAKE
     def test_recover_keeps_a_committed_pass(self):
         r = self.run_keeper("ok")
         keeper.save_pending(self.base.parent, self.mem, "S003", {})  # died between the commit and the cleanup
@@ -745,7 +777,7 @@ class KeeperTest(MemoryTestCase):
     def test_recover_kills_a_leftover_keeper(self):
         import subprocess
 
-        p = subprocess.Popen(["sleep", "30"], start_new_session=True)
+        p = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"], **hostos.group_popen_kwargs())
         pend = keeper.save_pending(self.base.parent, self.mem, "S003", keeper.snapshot(self.mem))
         keeper.note_pgid(pend, p.pid)
         keeper.recover(self.mem, self.base.parent)
@@ -795,3 +827,32 @@ def test_the_keepers_client_and_server_never_get_operator_messages(tmp_path, mon
     child = json.loads(out.read_text())
     assert not [k for k in child if k.startswith("BG3AI_OPERATOR_") or k == "BG3AI_SESSION_DEADLINE"]
     assert child["BG3AI_PLAYTHROUGH"] == "ilse"
+
+
+def test_the_client_group_is_killed_through_hostos(monkeypatch):
+    # os.killpg is POSIX-only: on Windows the keeper's timeout/stop crashed (AttributeError) and left the client
+    # running; hostos.signal_group is CTRL_BREAK then taskkill /T /F there, killpg on POSIX
+    sent: list[tuple[int, int]] = []
+    monkeypatch.setattr(keeper.hostos, "signal_group", lambda pgid, sig: sent.append((pgid, sig)))
+
+    class Proc:
+        pid, waits = 4242, 0
+
+        def wait(self, timeout):
+            self.waits += 1
+            if self.waits == 1:
+                raise subprocess.TimeoutExpired("client", timeout)  # SIGINT ignored: the kill follows
+            return -9
+
+    keeper._kill_group(Proc())  # type: ignore[arg-type]
+    assert sent == [(4242, hostos.SIGINT), (4242, hostos.SIGKILL)]
+
+
+def test_recover_kills_the_leftover_group_through_hostos(tmp_path, monkeypatch):
+    sent: list[tuple[int, int]] = []
+    monkeypatch.setattr(keeper_files.hostos, "signal_group", lambda pgid, sig: sent.append((pgid, sig)))
+    pend = tmp_path / keeper.PENDING
+    pend.write_text("{}")
+    keeper.note_pgid(pend, 4243)
+    keeper.recover(tmp_path / "mem", tmp_path)
+    assert sent == [(4243, hostos.SIGKILL)]
