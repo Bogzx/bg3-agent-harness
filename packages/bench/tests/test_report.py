@@ -152,3 +152,16 @@ def test_a_maximise_series_shows_each_runs_score_and_the_median_gain():
     assert "**Success:**" not in md and report.build(pairs)["summary"]["score"] is None
     unread = {"fact": "gold", "start": None, "end": None, "gain": None, "peak": None}
     assert report.verdict({**scored[0][1], "score": unread}) == "no gold read (reached)"  # the fixture's outcome
+
+
+def test_a_windows_run_is_tagged_and_a_linux_report_is_unchanged():
+    pairs = series_pairs()
+    linux_md = report.markdown(report.build(pairs))
+    assert "windows" not in linux_md and all("platform" not in r for r in report.build(pairs)["runs"])
+    plat = {"os": "windows", "extender": {"name": "bg3se", "version": "33", "digest": "d" * 64}}
+    man, res = pairs[1]
+    pairs[1] = ({**man, "pins": {**(man.get("pins") or {}), "platform": plat}}, res)
+    rep = report.build(pairs)
+    assert [r.get("platform") for r in rep["runs"]] == [None, "windows", None]
+    rows = [line for line in report.markdown(rep).splitlines() if re.match(r"\| \d ", line)]
+    assert "| 2 | opus · rules · windows | pass |" in rows[1] and "windows" not in rows[0]

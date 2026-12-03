@@ -108,3 +108,23 @@ def test_the_checkout_records_the_pinned_builds_fingerprint():
     paths = [f["path"] for f in record["files"]]
     assert gf.EXE in paths and "Data/Game.pak" in paths and paths == sorted(paths)
     assert record["sha256"] == gf.digest(record["files"])
+
+
+def test_a_windows_install_is_fingerprinted_with_its_exe_under_its_own_key(tmp_path: Path, game: Path):
+    """One buildid, two platforms: Windows fingerprints bin/bg3.exe under "<buildid>/windows"; Linux keeps its key."""
+    (game / "bin/bg3.exe").write_bytes(b"windows exe")
+    assert gf.default_files(game, "win32")[0] == "bin/bg3.exe" and gf.default_files(game, "linux")[0] == "bin/bg3"
+    assert (gf.pin_key("25605617", "linux"), gf.pin_key("25605617", "win32")) == ("25605617", "25605617/windows")
+    pins = tmp_path / "fingerprints.json"
+    linux_fp = gf.make(game, gf.default_files(game, "linux"))
+    pins.write_text(json.dumps({"25605617": linux_fp}))
+    # no Windows entry yet: a Windows copy that Steam didn't install isn't recognised by the Linux one
+    assert gf.installed_build("25605617", game, "", pins, "win32") == ("", "appmanifest")
+    assert gf.installed_build("25605617", game, "", pins, "linux") == ("25605617", "fingerprint")
+    pins.write_text(
+        json.dumps({"25605617": linux_fp, "25605617/windows": gf.make(game, gf.default_files(game, "win32"))})
+    )
+    assert gf.installed_build("25605617", game, "", pins, "win32") == ("25605617", "fingerprint")
+    (game / "bin/bg3.exe").write_bytes(b"windows exf")  # same size, other bytes
+    assert gf.installed_build("25605617", game, "", pins, "win32") == ("", "appmanifest")
+    assert gf.installed_build("25605617", game, "", pins, "linux") == ("25605617", "fingerprint")
