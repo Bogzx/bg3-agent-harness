@@ -9,6 +9,8 @@ Noesis IsMouseOver, the same check leveling.py uses), and click only when it is.
 
     from bg3ai.boxclick import click_box
     res = click_box(lambda op, a: game.rpc(op, a, context="client"), inp, "yes")
+
+On Windows (bg3se) no cursor moves: press_box answers with the game's own key input (ui.key), see there.
 """
 
 from __future__ import annotations
@@ -17,6 +19,8 @@ import json
 import time
 from pathlib import Path
 from typing import Any, Callable
+
+from . import hostos
 
 Rpc = Callable[[str, dict], Any]
 
@@ -38,6 +42,7 @@ AFTER_CLICK_FRAMES = 4   # was 8: the close is polled anyway, every CLOSE_POLL_S
 CLOSE_POLL_S = 0.1
 PROBE_GAP_S = 0.1
 CLOSE_WATCH_S = 1.5
+KEYS = {"yes": "RETURN", "no": "ESCAPE"}  # press_box: the default (affirmative) button, and UICancel
 
 
 def _key(answer: str) -> str:
@@ -121,6 +126,8 @@ def click_box(rpc: Rpc, inp: Any, answer: str = "yes", budget_s: float = BUDGET_
     """-> {clicked: label, at: (x, y), closed: bool, shown?: True, tries} | {error, tries} | {gone: True}.
     after: what follows the click instead of _watch (ui.box_open polls): the rest/travel boxes start a transition,
     and A23 (S086 hang) reads nothing of the client UI from the click until the server says it is over."""
+    if hostos.WINDOWS:
+        return press_box(rpc, answer, after)
     watch = after or (lambda res: _watch(rpc, res))
     k = _key(answer)
     first = rpc("ui.confirm_probe", {"answer": answer})
@@ -163,6 +170,29 @@ def click_box(rpc: Rpc, inp: Any, answer: str = "yes", budget_s: float = BUDGET_
     if k == "yes" and (first.get("buttons") or [None])[0] == first.get("label"):
         return _press_default(rpc, inp, answer, str(first.get("label")), tries, (w, h), watch)
     return {"error": f"no cursor position over the '{answer}' button found", "tries": tries}
+
+
+def press_box(rpc: Rpc, answer: str = "yes", after: Callable[[dict], dict] | None = None) -> dict:
+    """Windows: answer the box with the game's own key input (ui.key = Ext.Input.InjectKeyPress), no SendInput.
+    Live on bg3se 2026-12-03: RETURN closed the rest flow's Yes/No box, whose button
+    Command and DataContext.Actions[1] did nothing. RETURN answers the default button only (the first, drawn
+    highlighted), so a Yes that isn't it is refused. No is ESCAPE (UICancel): not yet tested live.
+    -> click_box's result ({clicked, closed, shown?, tries, via: "key"} | {error, tries} | {gone: True})."""
+    first = rpc("ui.confirm_probe", {"answer": answer})
+    if not isinstance(first, dict) or not first.get("box"):
+        return {"gone": True, "tries": 0}
+    if first.get("error"):
+        return {"error": first["error"], "tries": 0}
+    k = _key(answer)
+    key = KEYS.get(k)
+    label = first.get("label") or answer
+    default = (first.get("buttons") or [None])[0]
+    if key is None or (key == "RETURN" and default != first.get("label")):
+        return {"error": f"no key answers '{answer}' on this box (RETURN presses its default button {default!r})",
+                "tries": 0}
+    rpc("ui.key", {"key": key})
+    watch = after or (lambda res: _watch(rpc, res))
+    return watch({"clicked": f"{label} ({key} key)", "tries": 1, "closed": False, "via": "key"})
 
 
 def _press_default(rpc: Rpc, inp: Any, answer: str, label: str, tries: int, wh: tuple[int, int],
