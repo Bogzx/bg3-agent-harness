@@ -33,9 +33,8 @@ class ByProtocol(unittest.TestCase):
         g = self.play(fake)
         self.assertEqual((g.pool_max, g.pool_cap, g.job_push), (BG3SE_POOL, BG3SE_POOL, False))
         self.assertEqual(fake.peak_conns, 1)
-        self.assertEqual(fake.handshakes[:2], [4, 5])  # asked bg3le's 4, was dropped, came back with 5
-        self.assertEqual(set(fake.handshakes[2:]), {5})  # later connects ask 5 at once
-        self.assertEqual(g.open_connections, 0)  # nothing kept idle: the one client slot is free between evals
+        self.assertEqual(fake.handshakes, [4, 5])  # asked bg3le's 4, was dropped, came back with 5, then kept it
+        self.assertLessEqual(g.open_connections, 1)  # kept while busy, closed once idle (test_bg3se_slot.py)
 
     def test_on_bg3se_a_second_game_gets_answers_too(self):
         """The server's side Games (sampler, skipper, queue watcher) and other processes share bg3se's one slot."""
