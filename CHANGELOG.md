@@ -321,8 +321,9 @@ game unless it says so.
   v011-night-deepseek act3_gold_max r003, wait_for offered Surprised Wyll and Tav their round-1 turn with "YOUR
   ACTIONS"; the game passed it, and Wyll's Disengage 16 s later failed "it is not this character's turn".
 - The pi client doesn't log the tool calls of a model message whose stream failed (stopReason `error`, e.g.
-  "WebSocket error"): pi runs none of them and asks the model again, so they stayed open in events.jsonl with no
-  tool_result (v011-night-luna fight_act2_balthazar r002: get_status, usage 0, then "retry 1/3"). The `error`
+  "WebSocket error") or that was aborted (`aborted`): pi runs none of them (it retries a failed stream and asks the
+  model again), so they stayed open in events.jsonl with no tool_result, and bench validity V02 read them as
+  unanswered (v011-night-luna fight_act2_balthazar r002: get_status, usage 0, then "retry 1/3"). The `error`
   event and the message's usage are kept.
 - The runner's relaunch point between sessions follows the game's memory cap (the scope's, else
   `BG3AI_GAME_MEMORY_MAX`): 1200 MiB under ramwatch's anon+swap kill to the nearest 100, at most

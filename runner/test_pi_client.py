@@ -178,6 +178,9 @@ class Streams(unittest.TestCase):
         _, events = parse([TOOLS, SYSTEM, assistant("error", "WebSocket error", cost=0, content=[call])])
         self.assertEqual([e.kind for e in events if e.kind != "init"], ["usage", "error"])
         self.assertEqual(next(e for e in events if e.kind == "error").text, "WebSocket error")
+        # pi-agent-core's agent loop ends the turn before executeToolCalls for "aborted" too
+        _, events = parse([TOOLS, SYSTEM, assistant("aborted", cost=0, content=[call])])
+        self.assertEqual([e.kind for e in events if e.kind == "tool_call"], [], "an aborted message's call never ran")
         _, events = parse([TOOLS, SYSTEM, assistant("toolUse", content=[call])])
         self.assertEqual([e.tool for e in events if e.kind == "tool_call"], ["get_status"], "a whole message's call")
 
