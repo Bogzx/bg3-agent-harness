@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from . import busywait, jobpush, rpc_record, sideview
-from .luadebug import BG3SE_PROTOCOL_VERSION, LuaDebugClient, LuaDebugError
+from .luadebug import BG3LE_PROTOCOL_VERSION, BG3SE_PROTOCOL_VERSION, LuaDebugClient, LuaDebugError
 
 RPC_EXPR = "return Mods.BG3AI.BG3AI.rpc([{eq}[{payload}]{eq}])"
 
@@ -111,6 +111,10 @@ class Game:
         self.port = port
         self.pool_max = self.pool_cap = pool_max or POOL_MAX
         self._by_protocol = {"pool": pool_max is None, "push": job_push is None}  # still to be set by a handshake
+        # The server's protocol once a handshake saw it. bg3se (5) serves one client at a time, and a second Game
+        # (the sampler, the skipper, the queue watcher, another process) gets no handshake while any connection
+        # stays open: so on bg3se a connection is closed after each eval instead of kept idle.
+        self.protocol: int | None = None
         self._shrunk_at: float | None = None  # when a refused connect lowered pool_max below pool_cap
         self.now = time.monotonic  # the pool's clock (tests pass a fake one)
         self._idle: list[LuaDebugClient] = []
@@ -143,7 +147,8 @@ class Game:
     # ---- connection pool ----
 
     def _new_client(self) -> LuaDebugClient:
-        client = LuaDebugClient(self.host, self.port, connect_timeout=3.0)
+        client = LuaDebugClient(self.host, self.port, connect_timeout=3.0,
+                                protocol_version=self.protocol or BG3LE_PROTOCOL_VERSION)
         try:
             version = client.connect()
         except BaseException:
@@ -155,6 +160,7 @@ class Game:
     def _fit_protocol(self, version: int) -> None:
         """The defaults left to the handshake (pool_max / job_push None): bg3se's one client and no push."""
         with self._cond:
+            self.protocol = version
             if self._by_protocol["pool"] and version >= BG3SE_PROTOCOL_VERSION:
                 self.pool_max = self.pool_cap = BG3SE_POOL
                 self._shrunk_at = None
@@ -210,7 +216,8 @@ class Game:
 
     def _release(self, client: LuaDebugClient, ok: bool = True) -> None:
         with self._cond:
-            if ok and client.connected and self._gen_of.get(id(client)) == self._gen:
+            one_client = (self.protocol or 0) >= BG3SE_PROTOCOL_VERSION
+            if ok and client.connected and self._gen_of.get(id(client)) == self._gen and not one_client:
                 self._idle.append(client)
             else:
                 self._open_n -= 1
