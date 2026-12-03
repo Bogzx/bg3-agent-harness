@@ -141,6 +141,7 @@ end })
 BG3AI = {}
 dofile(LUA .. "/Shared/Util.lua")
 dofile(LUA .. "/Shared/RPC.lua")
+dofile(LUA .. "/Shared/Switches.lua")
 dofile(LUA .. "/Shared/Arena.lua")
 dofile(LUA .. "/Shared/ArenaStats.lua")
 dofile(LUA .. "/Server/Visibility.lua")

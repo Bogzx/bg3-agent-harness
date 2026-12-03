@@ -2,6 +2,7 @@ BG3AI = BG3AI or {}
 Ext.Require("Shared/RPC.lua")
 Ext.Require("Shared/Util.lua")
 Ext.Require("Shared/Mem.lua")
+Ext.Require("Shared/Switches.lua") -- the harness's launch switches (env on bg3le, a file on bg3se)
 Ext.Require("Shared/Arena.lua")
 Ext.Require("Shared/ArenaStats.lua") -- harness only: the mirror twins' stat entries (BG3AI_ARENA=1)
 local U = BG3AI.Util
@@ -28,4 +29,4 @@ for _, path in ipairs({
     U.require(path)
 end
 
-Ext.Utils.Print("[BG3AI] client context ready")
+Ext.Utils.Print("[BG3AI] client context ready" .. BG3AI.Switches.describe())
