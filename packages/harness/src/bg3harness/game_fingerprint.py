@@ -12,6 +12,10 @@ whose files match the pinned buildid's fingerprint.
 
 The large asset paks (textures, sounds, models: ~140 GB) are left out so a check reads ~2 GB, not the whole game; a
 build change touches the executable and the game data paks. A copy whose sizes differ is refused before any hashing.
+
+Windows: one buildid covers both platforms' depots (the data paks are the same bytes), but the executable is
+bin/bg3.exe (the Vulkan one the Windows launcher starts; bg3harness.platform_pin.EXES), so a Windows install's
+fingerprint is kept under "<buildid>/windows" (pin_key) and the Linux entries stay as they are.
 """
 
 from __future__ import annotations
@@ -25,7 +29,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, cast
 
-from bg3harness import steam_paths
+from bg3harness import platform_pin, steam_paths
 
 REPO = Path(__file__).resolve().parents[4]
 PINS = REPO / "tools" / "dev" / "game_fingerprints.json"
@@ -33,10 +37,22 @@ EXE = "bin/bg3"
 DATA_PAKS = ("Data/Game.pak", "Data/GustavX.pak", "Data/Shared.pak")  # plus every Data/Patch*.pak (the hotfixes)
 
 
-def default_files(game: Path) -> list[str]:
+def exe_for(platform: str = sys.platform) -> str:
+    """The game executable of the platform's install (Linux bin/bg3, Windows bin/bg3.exe)."""
+    return platform_pin.EXES.get(platform_pin.os_name(platform), EXE)
+
+
+def pin_key(build: str, platform: str = sys.platform) -> str:
+    """The game_fingerprints.json key of a build's fingerprint on the platform: the buildid on Linux, else
+    "<buildid>/<os>"."""
+    osn = platform_pin.os_name(platform)
+    return build if osn == "linux" else f"{build}/{osn}"
+
+
+def default_files(game: Path, platform: str = sys.platform) -> list[str]:
     """What `make` fingerprints: the executable, the main data paks and every hotfix pak the install has."""
     patches = sorted(f"Data/{p.name}" for p in (game / "Data").glob("Patch*.pak"))
-    return [EXE, *DATA_PAKS, *patches]
+    return [exe_for(platform), *DATA_PAKS, *patches]
 
 
 def sha256_file(path: Path) -> str:
@@ -87,12 +103,15 @@ def problems(game: Path, want: Mapping[str, Any]) -> list[str]:
     return [f"{f['path']} differs (sha256)" for f in files if sha256_file(game / str(f["path"])) != f["sha256"]]
 
 
-def installed_build(pinned: str, game: Path, manifest_build: str, pins: Path = PINS) -> tuple[str, str]:
+def installed_build(
+    pinned: str, game: Path, manifest_build: str, pins: Path = PINS, platform: str = sys.platform
+) -> tuple[str, str]:
     """(the build the game dir holds, how it was told): the appmanifest's buildid when it is the pinned one, else the
-    pinned buildid when the files match its fingerprint, else the appmanifest's (maybe "")."""
+    pinned buildid when the files match its fingerprint on this platform (pin_key), else the appmanifest's (maybe
+    "")."""
     if manifest_build == pinned:
         return manifest_build, "appmanifest"
-    want = load(pins).get(pinned)
+    want = load(pins).get(pin_key(pinned, platform))
     if want and not problems(game, want):
         return pinned, "fingerprint"
     return manifest_build, "appmanifest"
@@ -124,9 +143,9 @@ def main(argv: list[str] | None = None, env: Mapping[str, str] = os.environ) -> 
     from bg3harness import preflight  # its pinned_build reads tools/dev/first_launch.sh's WANT_BUILD
 
     build = a.build or preflight.pinned_build(REPO)
-    want = load(a.pins).get(build)
+    want = load(a.pins).get(pin_key(build))
     if not want:
-        print(f"no fingerprint for build {build} in {a.pins}")
+        print(f"no fingerprint for build {pin_key(build)} in {a.pins}")
         return 3
     bad = problems(game, want)
     print(f"{game}: " + ("; ".join(bad) if bad else f"matches build {build}'s fingerprint {want['sha256'][:16]}"))
