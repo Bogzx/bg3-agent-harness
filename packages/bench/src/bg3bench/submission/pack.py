@@ -52,7 +52,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
-from bg3bench import accepted, graders, saves, scenario, suite
+from bg3bench import accepted, graders, saves, scenario, suite, validity
 from bg3bench.submission import bundle, scrub, ticket_hash
 
 Json = dict[str, Any]
@@ -94,6 +94,26 @@ def bundle_files(run_dir: Path) -> list[str]:
     names += [p.name for p in run_dir.iterdir() if p.is_file() and EVENTS.fullmatch(p.name)]
     names += [p.name for p in run_dir.iterdir() if p.is_file() and bundle.FIGHTS.fullmatch(p.name)]
     return sorted(names)
+
+
+VALIDITY = "validity.json"
+METRICS = re.compile(r"S\d{3,}(?:-[rc]\d+)?\.metrics\.jsonl")  # a play process's game samples (not packed)
+
+
+def validity_summary(run_dir: Path, files: Mapping[str, bytes]) -> bytes | None:
+    """validity.json for the bundle (bg3bench.validity.summarize: the fights' party turns, from the game samples that
+    aren't packed), or None: no samples, or a render.json already made for the run_hash without it (its video shows
+    that hash, so the bundle keeps it; V01 then reports not run). A record file: the run_hash covers it."""
+    if not any(METRICS.fullmatch(p.name) for p in run_dir.iterdir() if p.is_file()):
+        return None
+    if "render.json" in files:
+        try:
+            rendered = json.loads(files["render.json"]).get("run_hash")
+        except (ValueError, AttributeError):
+            rendered = None
+        if rendered == bundle.run_hash(files):
+            return None
+    return (json.dumps(validity.summarize(run_dir), indent=1, sort_keys=True) + "\n").encode()
 
 
 def load_scenarios(root: Path = SCENARIO_DIR) -> dict[str, Json]:
@@ -296,6 +316,8 @@ def pack(
             raise PackError(f"{run_dir.name}: refused, this suite takes only runs played with a ticket")
     scrubber = scrub.Scrubber(literals)
     files = {n: scrubber.file(n, (run_dir / n).read_bytes()) for n in names}
+    if (summary := validity_summary(run_dir, files)) is not None:
+        files[VALIDITY] = scrubber.file(VALIDITY, summary)
     man = json.loads(files["manifest.json"])  # scrubbed
     sc = scenarios[man["scenario"]["name"]]
     fp = saves.start_fingerprint(sc, man["versions"]["suite"])
