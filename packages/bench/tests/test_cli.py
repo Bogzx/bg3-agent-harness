@@ -163,13 +163,15 @@ def test_submit_renders_then_uploads_with_the_video_and_shows_what_leaves(tmp_pa
         archive = (env.bundle_dir().parent / submit.ARCHIVE).read_bytes()
         assert post[0]["body"] == archive
         assert "Uploaded: submission sub1, queued." in out and "Status of sub1: pending_review" in out
-        assert f"{site.url}/account" in out
+        # the status link is the site's status page for this submission (site /submission?id=<id>)
+        assert f"Status page: {site.url}/submission?id=sub1" in out
         assert TOKEN not in out and TOKEN not in capsys.readouterr().err
         for p in env.bundle_dir().iterdir():
             assert TOKEN.encode() not in p.read_bytes() and SECRET.encode() not in p.read_bytes()
 
         code, out = env.submit()  # submitted: it shows the status
         assert code == 0 and "Status of sub1" in out and len(site.posts("/api/submissions")) == 1
+        assert f"Status page: {site.url}/submission?id=sub1" in out
 
 
 def test_submit_writes_the_declared_model_block(tmp_path, capsys):

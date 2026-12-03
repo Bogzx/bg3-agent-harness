@@ -30,6 +30,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, TextIO
+from urllib.parse import quote
 
 from bg3bench import __version__, accepted, suite, tickets
 from bg3bench.adapters import legacy_cli
@@ -348,7 +349,8 @@ def _status(s: Submitting) -> int:
     )
     if doc.get("run_url"):
         s.say(f"Run page: {doc['run_url']}")
-    s.say(f"Your submissions: {s.base}/account (run this command again for the status)")
+    # the site's status page for this submission: pending, in review, accepted or rejected, with the checks
+    s.say(f"Status page: {s.base}/submission?id={quote(str(doc['id']), safe='')} (or run this command again)")
     return 0
 
 
