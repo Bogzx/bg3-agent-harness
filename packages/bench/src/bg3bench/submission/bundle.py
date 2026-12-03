@@ -26,7 +26,7 @@ SCHEMA_PATH = Path(__file__).resolve().parents[3] / "schema" / "bundle.v1.schema
 ENVELOPE = "bundle.json"
 
 # The run's record: what the graders, the luck number and the consistency checks read.
-RECORD_FILES = ("manifest.json", "result.json", "facts.jsonl", "rolls.jsonl")
+RECORD_FILES = ("manifest.json", "result.json", "facts.jsonl", "rolls.jsonl", "validity.json")
 EVENTS = re.compile(r"S\d{3,}(?:-[rc]\d+)?\.events\.jsonl")  # one events log per play process
 FIGHTS = re.compile(r"S\d{3,}(?:-[rc]\d+)?\.fights\.jsonl")  # a play process's fight log, next to its events log
 

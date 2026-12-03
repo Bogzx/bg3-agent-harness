@@ -146,6 +146,8 @@ def test_run_hash_covers_the_record_files_only():
     assert bundle.run_hash(files | {"render.json": b"r", "frames.tar": b"t", "bg3-tools.json": b"x"}) == want
     assert bundle.run_hash(files | {"rolls.jsonl": b"r"}) != want
     assert bundle.run_hash(files | {"S001-c1.events.jsonl": b"C"}) != want
+    # the pack-time validity summary is a record file: it can't change without the run_hash changing
+    assert bundle.run_hash(files | {"validity.json": b"v"}) != want
 
 
 def test_render_schema():
@@ -171,6 +173,7 @@ def test_check_codes_are_the_plan_table():
         *("X01", "X02", "X03", "X04", "X05", "X06", "X07", "G01", "G02", "A01", "A02"),
         *("E01", "E02", "E03", "E04", "S01", "S02"),
         *("T01", "T02", "T03", "T04", "T05", "T06", "T07"),
+        *("V01", "V02", "V03", "V04", "V05"),
     ]
     for c in codes.CHECKS:
         assert c.where and set(c.where) <= {"panel", "worker", "job"}
@@ -184,6 +187,13 @@ def test_check_codes_are_the_plan_table():
     assert [(c.code, c.flag) for c in codes.CHECKS if c.code.startswith("T") and c.severity == "flag"] == [
         ("T07", "beat_gaps")
     ]
+
+
+def test_the_validity_checks_only_flag_a_suspected_harness_fault():
+    v = [c for c in codes.CHECKS if c.code.startswith("V")]
+    assert [c.code for c in v] == ["V01", "V02", "V03", "V04", "V05"]
+    # a hit goes to review: never a rejection, one flag for all five, run by the panel and the job (not the Worker)
+    assert {(c.severity, c.flag, c.where) for c in v} == {("flag", "harness_fault_suspected", ("panel", "job"))}
 
 
 def test_codes_prints_the_checks_file(capsys):

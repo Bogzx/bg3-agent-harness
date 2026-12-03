@@ -392,6 +392,61 @@
       "flag": "beat_gaps",
       "weekly": false,
       "summary": "no gap between beats over 300 s"
+    },
+    {
+      "code": "V01",
+      "where": [
+        "panel",
+        "job"
+      ],
+      "severity": "flag",
+      "flag": "harness_fault_suspected",
+      "weekly": false,
+      "summary": "no party turn in a fight passed without the agent getting a chance to act"
+    },
+    {
+      "code": "V02",
+      "where": [
+        "panel",
+        "job"
+      ],
+      "severity": "flag",
+      "flag": "harness_fault_suspected",
+      "weekly": false,
+      "summary": "tool calls that failed, hung or timed out on our side cost at most 10 % of the cap; none open at the end"
+    },
+    {
+      "code": "V03",
+      "where": [
+        "panel",
+        "job"
+      ],
+      "severity": "flag",
+      "flag": "harness_fault_suspected",
+      "weekly": false,
+      "summary": "no stuck stretch (the same refusal repeated, first refusal to release) over 10 % of the cap or open at the end"
+    },
+    {
+      "code": "V04",
+      "where": [
+        "panel",
+        "job"
+      ],
+      "severity": "flag",
+      "flag": "harness_fault_suspected",
+      "weekly": false,
+      "summary": "recorder or game pauses cost at most 10 % of the cap"
+    },
+    {
+      "code": "V05",
+      "where": [
+        "panel",
+        "job"
+      ],
+      "severity": "flag",
+      "flag": "harness_fault_suspected",
+      "weekly": false,
+      "summary": "the time lost to V02-V04 together, net, is at most 10 % of the cap"
     }
   ]
 }
