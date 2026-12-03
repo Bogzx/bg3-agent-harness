@@ -1,0 +1,263 @@
+# pyright: basic
+"""bg3bench.tickets through matrix_cli (a matrix's runs under tickets), and the automatic, optional tickets of
+CONTRACT.md revision 2. The fake site, run and clock are test_tickets.py's."""
+
+from __future__ import annotations
+
+import io
+import json
+import os
+from urllib import error as urlerror
+
+import pytest
+from bg3harness import diskguard
+from test_matrix_cli import fake_repo, matrix_file
+from test_tickets import JOB, NONCE, T0, TOKEN, FakeRun, FakeSite, append, ticketed
+
+from bg3bench import matrix_cli, tickets
+from bg3bench.submission import ticket_hash
+
+
+@pytest.fixture(autouse=True)
+def plenty_of_disk(monkeypatch):
+    monkeypatch.setattr(diskguard, "free_mb", lambda path: 10**9)
+
+
+# ----------------------------------------------------------------------------------------------------- matrix_cli
+
+
+TICKETED_TOML = """
+name = "night1"
+models = ["profiles/claude.toml"]
+scenarios = ["nautiloid"]
+conditions = ["rules"]
+repeats = 1
+allow_gaps = true
+ticket = "required"
+"""
+
+
+def cli(repo, tmp_path, *argv, body=TICKETED_TOML, run_one=None, site=None, env=None, now=T0):
+    out = io.StringIO()
+    environ = {tickets.SITE_ENV: "https://site.test", tickets.CONFIG_ENV: str(tmp_path / "config")}
+    code = matrix_cli.main(
+        [*argv, "--matrix", str(matrix_file(tmp_path, body))],
+        repo=repo,
+        run_one=run_one,
+        now=lambda: now,
+        sleep=lambda s: None,
+        out=out,
+        environ={**environ, **(env or {})},
+        urlopen=site,
+    )
+    return code, out.getvalue()
+
+
+def save_token(tmp_path):
+    (tmp_path / "config").mkdir(exist_ok=True)
+    (tmp_path / "config" / tickets.SITE_TOKEN).write_text(TOKEN + "\n")
+
+
+def test_a_matrix_with_the_key_plays_every_attempt_under_a_ticket(tmp_path):
+    repo = fake_repo(tmp_path)
+    save_token(tmp_path)
+    site = FakeSite()
+    (repo / ".env").write_text("A_KEY=a-value-of-the-env\n")
+    run = FakeRun(
+        tmp_path / "runs", play=lambda d, tick: append(d / "facts.jsonl", {"t": 1, "x": "a-value-of-the-env"})
+    )
+    code, out = cli(repo, tmp_path, "run", run_one=run, site=site)
+    assert code == 0 and "stopped: finished" in out
+    assert site.auth == {f"Bearer {TOKEN}"}
+    assert (
+        site.issued[0]["model_slug"] == "claude-opus-5-5" and site.issued[0]["suite"] == tickets.suite.suite_version()
+    )
+    end = site.ends[0]
+    # the .env value and the token from the file are what the line was scrubbed with
+    scrubber = tickets.scrub.Scrubber(["a-value-of-the-env", TOKEN])
+    files = {"facts.jsonl": scrubber.file("facts.jsonl", (run.dirs[0] / "facts.jsonl").read_bytes())}
+    assert b"a-value-of-the-env" not in files["facts.jsonl"]
+    assert ticket_hash.root_at(NONCE, files, end["lines"]) == end["root"]
+
+
+def test_a_matrix_without_the_key_takes_no_ticket(tmp_path):
+    repo = fake_repo(tmp_path)
+    site = FakeSite()
+    run = FakeRun(tmp_path / "runs")
+    code, _ = cli(
+        repo, tmp_path, "run", body=TICKETED_TOML.replace('ticket = "required"\n', ""), run_one=run, site=site
+    )
+    assert code == 0 and run.calls == 1 and site.issued == []
+
+
+def test_no_token_file_refuses_the_run_and_stops_the_matrix(tmp_path):
+    repo = fake_repo(tmp_path)
+    site, run = FakeSite(), FakeRun(tmp_path / "runs")
+    code, out = cli(repo, tmp_path, "run", run_one=run, site=site)
+    assert code == 1 and "refused: ticket refused: no site token" in out
+    assert run.calls == 0 and site.issued == []
+
+
+def test_no_site_url_refuses_the_matrix(tmp_path, capsys):
+    repo = fake_repo(tmp_path)
+    code, _ = cli(repo, tmp_path, "run", run_one=FakeRun(tmp_path / "runs"), env={tickets.SITE_ENV: ""})
+    assert code == 2 and "no site URL" in capsys.readouterr().err
+
+
+def test_a_runner_that_names_no_run_dir_is_refused(tmp_path, capsys):
+    repo = fake_repo(tmp_path)
+    code, _ = cli(repo, tmp_path, "run", run_one=lambda job: None)
+    assert code == 2 and "needs --runner session" in capsys.readouterr().err
+
+
+def test_plan_says_so_and_a_bad_key_is_refused(tmp_path, capsys):
+    repo = fake_repo(tmp_path)
+    code, out = cli(repo, tmp_path, "plan")
+    assert code == 0 and "each run takes a ticket from the site" in out
+    code, _ = cli(repo, tmp_path, "plan", body=TICKETED_TOML.replace('"required"', '"maybe"'))
+    assert code == 2 and "ticket must be 'required'" in capsys.readouterr().err
+
+
+def test_a_matrix_restart_closes_the_interrupted_attempt(tmp_path):
+    """The queue holds a started attempt with no end: the restart sends its late end, then plays the job again."""
+    repo = fake_repo(tmp_path)
+    save_token(tmp_path)
+    site = FakeSite()
+    run = FakeRun(tmp_path / "runs", play=lambda d, tick: append(d / "facts.jsonl", {"t": 1}))
+
+    class Dies(FakeRun):
+        def __call__(self, job):
+            super().__call__(job)
+            raise SystemExit(1)
+
+    dies = Dies(tmp_path / "runs", play=lambda d, tick: append(d / "facts.jsonl", {"t": 1}))
+    with pytest.raises(SystemExit):
+        cli(repo, tmp_path, "run", run_one=dies, site=site)
+    assert site.ends == []
+    run.calls = 1  # the next run gets a dir of its own
+    code, _ = cli(repo, tmp_path, "resume", run_one=run, site=site)
+    assert code == 0
+    assert [(e["outcome"], e["reason"]) for e in site.ends] == [("invalid", "interrupted"), ("valid", None)]
+    assert len(site.issued) == 2
+
+
+def test_the_token_is_never_in_the_runs_environment(tmp_path):
+    """It is read from its file by this process and goes in the Authorization header only: nothing sets it in
+    os.environ, so the game and the agent can't inherit it, and it stays out of ticket.json and the beat log."""
+    repo = fake_repo(tmp_path)
+    save_token(tmp_path)
+    seen = {}
+
+    def play(d, tick):
+        seen["env"] = dict(os.environ)
+        tick()
+
+    run = FakeRun(tmp_path / "runs", play=play)
+    code, _ = cli(repo, tmp_path, "run", run_one=run, site=FakeSite())
+    assert code == 0
+    assert TOKEN not in json.dumps(seen["env"])
+    for p in (tmp_path / "runs").rglob("*"):
+        if p.is_file():
+            assert TOKEN not in p.read_text()
+
+
+def test_the_matrix_process_sends_the_access_headers_of_a_site_behind_access(tmp_path):
+    repo = fake_repo(tmp_path)
+    save_token(tmp_path)
+    seen = []
+
+    class Site(FakeSite):
+        def __call__(self, req, timeout=None):
+            seen.append(req.get_header("Cf-access-client-id"))
+            return super().__call__(req, timeout)
+
+    env = {tickets.ACCESS_ID_ENV: "id.access", tickets.ACCESS_SECRET_ENV: "secret"}
+    code, _ = cli(repo, tmp_path, "run", run_one=FakeRun(tmp_path / "runs"), site=Site(), env=env)
+    assert code == 0 and seen and set(seen) == {"id.access"}
+
+
+# ------------------------------------------------------------------------------------- automatic tickets (rev 2)
+
+
+def optional(site: FakeSite, run: FakeRun, token: str | None = TOKEN, now: float = T0):
+    warned: list[str] = []
+    t = ticketed(site, run, token=token, now=now)
+    t.optional, t.warn = True, warned.append
+    return t, warned
+
+
+@pytest.mark.parametrize(
+    ("token", "answer", "now", "why"),
+    [
+        (None, 201, T0, "no site token"),
+        (TOKEN, 403, T0, "HTTP 403"),
+        (TOKEN, urlerror.URLError("offline"), T0, "didn't answer"),
+        (TOKEN, 201, T0 + 120, "clock is 120 s off"),
+    ],
+)
+def test_an_optional_ticket_that_can_not_be_had_plays_the_run_without_one(tmp_path, token, answer, now, why):
+    """Tickets are optional (CONTRACT.md revision 2): the run plays as it would untracked and says why."""
+    site, run = FakeSite(), FakeRun(tmp_path)
+    site.issue_answer = answer
+    t, warned = optional(site, run, token=token, now=now)
+    r = t(JOB)
+    assert not r.refused and r.valid and run.calls == 1
+    assert not (run.dirs[0] / tickets.TICKET_FILE).exists()
+    assert len(warned) == 1 and why in warned[0] and "plays without a ticket" in warned[0]
+
+
+def test_an_optional_ticket_that_is_issued_is_used(tmp_path):
+    site, run = FakeSite(), FakeRun(tmp_path)
+    t, warned = optional(site, run)
+    t(JOB)
+    assert run.calls == 1 and len(site.issued) == 1 and (run.dirs[0] / tickets.TICKET_FILE).is_file()
+    assert warned == [] and site.ends
+
+
+AUTO_TOML = TICKETED_TOML.replace('ticket = "required"\n', "")
+
+
+def test_a_matrix_without_the_key_takes_a_ticket_when_logged_in_and_the_suite_takes_them(tmp_path, monkeypatch):
+    monkeypatch.setattr(matrix_cli, "takes_tickets", lambda tag: True)
+    repo = fake_repo(tmp_path)
+    save_token(tmp_path)
+    site, run = FakeSite(), FakeRun(tmp_path / "runs")
+    code, _ = cli(repo, tmp_path, "run", body=AUTO_TOML, run_one=run, site=site)
+    assert code == 0 and run.calls == 1 and len(site.issued) == 1 and site.ends
+    assert (run.dirs[0] / tickets.TICKET_FILE).is_file()
+
+
+@pytest.mark.parametrize("what", ["no token", "no site", "site down", "suite without tickets"])
+def test_a_matrix_without_the_key_plays_without_a_ticket_otherwise(tmp_path, monkeypatch, what):
+    monkeypatch.setattr(matrix_cli, "takes_tickets", lambda tag: what != "suite without tickets")
+    repo = fake_repo(tmp_path)
+    if what != "no token":
+        save_token(tmp_path)
+    site, run = FakeSite(), FakeRun(tmp_path / "runs")
+    if what == "site down":
+        site.issue_answer = urlerror.URLError("offline")
+    env = {tickets.SITE_ENV: ""} if what == "no site" else None
+    code, out = cli(repo, tmp_path, "run", body=AUTO_TOML, run_one=run, site=site, env=env)
+    assert code == 0 and run.calls == 1 and "stopped: finished" in out
+    assert not (run.dirs[0] / tickets.TICKET_FILE).exists()
+    if what != "site down":
+        assert site.issued == []  # nothing asked of the site
+
+
+def test_the_site_url_comes_from_the_environment_else_the_saved_one(tmp_path):
+    cfg = tmp_path / "config"
+    assert tickets.site_url({tickets.CONFIG_ENV: str(cfg)}) is None
+    cfg.mkdir()
+    (cfg / tickets.SITE_FILE).write_text("https://saved.test\n")
+    assert tickets.site_url({tickets.CONFIG_ENV: str(cfg)}) == "https://saved.test"
+    assert tickets.site_url({tickets.CONFIG_ENV: str(cfg), tickets.SITE_ENV: "https://env.test"}) == "https://env.test"
+
+
+def test_a_matrix_reads_the_saved_site_url(tmp_path, monkeypatch):
+    monkeypatch.setattr(matrix_cli, "takes_tickets", lambda tag: True)
+    repo = fake_repo(tmp_path)
+    save_token(tmp_path)
+    (tmp_path / "config" / tickets.SITE_FILE).write_text("https://site.test\n")
+    site, run = FakeSite(), FakeRun(tmp_path / "runs")
+    code, _ = cli(repo, tmp_path, "run", body=AUTO_TOML, run_one=run, site=site, env={tickets.SITE_ENV: ""})
+    assert code == 0 and len(site.issued) == 1
