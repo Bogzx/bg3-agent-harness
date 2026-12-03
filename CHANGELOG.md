@@ -5,7 +5,7 @@ version:
 
 | Package | Version lives in | Now |
 |---|---|---|
-| harness (mod, bg3 MCP server, runner, clients) | `packages/harness/pyproject.toml` (`bg3-agent-harness`; `bg3harness.__version__`) | 0.18.0 |
+| harness (mod, bg3 MCP server, runner, clients) | `packages/harness/pyproject.toml` (`bg3-agent-harness`; `bg3harness.__version__`) | 0.19.0 |
 | benchmark | `packages/bench/pyproject.toml` (`bg3bench`; `bg3bench.__version__`) | 0.11.0 |
 | benchmark suite | derived: `bench-vX.Y` of bg3bench `X.Y.Z` (`bg3bench.suite`), its files pinned in `packages/bench/suite.json` | bench-v0.11 |
 | playthrough app | `packages/playthrough/pyproject.toml` (`bg3play`) | 0.1.0 |
@@ -524,6 +524,28 @@ game unless it says so.
   Manoeuvring Attack hand an ally an action, Disarming Attack leaves a weapon on the ground; Trip, Pushing and
   Menacing were already out). The Fighter's references were read again and both arenas' S4 passed (2026-11-08), so
   neither file is a draft. Not read live: a cast of Sweeping Attack, and a match on either arena since the change.
+- Windows, part 1 (the platform seam and the bridge on bg3se), on 0.19.0: on Linux nothing the agent sees changes.
+  The harness can run on Windows with the Windows build of BG3 and Norbyte's Script Extender (bg3se); the launcher,
+  the mod's bg3se paths, screenshots, input, the recorder and the docs follow in the next Windows changes.
+  - `bg3ai.hostos` holds what differs by OS: file locks (msvcrt on Windows, so `bg3ai-mcp` and the runner import
+    there), the profile, saves and Script Extender folders, the Steam root, process groups and their signals
+    (CTRL_BREAK, `taskkill /T /F`), the game process lookup, and resolving a bare client name with PATHEXT.
+  - `steam_paths.libraries` keeps a Windows library folder (`D:\SteamLibrary`) from libraryfolders.vdf.
+  - The LuaDebug client speaks bg3se's protocol 5: handshake, message numbering, frame -1, and one-line `local`
+    chunks sent as statements. bg3se serves one debugger client and pushes no jobs, so on protocol 5 the bridge keeps
+    one connection, polls jobs, and the activity sampler, movie skipper and do_actions watch share the tools'
+    connection from their first call (kept connection 0.07 ms p50 for a server eval, measured live on Windows,
+    against 33.3 ms to reconnect per eval). bg3le keeps its pool of 4 and job push.
+  - Text files are read and written as UTF-8 (Windows' default is cp1252): the reads and writes in the bridge, the
+    bench, the harness, the playthrough app and the runner name `encoding="utf-8"`, and a scan test
+    (`tools/ci/test_utf8_open.py`) keeps it so. Linux-only modules are left as they are. `tools/pi/dump_server.py`
+    writes its prompt files with LF, and `.gitattributes` checks every text file out with LF whatever
+    `core.autocrlf` says, so the pins (mod_sha1, the suite digest) hash the same bytes on Windows as on Linux.
+  - CI: a portability lint (pyright as Windows against pyright as Linux, shrink-only allowlist) in the lint job, and
+    a `windows-latest` job that installs the workspace, imports the MCP server, the run host, the bench and the app,
+    and runs a named subset of the offline tests. `tools/ci/task.py` runs both.
+  - The harness code changed, so `releases/bench-v0.11.json` pins its new code_sha1 (9acdd438). The suite digest and
+    bg3bench 0.11.0 are unchanged.
 
 ### Benchmark (`packages/bench`)
 
