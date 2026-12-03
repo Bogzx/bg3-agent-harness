@@ -78,13 +78,14 @@ def code_exceptions(version: str, path: Path | None = None) -> dict[str, str]:
     """{code_sha1: why} a suite version's runs may cite besides its release's code pin (suite.json `code`), each with
     the exception that lets them count (bench-v0.11: W, the recorder's heat stop removed for the dev1 replays of
     2026-11-21, owner). ValueError for a key that isn't a code_sha1 (40 lowercase hex) or an entry with no why."""
-    data = json.loads((path or PINS).read_text(encoding="utf-8"))
-    listed: dict[str, str] = (data.get("code") or {}).get(version) or {}
-    for sha, why in listed.items():
+    code: dict[str, dict[str, object]] = json.loads((path or PINS).read_text(encoding="utf-8")).get("code") or {}
+    listed: dict[str, str] = {}
+    for sha, why in (code.get(version) or {}).items():
         if not re.fullmatch(r"[0-9a-f]{40}", sha):
             raise ValueError(f"suite.json code {version} {sha!r}: not a code_sha1")
         if not isinstance(why, str) or not why.strip():
             raise ValueError(f"suite.json code {version} {sha}: no exception says why its runs count")
+        listed[sha] = why
     return listed
 
 

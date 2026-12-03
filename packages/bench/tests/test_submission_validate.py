@@ -985,7 +985,7 @@ def test_p02_takes_a_code_sha1_suite_json_lists_under_the_suite_with_its_excepti
     rel = validate.Release("bench-v0.11", {}, {**game, "code_sha1": "e" * 40}, {}, {})
     why = "bench-v0.11's code with the recorder's heat stop removed, for the dev1 replays of 2026-11-21"
 
-    def p02(code: dict, m: dict = man) -> tuple[bool, str]:
+    def p02(code: dict, m: dict = man) -> validate.Outcome:
         path = tmp_path / "suite.json"
         path.write_text(json.dumps({"versions": {}, "code": code}))
         monkeypatch.setattr(suite, "PINS", path)
