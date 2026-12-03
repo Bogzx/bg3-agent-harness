@@ -45,4 +45,19 @@ def test_a_pass_where_no_verified_run_passed_is_not_x07_ok(cell: str) -> None:
     assert ref is not None and ref["n"] == 3 and ref["pass_rate"] == 0.0 and ref["t_pass_min"] is None
     submitted = cast(Loaded, SimpleNamespace(result={"passed": True, "t_pass_s": 240.0, "score": None}))
     ok, detail = consistency.x07_outlier(submitted, ref)
-    assert ok is not True, f"X07 passes a pass in a cell our {ref['n']} verified runs never passed ({detail!r})"
+    assert ok is False, f"X07 does not flag a pass in a cell our {ref['n']} verified runs never passed ({detail!r})"
+    assert detail == "a pass where none of the 3 verified runs passed"
+
+
+@pytest.mark.parametrize(
+    ("result", "reference"),
+    [
+        ({"passed": None, "t_pass_s": None, "score": {"gain": 50}}, {"n": 3, "gain_max": 0}),
+        ({"passed": None, "t_pass_s": None, "score": {"gain": 50}}, {"n": 3, "gain_max": None}),
+        ({"passed": True, "t_pass_s": 240.0, "score": None}, {"n": 3, "n_passed": 2, "t_pass_min": None}),
+    ],
+    ids=["verified gains all 0", "no verified gain", "passes without a time"],
+)
+def test_reference_stats_the_outcome_needs_are_missing_is_review_not_ok(result: dict, reference: dict) -> None:
+    submitted = cast(Loaded, SimpleNamespace(result=result))
+    assert consistency.x07_outlier(submitted, reference)[0] is None
