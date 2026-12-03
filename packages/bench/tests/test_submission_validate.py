@@ -145,12 +145,16 @@ def ctx_for(env: dict, duplicate: str | None = None) -> validate.Context:
     )
 
 
-@pytest.fixture(params=[GOLD, FIGHT])
-def good(request, tmp_path) -> tuple[Path, validate.Release]:
-    d = good_run(tmp_path, request.param)
+def good_bundle(tmp_path: Path, name: str) -> tuple[Path, validate.Release]:
+    d = good_run(tmp_path, name)
     wall = json.loads((d / "result.json").read_text())["wall_s"]
     p = pack.pack(d, tmp_path / "out", attempt=pack.Attempt(1), video=VIDEO | {"duration_s": wall})
     return p.bundle_dir, release_for(d)
+
+
+@pytest.fixture(params=[GOLD, FIGHT])
+def good(request, tmp_path) -> tuple[Path, validate.Release]:
+    return good_bundle(tmp_path, request.param)
 
 
 def env_of(bdir: Path) -> dict:
@@ -166,7 +170,8 @@ def test_good_bundles_are_accepted(good):
     v = run(bdir, release)
     assert v.accepted, [(r.code, r.detail) for r in v.checks if r.ok is not True]
     not_run = {r.code for r in v.checks if r.ok is None}
-    assert not_run == {"X07"}  # no verified cell for the fixtures
+    # no verified cell for the fixtures; packed before the validity summary, so no party turns for V01
+    assert not_run == {"X07", "V01"}
     assert [r.code for r in v.checks] == [c.code for c in codes.CHECKS if c.code in {r.code for r in v.checks}]
     assert v.bundle_sha256 == bundle.sha256_bytes((bdir / bundle.ENVELOPE).read_bytes())
     doc = v.as_json()
@@ -191,7 +196,7 @@ def test_panel_runs_its_checks_offline(good):
     assert v.accepted
     codes_run = {r.code for r in v.checks}
     assert codes_run == {c.code for c in codes.CHECKS if "panel" in c.where} - set(TICKET_CODES)
-    assert {r.code for r in v.checks if r.ok is None} == {"E01"}  # no YouTube lookup injected
+    assert {r.code for r in v.checks if r.ok is None} == {"E01", "V01"}  # no YouTube lookup injected; no summary
 
 
 def test_draft_bundle_before_rendering(tmp_path):
@@ -200,7 +205,7 @@ def test_draft_bundle_before_rendering(tmp_path):
     (d / bundle.FRAMES_TAR).unlink()
     p = pack.pack(d, tmp_path / "out", attempt=pack.Attempt(1))
     v = validate.validate(p.bundle_dir, release_for(d), where="panel", submission=False)
-    assert v.accepted and {r.code for r in v.checks if r.ok is None} == {"E01", "E03", "E04"}
+    assert v.accepted and {r.code for r in v.checks if r.ok is None} == {"E01", "E03", "E04", "V01"}
     v = validate.validate(p.bundle_dir, release_for(d), where="panel")
     assert not v.accepted and {"E01", "E03", "E04"} <= set(v.failed)
 

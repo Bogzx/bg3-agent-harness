@@ -5,14 +5,17 @@ from __future__ import annotations
 
 import io
 import json
+import re
 import tarfile
 from pathlib import Path
 
 import jsonschema
 import pytest
 
+from bg3bench import validity
 from bg3bench.submission import bundle, pack, scrub
 
+SCHEMA = Path(__file__).resolve().parents[1] / "schema"
 FIXTURE = Path(__file__).parent / "fixtures" / "submission" / "fight_act2_balthazar.bundle.tar.gz"
 GOLD = FIXTURE.with_name("act3_gold_max.bundle.tar.gz")
 PILOT = Path("/data/Repos/ovh-e2e/runtime/sessions")  # the 2026-10-25 pilot's run dirs, where present
@@ -381,3 +384,51 @@ def test_fight_logs_are_packed_scrubbed_and_not_record_files(tmp_path):
     assert names - {f["name"] for f in plain["files"]} == {"S001.fights.jsonl"}
     assert "<path>/x.lsv" in (p.bundle_dir / "S001.fights.jsonl").read_text()
     assert p.envelope["run_hash"] == plain["run_hash"]
+
+
+def samples(d: Path, name: str = "S001.metrics.jsonl") -> None:
+    """A play process's game samples (S*.metrics.jsonl, not packed): a fight with one party turn, 10.0-14.0 s."""
+    rows = [{"type": "sample", "t": 1793000010.0 + i, "combat": True, "pturn": 10 <= 10 + i < 14} for i in range(8)] + [
+        {"type": "tool", "tool": "get_status", "t0": 1793000011.0, "t1": 1793000011.1}
+    ]
+    (d / name).write_text("".join(json.dumps(r) + "\n" for r in rows))
+
+
+def test_a_run_with_game_samples_is_packed_with_its_validity_summary_under_the_run_hash(tmp_path):
+    d = run_dir(tmp_path)
+    samples(d)
+    p = do_pack(d, tmp_path / "out")
+    names = [f["name"] for f in p.envelope["files"]]
+    assert "validity.json" in names and "S001.metrics.jsonl" not in names
+    doc = json.loads((p.bundle_dir / "validity.json").read_bytes())
+    assert doc == validity.summarize(d) and doc["party_turns"]
+    jsonschema.Draft202012Validator(json.loads((SCHEMA / "validity.v1.schema.json").read_text())).validate(doc)
+    files = {n: (p.bundle_dir / n).read_bytes() for n in names}
+    assert p.envelope["run_hash"] == bundle.run_hash(files) != bundle.run_hash(files | {"validity.json": b""})
+
+
+def test_pack_and_the_summary_read_the_same_metrics_files_resumed_sessions_too(tmp_path, monkeypatch):
+    """One pattern for both (review A4): a resumed session's samples (S001-r1) are read into the summary, and pack
+    decides with validity's own pattern (a stand-in pattern that matches nothing gives no validity.json)."""
+    d = run_dir(tmp_path)
+    samples(d, "S001-r1.metrics.jsonl")
+    p = do_pack(d, tmp_path / "out")
+    doc = json.loads((p.bundle_dir / "validity.json").read_bytes())
+    assert doc["party_turns"] and "S001-r1.metrics.jsonl" in doc["sources"]
+    monkeypatch.setattr(validity, "METRICS", re.compile(r"none\.metrics\.jsonl"))
+    p2 = do_pack(d, tmp_path / "out2")
+    assert "validity.json" not in [f["name"] for f in p2.envelope["files"]]
+
+
+def test_a_run_rendered_before_packing_keeps_the_run_hash_its_video_shows(tmp_path):
+    """A run dir whose render.json was made without the summary (packed by an older panel's flow): no validity.json,
+    so the run_hash stays the one in render.json and the video (V01 then reports not run)."""
+    d = run_dir(tmp_path)
+    samples(d)
+    hashed = {p.name: p.read_bytes() for p in d.iterdir() if p.is_file() and bundle.is_record_file(p.name)}
+    old = bundle.run_hash(hashed)
+    (d / "render.json").write_text(
+        json.dumps({"run_hash": old, "video_start": 1, "video_end": 2, "fps": 15, "events": []})
+    )
+    p = do_pack(d, tmp_path / "out")
+    assert "validity.json" not in [f["name"] for f in p.envelope["files"]] and p.envelope["run_hash"] == old

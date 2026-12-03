@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "validity.v1.schema.json",
+  "title": "validity.json: the pack-time validity summary (bg3bench.validity.summarize)",
+  "description": "Facts the validity checks need that the bundle's streams don't carry, taken from the raw logs at pack time: the party turns of the fights (from the per-second game samples, not shipped). Never a verdict: the validator's checks V01-V05 decide. A record file: the run_hash covers it.",
+  "type": "object",
+  "required": ["schema", "party_turns"],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {"const": "validity.v1"},
+    "party_turns": {
+      "type": "array",
+      "maxItems": 20000,
+      "items": {
+        "type": "object",
+        "required": ["t0", "t1", "src"],
+        "additionalProperties": false,
+        "properties": {
+          "t0": {"type": "number"},
+          "t1": {"type": "number"},
+          "who": {"type": ["string", "null"], "maxLength": 100},
+          "src": {"type": "string", "maxLength": 200, "description": "the raw log line it came from (not shipped)"}
+        }
+      }
+    },
+    "sources": {
+      "type": "object",
+      "description": "sha256 of each raw file read, by file name",
+      "maxProperties": 64,
+      "additionalProperties": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+    }
+  }
+}

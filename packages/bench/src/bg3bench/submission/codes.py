@@ -134,6 +134,43 @@ CHECKS: tuple[Check, ...] = (
     ),
     Check("T06", _PJ, "reject", "at most half the run is outside beat range"),
     Check("T07", _PJ, "flag", "no gap between beats over 300 s", flag="beat_gaps"),
+    # Validity (bg3bench.validity): faults on our side (harness, mod, bridge, recorder, runner), outcome-blind. A hit
+    # means "harness fault suspected, goes to review", never a pass or fail of the scenario. Net costs, 10 % of the cap.
+    Check(
+        "V01",
+        _PJ,
+        "flag",
+        "no party turn in a fight passed without the agent getting a chance to act",
+        flag="harness_fault_suspected",
+    ),
+    Check(
+        "V02",
+        _PJ,
+        "flag",
+        "tool calls that failed, hung or timed out on our side cost at most 10 % of the cap; none open at the end",
+        flag="harness_fault_suspected",
+    ),
+    Check(
+        "V03",
+        _PJ,
+        "flag",
+        "no stuck stretch (the same refusal repeated, first refusal to release) over 10 % of the cap or open at the end",
+        flag="harness_fault_suspected",
+    ),
+    Check(
+        "V04",
+        _PJ,
+        "flag",
+        "game pauses (the game clock stood still) cost at most 10 % of the cap",
+        flag="harness_fault_suspected",
+    ),
+    Check(
+        "V05",
+        _PJ,
+        "flag",
+        "the time lost to V02-V04 together, net, is at most 10 % of the cap",
+        flag="harness_fault_suspected",
+    ),
 )
 
 BY_CODE: dict[str, Check] = {c.code: c for c in CHECKS}
