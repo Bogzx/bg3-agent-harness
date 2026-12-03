@@ -14,6 +14,7 @@ from typing import Any, cast
 
 import pytest
 from bg3harness.game.io import SteamNotOffline
+from bg3harness.runner import env as renv
 from bg3harness.runner import run_host
 from bg3harness.runs import METRIC_FIELDS
 from bg3harness.session import Recovery
@@ -479,17 +480,21 @@ def test_a_maximise_run_has_no_count_on_its_stop_resumes_and_a_goal_run_keeps_it
     # bench B3: max_stop_resumes (6) ended Sonnet's act1_gold_max at 20.9 of 45 min; the host's stop check decides
     max_sc = {k: v for k, v in SC.items() if k != "goal"} | {"maximise": {"fact": "gold"}}
     long_sc = {**max_sc, "caps": {**SC["caps"], "run_hours": 1.0}}
-    # SC's cap is 15 min: seven 1-min processes leave 8 min (resumed), the eighth leaves 7, under the minimum
-    for i, (sc, runs) in enumerate(((SC, 1 + cast(int, NO_RESUME.max_stop_resumes)), (long_sc, 10), (max_sc, 8))):
-        host = Host([[("exited", 1)] * 10], undecided=True)
+    # SC's cap is 15 min: twelve 1-min processes leave 3 min (resumed), the thirteenth leaves 2, under the minimum
+    for i, (sc, runs) in enumerate(((SC, 1 + cast(int, NO_RESUME.max_stop_resumes)), (long_sc, 14), (max_sc, 13))):
+        host = Host([[("exited", 1)] * 14], undecided=True)
         SessionRun("m", host, scenarios={"e2e_sell_idol": sc}, sessions=tmp_path / f"s{i}")(job())
         assert len(host.hooks[0].runs) == runs, sc.get("maximise")
 
 
-def test_a_bench_run_is_not_resumed_with_less_than_the_minimum_left():
-    # v011-pilot act1_gold_max: -c7 started with 27 s left; a run's stop resumes share the minimum a fault resume has
+def test_a_bench_run_is_resumed_until_the_wrap_up_window():
+    # v011-pilot act1_gold_max: -c7 started with 27 s left, so a stop needs a minimum left to be resumed. It is the
+    # wrap-up window (3 min), inside which the run host books a stop as the cap, not a fault resume's 8 min: v011
+    # day-opus act3_gold_max r003 stopped with 3.4 min left and was not sent back (runner.log "under the 8 min a resume
+    # needs"), losing scoring time
     for recovery in (NO_RESUME, MAXIMISE):
-        assert recovery.stop_resume_min_minutes == Recovery.resume_min_minutes == 8
+        assert recovery.stop_resume_min_minutes == renv.WRAPUP_MINUTES == 3
+    assert Recovery.resume_min_minutes == 8  # a fault resume (game relaunch) keeps its own minimum
 
 
 def p01(man: dict, sc: dict, release_sha1: str | None) -> validate.Outcome:

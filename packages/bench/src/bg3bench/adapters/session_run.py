@@ -45,16 +45,18 @@ from typing import Any, Protocol, cast
 from bg3harness import profiles, steam_paths
 from bg3harness import runs as harness_runs
 from bg3harness.game.io import Bg3leStale, LaunchBlocked
+from bg3harness.runner import env as renv
 from bg3harness.session import Recovery, SessionHooks, SessionOutcome, SessionSpec, run_session
 
 from bg3bench import conditions, graders, pins, run_artifacts, saves, scenario, series
 from bg3bench.facts import FactsError
 from bg3bench.matrix import PAID_CLIENTS, RunResult
 
-NO_RESUME = Recovery(max_resumes=0, stop_resume_min_minutes=Recovery.resume_min_minutes)
+# a stop is resumed until the wrap-up window (WRAP UP NOW on the clock line), where the run host books it as the cap
+NO_RESUME = Recovery(max_resumes=0, stop_resume_min_minutes=renv.WRAPUP_MINUTES)
 # a maximise run: resumed while it acts (the host's stop check), not at most max_stop_resumes times, and with the
 # minimum left
-MAXIMISE = Recovery(max_resumes=0, max_stop_resumes=None, stop_resume_min_minutes=Recovery.resume_min_minutes)
+MAXIMISE = Recovery(max_resumes=0, max_stop_resumes=None, stop_resume_min_minutes=renv.WRAPUP_MINUTES)
 JSON = dict[str, Any]
 REFUSALS = (LaunchBlocked, Bg3leStale)  # the runner's launch refusals: an operator fixes the host, a rerun can't
 
