@@ -15,6 +15,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+from bg3ai import hostos
 from bg3harness import preflight as P
 
 REPO = Path(__file__).resolve().parents[3]
@@ -58,6 +59,9 @@ class Fixture(unittest.TestCase):
         # steam_paths reads these from os.environ; the real machine's must not leak into the fixture
         env = mock.patch.dict(os.environ, {"HOME": str(self.home)})
         env.start()
+        linux = mock.patch.object(hostos, "WINDOWS", False)  # the Linux Steam layout (not Windows' registry)
+        linux.start()
+        self.addCleanup(linux.stop)
         for k in ("STEAM_ROOT", "BG3AI_STEAM_LOGIN_LOG"):
             os.environ.pop(k, None)
         self.addCleanup(env.stop)
@@ -130,6 +134,7 @@ class Fixture(unittest.TestCase):
             run=run,
             meminfo=self.meminfo,
             which=lambda n: f"/usr/bin/{n}" if n in self.have else None,
+            platform="linux",  # these are the Linux checks (Windows: test_windows_leaves_the_linux_checks_out)
         )
 
     def statuses(self, lines, name=None):
@@ -336,7 +341,7 @@ class TestRepoChecks(Fixture):
         meta.write_text("<save/>")  # no Version64
         ((s, _, d),) = P.check_mod(self.ctx())
         self.assertEqual((s, "version ?" in d), (P.PASS, True))
-        if os.geteuid():  # root reads a mode-000 file
+        if sys.platform != "win32" and os.geteuid():  # root reads a mode-000 file (Windows: chmod can't hide it)
             meta.chmod(0)
             self.addCleanup(meta.chmod, 0o644)
             ((s, _, d),) = P.check_mod(self.ctx())
@@ -441,6 +446,13 @@ class TestPreflight(Fixture):
             "vram",
         ):
             self.assertIn(n, names)
+
+    def test_windows_leaves_the_linux_checks_out(self):
+        # live 2026-12-03: the doctor on Windows FAILed "native" and "sniper" (no bin/bg3, no Linux runtime)
+        ctx = self.ctx()
+        ctx.platform = "win32"
+        names = [n for _, n, _ in P.preflight(ctx)]
+        self.assertEqual(names, ["install", "build", "updates", "claude", "docker", "vram"])
 
     def test_crashing_check_is_a_fail_not_an_abort(self):
         with mock.patch.object(P, "check_mod", side_effect=RuntimeError("x")):
