@@ -316,6 +316,10 @@ game unless it says so.
   took the action, then cancelled the cast". In v0.11, 6 fight_act2_moonrise_assault runs had one such call each, e.g.
   v011-day-opus-moonrise r001: Reckless Attack hit Guardian of Faith for 14 Slashing and 2 Radiant, then the cast was
   Canceled. A Canceled cast with its cost taken and no hit read stays failed; a read miss stays `done`, `no_damage`.
+- A Surprised party member's turn reads as one the game passes (mod Guard.turn_passes, state.combat `passes`) and
+  gets a DISABLED line ("Surprised: cannot act"), as a Stunned one's does. In
+  v011-night-deepseek act3_gold_max r003, wait_for offered Surprised Wyll and Tav their round-1 turn with "YOUR
+  ACTIONS"; the game passed it, and Wyll's Disengage 16 s later failed "it is not this character's turn".
 - The runner's relaunch point between sessions follows the game's memory cap (the scope's, else
   `BG3AI_GAME_MEMORY_MAX`): 1200 MiB under ramwatch's anon+swap kill to the nearest 100, at most
   `BG3AI_RELAUNCH_RAM_MB`. 6500 at 8G (the flat 7000 left about 45 minutes of growth under the 7692 kill), 7000 at
