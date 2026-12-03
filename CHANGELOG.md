@@ -295,6 +295,13 @@ game unless it says so.
   `interact` calls in our action logs hold one timeout, after an 83.2 m walk, against 13 `pick_up` timeouts in about
   440. Tool definitions don't change. The mod changed, so `releases/bench-v0.11.json` pins mod_sha1 a447c57b; the
   runs' 90fc1070 stays listed in suite.json `mod`.
+- A stop after the harness said WRAP UP is the time cap (harness 0.19.0 unchanged): what the agent sees doesn't
+  change. A run whose agent ends its turn inside the wrap-up window (the clock line's `WRAP UP NOW`, 3 min before the
+  end) is recorded `timeout`, not `agent_exited` (an agent failure): the harness asked for that stop. Before the
+  window it stays `agent_exited` (#131). In bench-v0.11's 179 published runs 18 of the 24 `agent_exited` stopped
+  inside the window; the change applies to new runs only, moves no score, and no published result is re-graded. The
+  harness code changed, so `releases/bench-v0.11.json` pins code_sha1 26e3ae5d; the runs'
+  64be8d5f stays listed in suite.json `code`.
 - The runner's relaunch point between sessions follows the game's memory cap (the scope's, else
   `BG3AI_GAME_MEMORY_MAX`): 1200 MiB under ramwatch's anon+swap kill to the nearest 100, at most
   `BG3AI_RELAUNCH_RAM_MB`. 6500 at 8G (the flat 7000 left about 45 minutes of growth under the 7692 kill), 7000 at

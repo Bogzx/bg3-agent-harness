@@ -848,8 +848,11 @@ class LiveRunHost:
             name = "reached" if goal["verdict"] == "passed" else "failed"  # the live verdict ended the run
         else:
             early = run_dir in self.ended_by_agent
-            left = rpolicy.early_exit_minutes(res.reason, outcome.started, res.ended, r.opt.session_minutes, 0.0)
-            exited = left is not None  # its agent ended its turn with time left and nothing resumed it: not the cap
+            # its agent ended its turn with time left and nothing resumed it: not the cap. A stop inside the wrap-up
+            # window is: the clock line said WRAP UP NOW (v0.11: 22 such stops booked agent_exited, 0.1-2.9 min left)
+            wrapup = rpolicy.wrapup_minutes(r.opt.session_minutes)
+            left = rpolicy.early_exit_minutes(res.reason, outcome.started, res.ended, r.opt.session_minutes, wrapup)
+            exited = left is not None
             ending = "ended_by_agent" if early else "agent_exited" if exited else "timeout"
             name = "reached" if hit else "over_budget" if r.cap_hit else ending
         referee_health = None
