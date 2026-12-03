@@ -200,6 +200,30 @@ class Facts(unittest.TestCase):
         self.assertEqual([(r["ev"], r["game_t"]) for r in again], [("game_over", 7.0)])
         self.assertEqual(self.w.game_over, 2.0)  # the run's first
 
+    def test_a_game_over_the_tools_read_between_two_polls_is_written_once(self):
+        # night-luna act3_gold_max r002: wait_for read the Game Over box (21:29:54) and the agent's confirm clicked
+        # Main Menu 4 s later, between two 15 s facts polls: no game_over fact, so the run wasn't ended as wiped and
+        # its agent was resumed at the menu. The bridge's actions.jsonl record carries the read (game_over_at).
+        self.w.mark("run_start", now=0.0)
+        self.w.observe(READ, INV, now=1.0)
+        acts = [{"t": 9.0, "tool": "wait_for", "game_over_at": 8.5}, {"t": 13.0, "tool": "confirm"}]
+        got = self.w.tools_game_over(acts)
+        self.assertEqual([(r["ev"], r["t"], r["game_t"]) for r in got], [("game_over", 8.5, 8.5)])
+        self.assertEqual(self.w.game_over, 8.5)
+        self.assertEqual(self.w.tools_game_over(acts), [])  # read again: once
+        self.assertEqual(self.w.observe({"status": None, "ui": {"screen": "main_menu"}}, None, now=16.0), [])
+
+    def test_a_game_over_both_the_tools_and_a_poll_read_is_one_event(self):
+        over = copy.deepcopy(READ) | {"ui": {"screen": "game_over", "popup": "Game Over"}}
+        self.w.mark("run_start", now=0.0)
+        self.w.observe(READ, INV, now=1.0)
+        self.assertEqual(len(self.w.tools_game_over([{"t": 5.0, "tool": "wait_for", "game_over_at": 4.0}])), 1)
+        self.assertEqual(self.w.observe(over, INV, now=16.0), [])  # the same box, still up at the next poll
+        self.w.observe(READ, INV, now=31.0)  # a save loaded
+        evs = [r["ev"] for r in self.w.observe(over, INV, now=400.0) if r["kind"] == "event"]
+        self.assertEqual(evs, ["game_over"])  # a new one
+        self.assertEqual(self.w.tools_game_over([{"t": 401.0, "tool": "wait_for", "game_over_at": 399.0}]), [])
+
     def test_nothing_is_written_after_run_end(self):
         # REVIEW-18s: a facts poll in flight when end_facts wrote run_end (a hung game's ring rpcs) finished after it
         # and wrote its records (referee_down, events, a snapshot) past the run's end
