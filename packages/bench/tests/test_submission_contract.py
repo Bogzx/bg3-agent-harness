@@ -196,6 +196,13 @@ def test_the_validity_checks_only_flag_a_suspected_harness_fault():
     assert {(c.severity, c.flag, c.where) for c in v} == {("flag", "harness_fault_suspected", ("panel", "job"))}
 
 
+def test_v04_promises_only_the_game_clock_pauses_it_checks():
+    # bg3bench.validity reads the facts' game clock; nothing reads recorder gaps, so the summary must not claim them
+    (v04,) = [c for c in codes.CHECKS if c.code == "V04"]
+    assert v04.summary == "game pauses (the game clock stood still) cost at most 10 % of the cap"
+    assert "recorder" not in v04.summary
+
+
 def test_codes_prints_the_checks_file(capsys):
     codes.main()
     assert json.loads(capsys.readouterr().out) == codes.as_json()

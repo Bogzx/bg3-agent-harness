@@ -157,7 +157,13 @@ CHECKS: tuple[Check, ...] = (
         "no stuck stretch (the same refusal repeated, first refusal to release) over 10 % of the cap or open at the end",
         flag="harness_fault_suspected",
     ),
-    Check("V04", _PJ, "flag", "recorder or game pauses cost at most 10 % of the cap", flag="harness_fault_suspected"),
+    Check(
+        "V04",
+        _PJ,
+        "flag",
+        "game pauses (the game clock stood still) cost at most 10 % of the cap",
+        flag="harness_fault_suspected",
+    ),
     Check(
         "V05",
         _PJ,

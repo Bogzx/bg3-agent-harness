@@ -435,7 +435,7 @@
       "severity": "flag",
       "flag": "harness_fault_suspected",
       "weekly": false,
-      "summary": "recorder or game pauses cost at most 10 % of the cap"
+      "summary": "game pauses (the game clock stood still) cost at most 10 % of the cap"
     },
     {
       "code": "V05",
