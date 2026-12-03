@@ -173,13 +173,14 @@ class MovieSkipper:
 
 def start_background(port: int = 9998, log: Callable[[str], None] = lambda m: None,
                      lock_path: str | os.PathLike | None = DEFAULT_LOCK) -> threading.Event | None:
-    """Run a MovieSkipper on its own Game connection in a daemon thread; set the returned event to stop it.
+    """Run a MovieSkipper on this process's shared Game (game.shared: on bg3se the process's checks use that one
+    connection too) in a daemon thread; set the returned event to stop it.
 
     None when autoskip is off (enabled()). Every process that drives the game outside the MCP server
     (runner/play.py, tools/dev/test_new_game.py) starts one; the lock keeps it to one active skipper per game."""
     if not enabled():
         return None
-    from .game import Game
+    from .game import shared
 
     client: dict[str, Any] = {"c": None}
 
@@ -195,6 +196,6 @@ def start_background(port: int = 9998, log: Callable[[str], None] = lambda m: No
         return client["c"]
 
     stop = threading.Event()
-    sk = MovieSkipper(Game(port=port), inp, log, lock_path=lock_path)
+    sk = MovieSkipper(shared(port), inp, log, lock_path=lock_path)
     threading.Thread(target=sk.run, args=(stop,), name="movie-skipper", daemon=True).start()
     return stop
