@@ -666,6 +666,16 @@ reg("cast", function(args)
                             target = targets[1] and { uuid = targets[1] } or nil })
                         return
                     end
+                    if #job.hits > 0 then
+                        -- H10 (v011-day-opus-moonrise fight_act2_moonrise_assault r001: Reckless Attack's 14 + 2
+                        -- landed, then the game's Canceled): the hit landed, so the cast did; its damage is the result
+                        local total = 0
+                        for _, h in ipairs(job.hits) do total = total + (h.amount or 0) end
+                        RPC.finish_job(job, "done", { cast = spell, extra_attack = check.extra_attack,
+                            damage = job.hits, total_damage = total, canceled_after_hit = true,
+                            target = targets[1] and { uuid = targets[1] } or nil })
+                        return
+                    end
                     RPC.finish_job(job, "failed", nil, string.format(A.CAST_CANCELED_SPENT, spent))
                     return
                 end

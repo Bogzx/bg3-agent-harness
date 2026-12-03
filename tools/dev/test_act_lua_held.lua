@@ -379,7 +379,7 @@ end)
 local function dice(total, dc, nat, kind)
     return { { type = kind or "MeleeWeaponAttack", natural = nat or 5, total = total, dc = dc } }
 end
-local function canceled_swing(rolls)
+local function canceled_swing(rolls, before_failed)
     local saved = BG3AI.RollLog -- the read itself is RollLog's own suite's
     local entity = { SpellCastOutcome = { Result = "Canceled" } }
     BG3AI.RollLog = { castDice = function(e)
@@ -389,6 +389,7 @@ local function canceled_swing(rolls)
     local res, j = countered_slot("Canceled")
     res.ActionPoint[1].Amount = 1 -- the game's
     j.cast_entity = entity
+    if before_failed then before_failed() end
     A.dispatch("CastSpellFailed", { P1, "Target_SlotBolt", "Target", "None", 0 })
     cast_outcome = nil
     BG3AI.RollLog = saved
@@ -414,6 +415,22 @@ test("Riposted miss: a die at its dc, a natural 20 below it, or no die read, isn
         assert(not j.error:find("events", 1, true), "promises nothing: " .. j.error)
         reset()
     end
+end)
+
+-- H10, v011-day-opus-moonrise-fight_act2_moonrise_assault-claude-opus-5-5-pi-medium-rules-r001: Reckless Attack hit
+-- Guardian of Faith for 14 Slashing and 2 Radiant (HP 40->24), then the game's Canceled with the action gone, and
+-- use_ability said FAILED for the hit that landed.
+test("Canceled after a hit: done with the hit's damage, not failed", function()
+    local j = canceled_swing(dice(19, 15), function()
+        A.dispatch("AttackedBy", { NPC, P1, P1, "Slashing", 14, "Attack", 0 })
+        A.dispatch("AttackedBy", { NPC, P1, P1, "Radiant", 2, "Attack", 0 })
+    end)
+    eq(j.status, "done", "done " .. tostring(j.error))
+    eq(j.result.total_damage, 16, "its damage")
+    eq(#j.result.damage, 2, "both hits")
+    eq(j.result.canceled_after_hit, true, "the game's Canceled is said")
+    eq(j.result.no_damage, nil, "not a miss")
+    eq(j.result.target.uuid, NPC, "its target")
 end)
 
 test("Riposted miss: a save die below its dc isn't a miss, alone or beside an attack die below its own", function()
