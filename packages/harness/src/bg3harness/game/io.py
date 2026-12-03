@@ -182,10 +182,22 @@ def port_open(host: str = DEBUG_HOST, port: int = DEBUG_PORT, timeout: float = 1
     return port_answers(host, port, timeout)
 
 
-def lua_eval(code: str, context: str = "client", timeout: float = EVAL_TIMEOUT) -> str:
-    from bg3ai.luadebug import LuaDebugClient
+# Ports whose debug server answered as bg3se (protocol 5, one client at a time): lua_eval goes through this process's
+# shared Game there (game.shared, also the movie skipper's), whose one connection is released when idle.
+_ONE_CLIENT_PORTS: set[int] = set()
 
+
+def lua_eval(code: str, context: str = "client", timeout: float = EVAL_TIMEOUT) -> str:
+    """One eval on a connection of its own (bg3le), or on bg3se on the process's shared one, which waits up to
+    `timeout` for the slot while another process (the bridge) has it."""
+    from bg3ai.game import shared
+    from bg3ai.luadebug import BG3SE_PROTOCOL_VERSION, LuaDebugClient
+
+    if DEBUG_PORT in _ONE_CLIENT_PORTS:
+        return shared(DEBUG_PORT).eval_raw(code, context, timeout)
     with LuaDebugClient(DEBUG_HOST, DEBUG_PORT, connect_timeout=5.0) as lua:  # not luadebug's fixed 9998
+        if (lua.server_version or 0) >= BG3SE_PROTOCOL_VERSION:
+            _ONE_CLIENT_PORTS.add(DEBUG_PORT)
         return lua.evaluate(code, context=context, timeout=timeout)
 
 

@@ -156,6 +156,8 @@ class LuaEval(unittest.TestCase):
         opened: list[tuple[str, int]] = []
 
         class Client:
+            server_version = 4  # bg3le: lua_eval opens a connection of its own
+
             def __init__(self, host: str, port: int, connect_timeout: float) -> None:
                 opened.append((host, port))
 
