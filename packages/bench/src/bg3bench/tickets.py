@@ -448,9 +448,6 @@ class Ticketed:
     def _refused(self, why: str, job: dict[str, Any]) -> matrix.RunResult:
         if self.optional:
             self.warn(f"{job.get('id', 'run')}: no ticket ({why}): it plays without a ticket and the site reviews it")
-            run_dir = self.run_dir(job)  # a reused dir (an attempt killed before facts.jsonl) keeps its old ticket
-            for name in (TICKET_FILE, BEATS_FILE):
-                (run_dir / name).unlink(missing_ok=True)
             return self.run_one(job)
         return matrix.RunResult(None, False, False, 0.0, f"ticket refused: {why}", True, refused=True)
 
@@ -492,6 +489,10 @@ class Ticketed:
 
     def __call__(self, job: dict[str, Any]) -> matrix.RunResult:
         run_dir = self.run_dir(job)
+        # a reused dir (an attempt killed before facts.jsonl) holds that attempt's ticket and beat log; a matrix restart
+        # sent its late end before this (close_interrupted), and this attempt mustn't carry them on
+        for name in (TICKET_FILE, BEATS_FILE) if run_dir.is_dir() else ():
+            (run_dir / name).unlink(missing_ok=True)
         token = self.token()
         if not token:
             return self._refused("no site token: run `bg3bench login` or save one in the panel's Settings", job)

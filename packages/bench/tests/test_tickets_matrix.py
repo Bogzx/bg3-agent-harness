@@ -176,6 +176,53 @@ def test_the_matrix_process_sends_the_access_headers_of_a_site_behind_access(tmp
     assert code == 0 and seen and set(seen) == {"id.access"}
 
 
+def test_a_restart_closes_the_old_ticket_then_plays_the_reused_dir_with_clean_ticket_files(tmp_path):
+    """An attempt killed before its facts.jsonl leaves its dir to the next one (session_run._next_run). The restart
+    sends the old ticket's late end first (close_interrupted reads its files), then the new attempt starts with no
+    ticket file but its own and an empty beat log."""
+    repo = fake_repo(tmp_path)
+    save_token(tmp_path)
+    site, seen = FakeSite(), {}
+
+    class Dies(FakeRun):
+        def __call__(self, job):
+            super().__call__(job)
+            raise SystemExit(1)
+
+    def landed_beat(d, tick):
+        append(d / tickets.BEATS_FILE, {"t": T0, "seq": 0, "status": 204})
+
+    def at_start(d, tick):
+        seen.update(ends=list(site.ends), ticket=json.loads((d / tickets.TICKET_FILE).read_text())["id"])
+        seen["beats"] = (d / tickets.BEATS_FILE).read_text() if (d / tickets.BEATS_FILE).exists() else ""
+
+    dies = Dies(tmp_path / "runs", play=landed_beat)
+    with pytest.raises(SystemExit):
+        cli(repo, tmp_path, "run", run_one=dies, site=site)
+    run = FakeRun(tmp_path / "runs", play=at_start)  # calls == 0: the same dir as the killed attempt
+    code, _ = cli(repo, tmp_path, "resume", run_one=run, site=site)
+    assert code == 0 and run.dirs == dies.dirs
+    assert [(e["outcome"], e["reason"]) for e in seen["ends"]] == [("invalid", "interrupted")]
+    assert seen["ticket"] == "6f1c2a3b-0000-4000-8000-000000000002" and seen["beats"] == ""
+
+
+def test_a_required_ticket_in_a_reused_dir_logs_only_its_own_beats(tmp_path):
+    def play(d, tick):
+        append(d / "facts.jsonl", {"t": 1})
+        tick()
+
+    site, run = FakeSite(), FakeRun(tmp_path, play=play)
+    earlier = run.run_dir(JOB)
+    earlier.mkdir(parents=True)
+    (earlier / tickets.TICKET_FILE).write_text(json.dumps({"id": "t-old", "nonce": NONCE}))
+    append(earlier / tickets.BEATS_FILE, {"t": T0 - 600, "seq": 0, "status": 204}, {"t": T0 - 540, "seq": 1})
+    ticketed(site, run)(JOB)
+    rows = [json.loads(r) for r in (earlier / tickets.BEATS_FILE).read_text().splitlines()]
+    assert rows and all(r["t"] >= T0 for r in rows), "the old attempt's beat rows are in the new ticket's log"
+    view = tickets.view(earlier)
+    assert view is not None and view["beats_sent"] == len(site.beats) == 1
+
+
 # ------------------------------------------------------------------------------------- automatic tickets (rev 2)
 
 
