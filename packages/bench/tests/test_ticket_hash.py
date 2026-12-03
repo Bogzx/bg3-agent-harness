@@ -406,3 +406,14 @@ def test_facts_moved_with_their_run_start_are_timed_from_the_ticket():
     assert validate.t04_beats(run, rooted(run, beats)) == (True, "")
     ok, why = validate.t04_beats(run, rooted(run, [*beats, named(run, len(beats), T0 + 391, only=only_rolls)]))
     assert ok is False and "committed facts" in why
+
+
+def test_ticket_video_code_matches_the_contracts_vector():
+    """CONTRACT.md's shared vector: the site's TS function asserts the same string."""
+    assert ticket_hash.ticket_video_code("0" * 32) == "T-hhgrrqk6"
+
+
+def test_ticket_video_code_is_short_lowercase_and_differs_per_nonce():
+    codes = {ticket_hash.ticket_video_code(n) for n in ("ab" * 32, "cd" * 32, "0" * 32)}
+    assert len(codes) == 3
+    assert all(c.startswith("T-") and len(c) == 10 and c[2:].isalnum() and c[2:] == c[2:].lower() for c in codes)

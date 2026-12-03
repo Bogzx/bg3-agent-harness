@@ -9,16 +9,25 @@ with the ticket's nonce and fed the stream's scrubbed lines, and a root joins th
 Only complete lines count (through a newline): a partial last line waits for the next beat. The client hashes each
 line as the run writes it (scrub.Scrubber.line first) and the validator recomputes from the bundle's files, which
 hold the same scrubbed lines.
+
+The video code ties a run's evidence video to its ticket: it exists only once the site has issued the ticket. The
+renderer burns it into the video's id line and the bundle carries it (render.json `video_code`), for a reviewer to
+compare. The site's TypeScript computes the same string:
+
+    ticket_video_code(nonce) = "T-" + the first 8 characters of lowercase base32 (no padding) of
+                               sha256("bg3bench.video-code.v1\\0" + nonce)
 """
 
 from __future__ import annotations
 
+import base64
 import hashlib
 from collections.abc import Collection, Iterable, Mapping
 
 from bg3bench.submission import bundle
 
 DOMAIN = "bg3bench.ticket.v1"
+VIDEO_CODE_DOMAIN = "bg3bench.video-code.v1"
 FACTS = "facts.jsonl"
 ROLLS = "rolls.jsonl"
 
@@ -77,3 +86,9 @@ def root_at(nonce: str, files: Mapping[str, bytes], lines: Mapping[str, int]) ->
 def counts(files: Mapping[str, bytes]) -> dict[str, int]:
     """Every stream among files with its number of complete lines."""
     return {n: len(complete_lines(d)) for n, d in sorted(files.items()) if is_stream(n)}
+
+
+def ticket_video_code(nonce: str) -> str:
+    """The code a ticketed run's evidence video shows in its id line: "T-" + 8 lowercase base32 characters."""
+    digest = hashlib.sha256(f"{VIDEO_CODE_DOMAIN}\0{nonce}".encode()).digest()
+    return "T-" + base64.b32encode(digest).decode().lower()[:8]
