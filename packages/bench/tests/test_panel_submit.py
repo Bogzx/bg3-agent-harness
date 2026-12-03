@@ -812,3 +812,20 @@ def test_prepare_and_upload_try_the_undelivered_end_again(run_dir, tmp_path):
         root, run_dir.name, bundle_sha256=prepared["bundle_sha256"], token="t", site=Accepts(), resend_end=tried.append
     )
     assert tried == [run_dir.name, run_dir.name]
+
+
+def test_a_ticketed_bundles_video_code_is_burned_into_the_id_line(run_dir):
+    """CONTRACT.md revision 2: the renderer's id line shows the ticket's video code (bundle.json video_code) in the
+    slot right of the run hash, before the site, so a reviewer can compare it with the bundle's."""
+    bundle = run_dir / "bundle"
+    bundle.mkdir()
+    (bundle / "bundle.json").write_text(json.dumps({"video_code": "T-hhgrrqk6"}))
+    job = video.job_for(run_dir, {}, {}, None, source=bundle, out=run_dir / "r", run_hash=SHA, site="https://b.example")
+    argv = video.command("py", job)
+    assert argv[argv.index("--site") + 1] == "T-hhgrrqk6 · b.example" and job.video_code == "T-hhgrrqk6"
+    bare = video.job_for(run_dir, {}, {}, None, source=bundle, out=run_dir / "r", run_hash=SHA, site=None)
+    argv = video.command("py", bare)
+    assert argv[argv.index("--site") + 1] == "T-hhgrrqk6"
+    (bundle / "bundle.json").write_text(json.dumps({"video_code": "T-<script>"}))  # not a code: nothing shown
+    odd = video.job_for(run_dir, {}, {}, None, source=bundle, out=run_dir / "r", run_hash=SHA, site=None)
+    assert "--site" not in video.command("py", odd) and odd.video_code == ""

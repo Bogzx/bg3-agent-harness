@@ -34,9 +34,12 @@ describe("ticketNote", () => {
     expect(note).toMatch(/also for runs you never submit/);
     expect(note).toMatch(/no game text, score or cost/);
   });
-  it("says a run can't be submitted without a token or a site", () => {
-    expect(ticketNote({ ...t, token: false, will: false })).toMatch(/^Without a site token.*can't be submitted/);
-    expect(ticketNote({ ...t, site: false, will: false })).toMatch(/^Without a site URL.*can't be submitted/);
+  it("says a run without a token or a site still plays and goes to review", () => {
+    expect(ticketNote({ ...t, token: false, will: false })).toMatch(/^Without a site token.*can still be submitted.*reviews/);
+    expect(ticketNote({ ...t, site: false, will: false })).toMatch(/^Without a site URL.*can still be submitted.*reviews/);
+  });
+  it("says a site that can't be reached doesn't stop the run", () => {
+    expect(ticketNote(t)).toMatch(/plays without a ticket\.$/);
   });
 });
 
