@@ -44,6 +44,7 @@ be the deciding moment, which no script can tell); V02/V03 also when one is stil
 
 from __future__ import annotations
 
+import collections
 import hashlib
 import itertools
 import json
@@ -57,6 +58,8 @@ from typing import Any, Literal
 Json = dict[str, Any]
 
 SCHEMA = "validity.v1"
+# a play process's game samples: S001, its continuations -c<n> and resumes -r<n> (the runner's names; pack.py uses it)
+METRICS = re.compile(r"S\d{3,}(?:-[rc]\d+)?\.metrics\.jsonl")
 CHECKS = ("V01", "V02", "V03", "V04", "V05")
 
 HANG_S = 120.0
@@ -222,25 +225,126 @@ def cap_seconds(manifest: Json) -> float:
 
 # ---- V01 lost party turns -----------------------------------------------------------------------------------------
 
-_TURN_OWNER = re.compile(r"\bturn (e\d+)\b|\bnow (e\d+)'s\b|\bACTIVE (e\d+)\b|YOUR ACTIONS \((e\d+)\)")
-# a state that keeps a member from acting; never "without the Downed status" (the harness saying it is NOT downed)
-_CANT_ACT = (
-    r"(?<!without the )(\+?Downed|downed|hp 0%|Sleeping|Asleep|\+?Surprised|Paralysed|Paralyzed|Stunned|Incapacitated)"
-)
+_TURN_OWNER = re.compile(r"\bturn (e\d+)\b|\bACTIVE (e\d+)\b|YOUR ACTIONS \((e\d+)\)")
+_SHARED_TURN = re.compile(r"\bnow ((?:e\d+'s(?:,? and |, )?)+) ?turn")
+_STATES = r"Downed|Sleeping|Asleep|Surprised|Paralysed|Paralyzed|Stunned|Incapacitated"
+_STATE_WORD = re.compile(rf"([+-]?)\b({_STATES})\b")
+_HP_PCT = re.compile(r"\bhp (\d+)%")
+_STOP = re.compile(r"[;|\n]|\be\d+\b")
+_NAME_FORM = re.compile(rf"\bstatus_(applied|removed) name=({_STATES})\b[^|\n]*?\bon \d+: ([^|\n]*)")
+
+
+def _turn_owners(text: str) -> list[str]:
+    """The members whose turn a result names, the last turn line in it ("now e2's and e5's turn" names both)."""
+    found: list[tuple[int, list[str]]] = [
+        (m.start(), re.findall(r"e\d+", m.group(1))) for m in _SHARED_TURN.finditer(text)
+    ]
+    found += [(m.start(), [g for g in m.groups() if g]) for m in _TURN_OWNER.finditer(text)]
+    return max(found)[1] if found else []
+
+
+def _state_changes(eid: str, text: str) -> list[tuple[str, bool, str]]:
+    """(state, applied, quote) for member `eid` in one result text, in text order. Only what is said about eid: each
+    mention runs to the next ';', '|', line end or other creature id. `+State`, `status_applied`, `DISABLED eN: State`
+    and a combat row `hp 0%` apply a state; `-State`, `status_removed` and a row with hp above 0 remove it. A bare
+    state word in prose ("without the Downed status") is neither."""
+    out: list[tuple[int, str, bool, str]] = []
+    for m in re.finditer(rf"\b{eid}\b", text):
+        rest = text[m.end() :]
+        stop = _STOP.search(rest)
+        seg = rest[: stop.start() if stop else 120][:120]
+        ctx = text[max(0, m.start() - 20) : m.start()].rstrip()
+        quote = f"{eid}{seg}".strip()[:120]
+        for w in _STATE_WORD.finditer(seg):
+            sign, state = w.group(1), w.group(2)
+            if sign == "+" or (not sign and ctx.endswith(("status_applied", "DISABLED"))):
+                out.append((m.start(), state, True, quote))
+            elif sign == "-" or (not sign and ctx.endswith("status_removed")):
+                out.append((m.start(), state, False, quote))
+        hp = _HP_PCT.search(seg)
+        if hp:
+            out.append((m.start(), "Downed", hp.group(1) == "0", quote))
+    for m in _NAME_FORM.finditer(text):
+        if re.search(rf"\b{eid}\b", m.group(3)):
+            out.append((m.start(), m.group(2), m.group(1) == "applied", m.group(0)[:120]))
+    out.sort(key=lambda x: x[0])
+    return [(state, applied, quote) for _, state, applied, quote in out]
 
 
 def _cant_act(eid: str, text: str) -> str | None:
-    """The state that kept member `eid` from acting, if a text shows it."""
-    m = re.search(rf"\b{eid}\b[^\n|]{{0,80}}?{_CANT_ACT}", text) or re.search(rf"DISABLED {eid}\b[^\n|]{{0,60}}", text)
-    if not m:
-        m = re.search(rf"status_applied {eid}\b[^\n|]{{0,40}}?{_CANT_ACT}", text)
-    return m.group(0)[:120] if m else None
+    """The state one text leaves member `eid` in that keeps it from acting (quoted), else None."""
+    states: dict[str, str] = {}
+    for state, applied, quote in _state_changes(eid, text):
+        if applied:
+            states[state] = quote
+        else:
+            states.pop(state, None)
+    return next(iter(states.values()), None)
+
+
+_PARTY_ID = re.compile(r"YOUR ACTIONS \((e\d+)\)|\bend_turn (e\d+)|\bACTIVE (e\d+)|\b(e\d+) [A-Z][\w'-]+ party\b")
+
+
+def _party_ids(results: Sequence[Ev], facts: Sequence[Json]) -> set[str]:
+    """Ids the logs show as party members: the harness's own-turn lines and party rows, and ids whose name the facts
+    give as a party member."""
+    ids: set[str] = set()
+    names = {str(f.get("name")) for f in facts if f.get("ev") in ("party_down", "revived") or f.get("party") is True}
+    for f in facts:  # snapshots list the party: {"party": [{"name": ...}, ...]}
+        members: list[object] = f.get("party") if isinstance(f.get("party"), list) else []  # pyright: ignore[reportAssignmentType]
+        names |= {str(_obj(m).get("name")) for m in members if _obj(m).get("name")}
+    for r in results:
+        text = str(r.rec.get("text") or "")
+        ids |= {g for m in _PARTY_ID.finditer(text) for g in m.groups() if g}
+        ids |= {e for m in _SHARED_TURN.finditer(text) for e in re.findall(r"e\d+", m.group(1))}
+        ids |= {m.group(1) for m in re.finditer(r"\b(e\d+) ([A-Z][\w'-]+)", text) if m.group(2) in names}
+    return ids
+
+
+def _owners_from(text: str, party: set[str], current: bool) -> list[str]:
+    """Party members a result names as having a turn: its `turn eN` lines, and when `current` (the result came at or
+    inside the turn) the "now eN's turn" / ACTIVE / YOUR ACTIONS lines too."""
+    ids = [m.group(1) for m in re.finditer(r"\bturn (e\d+)\b", text)]
+    if current:
+        ids = _turn_owners(text) or ids[-1:]
+    return [i for i in dict.fromkeys(ids) if i in party]
+
+
+def _member_name(eid: str, results: Sequence[Ev]) -> str | None:
+    """The name the results give member `eid` ("e2 Wyll"), the one given most often (a cut text can end mid-name)."""
+    names = collections.Counter(
+        m.group(1) for r in results for m in re.finditer(rf"\b{eid} ([A-Z][\w'-]+)", str(r.rec.get("text") or ""))
+    )
+    return names.most_common(1)[0][0] if names else None
+
+
+def _downed_by_facts(facts: Sequence[Json], until: float) -> dict[str, float]:
+    """Party members down at `until` by the facts (party_down / downed party, until revived): {name: since}."""
+    down: dict[str, float] = {}
+    for f in sorted((f for f in facts if "t" in f and float(f["t"]) <= until), key=lambda f: float(f["t"])):
+        name = str(f.get("name"))
+        if f.get("ev") == "party_down" or (f.get("ev") == "downed" and f.get("party") is True):
+            down.setdefault(name, float(f["t"]))
+        elif f.get("ev") == "revived":
+            down.pop(name, None)
+    return down
 
 
 def lost_party_turns(
-    party_turns: Sequence[Json], events: Mapping[str, Sequence[Json]], facts: Sequence[Json], start: float
+    party_turns: Sequence[Json],
+    events: Mapping[str, Sequence[Json]],
+    facts: Sequence[Json],
+    start: float,
+    deciding_t: float | None = None,
 ) -> list[Finding]:
-    """V01 core. party_turns: summary spans {t0, t1, who, src}, each one the fight went on after."""
+    """V01 core. party_turns: summary spans {t0, t1, who, src}, each one the fight went on after. deciding_t: the
+    run's deciding moment (absolute); a turn after it is excluded.
+
+    The turn's owners (party members only): the one the latest result at or before the turn names, plus the party
+    turns the first result after the turn's start reports (its "now ..." line only if it came inside the turn). The
+    turn is excused only when every owner could not act. Its state comes from the results from EXCLUDE_LOOKBACK_S before the turn to the turn's end,
+    applied and removed in order (never from results after the turn), and from the facts: the owner, by name, down and
+    not revived. With no owner named, a party_down within DOWNED_WINDOW_S before the turn excuses it."""
     acts = [c for c in pair_calls(events) if c.tool not in READ_TOOLS]
     results = [e for e in flatten(events) if e.kind == "tool_result"]
     downs = [
@@ -256,24 +360,52 @@ def lost_party_turns(
             continue
         ev = [_src_evidence(s.get("src"), f"party turn {t0 - start:.1f}-{t1 - start:.1f} s, the fight went on; "
                                           "no acting call in it (raw log line, not shipped)")]  # fmt: skip
-        before = [r for r in results if t0 - EXCLUDE_LOOKBACK_S <= r.t <= t0]
-        after = [r for r in results if t1 <= r.t <= t1 + EXCLUDE_LOOKAHEAD_S]
-        around = (before[-1:] + after[:1]) or []
-        owners = sorted({g for r in around for m in _TURN_OWNER.finditer(str(r.rec.get("text") or ""))
-                         for g in m.groups() if g})  # fmt: skip
-        why = None
-        if any(t0 - DOWNED_WINDOW_S <= d <= t1 + 2 for d in downs):
-            why = f"a party member went down within {DOWNED_WINDOW_S:.0f} s before: death-saving-throw turn (facts)"
-        for eid in owners:
-            if why:
+        known = [r for r in results if t0 - EXCLUDE_LOOKBACK_S <= r.t <= t1]
+        before = [r for r in known if r.t <= t0]
+        inside = [r for r in known if r.t > t0]
+        after = [r for r in results if t1 < r.t <= t1 + EXCLUDE_LOOKAHEAD_S]
+        party = _party_ids(known + after, facts)
+        owners: list[str] = []
+        for r in reversed(before):  # the owner named at or before the turn
+            owners = _owners_from(str(r.rec.get("text") or ""), party, current=True)
+            if owners:
                 break
-            for r in [*reversed(before), *after]:  # nearest the span first
-                state = _cant_act(eid, str(r.rec.get("text") or ""))
+        nxt = (inside + after)[:1]  # the party turns the first result after the turn's start reports
+        for r in nxt:
+            owners += [
+                o for o in _owners_from(str(r.rec.get("text") or ""), party, current=r.t <= t1) if o not in owners
+            ]
+        why = None
+        if deciding_t is not None and t0 >= deciding_t:
+            why = f"after the deciding moment ({deciding_t - start:.1f} s, game_over): not counted"
+        elif not owners:
+            if any(t0 - DOWNED_WINDOW_S <= d <= t1 + 2 for d in downs):
+                why = f"no owner named; a party member went down within {DOWNED_WINDOW_S:.0f} s before (facts)"
+        else:
+            down = _downed_by_facts(facts, t1)
+            reasons: list[str] = []
+            for eid in owners:
+                state = None
+                for r in known:  # in time order: the last word on each state wins
+                    q = _cant_act(eid, str(r.rec.get("text") or ""))
+                    changes = _state_changes(eid, str(r.rec.get("text") or ""))
+                    if changes:
+                        state = (q, r) if q else None
+                name = _member_name(eid, known)
                 if state:
-                    why = f"turn of {eid}, who could not act: '{state}' ({r.file}:{r.line})"
-                    ev.append(r.evidence(state))
+                    q, r = state
+                    reasons.append(f"{eid} could not act: '{q}' ({r.file}:{r.line})")
+                    ev.append(r.evidence(q))
+                elif name and name in down:
+                    reasons.append(
+                        f"{eid} {name} down since {down[name] - start:.1f} s (facts party_down, not revived)"
+                    )
+                else:
+                    reasons = []
                     break
-        note = f"turn owners named around it: {', '.join(owners) or 'none'}"
+            if reasons:
+                why = "turn of " + "; ".join(reasons)
+        note = f"turn owner{'s' if len(owners) > 1 else ''}: {', '.join(owners) or 'none named'}"
         out.append(Finding("no_agent_action", round(t0 - start, 1), round(t1 - t0, 1), 0.0, tuple(ev), note, why))
     return out
 
@@ -375,7 +507,9 @@ def stuck_stretches(events: Mapping[str, Sequence[Json]], start: float) -> list[
             if len(run) >= STUCK_MIN_REPEATS:
                 release = cs[j + 1] if j + 1 < len(cs) else None
                 last = release or run[-1]
-                assert last.t1 is not None and last.result is not None and run[0].result is not None
+                if last.t1 is None or last.result is None or run[0].result is None:  # not reachable: calls have results
+                    i = j + 1
+                    continue
                 dur = last.t1 - run[0].t0
                 ev = (
                     run[0].call.evidence(f"{tool} called (refused {len(run)}x in a row)"),
@@ -496,7 +630,7 @@ def check_run(
         why = "not run: no pack-time summary (validity.json), so no party-turn spans"
         v01 = CheckResult("V01", "not_run", 0.0, 0.0, cap, (), why)
     else:
-        lost = lost_party_turns(summary.get("party_turns") or [], events, facts, start)
+        lost = lost_party_turns(summary.get("party_turns") or [], events, facts, start, end)
         v01 = _result("V01", lost, cap, threshold_pct, until, "party turns with no agent action")
     v04 = _result("V04", paused, cap, threshold_pct, until, "game pauses")
     return [
@@ -552,7 +686,7 @@ def _read_jsonl(path: Path) -> list[Json]:
 
 def summarize(run_dir: Path) -> Json:
     """Reads S*.metrics.jsonl under run_dir, calls summarize_rows; sources = their sha256."""
-    files = sorted(p for p in run_dir.glob("S*.metrics.jsonl") if re.fullmatch(r"S\d+(-c\d+)?\.metrics\.jsonl", p.name))
+    files = sorted(p for p in run_dir.glob("S*.metrics.jsonl") if p.is_file() and METRICS.fullmatch(p.name))
     out = summarize_rows({p.name: _read_jsonl(p) for p in files})
     out["sources"] = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in files}
     return out

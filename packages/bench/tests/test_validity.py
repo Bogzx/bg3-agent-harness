@@ -169,7 +169,8 @@ def test_v01_death_save_turns_are_excluded_by_the_facts():
     events, facts, manifest = load("lost-turns")
     v01 = by_code(validity.check_run(events, facts, manifest, validity.summarize(FX / "lost-turns")))["V01"]
     assert v01.verdict == "ok"
-    assert "excluded 2: 635.2 s: a party member went down" in v01.detail and "658.7 s:" in v01.detail
+    assert "excluded 2: 635.2 s: turn of e4 Karlach down since 617.4 s (facts party_down, not revived)" in v01.detail
+    assert "658.7 s: turn of e4 Karlach down" in v01.detail
 
 
 def test_v01_downed_member_read_from_the_tool_results():
@@ -180,7 +181,7 @@ def test_v01_downed_member_read_from_the_tool_results():
     assert downs == [pytest.approx(2541.7, abs=0.1)]  # 38 s before the turn: outside the 30-s window
     v01 = by_code(validity.check_run(events, facts, manifest, validity.summarize(FX / "lost-turn-text")))["V01"]
     assert v01.verdict == "ok"
-    assert "turn of e2, who could not act: 'e2 Wyll +Downed' (S001.events.jsonl:5)" in v01.detail
+    assert "turn of e2 could not act: 'e2 Wyll +Downed -Threatened' (S001.events.jsonl:5)" in v01.detail
 
 
 def test_v01_flags_the_turn_when_the_data_cannot_tell():
@@ -292,3 +293,104 @@ def test_v05_counts_overlapping_faults_once_and_stops_at_the_deciding_moment():
     game_over = [{"t": 1120.0, "ev": "game_over"}, {"kind": "mark", "mark": "run_start", "t": 1000.0}]
     v05 = by_code(validity.check_run(_refusal_run(470.0), game_over, {"caps": {"run_hours": 1.0}}, None))["V05"]
     assert v05.cost_s == 20.0 and "deciding moment" in v05.detail  # stretch from 100 s, cut at 120 s
+
+
+# ---- V01 review probes P0-P6 (2026-12-03) --------------------------------------------------------------------------
+
+_SPAN = [{"t0": 100.0, "t1": 130.0, "who": None, "src": "S001.metrics.jsonl:9"}]
+_RUN_START = {"kind": "mark", "mark": "run_start", "t": 0.0}
+
+
+def _ev(t: float, kind: str, **kw: object) -> Json:
+    return {"t": float(t), "kind": kind, **kw}
+
+
+def _call(t0: float, t1: float, tool: str, text: str, cid: str) -> list[Json]:
+    return [_ev(t0, "tool_call", tool=tool, call_id=cid), _ev(t1, "tool_result", tool=tool, call_id=cid, text=text)]
+
+
+def _v01(events: list[Json], facts: tuple[Json, ...] = ()) -> validity.CheckResult:
+    summary = {"schema": "validity.v1", "party_turns": _SPAN}
+    return validity.check_run(
+        {"S001.events.jsonl": events}, [_RUN_START, *facts], {"caps": {"run_hours": 1.0}}, summary
+    )[0]
+
+
+_E2_TURN = _call(80, 95, "wait_for", "now e2's turn\nYOUR ACTIONS (e2) NOW Action 1/1", "a")
+
+
+def test_v01_probe_control_a_lost_turn_with_nothing_to_excuse_it_is_suspected():
+    assert _v01(_E2_TURN).verdict == "suspected"
+
+
+def test_v01_another_members_party_down_does_not_excuse_the_owners_turn():  # P1 (A3)
+    assert _v01(_E2_TURN, ({"t": 80.0, "ev": "party_down", "name": "Karlach"},)).verdict == "suspected"
+
+
+def test_v01_the_owners_own_party_down_excuses_its_turn():
+    named = _call(60, 70, "get_combat_state", "e2 Wyll party init 3 hp 40%", "n")
+    r = _v01(named + _E2_TURN, ({"t": 80.0, "ev": "party_down", "name": "Wyll"},))
+    assert r.verdict == "ok" and "Wyll" in r.detail
+    revived = ({"t": 80.0, "ev": "party_down", "name": "Wyll"}, {"t": 90.0, "ev": "revived", "name": "Wyll"})
+    assert _v01(named + _E2_TURN, revived).verdict == "suspected"  # back up before the turn: a normal turn
+
+
+def test_v01_party_down_excuses_any_turn_when_no_owner_can_be_named():
+    anon = _call(80, 95, "wait_for", "still waiting for my_turn", "a")
+    assert _v01(anon, ({"t": 80.0, "ev": "party_down", "name": "Karlach"},)).verdict == "ok"
+
+
+def test_v01_a_removed_downed_status_is_not_a_state():  # P2 (A1)
+    old = _call(-15, -12, "get_combat_state", "e2 Wyll party hp 0% downed", "o")
+    heal = _call(
+        40, 45, "use_ability", "use_ability e4 Shadowheart: Healing Word on e2 Wyll -> e2 Wyll HP 9/40 -Downed", "h"
+    )
+    assert _v01(old + heal + _E2_TURN).verdict == "suspected"
+    removed = _call(40, 45, "wait_for", "EVENTS\n  status_removed e2 Wyll: Downed", "r")
+    assert _v01(_call(30, 32, "x", "e2 Wyll +Downed", "d") + removed + _E2_TURN).verdict == "suspected"
+
+
+def test_v01_a_state_after_the_turn_does_not_excuse_it():  # P3 (A2)
+    after = _call(135, 150, "wait_for", "EVENTS\n  turn e298 Fist: Attack\n  e2 Wyll +Downed", "x")
+    assert _v01(_E2_TURN + after).verdict == "suspected"
+
+
+def test_v01_another_creatures_state_on_the_same_line_is_not_the_owners():  # P4 (A1)
+    same = _call(80, 95, "wait_for", "now e2's turn\nEVENTS e2 Wyll hit e298 Fist; e298 Fist downed", "a")
+    r = _v01(same)
+    assert r.verdict == "suspected" and "turn owner: e2" in r.detail
+    assert validity._turn_owners("now e5's and e3's turn (shared turn group)") == ["e5", "e3"]  # pyright: ignore[reportPrivateUsage]
+    nosemi = _call(80, 95, "wait_for", "now e2's turn\nEVENTS e2 Wyll hit e298 Fist +Downed", "a")
+    assert _v01(nosemi).verdict == "suspected"
+
+
+def test_v01_the_next_members_state_does_not_excuse_the_owners_turn():  # P5 (A2)
+    nxt = _call(135, 150, "wait_for", "now e5's turn\ne5 Tav hp 0% downed", "x")
+    assert _v01(_E2_TURN + nxt).verdict == "suspected"
+
+
+def test_v01_the_owners_applied_state_before_or_in_the_turn_excuses_it():
+    for text in ("e2 Wyll +Downed -Threatened", "DISABLED e2 Wyll: Sleeping (2 turns): cannot act",
+                 "status_applied e2 Wyll: Surprised", "e2 Wyll party init 3 hp 0% downed"):  # fmt: skip
+        r = _v01(_call(60, 70, "wait_for", text, "s") + _E2_TURN)
+        assert r.verdict == "ok", text
+    inside = _call(110, 112, "get_combat_state", "e2 Wyll party init 3 hp 0% downed", "i")
+    assert _v01(_E2_TURN + inside).verdict == "ok"
+
+
+def test_v01_a_turn_after_the_deciding_moment_is_not_counted():  # P6 (A7)
+    r = _v01(_E2_TURN, ({"t": 50.0, "ev": "game_over"},))
+    assert r.verdict == "ok" and "deciding moment" in r.detail
+
+
+def test_summarize_reads_resumed_sessions_metrics(tmp_path: Path):  # P8 (A4)
+    rows = [
+        {"type": "sample", "t": t, "combat": True, "pturn": p}
+        for t, p in [(1, True), (2, False), (3, True), (4, False)]
+    ]
+    (tmp_path / "S001-r1.metrics.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+    (tmp_path / "S001.notmetrics.jsonl").write_text("")
+    s = validity.summarize(tmp_path)
+    assert [t["src"] for t in s["party_turns"]] == ["S001-r1.metrics.jsonl:1", "S001-r1.metrics.jsonl:3"]
+    assert set(s["sources"]) == {"S001-r1.metrics.jsonl"}
+    assert validity.METRICS.fullmatch("S001-c2.metrics.jsonl") and not validity.METRICS.fullmatch("S1.metrics.jsonl")
