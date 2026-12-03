@@ -1,0 +1,21 @@
+{"v": 1, "t": 1794391148.221, "kind": "tool_call", "tool": "use_ability", "call_id": "toolu_01FjNTnCeJu2fEabTHnb44G4"}
+{"v": 1, "t": 1794391148.221, "kind": "usage"}
+{"v": 1, "t": 1794391148.439, "kind": "tool_result", "tool": "use_ability", "call_id": "toolu_01FjNTnCeJu2fEabTHnb44G4", "text": "use_ability: FAILED — target is out of range (9.6 m, range 1.5 m)\nCHANGES\n  TURN round 1 turn=e2 Tav\n  ~ e99 Goblin Booyahg DEAD\n  NOTICE Your Turn; Tav\n(who: e2 Tav, whose turn it is; the selected e1 Shadowheart can't act now)", "is_error": true, "duration_ms": 217}
+{"v": 1, "t": 1794391149.619, "kind": "tool_call", "tool": "move_to", "call_id": "toolu_01VTDgxoauSVPkZPoFjZCcW8"}
+{"v": 1, "t": 1794391149.619, "kind": "usage"}
+{"v": 1, "t": 1794391149.835, "kind": "tool_result", "tool": "move_to", "call_id": "toolu_01VTDgxoauSVPkZPoFjZCcW8", "text": "move_to: FAILED — beyond movement (path 11.0 m, 9.0 m left)\n(who: e2 Tav, whose turn it is; the selected e1 Shadowheart can't act now)", "is_error": true, "duration_ms": 215}
+{"v": 1, "t": 1794391152.313, "kind": "tool_call", "tool": "move_to", "call_id": "toolu_017nTL9HikPDdxyvXzRQv6UW"}
+{"v": 1, "t": 1794391152.313, "kind": "usage"}
+{"v": 1, "t": 1794391152.572, "kind": "tool_result", "tool": "move_to", "call_id": "toolu_017nTL9HikPDdxyvXzRQv6UW", "text": "move_to: FAILED — beyond movement (path 11.0 m, 9.0 m left)\n(who: e2 Tav, whose turn it is; the selected e1 Shadowheart can't act now)", "is_error": true, "duration_ms": 259}
+{"v": 1, "t": 1794391153.745, "kind": "tool_call", "tool": "end_turn", "call_id": "toolu_01AK9tUCBEyT6nMtrfbEUFfW"}
+{"v": 1, "t": 1794391153.745, "kind": "usage"}
+{"v": 1, "t": 1794391196.069, "kind": "tool_result", "tool": "end_turn", "call_id": "toolu_01AK9tUCBEyT6nMtrfbEUFfW", "text": "end_turn e2 Tav: done — ended after={hp=13/18 action=1 bonus=1 reaction=1 movement=9 slots=1:0 @(207.7,26.5,407.6)}\nnow e1's turn\nREACH e1 Shadowheart (9m move, ≈straight line): melee this turn e103 Goblin Tracker 10m\nYOUR ACTIONS (e1) NOW Action 1/1 · Bonus 1/1 · Move 9/9m · Reaction 1/1 · Slots L1 2/3 · Channel Divinity 1/1\n(actions as listed before)\nEVENTS\n  round 2\n  turn e103: Ranged Attack (attack) -> e2 6 Piercing by Ranged Attack\n  status_removed e2: Rallied\n  damage {name=Someone} -> ? 0 x2 on 1: Goblin Brawler e101 x2\n  turn e1", "duration_ms": 42323}
+{"v": 1, "t": 1794391197.262, "kind": "tool_call", "tool": "use_ability", "call_id": "toolu_01XAHFNcRxzCMGgrDcH2Wk2a"}
+{"v": 1, "t": 1794391197.262, "kind": "usage"}
+{"v": 1, "t": 1794391197.512, "kind": "tool_result", "tool": "use_ability", "call_id": "toolu_01XAHFNcRxzCMGgrDcH2Wk2a", "text": "use_ability: FAILED — no line of sight to target\nCHANGES\n  TURN round 2 turn=e1 Shadowheart\n  e2 Tav HP 13->8/18 (temp 1->0), -Rallied\n  NOTICE Your Turn; Shadowheart", "is_error": true, "duration_ms": 250}
+{"v": 1, "t": 1794391198.475, "kind": "tool_call", "tool": "get_combat_state", "call_id": "toolu_01X4arEDmJocu2pARpCVMqho"}
+{"v": 1, "t": 1794391198.475, "kind": "usage"}
+{"v": 1, "t": 1794391198.593, "kind": "tool_result", "tool": "get_combat_state", "call_id": "toolu_01X4arEDmJocu2pARpCVMqho", "text": "COMBAT party_can_act=[e1,e2] current=e1 round=2 turn_group=[e1]\n  e103 Goblin Tracker (Goblin) hostile init 6 hp 100% acted @(215,31,412) from e1 10m no-LOS, e2 9.6m\n  e1 Shadowheart party init 4 hp 100% can_act current @(211,27,404) from e2 4.6m\n  e2 Tav party init 3 hp 44% can_act @(208,26,408) from e1 4.6m\nREACH e1 Shadowheart (9m move, ≈straight line): melee this turn e103 Goblin Tracker 10m\nYOUR ACTIONS (e1) NOW Action 1/1 · Bonus 1/1 · Move 9/9m · Reaction 1/1 · Slots L1 2/3 · Channel Divinity 1/1\n(actions as listed before)", "duration_ms": 117}
+{"v": 1, "t": 1794391201.362, "kind": "tool_call", "tool": "move_to", "call_id": "toolu_01NzNtrGqjgwCyUvK43WuWRC"}
+{"v": 1, "t": 1794391201.362, "kind": "usage"}
+{"v": 1, "t": 1794391201.62, "kind": "tool_result", "tool": "move_to", "call_id": "toolu_01NzNtrGqjgwCyUvK43WuWRC", "text": "move_to: FAILED — beyond movement (path 13.1 m, 9.0 m left)\n⏱ 12:00 · in a fight: finish it, taking each turn the time it needs; the session waits for the fight", "is_error": true, "duration_ms": 257}

@@ -1,0 +1,276 @@
+"""bg3bench.validity: the V01-V05 checks on trimmed real v0.11 run logs (fixtures/validity/README.md)."""
+
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from bg3bench import validity
+
+FX = Path(__file__).resolve().parent / "fixtures" / "validity"
+Json = dict[str, Any]
+
+
+def rows(path: Path) -> list[Json]:
+    return [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
+
+
+def load(sub: str) -> tuple[dict[str, list[Json]], list[Json], Json]:
+    d = FX / sub
+    events = {p.name: rows(p) for p in sorted(d.glob("S*.events.jsonl"))}
+    return events, rows(d / "facts.jsonl"), json.loads((d / "manifest.json").read_text())
+
+
+def by_code(results: list[validity.CheckResult]) -> dict[str, validity.CheckResult]:
+    return {r.check: r for r in results}
+
+
+# ---- the entry point --------------------------------------------------------------------------------------------
+
+
+def test_check_run_returns_the_five_codes_in_order_and_v01_not_run_without_a_summary():
+    events, facts, manifest = load("h9-night")
+    res = validity.check_run(events, facts, manifest, None)
+    assert [r.check for r in res] == list(validity.CHECKS) == ["V01", "V02", "V03", "V04", "V05"]
+    assert res[0].verdict == "not_run" and "no pack-time summary" in res[0].detail
+    assert all(r.cap_s == 2700.0 for r in res)
+    j = res[2].as_json()
+    assert set(j) == {"check", "verdict", "cost_s", "cost_pct", "cap_s", "evidence", "detail"}
+    assert j["evidence"][0] == {
+        "file": "S001.events.jsonl",
+        "line": 12,
+        "text": "long_rest called (refused 5x in a row)",
+    }
+
+
+def test_cap_seconds_reads_the_manifest_caps():
+    assert validity.cap_seconds({"caps": {"run_hours": 0.75}}) == 2700.0
+    assert validity.cap_seconds({"caps": {}}) == 0.0
+    assert validity.cap_seconds({}) == 0.0
+
+
+# ---- V03 stuck stretches ----------------------------------------------------------------------------------------
+
+
+def test_v03_h9_night_is_reported_at_its_net_share_under_the_line():
+    # day-haiku act3_gold_max r001: long_rest refused 5x under Orin's note, released at 413 s. The hand review: 9.77 %
+    # net (a working long rest ~10 s).
+    events, facts, manifest = load("h9-night")
+    v03 = by_code(validity.check_run(events, facts, manifest, None))["V03"]
+    assert v03.verdict == "ok"
+    assert v03.cost_s == 264.0 and v03.cost_pct == 9.78
+    assert "long_rest refused 5x from 138.9 s to 413.1 s (released by long_rest)" in v03.detail
+    assert [(e.file, e.line) for e in v03.evidence] == [
+        ("S001.events.jsonl", 12),
+        ("S001.events.jsonl", 14),
+        ("S001.events.jsonl", 56),
+    ]
+    assert by_code(validity.check_run(events, facts, manifest, None, threshold_pct=9.7))["V03"].verdict == "suspected"
+
+
+def test_v03_and_v05_flag_the_h9_night_on_a_shorter_cap():
+    events, facts, _ = load("h9-night")
+    res = by_code(validity.check_run(events, facts, {"caps": {"run_hours": 0.5}}, None))
+    assert res["V03"].verdict == "suspected" and res["V03"].cost_pct == 14.67
+    assert res["V05"].verdict == "suspected" and res["V05"].cost_s == 264.0
+
+
+def _refusal_run(release_result_s: float) -> dict[str, list[Json]]:
+    """3 refusals of 20 s each from 100 s, then a working call 10 s long ending at release_result_s."""
+    ev: list[Json] = [{"t": 1000.0, "kind": "session_start"}]
+    for i, (a, b) in enumerate([(100.0, 120.0), (130.0, 150.0), (160.0, 180.0)]):
+        ev += [
+            {"t": 1000.0 + a, "kind": "tool_call", "tool": "long_rest", "call_id": f"c{i}"},
+            {"t": 1000.0 + b, "kind": "tool_result", "tool": "long_rest", "call_id": f"c{i}", "is_error": True,
+             "text": f"long_rest: FAILED — the night at camp didn't end (try {i})"},
+        ]  # fmt: skip
+    ev += [
+        {"t": 1000.0 + release_result_s - 10.0, "kind": "tool_call", "tool": "long_rest", "call_id": "ok"},
+        {"t": 1000.0 + release_result_s, "kind": "tool_result", "tool": "long_rest", "call_id": "ok", "text": "done"},
+    ]
+    return {"S001.events.jsonl": ev}
+
+
+def test_v03_threshold_is_more_than_10_percent_not_equal():
+    # net = (470 - 100) - 10 = 360 s = exactly 10 % of 3600 s: not suspected; 0.1 s more is.
+    manifest = {"caps": {"run_hours": 1.0}}
+    at = by_code(validity.check_run(_refusal_run(470.0), [], manifest, None))["V03"]
+    assert (at.cost_s, at.cost_pct, at.verdict) == (360.0, 10.0, "ok")
+    over = by_code(validity.check_run(_refusal_run(470.1), [], manifest, None))["V03"]
+    assert (over.cost_s, over.verdict) == (360.1, "suspected")
+
+
+def test_v03_refusals_answered_at_once_are_the_models_play():
+    # day-haiku crash_site_grove r001: move_to "beyond movement" 3x, each answered in ~0.3 s.
+    events, facts, manifest = load("quick-refusals")
+    f = validity.stuck_stretches(events, validity.run_start(events, facts))
+    assert len(f) == 1 and f[0].excluded and "refused at once" in f[0].excluded
+    v03 = by_code(validity.check_run(events, facts, manifest, None))["V03"]
+    assert v03.verdict == "ok" and v03.cost_s == 0.0 and "excluded 1" in v03.detail
+
+
+def test_v03_a_stretch_open_at_the_runs_end_is_suspected_whatever_its_cost():
+    ev = _refusal_run(470.0)["S001.events.jsonl"][:-2]  # drop the release: the run ends on the third refusal
+    v03 = by_code(validity.check_run({"S001.events.jsonl": ev}, [], {"caps": {"run_hours": 10.0}}, None))["V03"]
+    assert v03.verdict == "suspected" and "open at the run's end" in v03.detail
+
+
+# ---- V01 lost party turns ---------------------------------------------------------------------------------------
+
+
+def test_summarize_keeps_party_turns_the_fight_went_on_after():
+    summary = validity.summarize(FX / "lost-turns")
+    assert summary["schema"] == "validity.v1"
+    assert [t["src"] for t in summary["party_turns"]] == [
+        "S001.metrics.jsonl:1",
+        "S001.metrics.jsonl:35",
+        "S001.metrics.jsonl:58",
+        "S001.metrics.jsonl:67",
+    ]
+    assert set(summary["party_turns"][0]) == {"t0", "t1", "who", "src"}
+    assert set(summary["sources"]) == {"S001.metrics.jsonl"}
+
+
+def test_summarize_rows_drops_a_fights_last_turn_and_loading_samples():
+    m = {"S001.metrics.jsonl": [
+        {"type": "sample", "t": 1.0, "combat": True, "pturn": True},
+        {"type": "sample", "t": 2.0, "combat": True, "pturn": False},  # the fight goes on: turn kept
+        {"type": "sample", "t": 3.0, "combat": True, "pturn": True, "load": True},  # loading: ignored
+        {"type": "sample", "t": 4.0, "combat": True, "pturn": True},
+        {"type": "sample", "t": 5.0, "combat": False},  # the fight ended: its last turn is not a lost-turn span
+        {"type": "tool", "t": 6.0},
+    ]}  # fmt: skip
+    assert validity.summarize_rows(m)["party_turns"] == [
+        {"t0": 1.0, "t1": 2.0, "who": None, "src": "S001.metrics.jsonl:1"}
+    ]
+
+
+def test_v01_death_save_turns_are_excluded_by_the_facts():
+    # day-opus-moonrise r001: Tav's and Karlach's turns at 635.2 s and 658.7 s, both down (party_down facts).
+    events, facts, manifest = load("lost-turns")
+    v01 = by_code(validity.check_run(events, facts, manifest, validity.summarize(FX / "lost-turns")))["V01"]
+    assert v01.verdict == "ok"
+    assert "excluded 2: 635.2 s: a party member went down" in v01.detail and "658.7 s:" in v01.detail
+
+
+def test_v01_downed_member_read_from_the_tool_results():
+    # day-sol act3_gold_max r001: downed Wyll's turn at 2579.5 s; no party_down fact near it, the result text says so.
+    events, facts, manifest = load("lost-turn-text")
+    start = validity.run_start(events, facts)
+    downs = [f["t"] - start for f in facts if f.get("ev") in ("party_down", "downed")]
+    assert downs == [pytest.approx(2541.7, abs=0.1)]  # 38 s before the turn: outside the 30-s window
+    v01 = by_code(validity.check_run(events, facts, manifest, validity.summarize(FX / "lost-turn-text")))["V01"]
+    assert v01.verdict == "ok"
+    assert "turn of e2, who could not act: 'e2 Wyll +Downed' (S001.events.jsonl:5)" in v01.detail
+
+
+def test_v01_flags_the_turn_when_the_data_cannot_tell():
+    events, facts, manifest = load("lost-turns")
+    no_downs = [f for f in facts if f.get("ev") not in ("party_down", "downed")]
+    no_text = {k: [{**r, "text": ""} for r in v] for k, v in events.items()}
+    v01 = by_code(validity.check_run(no_text, no_downs, manifest, validity.summarize(FX / "lost-turns")))["V01"]
+    assert v01.verdict == "suspected"
+    assert v01.detail.startswith("2 party turns with no agent action")
+    assert ("S001.metrics.jsonl", 35) in [(e.file, e.line) for e in v01.evidence]
+
+
+@pytest.mark.parametrize(
+    ("text", "state"),
+    [
+        ("e2 Wyll +Downed -Threatened", "Downed"),
+        ("DISABLED e2 Tav: Sleeping (2 turns): cannot act", "Sleeping"),
+        ("combat: e5 Tav ... +Surprised", "Surprised"),
+        ("e4 Karlach party init 3 hp 0% downed", "hp 0%"),
+    ],
+)
+def test_v01_states_that_keep_a_member_from_acting(text: str, state: str):
+    found = validity._cant_act("e2" if "e2" in text else ("e5" if "e5" in text else "e4"), text)  # pyright: ignore[reportPrivateUsage]
+    assert found is not None and state in found
+    assert validity._cant_act("e9", text) is None  # pyright: ignore[reportPrivateUsage]
+
+
+def test_v01_the_harness_saying_a_member_is_not_downed_does_not_excuse_its_turn():
+    text = "e2 Wyll is at 0 HP without the Downed status (no death saving throws): the game kept its turn open"
+    assert validity._cant_act("e2", text) is None  # pyright: ignore[reportPrivateUsage]
+
+
+# ---- V02 tool faults --------------------------------------------------------------------------------------------
+
+
+def test_v02_ui_busy_is_ours_and_a_command_the_model_named_is_not():
+    # sol-bench act3_gold_max r001: ui_action "no command 'help'" (the model's) at 120 s, flee "UI busy" at 2785 s.
+    events, facts, manifest = load("tool-faults")
+    f = validity.tool_faults(events, validity.run_start(events, facts))
+    assert [(x.kind, x.at_s) for x in f] == [("ui_busy", 2784.8)]
+    v02 = by_code(validity.check_run(events, facts, manifest, None))["V02"]
+    assert (
+        v02.verdict == "ok"
+        and v02.cost_s == 0.2
+        and ("S001.events.jsonl", 13) in [(e.file, e.line) for e in v02.evidence]
+    )
+
+
+@pytest.mark.parametrize(
+    ("tool", "text", "kinds"),
+    [
+        ("move_to", "move_to: INTERRUPTED — stuck: the character kept using the same item", ["nav_stuck"]),
+        ("lockpick", "lockpick: FAILED — the right-click menu had no such entry", ["ui_missing"]),
+        ("get_status", "bridge disconnected", ["bridge_or_internal"]),
+        ("trade", "trade: TIMEOUT after 30 s", ["tool_timeout"]),
+        ("wait_for", "wait_for: TIMEOUT — still not your turn", []),
+        ("ui_action", "FAILED: no command 'help' on gui::DCCrossplayNotifications", []),
+        ("get_party", "Tool get_party not found", ["tool_missing"]),
+        ("made_up", "Tool made_up not found", []),
+        ("move_to", "move_to: FAILED — no walkable path there", []),
+    ],
+)
+def test_v02_fault_kinds(tool: str, text: str, kinds: list[str]):
+    assert validity.fault_kinds(tool, text, run_tools={"get_party"}) == kinds
+
+
+def test_v02_unanswered_call_costs_to_its_session_end_unless_the_runner_stopped_it():
+    ev: list[Json] = [
+        {"t": 100.0, "kind": "session_start"},
+        {"t": 110.0, "kind": "tool_call", "tool": "get_status", "call_id": "a"},
+        {"t": 400.0, "kind": "session_end", "detail": {"reason": "exited", "exit": 1}},
+    ]
+    f = validity.tool_faults({"S001.events.jsonl": ev}, 100.0)
+    assert [(x.kind, x.at_s, x.cost_s, x.open_at_end) for x in f] == [("unanswered", 10.0, 290.0, True)]
+    stopped = [*ev[:2], {"t": 400.0, "kind": "session_end", "detail": {"reason": "milestone", "exit": -2}}]
+    assert validity.tool_faults({"S001.events.jsonl": stopped}, 100.0) == []
+    v02 = by_code(validity.check_run({"S001.events.jsonl": ev}, [], {"caps": {"run_hours": 1.0}}, None))["V02"]
+    assert v02.verdict == "suspected"  # open at the run's end, though 290 s is 8 % of the cap
+
+
+def test_v02_a_call_over_the_hang_limit_is_hung():
+    ev: list[Json] = [
+        {"t": 0.0, "kind": "tool_call", "tool": "travel_to", "call_id": "a"},
+        {"t": 130.0, "kind": "tool_result", "tool": "travel_to", "call_id": "a", "text": "travel_to: done"},
+    ]
+    assert [(x.kind, x.cost_s) for x in validity.tool_faults({"S001.events.jsonl": ev}, 0.0)] == [("hung", 130.0)]
+
+
+# ---- V04 pauses and V05 ----------------------------------------------------------------------------------------
+
+
+def test_v04_game_clock_standing_still_is_a_pause():
+    # day-sol act1_gold_max r001 facts, game clock held still for 30 s by hand (no v0.11 run had a game pause).
+    _, facts, manifest = load("pause")
+    v04 = by_code(validity.check_run({}, facts, manifest, None))["V04"]
+    assert (v04.cost_s, v04.verdict) == (30.0, "ok")
+    assert [(e.file, e.line) for e in v04.evidence] == [("facts.jsonl", 3), ("facts.jsonl", 4)]
+    assert by_code(validity.check_run({}, facts, {"caps": {"run_hours": 0.05}}, None))["V04"].verdict == "suspected"
+
+
+def test_v05_counts_overlapping_faults_once_and_stops_at_the_deciding_moment():
+    f = [
+        validity.Finding("a", 10.0, 50.0, 50.0, ()),
+        validity.Finding("b", 40.0, 30.0, 30.0, ()),  # overlaps a: 10-70
+        validity.Finding("c", 100.0, 50.0, 50.0, ()),
+    ]
+    assert validity.time_lost(f) == 110.0
+    assert validity.time_lost(f, until_s=120.0) == 80.0
+    game_over = [{"t": 1120.0, "ev": "game_over"}, {"kind": "mark", "mark": "run_start", "t": 1000.0}]
+    v05 = by_code(validity.check_run(_refusal_run(470.0), game_over, {"caps": {"run_hours": 1.0}}, None))["V05"]
+    assert v05.cost_s == 20.0 and "deciding moment" in v05.detail  # stretch from 100 s, cut at 120 s
