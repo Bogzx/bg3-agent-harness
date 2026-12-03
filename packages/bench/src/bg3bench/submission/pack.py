@@ -335,6 +335,7 @@ def pack(
     files = {n: scrubber.file(n, (run_dir / n).read_bytes()) for n in names}
     if (summary := validity_summary(run_dir, files)) is not None:
         files[VALIDITY] = scrubber.file(VALIDITY, summary)
+    identity = None if identity is None else scrubber.value(identity)  # read from the raw run dir, like the files
     man = json.loads(files["manifest.json"])  # scrubbed
     sc = scenarios[man["scenario"]["name"]]
     fp = saves.start_fingerprint(sc, man["versions"]["suite"])
@@ -480,10 +481,11 @@ def add_video(render_dir: str | Path, out_dir: str | Path, youtube: str) -> Pack
     return _rewrite_envelope(Path(out_dir), env)
 
 
-def add_declared(out_dir: str | Path, declared: Mapping[str, str]) -> Packed:
+def add_declared(out_dir: str | Path, declared: Mapping[str, str], literals: Iterable[str] = ()) -> Packed:
     """Set bundle.json's `declared` in out_dir: what the submitter says the model is ({name, base_model, link}, each
-    optional; the site shows it as "declared by submitter", M01 holds base_model to the logged ids). Empty: the block
-    goes. PackError for a block the schema refuses. The record files and the run_hash stay."""
+    optional; the site shows it as "declared by submitter", M01 holds base_model to the logged ids), scrubbed like the
+    record files (`literals`: the .env's values). Empty: the block goes. PackError for a block the schema refuses. The
+    record files and the run_hash stay."""
     bdir = Path(out_dir) / BUNDLE_DIR
     env = json.loads((bdir / bundle.ENVELOPE).read_bytes())
     want = model_identity.BUNDLE_SCHEMA_PROPERTIES["declared"]
@@ -491,7 +493,7 @@ def add_declared(out_dir: str | Path, declared: Mapping[str, str]) -> Packed:
         raise PackError(f"declared model: {errs[0]}"[:300])
     env.pop("declared", None)
     if declared:
-        env["declared"] = dict(declared)
+        env["declared"] = scrub.Scrubber(literals).value(dict(declared))  # not counted: adding it again is a no-op
     return _rewrite_envelope(Path(out_dir), env)
 
 

@@ -50,3 +50,11 @@ def test_a_run_whose_endpoint_host_is_in_dotenv_passes_s01(tmp_path: Path) -> No
     v = validate.validate(p.bundle_dir, release, submission=False, literals=[HOST])
     s01 = next(r for r in v.checks if r.code == "S01")
     assert s01.ok is True, f"S01 rejects the submitter's own packed bundle: {s01.detail}"
+
+
+def test_a_dotenv_value_in_the_declared_block_is_scrubbed(tmp_path: Path) -> None:
+    out = tmp_path / "out"
+    pack.pack(_run(tmp_path), out, attempt=pack.Attempt(1), literals=[HOST], ticket_required=True)
+    p = pack.add_declared(out, {"name": f"my model on {HOST}"}, literals=[HOST])
+    assert p.envelope["declared"] == {"name": "my model on <env>"}
+    assert HOST.encode() not in (p.bundle_dir / "bundle.json").read_bytes()

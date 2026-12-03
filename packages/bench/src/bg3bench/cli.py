@@ -263,7 +263,7 @@ def _declare(s: Submitting, prepared: Json, declared: Mapping[str, str]) -> Json
             "this suite's bundles carry no model block", "leave out --model-name/--base-model/--model-link for this run"
         )
     try:
-        p = pack.add_declared(bdir.parent, declared)
+        p = pack.add_declared(bdir.parent, declared, s.literals)
     except pack.PackError as e:
         raise Refused(str(e), "--model-link takes an https:// URL; names are at most 120 characters") from None
     view = {
