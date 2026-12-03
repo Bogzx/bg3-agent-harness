@@ -82,7 +82,43 @@
         "max_tokens": {"$ref": "#/$defs/num_or_null"}
       }
     },
-    "pins": {"type": "object", "description": "game build, bg3le, mod and repo versions (runner/runs.py version_pins)"},
+    "pins": {
+      "type": "object",
+      "description": "game build, bg3le, mod and repo versions (runner/runs.py version_pins)",
+      "properties": {
+        "platform": {
+          "type": "object",
+          "description": "the platform the run played on (bg3harness.platform_pin.describe). Optional, added 2026-12-03 (still v1): a manifest without it played on Linux with bg3le (bg3bench.pins.platform_of)",
+          "required": ["os", "extender", "game_exe", "host"],
+          "additionalProperties": false,
+          "properties": {
+            "os": {"enum": ["linux", "windows"]},
+            "extender": {
+              "type": "object",
+              "required": ["name", "version", "digest"],
+              "additionalProperties": false,
+              "properties": {
+                "name": {"enum": ["bg3le", "bg3se"]},
+                "version": {"$ref": "#/$defs/str_or_null"},
+                "digest": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/sha256"}], "description": "bg3le: the built binary's sha256; bg3se: the updater's TargetResourceDigest"}
+              }
+            },
+            "game_exe": {
+              "oneOf": [
+                {"type": "null"},
+                {
+                  "type": "object",
+                  "required": ["path", "sha256"],
+                  "additionalProperties": false,
+                  "properties": {"path": {"type": "string", "minLength": 1}, "sha256": {"$ref": "#/$defs/sha256"}}
+                }
+              ]
+            },
+            "host": {"oneOf": [{"type": "null"}, {"type": "string", "pattern": "^[0-9a-f]{16}$"}], "description": "sha256 of a salt and the OS machine id, first 16 hex: tells machines apart without naming them"}
+          }
+        }
+      }
+    },
     "prompt": {
       "oneOf": [
         {"type": "null"},

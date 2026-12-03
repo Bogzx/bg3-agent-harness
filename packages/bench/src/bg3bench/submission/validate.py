@@ -47,9 +47,11 @@ import jsonschema
 from bg3harness.run_manifest import tools_digest
 
 import bg3bench
-from bg3bench import facts, luck, scenario, suite, validity
+from bg3bench import facts, luck, scenario, validity
 from bg3bench.submission import bundle, codes, consistency, model_identity, pack, scrub, ticket_hash
-from bg3bench.submission.release import CODE_PIN, condition_entry, defs_digest
+from bg3bench.submission.platform_checks import p02_pins, p03_parity
+from bg3bench.submission.platform_checks import platform as _platform
+from bg3bench.submission.release import condition_entry, defs_digest
 from bg3bench.submission.release import default_path as release_default_path
 from bg3bench.submission.release import errors as release_errors
 
@@ -84,13 +86,22 @@ class Release:
     scenarios: dict[str, Json]  # name -> {"digest", "save_sha1", "fingerprint"}
     conditions: dict[str, Json]  # id -> {"tools": {"allowlist_sha256", "names"}, "prompts": {client: {"sha256"}}}
     tickets: Json | None = None  # {"version"}: present, its runs need a ticket from the site and the T checks run
+    platform_pins: Json | None = None  # {"windows": pins | None}: another platform's pins (none: its runs don't count)
 
     @classmethod
     def from_json(cls, doc: Json) -> Release:
         """From a release file (release.v1); ValueError when it isn't one."""
         if errs := release_errors(doc):
             raise ValueError("not a release.v1 file: " + "; ".join(errs[:5]))
-        return cls(doc["suite"], doc["versions"], doc["pins"], doc["scenarios"], doc["conditions"], doc.get("tickets"))
+        return cls(
+            doc["suite"],
+            doc["versions"],
+            doc["pins"],
+            doc["scenarios"],
+            doc["conditions"],
+            doc.get("tickets"),
+            doc.get("platform_pins"),
+        )
 
 
 @dataclass(frozen=True)
@@ -349,36 +360,6 @@ def p01_suite(b: Loaded, release: Release) -> Outcome:
         if man["scenario"].get("start_save_sha1") != rs.get("save_sha1"):
             errs.append(f"start save sha1 {man['scenario'].get('start_save_sha1')} != {rs.get('save_sha1')}")
     return (False, "; ".join(errs)) if errs else (True, "")
-
-
-def p02_pins(man: Json, release: Release) -> Outcome:
-    pins = man.get("pins") or {}
-    got = {
-        "game_build": pins.get("game_build"),
-        "bg3le_sha256": (pins.get("bg3le") or {}).get("sha256"),
-        "mod_sha1": (pins.get("mod") or {}).get("sha1"),
-    }
-    missing = [k for k, v in got.items() if v is None]
-    if missing:
-        return False, f"missing pins: {', '.join(missing)}"
-    # suite.json `mod` lists the mod a suite's runs may cite besides its pin, each with its exception
-    wrong = [
-        k
-        for k, v in got.items()
-        if v != release.pins.get(k) and not (k == "mod_sha1" and v in suite.mod_exceptions(release.suite))
-    ]
-    if wrong:
-        # QA Q2-09: both values, so a game update shows as one (hashes cut to 8 characters)
-        said = [f"{k} (this run {str(got[k])[:8]}, the suite {str(release.pins.get(k))[:8]})" for k in wrong]
-        return False, f"pins differ from the release: {'; '.join(said)}"
-    if (pins.get("repo") or {}).get("dirty") is not False:
-        return False, "the repo was dirty (or not recorded)"
-    want, code = release.pins.get(CODE_PIN), (pins.get("repo") or {}).get(CODE_PIN)
-    # releases before bench-v0.10 have no code pin; suite.json `code` lists the code a suite's runs may cite besides
-    # it, each with its exception (suite.code_exceptions)
-    if want and code != want and code not in suite.code_exceptions(release.suite):
-        return False, f"the code differs from the release's (repo.code_sha1 {code})"
-    return True, ""
 
 
 def c01_prompt_tools(b: Loaded) -> Outcome:
@@ -826,6 +807,7 @@ def validate(
     runs_here = {c.code for c in codes.CHECKS if where in c.where or (where == "job" and "worker" in c.where)}
     if release.tickets is None:
         runs_here = {c for c in runs_here if not c.startswith("T") and c not in ("M01", "M02")}
+    runs_here.discard("P03")  # added back once the manifest says the run isn't a Linux one
 
     def add(code: str, outcome: Outcome) -> None:
         if code in runs_here:
@@ -865,6 +847,10 @@ def validate(
     )
     add("P01", _guarded(p01_suite, b, release))
     add("P02", _guarded(p02_pins, man, release))
+    if _platform(man).get("os") != "linux":  # Linux runs: P03 isn't run (their verdict stays as before it existed)
+        if where in codes.BY_CODE["P03"].where or (where == "job" and "worker" in codes.BY_CODE["P03"].where):
+            runs_here.add("P03")
+        add("P03", _guarded(p03_parity, man, release))
     add("C01", _guarded(c01_prompt_tools, b))
     add("C02", _guarded(c02_served, b))
     add("C03", _guarded(c03_settings, b))

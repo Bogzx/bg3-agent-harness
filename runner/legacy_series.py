@@ -29,7 +29,16 @@ from bg3bench import records as brecords
 from bg3bench import resets as bresets
 from bg3bench import scenario_v1 as bscenario
 from bg3bench import series as bseries
-from bg3harness import bg3le_buildinfo, client_setup, game_fingerprint, judge, model_time, runs, scenario_file
+from bg3harness import (
+    bg3le_buildinfo,
+    client_setup,
+    game_fingerprint,
+    judge,
+    model_time,
+    runs,
+    scenario_file,
+    steam_paths,
+)
 from bg3harness.game.io import Save
 from bg3harness.game.saves import saved_key
 from bg3harness.runner import codewatch as rcode
@@ -244,7 +253,7 @@ def current_pins() -> dict:
     lib = Path(os.environ.get("BG3AI_BG3LE_LIB", bg3le_buildinfo.DIST / "libbg3le.so"))
     build, how = game_fingerprint.machine_build(os.environ, renv.REPO)
     pins = bpins.version_pins(renv.REPO, build, lib.parent, rcode.MOD_DIR / "Mods" / "BG3AI" / "meta.lsx",
-                              rcode.mod_tree_hashes())
+                              rcode.mod_tree_hashes(), game=steam_paths.game_dir(os.environ))
     return {**pins, "game_build_by": how}
 
 

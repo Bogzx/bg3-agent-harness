@@ -94,6 +94,31 @@
         "code_sha1": {"$ref": "#/$defs/sha1", "description": "the bg3 tools, runner, harness, agent text, pi client and uv.lock at the release's commit (tests left out); a run's manifest pins.repo.code_sha1 must equal it (P02). Optional, added 2026-11-03"}
       }
     },
+    "platform_pins": {
+      "description": "the pins a run on another platform than Linux must cite (pins above: Linux with bg3le), and whether that platform's runs passed the parity test (docs: research/next-2026-12/windows/C-parity.md). Optional, added 2026-12-03 (still v1): a release without it, or with null for a platform, has no pins for it, and the validator refuses that platform's runs (P02: not a counted run)",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "windows": {
+          "oneOf": [
+            {"type": "null"},
+            {
+              "type": "object",
+              "required": ["game_build", "extender_digest", "mod_sha1", "parity"],
+              "additionalProperties": false,
+              "properties": {
+                "game_build": {"type": "string", "minLength": 1},
+                "extender_digest": {"$ref": "#/$defs/sha256", "description": "bg3se's resource digest (its updater's TargetResourceDigest; manifest pins.platform.extender.digest)"},
+                "game_exe_sha256": {"$ref": "#/$defs/sha256", "description": "the executable the Windows launcher starts (manifest pins.platform.game_exe.sha256); optional"},
+                "mod_sha1": {"$ref": "#/$defs/sha1"},
+                "code_sha1": {"$ref": "#/$defs/sha1"},
+                "parity": {"enum": ["unchecked", "verified"], "description": "verified: the parity test passed, the platform's runs count like Linux's; unchecked: they are listed with the parity_unchecked flag (P03)"}
+              }
+            }
+          ]
+        }
+      }
+    },
     "scenarios": {
       "description": "every non-holdout scenario of the suite by name",
       "type": "object",

@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 from bg3bench import facts, graders, manifest, methods, results, stats, suite
+from bg3bench import pins as pins_mod
 
 HERE = Path(__file__).resolve().parent
 SCHEMAS = HERE.parent / "schema"
@@ -144,6 +145,32 @@ def test_manifest_carries_the_referee_rings_health():
     assert manifest.from_series(series, records[0])["referee"] is None
     assert_valid("manifest.v1.schema.json", {k: x for k, x in man.items() if k != "referee"})  # before 2026-11-05
     assert not validator("manifest.v1.schema.json").is_valid({**man, "referee": {"ring_lost": -1}})
+
+
+WINDOWS = {
+    "os": "windows",
+    "extender": {"name": "bg3se", "version": "33.0.0.0", "digest": "1" * 64},
+    "game_exe": {"path": "bin/bg3.exe", "sha256": "2" * 64},
+    "host": "0123456789abcdef",
+}
+
+
+def test_manifest_carries_the_runs_platform():
+    """pins.platform (bg3harness.platform_pin, 2026-12-03) is the manifest's; one without it (every earlier run, all
+    on Linux) stays valid and reads as Linux + bg3le."""
+    series, records = load_series()
+    pins = {**(records[0].get("pins") or {}), "platform": WINDOWS}
+    man = manifest.from_series(series, {**records[0], "pins": pins})
+    assert man["pins"]["platform"] == WINDOWS
+    assert_valid("manifest.v1.schema.json", man)
+    old = manifest.from_series(series, records[0])
+    assert "platform" not in old["pins"]
+    assert_valid("manifest.v1.schema.json", old)
+    assert pins_mod.platform_of(old["pins"])["os"] == "linux"
+    v = validator("manifest.v1.schema.json")
+    for bad in ({**WINDOWS, "os": "macos"}, {**WINDOWS, "host": "my-gaming-pc"}, {**WINDOWS, "extra": 1},
+                {**WINDOWS, "extender": {"name": "bg3se", "version": None, "digest": "xyz"}}):  # fmt: skip
+        assert not v.is_valid({**man, "pins": {**pins, "platform": bad}}), bad
 
 
 def test_manifest_rejects_mismatched_inputs(tmp_path):
