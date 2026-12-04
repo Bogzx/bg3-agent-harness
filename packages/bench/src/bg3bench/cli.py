@@ -482,11 +482,7 @@ def status_view(doc: Mapping[str, Any], run_dir: object = "<run_dir>") -> tuple[
             "unlisted again, with embedding allowed: it is checked about once a week, and the run is back once it is."
         )
     if status == "accepted":
-        verified = (doc.get("run") or {}).get("tier") == "verified"  # `run` is null before the bundle is read
-        return (
-            "On the board",
-            f"The run is on the board, marked {'verified' if verified else 'community, not verified'}.",
-        )
+        return "On the board", "The run is on the board."  # the tier is said once, in tier_line under it
     if status == "rejected":
         return "Rejected", reason or "A check failed: see the status page."
     if status == "withdrawn":
@@ -494,6 +490,33 @@ def status_view(doc: Mapping[str, Any], run_dir: object = "<run_dir>") -> tuple[
     if status == "removed":
         return "Removed", "The admin took this run off the board." + (f" Reason: {reason}" if reason else "")
     return "Pending", f"Status: {status}."
+
+
+# status.js VERIFIED_STATEMENT and NOT_VERIFIED_LINE (fo-community fix/qa1-pages 69372fd5)
+VERIFIED_STATEMENT = (
+    "A community run the admin checks by hand is marked verified and counts in its model's numbers, but gets no place: "
+    "places come only from the release's ranking of our own runs. The submitter doesn't need to do anything for it: "
+    "the admin decides which runs to check."
+)
+NOT_VERIFIED_LINE = (
+    "Community, not verified: the submitter played it on their own computer, and it reached the board through our "
+    f"automatic checks or the admin's review. The admin hasn't verified it by hand. {VERIFIED_STATEMENT}"
+)
+
+
+def tier_line(doc: Mapping[str, Any]) -> str:
+    """What the run's tier means, under the line for a run on the board (status.js tierLine): the status API's
+    run.tier, `run` being null before the bundle is read."""
+    if (doc.get("run") or {}).get("tier") != "verified":
+        return NOT_VERIFIED_LINE
+    raw = doc.get("flags")
+    flags: list[Any] = raw if isinstance(raw, list) else []
+    if any(f in ("admin_verified", "reproduced") for f in flags):
+        return (
+            "Verified: the admin checked this community run by hand. It counts in its model's numbers but gets no "
+            "place: places come only from the release's ranking of our own runs."
+        )
+    return "Verified: played by the benchmark itself."
 
 
 def next_steps(doc: Mapping[str, Any]) -> list[str]:
@@ -529,6 +552,8 @@ def _status(s: Submitting) -> int:
         raise Refused(str(e), "try again later: bg3bench submit <run_dir> shows the status") from None
     title, line = status_view(doc, s.run_dir)
     lines = line.splitlines() or [""]  # a rejection's reason is the site's sentence, then the stored reason
+    if title == "On the board":
+        lines.append(tier_line(doc))
     s.say(f"Status of {doc['id']}: {title}", *(f"  {ln}" for ln in lines), *(f"  next: {st}" for st in next_steps(doc)))
     if doc.get("run_url"):
         s.say(f"Run page: {doc['run_url']}")
