@@ -528,6 +528,12 @@ class StaleSwitchFile(Base):
         self.at_exit[0]()
         self.assertFalse(SW.path(self.se).exists())
 
+    def test_no_file_means_no_process_lookup(self) -> None:
+        # Windows' lookup runs tasklist: runner/test_play_saves fakes Popen and met it in every Runner it built
+        SW.clear(self.se)
+        with mock.patch.object(G, "pids_of_game", side_effect=AssertionError("a process lookup without a switch file")):
+            C.GameController(self.host).clear_stale_switches()
+
     def test_linux_leaves_the_folder_alone(self) -> None:
         with mock.patch.object(SW, "used", return_value=False):
             C.GameController(self.host).clear_stale_switches()

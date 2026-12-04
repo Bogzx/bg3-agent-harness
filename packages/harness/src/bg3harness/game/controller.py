@@ -203,11 +203,14 @@ class GameController:
         """bg3se (switches.used()): with no game of this harness running, remove a switch file an earlier harness left
         (a crash or a kill, or a game that exited by itself: kill() alone missed those), so a game started from Steam
         reads none and the mod keeps every switch off. While our game runs the file stays: a restarted runner resumes
-        that game, and a save load there reads the file again."""
-        if not switches.used() or game.pids_of_game():
+        that game, and a save load there reads the file again. No file: no process lookup (on Windows that runs
+        tasklist, and every controller a tool or a test builds would pay for it)."""
+        if not switches.used():
             return
         with contextlib.suppress(OSError):
-            switches.clear(steam_paths.se_dir())
+            se = steam_paths.se_dir()
+            if switches.path(se).exists() and not game.pids_of_game():
+                switches.clear(se)
 
     def resume_watch(self) -> None:
         """The game a previous run of the runner launched (runner.json's record): keep watching its bg3le logs."""
