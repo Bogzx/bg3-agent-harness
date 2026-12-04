@@ -344,15 +344,29 @@ class LoginProblem(unittest.TestCase):
             "Claude Code is not logged in (/cfg2): run `claude auth login` with that CLAUDE_CONFIG_DIR",
         )
 
-    def test_no_status_says_what_claude_said(self):
+    def test_no_status_names_the_exit_code_and_the_config_dir_only(self):
         run, _ = self.fake("", rc=1, err="error: unknown command 'auth'")
         why = cs.login_problem("claude", {}, run)
-        self.assertEqual(why, "`claude auth status` gave no login status (exit 1): error: unknown command 'auth'")
+        self.assertEqual(why, "`claude auth status` gave no login status (exit 1, its default config dir): run it with "
+                              "that CLAUDE_CONFIG_DIR to see why")  # fmt: skip
 
         def missing(cmd, **kw):
             raise FileNotFoundError(2, "No such file or directory", "claude")
 
         self.assertIn("didn't run", cs.login_problem("claude", {}, missing) or "")
+
+    def test_no_status_never_repeats_the_account_it_printed(self):
+        # the refusal text goes into run logs, jobs and runs.jsonl: an e-mail or organization must not (invented values)
+        out = (
+            '{"authMethod": "claude.ai", "email": "someone@example.invalid", "orgName": "Example Org Invalid", '
+            '"orgId": "00000000-0000-0000-0000-000000000000"}'
+        )
+        for stdout, stderr in ((out, ""), (out, out), ("", "someone@example.invalid Example Org Invalid")):
+            run, _ = self.fake(stdout, rc=0, err=stderr)
+            why = cs.login_problem("claude", {"CLAUDE_CONFIG_DIR": "/cfg2"}, run) or ""
+            self.assertIn("gave no login status (exit 0, /cfg2)", why)
+            for secret in ("someone", "example.invalid", "Example Org", "00000000-0000", "claude.ai"):
+                self.assertNotIn(secret, why)
 
     def test_other_clients_are_not_checked(self):
         run, seen = self.fake("")
