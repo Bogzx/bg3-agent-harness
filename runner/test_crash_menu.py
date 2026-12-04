@@ -214,6 +214,27 @@ class SplashMenu(unittest.TestCase):
         self.assertEqual((args["name"], args["owner"], args["index"]), ("Claude-2__S003-1908", "Claude", 3))
         self.assertEqual(args["date"], {"y": 2026, "m": 10, "d": 24, "H": 19, "M": 8})
 
+    def test_a_save_with_an_identical_copy_is_refused_on_windows_and_loaded_on_linux(self):
+        # bg3se exited loading a save with a same-meta copy in another folder (live 2026-12-04 02:03/02:11); bg3le
+        # has loaded such saves (the PROBE- copies, live N7). The mod reads no `copies` argument: never sent.
+        t = time.time() - 60
+        for folder in ("Claude-1__S014-start", "PROBE-1__S014-start"):
+            make_save(self.tmp / "saves", folder, "Claude", t, "test-playthrough")
+        g = FakeMenuGame(splash=False)
+        with mock.patch.object(C.hostos, "WINDOWS", True), self.assertRaises(RuntimeError) as e:
+            self.run_ensure(g)
+        self.assertEqual(
+            str(e.exception),
+            "Claude-1__S014-start: not loaded: the save folder also holds an identical "
+            "copy of it (PROBE-1__S014-start); with a copy there the game exited while loading the save",
+        )
+        self.assertEqual(g.loads, [])
+        with mock.patch.object(C.hostos, "WINDOWS", False):
+            _r, label, _secs, _log = self.run_ensure(g)
+        self.assertEqual(label, "S014-start")
+        (args,) = g.loads
+        self.assertNotIn("copies", args)
+
     def test_a_save_gone_from_the_save_dir_is_refused_not_loaded_blind(self):
         # listed, then deleted before the load (autosave rotation): load_args has no row or date for it, and the mod
         # would load the playthrough's row 1 unchecked; setup fails instead, and the recovery picks a save again
