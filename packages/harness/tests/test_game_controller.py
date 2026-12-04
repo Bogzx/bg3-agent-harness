@@ -107,6 +107,19 @@ class Base(unittest.TestCase):
         self.ctl = C.GameController(self.host)
 
 
+class MenuKeyLog(Base):
+    def test_a_failed_splash_key_is_logged_once(self) -> None:
+        # QA Q1-15 review nit (2026-12-04): press_menu_key logs both keys' errors, then try_menu_key logged
+        # "key press failed: <the engine error>" again
+        def press(log: Any) -> str:
+            log("no key reached the splash: shim key failed (no game window), InjectKeyPress failed (refused)")
+            raise RuntimeError("refused")
+
+        with mock.patch.object(C.game, "press_menu_key", press):
+            self.assertEqual(self.ctl.try_menu_key(), "nothing (failed)")
+        self.assertEqual(len(self.host.logs), 1, self.host.logs)
+
+
 class MissingStats(Base):
     """A game whose log shows Ext.Stats without its pools is killed and refused, at Running, with no retry."""
 
