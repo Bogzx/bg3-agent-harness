@@ -789,16 +789,16 @@ game unless it says so.
   turns invisible and walks off with enemies alive when the fight doesn't come back before the run ends (no statuses
   or enemy roster in facts.jsonl); one such v0.11 run is adjudicated a fail in the release's `adjudications.json`,
   not in code. Recording the combat's participants and statuses in the facts is for v0.12.
-  The runs played on dev1 from 2026-11-21 play at commit W (08d809f2): the frozen bench-v0.11 tree with the recorder's
-  heat stop removed (owner 2026-11-21, D292: "remove the temperature thing only for this one"). The recorder stopped
-  capturing video when the CPU passed 90 C or the GPU 82 C, and on dev1 under load that cut videos short. The change
-  touches video capture and no gameplay code, but recorder.py is in the code pin, so W has its own code_sha1
-  (5ca81c59). suite.json lists that digest under bench-v0.11's `code` with the reason, and a run played at W counts in
-  its slot under bench-v0.11 the same as one played at the release's code_sha1 (64be8d5f). `releases/bench-v0.11.json`
-  still pins 64be8d5f, and the suite digest stays the same because recorder.py isn't a suite file. Bench's validator
-  (P02) takes a run's code_sha1 when it is the release's pin or listed under the run's suite in suite.json `code` with
-  its exception (`suite.code_exceptions`), so W's bundles pass the chain's end-of-run check; every other code is still
-  refused.
+  Commit W (08d809f2), at which dev1 played bench-v0.11 runs on 2026-11-21 and 22, is the frozen bench-v0.11 tree with
+  the recorder's heat stop removed (owner 2026-11-21, D292: "remove the temperature thing only for this one"). The
+  recorder stopped capturing video when the CPU passed 90 C or the GPU 82 C, and on dev1 under load that cut videos
+  short. The change touches video capture and no gameplay code, but recorder.py is in the code pin, so W has its own
+  code_sha1 (5ca81c59). suite.json lists that digest under bench-v0.11's `code` with the reason, and a run played at W
+  counts in its slot under bench-v0.11 the same as one played at the release's code_sha1 (64be8d5f).
+  `releases/bench-v0.11.json` still pins 64be8d5f, and the suite digest stays the same because recorder.py isn't a
+  suite file. Bench's validator (P02) takes a run's code_sha1 when it is the release's pin or listed under the run's
+  suite in suite.json `code` with its exception (`suite.code_exceptions`), so W's bundles pass the chain's end-of-run
+  check; every other code is still refused.
 - Matrix runner: a models x scenarios x conditions x repeats queue that resumes after a crash, reruns invalid runs
   and stops at the global budget. It drives `runner/play.py` through a temporary adapter, with a condition table
   that maps each condition to play.py flags and lists what play.py still lacks.
