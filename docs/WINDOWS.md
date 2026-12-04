@@ -77,10 +77,12 @@ not needed: this run plays DeepSeek V4.1 Flash through pi.
 
    `.env` is ignored by git, and the runner reads the key from it. The budget file is the runner's spending limit in
    USD: the runner refuses to start without it, and holds the run's cap ($0.70) back from it while the run plays. A
-   run that ends invalid (for example a harness failure) is played again, at most twice, and each rerun needs $0.70
-   free again. A run stops once its cost reaches its cap, so one that used its whole cap ends a little over $0.70;
-   a cap of 1.5 still leaves room for one rerun after it. With a cap of 1, a rerun starts only if the first run spent
-   $0.30 or less; otherwise the run ends with `stopped: budget`. Three attempts cost about $2.10.
+   run that ends invalid because the game crashed or hung, or the runner failed, is played again, at most twice, and
+   each rerun needs $0.70 free again. A run whose agent's client (pi) can't start is not played again: the matrix
+   stops until you fix it (the two stops after step 13). A run stops once its cost reaches its cap, so one that used
+   its whole cap ends a little over $0.70; a cap of 1.5 still leaves room for one rerun after it. With a cap of 1, a
+   rerun starts only if the first run spent $0.30 or less; otherwise the run ends with `stopped: budget`. Three
+   attempts cost about $2.10.
 8. Log in to the site: `uv run bg3bench login --site https://benchmark.bogdantruta.com`. It tells you that while this
    computer is logged in every bench-v0.12 run reports to the site, and asks you to open the site's Account page, sign
    in with GitHub, create a token and paste it (you won't see it). Then it prints `The site accepts this token.` and
