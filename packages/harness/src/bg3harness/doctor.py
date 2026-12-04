@@ -131,16 +131,14 @@ PREFLIGHT_FIXES: dict[str, Callable[[Ctx, str], str]] = {
     "build": _fix_build,
     "updates": lambda c, d: (
         f"Steam > Go Offline before a run or series (an empty file {c.steam.offline_marker(c.home)} "
-        "makes the launcher refuse an online Steam)"
+        f"makes the {'runner' if c.platform == 'win32' else 'launcher'} refuse an online Steam)"
     ),
     "steam": lambda c, d: "start Steam (in offline mode) and leave it running: the game's Steam API attaches to it",
     "bg3le": _fix_bg3le,
     "mod": lambda c, d: "check out the repo's mod/ (Mods/BG3AI) or point BG3AI_MOD_PATH at a copy of it",
     "claude": lambda c, d: "install Claude Code (the `claude` CLI) and log in; it plays the Claude sessions",
     "docker": lambda c, d: (
-        "install Docker Desktop (only the container recipe of the non-Claude clients needs it)"
-        if c.platform == "win32"  # QA Q1-06: no bg3le build and no docker group on Windows
-        else "install docker and add your user to the docker group (only the container recipe of the "
+        "install docker and add your user to the docker group (only the container recipe of the "
         "non-Claude clients and the bg3le build need it)"
     ),
     "ram": lambda c, d: "close other programs before a run (the game peaks ~6.3 GB); 16 GB of RAM is the minimum",

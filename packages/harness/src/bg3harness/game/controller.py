@@ -528,8 +528,7 @@ class GameController:
     def try_menu_key(self) -> str:
         try:
             return game.press_menu_key(self.host.log)
-        except Exception as e:
-            self.host.log(f"key press failed: {e}")
+        except Exception:  # press_menu_key logged both keys' errors (QA Q1-15 review nit: this repeated half of it)
             return "nothing (failed)"
 
     def wait_running(self) -> bool:
