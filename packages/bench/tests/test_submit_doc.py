@@ -62,3 +62,9 @@ def test_a_run_shows_on_the_board_after_the_checks_not_straight_away():
     text = _flat(DOC.read_text(encoding="utf-8"))
     assert "shows on the board after the site's checks have run" in text
     assert "straight away" not in text and "straight onto" not in text
+
+
+def test_the_guide_says_the_site_has_no_public_address_yet():
+    before = _flat(DOC.read_text(encoding="utf-8").split("## The four steps", 1)[0])
+    assert "The site isn't public yet; its address goes here when it is." in before
+    assert "`https://<the site>`" in before  # the placeholder the commands use, explained before step 1

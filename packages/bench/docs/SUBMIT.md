@@ -12,6 +12,8 @@ site's checks have run, marked "community, not verified". It counts as verified 
 - The game and this repo, set up as [docs/SETUP.md](../../../docs/SETUP.md) describes, with `ffmpeg` on your PATH
   (it renders the evidence video). Run the commands below from the repo root. If the repo's `.venv` isn't active,
   put `uv run` in front of them, for example `uv run bg3bench login ...`.
+- The site's address, which the commands below write as `https://<the site>`. The site isn't public yet; its
+  address goes here when it is.
 - A GitHub account, to sign in to the site.
 - A YouTube account. The video goes on your own channel. YouTube lets an account upload videos longer than 15
   minutes only after it is verified by phone ([YouTube's help page](https://support.google.com/youtube/answer/71673)).
