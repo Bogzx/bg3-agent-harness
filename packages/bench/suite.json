@@ -1,5 +1,5 @@
 {
- "about": "The suite file digests (bg3bench.suite.digest) of each benchmark-suite version. Append only: see bg3bench/suite.py. shared: a version that pins its predecessor's digest on purpose (its score moves outside these files). One exception: bench-v0.11's seventh digest moves scores, the windmill surrender and Moonrise flee rules re-grading bench-v0.11's runs; the owner named that release bench-v0.11.1 (2026-11-19: 'same runs and code, new grading rules'), so it is pinned under bench-v0.11, not a new minor, and bg3bench stays 0.11.0 on purpose: the runs' code didn't change, and the release keeps the code_sha1 they cite (CHANGELOG.md). code: for a suite version, the code digests (code_sha1) other than its release's pin that its runs may cite, each with the reason (bench-v0.11: the code its runs played before #136 moved the pin, and W, for the dev1 replays of 2026-11-21). mod: the same for the mod (mod_sha1; bench-v0.11: the mod its runs played before the long_rest Book-page refusal moved the pin).",
+ "about": "The suite file digests (bg3bench.suite.digest) of each benchmark-suite version. Append only: see bg3bench/suite.py. shared: a version that pins its predecessor's digest on purpose (its score moves outside these files). One exception: bench-v0.11's seventh digest moves scores, the windmill surrender and Moonrise flee rules re-grading bench-v0.11's runs; the owner named that release bench-v0.11.1 (2026-11-19: 'same runs and code, new grading rules'), so it is pinned under bench-v0.11, not a new minor, and bg3bench stays 0.11.0 on purpose: the runs' code didn't change, and the release keeps the code_sha1 they cite (CHANGELOG.md). code: for a suite version, the code digests (code_sha1) other than its release's pin that its runs may cite, each with the reason (bench-v0.11: the code its runs played before #136 moved the pin, and W, for the bench-v0.11 runs played on dev1 at that code on 2026-11-21 and 22). mod: the same for the mod (mod_sha1; bench-v0.11: the mod its runs played before the long_rest Book-page refusal moved the pin).",
  "versions": {
   "bench-v0.1": [
    "ffd6cb5dc706d8e8efe726af89d14c715bf0504cd5868a4f1bae23cb8ee2b546",
@@ -64,12 +64,12 @@
  "code": {
   "bench-v0.11": {
    "64be8d5f08a97375b1d9da55388936cc7c12a462": "bench-v0.11's code as its runs played it: the release's code pin until the GPU temperature limit was removed (#136), which changed the harness code and so the pin. The change is in the heat watchdogs, the recorder and the dashboard; it touches no gameplay code.",
-   "5ca81c594bf058babae4b52496326e9dc8bae911": "bench-v0.11's code with the recorder's heat stop removed, for the dev1 replays of 2026-11-21 (owner, D292). The change is in video capture only; it touches no gameplay code."
+   "5ca81c594bf058babae4b52496326e9dc8bae911": "bench-v0.11's code with the recorder's heat stop removed, for the bench-v0.11 runs played on dev1 at this code on 2026-11-21 and 22 (owner, D292). The change is in video capture only; it touches no gameplay code."
   }
  },
  "mod": {
   "bench-v0.11": {
-   "90fc1070a0b3ea1ddbf292fe0ec7881222d54bad": "bench-v0.11's mod as its runs played it: the release's mod pin until long_rest stopped pressing the rest button under an open book or note page (H9), which changed the mod and so the pin. That press is one a player can't make; 3 of the 16 published act3_gold_max runs made it."
+   "90fc1070a0b3ea1ddbf292fe0ec7881222d54bad": "bench-v0.11's mod as its runs played it: the release's mod pin until long_rest stopped pressing the rest button under an open book or note page (H9), which changed the mod and so the pin. That press is one a player can't make; 3 of the 16 act3_gold_max runs whose logs were read made it."
   }
  }
 }

@@ -5,9 +5,8 @@ MCP client into the bg3 server, or start the playthrough app to watch a long run
 first: [SETUP.md](SETUP.md) (Linux, a Steam copy of BG3 on the pinned build, bg3le built), then
 `python3 tools/doctor.py` with no FAIL line.
 
-Status on 2026-10-22: Claude through Claude Code and DeepSeek Flash through pi (`profiles/deepseek-flash.toml`)
-have played the Nautiloid live on the overhaul code, one run each (research/ovh/live3.md). No other model has played
-through pi yet.
+Status on 2026-12-04: bench-v0.11 is released (`packages/bench/releases/bench-v0.11.json`: 24 non-holdout scenarios,
+7 of them played in the published results); its runs were played through pi by Claude, GPT and DeepSeek models.
 
 ## Test your own model
 

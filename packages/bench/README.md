@@ -107,10 +107,9 @@ calls from a scripted game):
   from the scenario's start hosted by the fake mod, and every grader must fail them. `choice_act1_karlach` is a
   strict xfail until the harness keeps the avatar flag in `facts.jsonl`.
 
-## Status (2026-10-22)
+## Status (2026-12-04)
 
-Built and tested offline. Only `nautiloid` has run live: through `play.py run --scenario` (the v1 file in the root
-`scenarios/`), Claude Opus 5.5 through Claude Code and DeepSeek Flash through pi, one run each (research/ovh/live3.md),
-and once through `play.py bench run` (live7: passed, but unseeded, so now invalid; research/ovh/live7.md). 17 of the 27 save starts have a registered start save (research/ovh/live6.md §2); the
-other ten say why not (`start.not_ready` or no save) and the matrix skips them. Each still needs an oracle run and
-both baselines before it counts. The human baseline protocol is [docs/HUMAN-BASELINE.md](../../docs/HUMAN-BASELINE.md).
+bench-v0.11 is released: [releases/bench-v0.11.json](releases/bench-v0.11.json) pins the game build, the mod, the code,
+its 24 non-holdout scenarios and the start saves of the 22 that start from one. Its published runs played 7 of
+those scenarios, through pi, with Claude, GPT and DeepSeek models.
+The human baseline protocol is [docs/HUMAN-BASELINE.md](../../docs/HUMAN-BASELINE.md).
