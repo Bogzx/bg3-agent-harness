@@ -351,9 +351,10 @@ def setup_needs(m: dict, repo: Path, environ: Mapping[str, str]) -> list[str]:
     if pi_profiles and (why := pi_problem(repo, environ)) is not None:
         from bg3harness.doctor import NODE
 
+        npm = "npm.cmd" if hostos.WINDOWS else "npm"  # Windows PowerShell's default policy refuses npm's npm.ps1
         out.append(
             f"pi doesn't start ({why}), which {', '.join(pi_profiles)} plays through: the run's start fails; in "
-            f"tools/pi run npm ci --ignore-scripts (Node.js {NODE} or newer)"
+            f"tools/pi run {npm} ci --ignore-scripts (Node.js {NODE} or newer)"
         )
     return out
 

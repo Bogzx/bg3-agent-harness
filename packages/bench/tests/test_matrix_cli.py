@@ -604,7 +604,12 @@ def test_plan_checks_pi_as_a_windows_run_starts_it(tmp_path, monkeypatch):
     (repo / "tools" / "pi" / "node_modules" / ".bin" / "pi").write_text("#!/bin/sh")  # npm's shim: not enough
     pkg = repo / "tools" / "pi" / "node_modules" / "@earendil-works" / "pi-coding-agent"
     code, out = cli(repo, "plan", "--matrix", str(path), environ=environ)
-    assert code == 0 and f"missing: pi doesn't start (no {pkg / 'package.json'}: not installed)" in out
+    # the fix says npm.cmd: Windows PowerShell's default execution policy refuses npm.ps1, which `npm` runs there
+    want = (
+        f"missing: pi doesn't start (no {pkg / 'package.json'}: not installed), which deepseek-flash.toml plays "
+        "through: the run's start fails; in tools/pi run npm.cmd ci --ignore-scripts (Node.js 22.19 or newer)"
+    )
+    assert code == 0 and want in out.splitlines()
     pkg.mkdir(parents=True)
     (pkg / "package.json").write_text(json.dumps({"bin": {"pi": "dist/bundle/cli.js"}}))
     code, out = cli(repo, "plan", "--matrix", str(path), environ=environ)
