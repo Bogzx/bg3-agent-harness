@@ -226,7 +226,7 @@ class SessionRunner(rgame.GameSide, ragent.AgentSide, rchecks.ChecksSide):
             return
         try:
             p = subprocess.run(rcode.code_check_cmd(renv.REPO / "runner" / "play.py"), capture_output=True, text=True,
-                               timeout=60, cwd=os.getcwd())
+                               encoding="utf-8", timeout=60, cwd=os.getcwd())
             ok, why = p.returncode == 0, (p.stderr or p.stdout).strip().splitlines()[-1:] or [f"exit {p.returncode}"]
         except (OSError, subprocess.TimeoutExpired) as e:
             ok, why = False, [str(e)]

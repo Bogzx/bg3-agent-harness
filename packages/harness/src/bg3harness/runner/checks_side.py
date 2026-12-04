@@ -46,7 +46,7 @@ class ChecksSide:
         env = dict(os.environ, BG3AI_CHECK_ALL_RUNNER_PID=str(os.getpid()))
         t0 = time.time()
         try:
-            p = subprocess.run(rcode.check_all_cmd(json_path), capture_output=True, text=True, cwd=renv.REPO, env=env,
+            p = subprocess.run(rcode.check_all_cmd(json_path), capture_output=True, text=True, encoding="utf-8", cwd=renv.REPO, env=env,
                                timeout=renv.CHECK_ALL_TIMEOUT)
             rc, out = p.returncode, p.stdout + p.stderr
         except subprocess.TimeoutExpired:

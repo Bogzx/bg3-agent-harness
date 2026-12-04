@@ -330,6 +330,7 @@ def _run_claude(
             stdin=subprocess.DEVNULL,
             **hostos.group_popen_kwargs(),  # Windows: CREATE_NEW_PROCESS_GROUP (no sessions there)
             text=True,
+            encoding="utf-8",
         )
         note_pgid(pending, proc.pid)  # its own process group: recover() kills it if the runner dies meanwhile
         reader = None
