@@ -430,7 +430,7 @@ def _model_stop(prepared: Json) -> str | None:
 
 def _model_stop_next(prepared: Json) -> str:
     if _declared_base(prepared):
-        return "correct --base-model (or leave it out) and run the same command again, or add --yes to send it as it is"
+        return "correct --base-model and run the same command again, or add --yes to send it as it is"
     return "add --yes to send it for review as it is"
 
 

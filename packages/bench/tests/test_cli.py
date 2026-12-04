@@ -607,7 +607,7 @@ def test_a_model_the_log_does_not_show_stops_before_the_upload_unless_yes(tmp_pa
         err = capsys.readouterr().err
         assert code == 1 and site.posts("/api/submissions") == []
         assert "the run's log doesn't show the model this submission names" in err
-        assert "next: correct --base-model (or leave it out) and run the same command again, or add --yes" in err
+        assert "next: correct --base-model and run the same command again, or add --yes" in err
         assert "Nothing was sent." in out
         assert "files would leave this machine" in out and "files leave this machine" not in out  # vrev-154 N1
         code, out = env.submit("--video", VIDEO_URL, "--base-model", "claude-sonnet-5-5", "--yes")
@@ -728,3 +728,19 @@ def test_a_run_on_the_board_says_its_tier_as_the_status_page_does(tmp_path, caps
         assert env.submit()[0] == 0 and env.submit("--video", VIDEO_URL)[0] == 0, capsys.readouterr().err
         code, out = env.submit()
     assert code == 0 and f"Status of sub1: On the board\n  {line}\n" in out
+
+
+def test_the_m01_stop_offers_only_a_step_that_works(tmp_path, capsys, monkeypatch):
+    """fo-community review B32: "correct --base-model (or leave it out)" was false for "leave it out": the prepared
+    bundle keeps the declared base model, so a re-run without the flag stops again for the same model."""
+    with Site() as site:
+        env = Env(tmp_path, site.url)
+        assert env.submit()[0] == 0
+        m01_flagged(monkeypatch)
+        assert env.submit("--video", VIDEO_URL, "--base-model", "claude-sonnet-5-5")[0] == 1
+        first = capsys.readouterr().err
+        assert "leave it out" not in first
+        assert "next: correct --base-model and run the same command again, or add --yes" in first
+        code, _ = env.submit("--video", VIDEO_URL)  # the flag left out: the declaration stays, so does the stop
+        assert code == 1 and "the model this submission names" in capsys.readouterr().err
+        assert site.posts("/api/submissions") == []
