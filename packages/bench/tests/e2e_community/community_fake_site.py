@@ -156,8 +156,9 @@ class FakeSite:
         if method == "POST" and path == "/api/submissions":
             return self._submit(self._user(headers), headers, body)
         if method == "GET" and (m := re.fullmatch(r"/api/submissions/([^/]+)", path)):
+            user = self._user(headers)  # the site authenticates first (submissions.ts status: requireTokenOrSession)
             sub = self.submissions.get(m[1])
-            if sub is None or sub.user != self._user(headers):
+            if sub is None or sub.user != user:
                 raise _Error(404, "not_found", "no such submission")
             return 200, {"id": sub.id, "status": sub.status, "status_reason": None, "flags": [], "checks": []}
         if method == "GET" and (m := re.fullmatch(r"/api/internal/tickets/([^/]+)", path)):
