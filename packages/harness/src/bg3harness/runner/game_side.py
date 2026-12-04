@@ -231,6 +231,7 @@ class GameSide:
             if touched:
                 renv.log(f"--take-over: not playing on from the running game: {touched}")
         renv.log(f"loading save {save.folder}")
+        self.gamectl.refuse_copies(save.folder)  # before the menu load or a launch (SaveHasCopy: no retry, no crash)
         use_menu = game.port_open() and ui_load
         if use_menu:
             state = game.game_state()
