@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 from bg3harness import diskguard
 
-from bg3bench import conditions, matrix, matrix_cli, scenario
+from bg3bench import conditions, matrix, matrix_cli, saves, scenario, suite
 from bg3bench.matrix import RunResult
 
 REPO = Path(__file__).resolve().parents[3]
@@ -463,6 +463,40 @@ def test_the_try_claude_code_matrix_plans_with_nothing_to_fix(tmp_path):
     unverified: list[str] = []
     m = matrix_cli.load(path, repo, unverified)
     assert unverified == [] and matrix_cli.run_refusals(m, unverified, "session") == []
+
+
+def test_the_community_v012_matrix_plans_one_countable_submittable_run(tmp_path):
+    """QA Q6-05: SUBMIT.md's step 2 named no matrix a bench-v0.12 run can be submitted from (the pilot and the try
+    matrices play coaching or allow_gaps, so their runs are pilot). community-v012.toml plans one paid pi run of a
+    bench-v0.12 scenario with a published start save, under rules with no gap, nothing to fix, nothing skipped."""
+    real = Path(__file__).resolve().parents[3]
+    repo = tmp_path / "repo"
+    (repo / "runtime").mkdir(parents=True)
+    for d in ("packages", "profiles"):
+        (repo / d).symlink_to(real / d)
+    (repo / "runtime" / "budget.json").write_text(json.dumps({"cap": 1, "spent": 0}))  # the file's comment
+    path = real / "packages" / "bench" / "matrices" / "community-v012.toml"
+    code, out = cli(repo, "plan", "--matrix", str(path))
+    assert code == 0 and "1 jobs (1 paid), reserve $0.70" in out
+    # the session runner (play.py bench run's) refuses nothing; only the legacy runner's lines say "refused"
+    assert "skipped" not in out and "refused by run;" not in out and "unreadable" not in out
+    assert "a pilot (allow_gaps)" not in out
+    unverified: list[str] = []
+    m = matrix_cli.load(path, repo, unverified)
+    assert unverified == [] and matrix_cli.run_refusals(m, unverified, "session") == []
+    assert m["allow_gaps"] is False and not m["skipped"]
+    (job,) = m["jobs"]
+    assert job["client"] == "pi" and job["max_cost"] == 0.7
+    assert conditions.session_gaps(job["condition"], job["client"]) == []  # no gap: not labelled pilot
+    # a bench-v0.12 run: the release takes tickets (submittable), lists the scenario and the start save it names
+    assert suite.suite_version() == "bench-v0.12"
+    release = json.loads((real / "packages" / "bench" / "releases" / "bench-v0.12.json").read_text())
+    assert release["tickets"] and job["condition"] in release["conditions"]
+    sc = m["scenarios"][job["scenario"]]
+    assert not sc.get("holdout") and release["scenarios"][job["scenario"]]["save"] == sc["start"]["save"]
+    published = saves.load()["bench-v0.12"][sc["start"]["save"]]
+    assert published.sha256 and job["scenario"] in published.scenarios
+    assert sc["start"]["save"] in path.read_text()  # the comment names the save to install
 
 
 def test_the_variance_pilot_plan(tmp_path):

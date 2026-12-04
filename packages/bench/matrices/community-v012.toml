@@ -1,0 +1,21 @@
+# One bench-v0.12 run you can submit (docs/SUBMIT.md): DeepSeek V4.1 Flash through pi (a verified profile) on the
+# windmill fight, under the rules condition. pi plays the rules-only prompt, so the run is not a pilot.
+# Played by `uv run python runner/play.py bench run --matrix packages/bench/matrices/community-v012.toml`;
+# `bench plan` with this file names anything still missing. It needs:
+# - the scenario's start save, Tav-26221264947__SCN-fight_act1_windmill, in the game's Story save folder
+#   (`bg3bench saves install <the zip>` puts it there);
+# - DEEPSEEK_API_KEY in the repo's .env or in the environment (docs/QUICKSTART.md);
+# - runtime/budget.json with room for max_cost, for example {"cap": 1, "spent": 0}.
+# max_cost (USD, the run's cap and the reserve the budget holds back) = the scenario's time cap (1 hour) x 60 x
+# deepseek-flash's highest measured $/min ($0.0072, bench-v0.8) x 1.5, rounded up to $0.10.
+# For another model, change models (a profile whose client is pi, so the run is not a pilot) and max_cost.
+name = "community-v012"
+allow_gaps = false
+allow_unverified = false
+models = ["profiles/deepseek-flash.toml"]
+scenarios = ["fight_act1_windmill"]
+conditions = ["rules"]
+repeats = 1
+
+[budget]
+max_cost = { fight_act1_windmill = 0.7 }
