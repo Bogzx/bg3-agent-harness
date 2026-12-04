@@ -272,16 +272,22 @@ def test_login_saves_the_token_unseen_and_the_site(tmp_path):
 
 def test_login_says_that_every_ticketed_run_reports_to_the_site_even_one_never_submitted(tmp_path):
     """REVIEW-v012-legal gap 7: login said only that runs now take tickets. A ticketed run reports its start, a beat a
-    minute and its end while it plays (tickets.Ticketed), whether or not it is ever submitted: login says so."""
-    deps = cli.Deps(environ={tickets.CONFIG_ENV: str(tmp_path / "config")}, getpass=lambda p: TOKEN)
+    minute and its end while it plays (tickets.Ticketed), whether or not it is ever submitted: login says so. QA Q6-14:
+    it said so only after it had saved the token; it says so before it asks for the token."""
     out = io.StringIO()
+    before_prompt: list[str] = []
+    deps = cli.Deps(
+        environ={tickets.CONFIG_ENV: str(tmp_path / "config")},
+        getpass=lambda p: before_prompt.append(out.getvalue()) or TOKEN,
+    )
     with Site(paths={PROBE: NO_SUCH_SUBMISSION}) as site:
         assert cli.main(["login", "--site", site.url], deps=deps, out=out) == 0
-    last = out.getvalue().splitlines()[-1]
-    assert last == (
+    notice = (
         "While this computer is logged in, every run of a suite that takes tickets reports to the site while it plays"
         " (its start, a heartbeat every minute, its end), also a run you never submit."
     )
+    assert len(before_prompt) == 1 and notice in before_prompt[0].splitlines()
+    assert out.getvalue().count(notice) == 1
 
 
 def test_login_refuses_a_token_the_site_does_not_know_and_saves_nothing(tmp_path, capsys):
