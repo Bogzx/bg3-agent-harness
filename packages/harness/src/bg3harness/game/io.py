@@ -153,6 +153,11 @@ class OperatorStop(LaunchBlocked):
     stop's owner decides when runs start again."""
 
 
+class LauncherRefused(LaunchBlocked):
+    """Windows: winlaunch refused to start the game (its prechecks, schtasks) and exited before the game ran. The
+    same launch would be refused again, so it is never retried; the message is winlaunch's own reason."""
+
+
 class GameDied(RuntimeError):  # noqa: N818  (play.py's names)
     """The game died while the runner waited on it (crash, crash reporter, bg3 gone, dead debug port, launcher exit)."""
 
