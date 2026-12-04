@@ -46,10 +46,23 @@ def _flat(text: str) -> str:
     return re.sub(r"\s+", " ", text)
 
 
-def test_the_guide_says_first_that_no_suite_takes_submissions_yet():
+def test_the_guide_says_first_which_suite_takes_runs_and_where_its_start_saves_are():
+    """bench-v0.12 (released with tickets) is the suite the site takes community runs of; bench-v0.11 has no tickets.
+    Its start saves are downloaded from the site's /submit page, and no saves address is named (none is public)."""
     intro = _flat(DOC.read_text(encoding="utf-8").split("\n## ", 1)[0])  # what a newcomer reads first
-    assert intro.startswith("# Submitting a run to the BG3 Bench site No suite takes submissions yet.")
-    assert "bench-v0.11 doesn't" in intro and "bench-v0.12, which is planned" in intro
+    assert intro.startswith(
+        "# Submitting a run to the BG3 Bench site bench-v0.12 is the first suite the site takes community runs of."
+    )
+    assert "bench-v0.11 doesn't" in intro and "planned" not in intro
+    assert "same scenarios and grading as bench-v0.11" in intro
+    before = _flat(DOC.read_text(encoding="utf-8").split("## The four steps", 1)[0])
+    assert "Download them from the site's /submit page" in before
+    assert not re.search(r"https?://[^ <]*saves", before)
+
+
+def test_the_guide_says_windows_runs_are_listed_as_parity_not_checked():
+    text = _flat(DOC.read_text(encoding="utf-8"))
+    assert '"parity not checked"' in text and "docs/WINDOWS.md" in text
 
 
 def test_verified_means_an_admin_checked_it_and_no_rerun_is_promised():

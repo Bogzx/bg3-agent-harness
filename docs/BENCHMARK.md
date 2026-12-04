@@ -105,6 +105,10 @@ anecdotes removed (`packages/harness/prompts/`), but no live run has used the sp
   the run always plays all its minutes, so a maximise score can move) and a new release file
   (`packages/bench/releases/bench-v0.11.json`) for the night follow-up's mod, tool and rules-text changes
   (CHANGELOG.md lists them). `releases/bench-v0.10.json` is frozen as released and graded.
+- bench-v0.12 (bg3bench 0.12.0): bench-v0.11's suite files (the bench-v0.11.1 grading; suite.json `shared`), scenarios
+  and start saves, with a newer harness: the Windows port and harness fixes (CHANGELOG.md). Its release
+  (`packages/bench/releases/bench-v0.12.json`) is the first with `tickets` (a run needs one from the site) and with
+  `platform_pins.windows`, parity "unchecked". `releases/bench-v0.11.json` is frozen.
 
 ### Game Over and the run's own saves (2026-10-25, bench B3)
 
