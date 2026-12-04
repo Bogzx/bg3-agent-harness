@@ -143,7 +143,7 @@
       "flag": "model_mismatch",
       "weekly": false,
       "summary": "the client's log names the manifest's model and any declared base model; a mixed run is shown, not flagged",
-      "next": "Submit the run as it was logged, or correct --base-model to the model the log names."
+      "next": "Correct --base-model to the model the log names and submit again, or add --yes to send the run as it is (the site holds it for review)."
     },
     {
       "code": "M02",
