@@ -23,7 +23,9 @@ runner itself refused to launch (REFUSALS: Steam not offline, a foreign BG3, no 
 recorded the same way but `refused`: the matrix doesn't count it as an attempt and stops until the host is fixed.
 So is a LaunchGaveUp (the runner's launches in a row all died) before any start of this process succeeded: on a host
 that never started a run the cause is its setup, which a rerun repeats (QA Q1-20: 3 launches per job, job after job);
-after one start succeeded it is an invalid attempt, rerun as before.
+after one start succeeded it is an invalid attempt, rerun as before. A run whose play process couldn't start (the
+host's hooks' `start_error`: an OSError such as WinError 193, which a rerun repeats) is recorded as it is, invalid, and
+returned `setup_failed`, so the matrix stops after it instead of launching the game again (QA Q7-19).
 A run whose artifacts can't be written (a facts or roll log the bench refuses) is invalid with the record's cost, so the matrix
 settles what it spent and reruns it instead of stopping on an unknown cost. A run whose condition the session can't
 play exactly (conditions.session_gaps) is labelled a pilot in result.json (the matrix refuses it unless allow_gaps). series.json freezes the scenario from
@@ -280,6 +282,15 @@ class SessionRun:
         score: JSON = res.get("score") or {}
         gain: float | None = score.get("gain")
         cause: list[JSON] | None = res.get("invalid_cause")
+        start_error: str | None = getattr(st.hooks, "start_error", None)  # run_host.BenchHooks
         return RunResult(
-            res["run_id"], res["valid"], res["passed"], res["cost_usd"], why, charged, gain, invalid_cause=cause
+            res["run_id"],
+            res["valid"],
+            res["passed"],
+            res["cost_usd"],
+            why,
+            charged,
+            gain,
+            invalid_cause=cause,
+            setup_failed=f"the agent's client didn't start: {start_error}" if start_error else None,
         )

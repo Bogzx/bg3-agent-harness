@@ -139,6 +139,8 @@ class Bench(unittest.TestCase):
             mock.patch.object(client_setup, "run_files", lambda *a, **k: {}),  # no uv dump of the bg3 server
             # the bench's login check (QA Q1-20) runs `claude auth status`; CI has no claude: logged in
             mock.patch.object(client_setup, "login_problem", lambda *a, **k: None),
+            # and its start check (QA Q7-19) starts the client's program; CI has no claude or pi: they start
+            mock.patch.object(client_setup, "start_problem", lambda *a, **k: None),
             mock.patch.object(lcli, "acquire_lock", lambda: None),
             mock.patch("bg3ai.skipper.start_background", return_value=None),
             mock.patch.object(ramwatch, "start_background", return_value=None),

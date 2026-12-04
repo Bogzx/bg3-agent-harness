@@ -163,6 +163,12 @@ class ClientNotLoggedIn(LaunchBlocked):
     for the agent to exit at once (QA Q1-20). Checked before the launch; logging in fixes it."""
 
 
+class ClientCannotStart(LaunchBlocked):
+    """The run's agent client can't start on this machine (client_setup.start_problem: its program missing, or one
+    the OS can't run, as pi's npm shim on Windows: WinError 193): a run would launch and load the game only for the
+    start to fail, attempt after attempt (QA Q7-19). Checked before the launch; installing the client fixes it."""
+
+
 class SaveHasCopy(LaunchBlocked):
     """Windows: the save to load has a byte-identical copy in another save folder (bridge saves.load_args),
     and bg3se exited loading such a save (live 2026-12-04 02:03/02:11). Refused before any launch, never a game

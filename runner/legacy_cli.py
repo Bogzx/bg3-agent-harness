@@ -618,10 +618,11 @@ def cmd_bench(argv: list[str]) -> int:
     from bg3harness.runner.run_host import LiveRunHost, bench_recording, stop_file, stop_on_signals
 
     live = bool(argv) and argv[0] in BENCH_LIVE  # only these record: plan and status need no encoder set
-    from bg3harness.client_setup import login_problem
+    from bg3harness.client_setup import login_problem, start_problem
 
     host = LiveRunHost(lpt.Runner, recording=bench_recording(os.environ) if live else None,
-                       login=login_problem if live else None)  # fmt: skip
+                       login=login_problem if live else None,
+                       start_check=start_problem if live else None)  # fmt: skip
     if not live:
         return matrix_cli.main(argv, repo=renv.REPO, host=host, out=sys.stdout)
     lock = acquire_lock()  # noqa: F841 - held (runtime/runner.lock) until the process exits
