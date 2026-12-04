@@ -576,6 +576,7 @@ def refresh_snapshots(mem: Path, timeout: float = 30.0) -> str:
             [sys.executable, "-m", "bg3play.memory.snapshots", "--memory-dir", str(mem)],
             capture_output=True,
             text=True,
+            encoding="utf-8",
             timeout=timeout,
             env=env,
         )

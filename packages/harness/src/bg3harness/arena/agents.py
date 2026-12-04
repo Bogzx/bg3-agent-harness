@@ -154,6 +154,7 @@ class AgentProcess:
             stderr=subprocess.STDOUT,
             stdin=subprocess.DEVNULL,
             text=True,
+            encoding="utf-8",
             bufsize=1,
             **hostos.group_popen_kwargs(suspended=True),
         )

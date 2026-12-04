@@ -33,7 +33,8 @@ def xwayland_display(ps_text: str) -> str | None:
 
 def pgrep_xwayland() -> str:
     try:
-        return subprocess.run(["pgrep", "-a", "Xwayland"], capture_output=True, text=True, timeout=5).stdout
+        return subprocess.run(["pgrep", "-a", "Xwayland"], capture_output=True, text=True, encoding="utf-8",
+                              timeout=5).stdout
     except (OSError, subprocess.SubprocessError):
         return ""
 

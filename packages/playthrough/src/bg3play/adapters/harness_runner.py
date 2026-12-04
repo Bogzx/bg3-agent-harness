@@ -607,8 +607,8 @@ class SessionPy:
         blocks the stop, the end is skipped, as when session.py fails."""
         args = [self.python, "-m", "bg3play.memory.session", cmd, "--memory-dir", str(self.mem)]
         try:
-            return self.run(args, capture_output=True, text=True, env={**os.environ, **env}, stdin=subprocess.DEVNULL,
-                            timeout=SESSION_PY_TIMEOUT_S)  # fmt: skip
+            return self.run(args, capture_output=True, text=True, encoding="utf-8", env={**os.environ, **env},
+                            stdin=subprocess.DEVNULL, timeout=SESSION_PY_TIMEOUT_S)  # fmt: skip
         except subprocess.TimeoutExpired:
             return subprocess.CompletedProcess(args, 124, "", f"session.py {cmd} timed out")
 
