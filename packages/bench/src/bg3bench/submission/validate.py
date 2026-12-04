@@ -368,7 +368,9 @@ def p02_pins(man: Json, release: Release) -> Outcome:
         if v != release.pins.get(k) and not (k == "mod_sha1" and v in suite.mod_exceptions(release.suite))
     ]
     if wrong:
-        return False, f"pins differ from the release: {', '.join(wrong)}"
+        # QA Q2-09: both values, so a game update shows as one (hashes cut to 8 characters)
+        said = [f"{k} (this run {str(got[k])[:8]}, the suite {str(release.pins.get(k))[:8]})" for k in wrong]
+        return False, f"pins differ from the release: {'; '.join(said)}"
     if (pins.get("repo") or {}).get("dirty") is not False:
         return False, "the repo was dirty (or not recorded)"
     want, code = release.pins.get(CODE_PIN), (pins.get("repo") or {}).get(CODE_PIN)

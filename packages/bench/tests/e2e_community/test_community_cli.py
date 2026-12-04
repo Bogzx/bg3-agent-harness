@@ -105,13 +105,13 @@ def test_the_submitters_steps_end_to_end(world, bg3bench, capsys):
     rc, out, _ = bg3bench("submit", str(r.run_dir), "--video", YOUTUBE, capsys=capsys)
     assert rc == 0, out
     (sid,) = world.site.submissions
-    assert f"Uploaded: submission {sid}, queued." in out and f"Status of {sid}: queued" in out
+    assert f"Uploaded: submission {sid}." in out and f"Status of {sid}: Pending" in out
     sent = world.site.submissions[sid]
     (shown,) = (r.run_dir.parents[1] / submit.SUBMISSIONS).glob(f"*/*/{submit.ARCHIVE}")
     assert shown.read_bytes() == sent.archive  # the archive the command listed is the one that left
 
     rc, out, _ = bg3bench("submit", str(r.run_dir), capsys=capsys)
-    assert rc == 0 and f"Status of {sid}: queued" in out and len(world.site.submissions) == 1
+    assert rc == 0 and f"Status of {sid}: Pending" in out and len(world.site.submissions) == 1
 
 
 def test_a_run_without_a_ticket_is_shown_as_going_to_review(world, bg3bench, capsys):
@@ -154,7 +154,9 @@ def test_a_declared_base_model_the_log_does_not_show_is_flagged_not_refused(worl
     )  # fmt: skip
     assert rc == 0, out
     assert "Local validation: accepted, flags: model_mismatch" in out
-    assert re.search(r"M01 failed: .*Next: submit the run as it was logged, or correct --base-model\.", out)
+    assert re.search(r"M01 failed: .*\n    next: Submit the run as it was logged, or correct --base-model", out)
+    # QA Q2-28: a dry run says the real upload stops here; without --dry-run it does, unless --yes
+    assert "Without --yes the upload stops here: the run's log doesn't show the model this submission names" in out
     assert 'Model, declared by you: {"base_model": "claude-opus-5-5", "link": "https://example.org/luna"' in out
 
 

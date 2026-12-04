@@ -84,7 +84,7 @@ open_url: Open = urlrequest.build_opener(_NoRedirect).open
 def base_url(url: str | None) -> str:
     """The site's base URL: https, or http on this machine only (a local copy of the site). ValueError otherwise."""
     if not url:
-        raise ValueError(f"no site URL: start the panel with --site or ${SITE_ENV}")
+        raise ValueError(f"no site URL (--site or ${SITE_ENV})")
     u = urlparse(url)
     local = u.scheme == "http" and u.hostname in ("127.0.0.1", "localhost")
     if not (u.scheme == "https" or local) or not u.hostname or u.path not in ("", "/") or u.query:
@@ -464,6 +464,8 @@ class Ticketed:
             status, body = self.site.issue(token, cell)
         except Exception as e:  # noqa: BLE001 - offline or the site down: resume when fixed
             return f"the site didn't answer: {type(e).__name__}"
+        if status == 401:
+            return "the site doesn't know the saved token (HTTP 401): run `bg3bench login` again"
         if status != 201:
             err: Any = body.get("error")
             code = cast(Json, err).get("code") if isinstance(err, dict) else None

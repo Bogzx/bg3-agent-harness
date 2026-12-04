@@ -403,8 +403,8 @@ def add_render(render_dir: str | Path, out_dir: str | Path, literals: Iterable[s
 
 
 def youtube_id(ref: str) -> str:
-    """The 11-character id of a YouTube video: the id itself, or a youtube.com/watch?v=, youtu.be/ or
-    youtube.com/shorts/ URL of it."""
+    """The 11-character id of a YouTube video: the id itself, or a youtube.com/watch?v=, youtu.be/,
+    youtube.com/shorts/ or YouTube Studio (studio.youtube.com/video/<id>/..., the address after an upload) URL of it."""
     ref = ref.strip()
     if YOUTUBE_ID.fullmatch(ref):
         return ref
@@ -417,8 +417,12 @@ def youtube_id(ref: str) -> str:
         vid = (parse_qs(u.query).get("v") or [""])[0]
     elif u.scheme in ("http", "https") and host == "youtube.com" and u.path.startswith("/shorts/"):
         vid = u.path.removeprefix("/shorts/")
+    elif u.scheme in ("http", "https") and host == "studio.youtube.com" and u.path.startswith("/video/"):
+        vid = u.path.removeprefix("/video/").split("/")[0]
     if not YOUTUBE_ID.fullmatch(vid):
-        raise PackError(f"{ref!r} is not a YouTube video id or a youtube.com/watch?v=, youtu.be/ or shorts URL")
+        raise PackError(
+            f"{ref!r} is not a YouTube video id or a youtube.com/watch?v=, youtu.be/, shorts or YouTube Studio URL"
+        )
     return vid
 
 

@@ -811,6 +811,17 @@ game unless it says so.
 - Outputs: a series report (Markdown and one HTML page), a static leaderboard with a success-vs-cost plot per
   family, an Inspect AI `.eval` export, and a publish pipeline for GitHub release assets and a Hugging Face dataset
   (dry run only; holdout runs are refused).
+- `bg3bench` (the submitter's command), after the first-time-submitter QA of 2026-12-04 (bg3bench 0.11.0 unchanged:
+  the release pins it). `login` checks the token with the site (one request) and saves nothing the site refuses; a
+  run whose ticket the site refuses for the saved token says to log in again. The status after an upload is the
+  status page's word and line (Pending, In review, On the board, Rejected, ...) with the site's next steps and the
+  admin's reason, never the raw status and flags. The upload stops when the local check finds the run's log doesn't
+  show the declared model (M01), unless `--yes`; flags given for a run submitted already are named as ignored.
+  `--repack` packs and renders a run again, and F01, F02 and M02 say to use it; a rejection's last `next:` line is
+  the failed check's own step and the rejection says "Nothing was sent." P02 names the run's and the suite's value of
+  each pin that differs, and its step names the game build, bg3le and mod. A site that doesn't answer is named with
+  what to check. YouTube Studio links name their video. The help leaves out the site's job commands (`reference`,
+  `near-copy`, which still run).
 
 ### Playthrough app (`packages/playthrough`)
 

@@ -8,7 +8,7 @@ from __future__ import annotations
 import json
 
 from bg3bench import suite
-from bg3bench.submission import release, validate
+from bg3bench.submission import codes, release, validate
 
 # the code_sha1 bench-v0.11's published runs cite (its release's pin until #136)
 PUBLISHED_V011_CODE = "64be8d5f08a97375b1d9da55388936cc7c12a462"
@@ -81,7 +81,10 @@ def test_p02_takes_a_mod_sha1_suite_json_lists_under_the_suite_with_its_exceptio
         return validate._guarded(validate.p02_pins, man, rel)
 
     for mod in ({}, {"bench-v0.10": {"c" * 40: why}}, {"bench-v0.11": {"f" * 40: why}}):
-        assert p02(mod) == (False, "pins differ from the release: mod_sha1"), mod
+        assert p02(mod) == (
+            False,
+            f"pins differ from the release: mod_sha1 (this run {'c' * 8}, the suite {'e' * 8})",
+        ), mod
     assert p02({"bench-v0.11": {"c" * 40: why}}) == (True, "")
     ok, detail = p02({"bench-v0.11": {"c" * 40: " "}})
     assert not ok and "no exception" in detail
@@ -101,4 +104,17 @@ def test_the_shipped_bench_v011_release_takes_the_mod_its_published_runs_cite():
     for mod in (rel.pins["mod_sha1"], PUBLISHED_V011_MOD):
         assert p02(mod) == (True, ""), mod
     assert rel.pins["mod_sha1"] != PUBLISHED_V011_MOD
-    assert p02("f" * 40) == (False, "pins differ from the release: mod_sha1")
+    ok, detail = p02("f" * 40)
+    assert not ok and detail.startswith(f"pins differ from the release: mod_sha1 (this run {'f' * 8}, the suite ")
+
+
+def test_p02_names_both_values_of_each_pin_that_differs():
+    """QA Q2-09: "pins differ from the release: game_build" named neither the suite's build nor the run's."""
+    repo = {"commit": "abc", "dirty": False, "code_sha1": "d" * 40}
+    man = {"pins": {"game_build": "25999999", "bg3le": {"sha256": "b" * 64}, "mod": {"sha1": "c" * 40}, "repo": repo}}
+    rel = validate.Release("bench-v0.12", {}, {"game_build": "25605617", "bg3le_sha256": "b" * 64,
+                                               "mod_sha1": "c" * 40, "code_sha1": "d" * 40}, {}, {})  # fmt: skip
+    assert validate.p02_pins(man, rel) == (
+        False, "pins differ from the release: game_build (this run 25999999, the suite 25605617)"
+    )  # fmt: skip
+    assert "game build" in codes.NEXT["P02"]

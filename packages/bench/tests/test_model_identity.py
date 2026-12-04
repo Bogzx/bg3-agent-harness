@@ -387,7 +387,9 @@ def test_m01_mixed_requested_ids_keep_both_notes() -> None:
 
 def test_m01_manifest_not_logged_flags() -> None:
     ok, why = mi.m01_model(env({"deepseek-flash": 10}), man("claude-opus-5-5"))
-    assert ok is False and "'claude-opus-5-5'" in why and "deepseek-flash x10" in why and "Next:" in why
+    assert ok is False and "'claude-opus-5-5'" in why and "deepseek-flash x10" in why
+    # QA Q2-12: the next step is the check's `next` line (codes.NEXT), not a second copy in the detail
+    assert "Next:" not in why and "--base-model" not in why
 
 
 def test_m01_declared_base_model_not_logged_flags() -> None:

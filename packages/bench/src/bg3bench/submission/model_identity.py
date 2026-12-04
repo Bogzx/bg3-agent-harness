@@ -333,7 +333,7 @@ def m01_model(envelope: Mapping[str, Any], manifest: Mapping[str, Any]) -> Outco
     if isinstance(base, str) and base.strip() and family(base) not in logged:
         errs.append(f"declared base model {base!r}, the log {shown}")
     if errs:
-        return False, "; ".join(errs) + ". Next: submit the run as it was logged, or correct --base-model."
+        return False, "; ".join(errs)
     notes = [f"mixed: {shown}"] if len(ids) > 1 else []
     if only_requested:
         notes.append(REQUESTED_NOTE)

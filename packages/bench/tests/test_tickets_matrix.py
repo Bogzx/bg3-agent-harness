@@ -253,6 +253,16 @@ def test_an_optional_ticket_that_can_not_be_had_plays_the_run_without_one(tmp_pa
     assert len(warned) == 1 and why in warned[0] and "plays without a ticket" in warned[0]
 
 
+def test_a_token_the_site_does_not_know_says_to_log_in_again(tmp_path):
+    """QA Q2-04: a wrong or revoked token used to give only "HTTP 401" while the run played without a ticket."""
+    site, run = FakeSite(), FakeRun(tmp_path)
+    site.issue_answer = 401
+    t, warned = optional(site, run)
+    assert not t(JOB).refused and run.calls == 1
+    assert len(warned) == 1 and "the site doesn't know the saved token" in warned[0]
+    assert "run `bg3bench login` again" in warned[0]
+
+
 def test_an_optional_ticket_that_is_issued_is_used(tmp_path):
     site, run = FakeSite(), FakeRun(tmp_path)
     t, warned = optional(site, run)

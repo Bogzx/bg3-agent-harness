@@ -4,6 +4,7 @@ server, no network), from a committed fixture run, with the renderer faked (it n
 
 from __future__ import annotations
 
+import argparse
 import io
 import json
 import shutil
@@ -19,7 +20,7 @@ from test_submission_validate import FIGHT, good_run, jpeg, release_for
 
 from bg3bench import accepted, cli, tickets
 from bg3bench.serve import submit, video
-from bg3bench.submission import bundle, codes, ticket_hash
+from bg3bench.submission import bundle, codes, pack, ticket_hash
 
 TOKEN = "bgb_" + "k" * 40
 SECRET = "a-value-from-the-env-file"
@@ -29,10 +30,17 @@ VIDEO_URL = "https://youtu.be/dQw4w9WgXcQ"
 class Site:
     """The site's submission and ticket routes on 127.0.0.1, recording what it was sent."""
 
-    def __init__(self, post_status: int = 202, get_status: int = 200, get_body: dict | None = None):
+    def __init__(
+        self,
+        post_status: int = 202,
+        get_status: int = 200,
+        get_body: dict | None = None,
+        paths: dict[str, tuple[int, dict]] | None = None,
+    ):
         self.requests: list[dict] = []
-        status_doc = get_body or {"status": "pending_review", "flags": ["first_submission"], "checks": []}
+        status_doc = get_body or {"status": "queued", "flags": ["first_submission"], "checks": []}
         seen = self.requests
+        by_path = paths or {}
 
         class Handler(BaseHTTPRequestHandler):
             def answer(self, status: int, body: dict | None):
@@ -54,7 +62,7 @@ class Site:
 
             def do_GET(self):
                 seen.append({"method": "GET", "path": self.path, "headers": dict(self.headers.items())})
-                self.answer(get_status, status_doc)
+                self.answer(*by_path.get(self.path, (get_status, status_doc)))
 
             def log_message(self, format, *args):
                 pass
@@ -164,7 +172,7 @@ def test_submit_renders_then_uploads_with_the_video_and_shows_what_leaves(tmp_pa
         assert len(post) == 1 and post[0]["headers"]["Authorization"] == f"Bearer {TOKEN}"
         archive = (env.bundle_dir().parent / submit.ARCHIVE).read_bytes()
         assert post[0]["body"] == archive
-        assert "Uploaded: submission sub1, queued." in out and "Status of sub1: pending_review" in out
+        assert "Uploaded: submission sub1." in out and "Status of sub1: Pending" in out
         # the status link is the site's status page for this submission (site /submission?id=<id>)
         assert f"Status page: {site.url}/submission?id=sub1" in out
         assert TOKEN not in out and TOKEN not in capsys.readouterr().err
@@ -238,18 +246,51 @@ def test_a_run_without_a_recording_says_how_to_get_one(tmp_path, capsys):
         assert code == 1 and "has no recording" in err and "next: a run needs its recording" in err
 
 
+PROBE = f"/api/submissions/{cli.LOGIN_PROBE}"
+UNKNOWN_TOKEN = (401, {"error": {"code": "unauthenticated", "message": "log in or send a panel token"}})
+NO_SUCH_SUBMISSION = (404, {"error": {"code": "not_found", "message": "no such submission"}})
+
+
 def test_login_saves_the_token_unseen_and_the_site(tmp_path):
     cfg = tmp_path / "config"
     asked: list[str] = []
     deps = cli.Deps(environ={tickets.CONFIG_ENV: str(cfg)}, getpass=lambda p: asked.append(p) or f"  {TOKEN}\n")
     out = io.StringIO()
-    assert cli.main(["login", "--site", "https://bench.example/"], deps=deps, out=out) == 0
-    assert "Open https://bench.example/account" in out.getvalue() and TOKEN not in out.getvalue()
+    with Site(paths={PROBE: NO_SUCH_SUBMISSION}) as site:
+        assert cli.main(["login", "--site", site.url + "/"], deps=deps, out=out) == 0
+        # QA Q2-04: one GET with the token checks it before it is saved
+        assert [r["path"] for r in site.requests] == [PROBE]
+        assert site.requests[0]["headers"]["Authorization"] == f"Bearer {TOKEN}"
+    assert f"Open {site.url}/account" in out.getvalue() and TOKEN not in out.getvalue()
+    assert "The site accepts this token." in out.getvalue()
     assert asked == ["site token: "]
     token_file = cfg / tickets.SITE_TOKEN
     assert token_file.read_text() == TOKEN + "\n" and stat.S_IMODE(token_file.stat().st_mode) == 0o600
-    assert tickets.site_url({tickets.CONFIG_ENV: str(cfg)}) == "https://bench.example"
+    assert tickets.site_url({tickets.CONFIG_ENV: str(cfg)}) == site.url
     assert tickets.read_token(token_file) == TOKEN
+
+
+def test_login_refuses_a_token_the_site_does_not_know_and_saves_nothing(tmp_path, capsys):
+    """QA Q2-04: any string used to be saved, and a run then played without a ticket."""
+    cfg = tmp_path / "config"
+    deps = cli.Deps(environ={tickets.CONFIG_ENV: str(cfg)}, getpass=lambda p: "bgb_" + "z" * 40)
+    with Site(paths={PROBE: UNKNOWN_TOKEN}) as site:
+        assert cli.main(["login", "--site", site.url], deps=deps, out=io.StringIO()) == 1
+    err = capsys.readouterr().err
+    assert "the site doesn't know this token" in err
+    assert f"next: create a new token on {site.url}/account and run bg3bench login again" in err
+    assert not (cfg / tickets.SITE_TOKEN).exists() and not (cfg / tickets.SITE_FILE).exists()
+
+
+def test_login_with_a_site_that_does_not_answer_saves_nothing(tmp_path, capsys):
+    cfg = tmp_path / "config"
+    deps = cli.Deps(environ={tickets.CONFIG_ENV: str(cfg)}, getpass=lambda p: TOKEN)
+    with Site() as site:
+        url = site.url
+    assert cli.main(["login", "--site", url], deps=deps, out=io.StringIO()) == 1  # the server is gone
+    err = capsys.readouterr().err
+    assert f"couldn't reach {url}" in err and "next: check your network and the site's address" in err
+    assert not (cfg / tickets.SITE_TOKEN).exists()
 
 
 @pytest.mark.parametrize(
@@ -260,6 +301,7 @@ def test_login_refuses_without_a_site_or_with_a_bad_paste(tmp_path, capsys, site
     assert cli.main(["login", *(["--site", site] if site else [])], deps=deps, out=io.StringIO()) == 1
     err = capsys.readouterr().err
     assert why in err and "\nnext: " in err and not (tmp_path / "c" / tickets.SITE_TOKEN).exists()
+    assert "panel" not in err  # QA Q2-05: a CLI user never started the panel
 
 
 def test_ticket_code_prints_the_runs_code(tmp_path):
@@ -399,20 +441,15 @@ def test_a_bundle_rejected_after_its_video_is_added_is_never_uploaded(tmp_path, 
         code, out = env.submit("--video", VIDEO_URL, "--dry-run")  # a dry run says so too, not "nothing uploaded"
         err = capsys.readouterr().err
         assert code == 1 and "Local validation: REJECTED" in out and "Dry run" not in out
-        assert "the site would too" in err and "next: a personal value" in err
+        assert "the site would too" in err and f"next: {codes.NEXT['S01']}" in err
         code, _ = env.submit("--video", VIDEO_URL)
         assert code == 1 and site.posts("/api/submissions") == []
 
 
-@pytest.mark.parametrize(
-    ("code", "hint"),
-    [
-        ("S01", "a personal value is in the run's files"),
-        ("P01", "play the run again with an unmodified checkout"),
-        ("F03", "this run's files don't hold together"),
-    ],
-)
-def test_a_rejected_run_ends_with_the_next_step_of_its_kind_of_failure(tmp_path, capsys, monkeypatch, code, hint):
+@pytest.mark.parametrize("code", ["S01", "P01", "F03"])
+def test_a_rejected_run_ends_with_the_failed_checks_own_next_step(tmp_path, capsys, monkeypatch, code):
+    """QA Q2-10: the last next line said "play it again (a re-pack can't fix the record)" under a check whose own next
+    step was a re-pack; it is now the failed check's step, or with several steps a pointer to them."""
     real = submit.BenchSubmission.validate
 
     def failing(self, bundle_dir, *, literals, submission):
@@ -422,7 +459,7 @@ def test_a_rejected_run_ends_with_the_next_step_of_its_kind_of_failure(tmp_path,
     monkeypatch.setattr(submit.BenchSubmission, "validate", failing)
     with Site() as site:
         assert Env(tmp_path, site.url).submit()[0] == 1
-        assert f"\nnext: {hint}" in capsys.readouterr().err
+        assert f"\nnext: {codes.NEXT[code]}" in capsys.readouterr().err
 
 
 def test_a_token_without_a_site_url_says_how_to_name_the_site(tmp_path, capsys):
@@ -468,11 +505,11 @@ def test_status_shows_the_run_page_and_the_last_status_without_a_login(tmp_path,
         env = Env(tmp_path, s.url)
         assert env.submit()[0] == 0 and env.submit("--video", VIDEO_URL)[0] == 0
         code, out = env.submit()
-        assert code == 0 and "Status of sub1: accepted" in out and "Run page: https://b.example/run?id=1" in out
+        assert code == 0 and "Status of sub1: On the board" in out and "Run page: https://b.example/run?id=1" in out
         (env.config / tickets.SITE_TOKEN).unlink()
         gets = len(s.requests)
         code, out = env.submit()
-        assert code == 0 and "Submitted already: sub1, last seen accepted." in out and len(s.requests) == gets
+        assert code == 0 and "Submitted already: sub1, last seen: On the board." in out and len(s.requests) == gets
 
 
 def test_a_status_the_site_cannot_give_says_to_try_again_later(tmp_path, capsys):
@@ -483,3 +520,164 @@ def test_a_status_the_site_cannot_give_says_to_try_again_later(tmp_path, capsys)
         err = capsys.readouterr().err
         assert code == 1 and "busy" in err and "next: try again later" in err
         assert len(site.posts("/api/submissions")) == 1  # the upload went; only the status failed
+
+
+# ------------------------------------------------------------------------------------------ QA round 1 (Q2), 2026-12-04
+
+IN_REVIEW = {
+    "status": "accepted",
+    "flags": ["duplicate_suspect", "check_review", "quarantined"],
+    "checks": [],
+    "status_reason": None,
+    "review": [{"code": "D02", "next": "Nothing to do: a reviewer compares it with the similar submission."}],
+    "next": "Nothing to do: an admin looks at the run.",
+}
+RAW_WORDS = ("accepted", "quarantined", "duplicate_suspect", "check_review", "queued")
+
+
+@pytest.mark.parametrize(
+    ("doc", "title", "line", "steps"),
+    [
+        ({"status": "queued", "flags": []}, "Pending", "We are checking the run.", []),
+        (IN_REVIEW, "In review", "The run stays off the board until the admin has looked at it.",
+         ["next: Nothing to do: an admin looks at the run."]),
+        ({**IN_REVIEW, "flags": ["duplicate_suspect"]}, "On the board",
+         "The run is on the board, marked community, not verified.", []),
+        ({"status": "rejected", "flags": ["quarantined"], "checks": [],
+          "status_reason": "The run was rejected: The video shows another scenario, not this run.",
+          "next": "If you think this is wrong, open an issue with the submission id."},
+         "Rejected", "The video shows another scenario, not this run.",
+         ["next: If you think this is wrong, open an issue with the submission id."]),
+        ({**IN_REVIEW, "review": [{"code": "E01", "next": "Make the video public."},
+                                  {"code": "E02", "next": "Make the video public."}]},
+         "In review", "The run stays off the board", ["next: E01, E02: Make the video public."]),
+    ],
+)  # fmt: skip
+def test_status_says_the_status_pages_word_and_what_to_do_never_the_raw_flags(
+    tmp_path, capsys, doc, title, line, steps
+):
+    """QA Q2-06, Q2-14, Q2-27a: the CLI printed "accepted, flags duplicate_suspect, check_review, quarantined" for a
+    run in review, a cleared flag after the admin released it, and no reason or next step for a rejection."""
+    with Site(get_body=doc) as site:
+        env = Env(tmp_path, site.url)
+        assert env.submit()[0] == 0 and env.submit("--video", VIDEO_URL)[0] == 0, capsys.readouterr().err
+        code, out = env.submit()
+    assert code == 0, capsys.readouterr().err
+    assert f"Status of sub1: {title}\n" in out and line in out
+    for step in steps:
+        assert f"  {step}\n" in out
+    if not steps:
+        assert "next:" not in out
+    assert not any(w in out.lower() for w in RAW_WORDS), out
+    assert f"Status page: {site.url}/submission?id=sub1" in out
+
+
+def m01_flagged(monkeypatch):
+    real = submit.BenchSubmission.validate
+
+    def flagging(self, bundle_dir, *, literals, submission):
+        v = real(self, bundle_dir, literals=literals, submission=submission)
+        detail = "declared base model 'claude-sonnet-5-5', the log gpt-6-luna (27 responses)"
+        checks = [c | {"ok": False, "detail": detail} if c["code"] == "M01" else c for c in v["checks"]]
+        return {**v, "checks": checks, "flags": [*(v.get("flags") or []), "model_mismatch"]}
+
+    monkeypatch.setattr(submit.BenchSubmission, "validate", flagging)
+
+
+def test_a_model_the_log_does_not_show_stops_before_the_upload_unless_yes(tmp_path, capsys, monkeypatch):
+    """QA Q2-28: the local check flagged M01 and the same command uploaded anyway; afterwards it can't be fixed."""
+    with Site() as site:
+        env = Env(tmp_path, site.url)
+        assert env.submit()[0] == 0
+        m01_flagged(monkeypatch)
+        code, out = env.submit("--video", VIDEO_URL, "--base-model", "claude-sonnet-5-5")
+        err = capsys.readouterr().err
+        assert code == 1 and site.posts("/api/submissions") == []
+        assert "the run's log doesn't show the model this submission names" in err
+        assert "next: correct --base-model (or leave it out) and run the same command again, or add --yes" in err
+        assert "Nothing was sent." in out
+        code, out = env.submit("--video", VIDEO_URL, "--base-model", "claude-sonnet-5-5", "--yes")
+        assert code == 0 and len(site.posts("/api/submissions")) == 1, capsys.readouterr().err
+
+
+def test_flags_given_for_a_run_submitted_already_are_named_as_ignored(tmp_path, capsys):
+    """QA Q2-28: `submit RUN --base-model X --video URL` on a submitted run printed its status and nothing else."""
+    with Site() as site:
+        env = Env(tmp_path, site.url)
+        assert env.submit()[0] == 0 and env.submit("--video", VIDEO_URL)[0] == 0
+        code, out = env.submit("--base-model", "gpt-6-luna", "--video", VIDEO_URL)
+    assert code == 0 and len(site.posts("/api/submissions")) == 1
+    assert "This run is submitted already, so --video and --base-model change nothing" in out
+    assert "a submitted run can't be changed or sent again" in out
+
+
+def test_a_prepared_bundle_whose_files_were_edited_is_repacked_with_repack(tmp_path, capsys):
+    """QA Q2-10, Q2-11: the next step said "run bg3bench submit again to re-pack it", which only printed the same
+    bundle's YouTube text; the summary line said a re-pack can't help; the rejection listed files as leaving."""
+    with Site() as site:
+        env = Env(tmp_path, site.url)
+        assert env.submit()[0] == 0
+        listed = json.loads((env.bundle_dir() / "bundle.json").read_text())["files"][0]["name"]
+        with (env.bundle_dir() / listed).open("ab") as f:
+            f.write(b" ")
+        code, out = env.submit("--video", VIDEO_URL, "--dry-run")
+        err = capsys.readouterr().err
+        assert code == 1 and "Local validation: REJECTED" in out
+        assert "Nothing was sent." in out and "leave this machine" not in out
+        assert f"next: {codes.NEXT['F02']}" in err and "--repack" in codes.NEXT["F02"]
+        assert "can't fix" not in err and "play it again" not in err  # one next step, no contradiction
+        code, out = env.submit("--repack")
+        assert code == 0, capsys.readouterr().err
+        assert len(env.renders) == 2 and f"Then: bg3bench submit {env.run_dir} --video" in out
+        code, out = env.submit("--video", VIDEO_URL, "--dry-run")
+        assert code == 0 and "Local validation: accepted" in out, capsys.readouterr().err
+        assert site.posts("/api/submissions") == []
+
+
+def test_an_upload_to_a_site_that_does_not_answer_says_to_check_the_address(tmp_path, capsys):
+    """QA Q2-13: "fix what the site names" when the site said nothing, and the errno text."""
+    with Site() as site:
+        env = Env(tmp_path, site.url)
+        assert env.submit()[0] == 0
+    code, _ = env.submit("--video", VIDEO_URL)  # the server is gone
+    err = capsys.readouterr().err
+    assert code == 1 and f"couldn't reach {site.url}" in err
+    assert "next: check your network and the site's address, then run the same command again (nothing is lost)" in err
+    assert "fix what the site names" not in err
+
+
+def test_the_help_shows_the_submitters_commands_only_without_check_codes():
+    """QA Q2-33: the site's job commands were listed next to login/submit; run_dir had no help; M01 in a flag's help."""
+    ap = cli.parser()
+    top = ap.format_help()
+    assert "login" in top and "submit" in top and "reference" not in top and "near-copy" not in top
+    sub = next(a for a in ap._actions if isinstance(a, argparse._SubParsersAction))
+    text = sub.choices["submit"].format_help()
+    assert "runtime/sessions/<run id>" in text and "M01" not in text and "--repack" in text and "--yes" in text
+    assert cli.main(["reference", "build", "/nonexistent.json"], out=io.StringIO()) != 0  # still there for the job
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://studio.youtube.com/video/dQw4w9WgXcQ/edit",
+        "https://studio.youtube.com/video/dQw4w9WgXcQ",
+        "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+    ],
+)
+def test_a_youtube_studio_link_names_its_video(url):
+    """QA Q2-25: the address bar after an upload is a Studio link."""
+    assert pack.youtube_id(url) == "dQw4w9WgXcQ"
+
+
+def test_without_a_declared_base_model_m01_gives_no_base_model_advice(tmp_path, capsys, monkeypatch):
+    """QA Q2-12: "or correct --base-model" was printed to a submitter who passed no --base-model."""
+    with Site() as site:
+        env = Env(tmp_path, site.url)
+        assert env.submit()[0] == 0
+        m01_flagged(monkeypatch)
+        code, out = env.submit("--video", VIDEO_URL)
+        err = capsys.readouterr().err
+    assert code == 1 and site.posts("/api/submissions") == []
+    assert "--base-model" not in out + err
+    assert "the run's log doesn't show the model its manifest names" in err and "add --yes" in err

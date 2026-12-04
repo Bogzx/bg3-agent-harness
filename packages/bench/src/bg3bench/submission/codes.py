@@ -197,18 +197,18 @@ BY_CODE: dict[str, Check] = {c.code: c for c in CHECKS}
 # D33: the same text as the site's contract-validity.ts, for all five V checks.
 _V_NEXT = "Nothing to do: the check suspects a harness fault on our side, and a reviewer looks at the evidence lines."
 NEXT: dict[str, str] = {
-    "F01": "Submit the bundle bg3bench packed, unchanged: run bg3bench submit again to re-pack it.",
-    "F02": "Submit the bundle bg3bench packed, unchanged: run bg3bench submit again to re-pack it.",
+    "F01": "Submit the bundle bg3bench packed, unchanged: run `bg3bench submit <run_dir> --repack` to pack it again.",
+    "F02": "Submit the bundle bg3bench packed, unchanged: run `bg3bench submit <run_dir> --repack` to pack it again.",
     "F03": "Re-pack with the released bench (bg3bench submit); if it still fails, the run's files were edited: play it again.",
     "F04": "Submit a valid, finished run of a released, non-holdout scenario.",
     "P01": "Play the run again with an unmodified checkout of the released suite (git status clean), then submit that run.",
-    "P02": "Play the run again with an unmodified checkout of the released suite (git status clean), then submit that run.",
+    "P02": "Play the run again on the suite's pins: the game build, bg3le and mod its release names (docs/SETUP.md), with an unmodified checkout (git status clean); then submit that run.",
     "C01": "Play the run again with an unmodified checkout of the released suite (git status clean), then submit that run.",
     "C02": "Play the run again with an unmodified checkout of the released suite (git status clean), then submit that run.",
     "C03": "Play the scenario with its own caps, seed and difficulty (an unmodified scenario file), then submit that run.",
     "C04": "Run the model the profile names at its declared effort, then submit that run.",
     "M01": "Submit the run as it was logged, or correct --base-model to the model the log names.",
-    "M02": "Submit the bundle bg3bench packed, unchanged: run bg3bench submit again to re-pack it.",
+    "M02": "Submit the bundle bg3bench packed, unchanged: run `bg3bench submit <run_dir> --repack` to pack it again.",
     "D01": "This bundle is on the site already: check your submissions on the Account page.",
     "D02": "Nothing to do: a reviewer compares it with the similar submission.",
     "X01": "Start the run from the scenario's released save, then submit that run.",
