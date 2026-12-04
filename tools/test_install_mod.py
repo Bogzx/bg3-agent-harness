@@ -118,6 +118,9 @@ class Install(unittest.TestCase):
         self.assertFalse((self.larian / "Mods").exists())
         self.assertEqual([p.name for p in self.settings.parent.iterdir()], ["modsettings.lsx"])
         self.assertTrue(any("+" in line and UUID in line for line in self.out))
+        # QA Q1-10: the pak built for the dry run sat in a temp dir gone after it, and the line named that path
+        copy = next(line for line in self.out if line.startswith("would copy"))
+        self.assertEqual(copy.split(" -> ")[0], f"would copy the built {I.PAK_NAME}")
 
     def test_old_format_gets_a_modorder_entry_and_its_types(self) -> None:
         self.run_install(PATCH6)

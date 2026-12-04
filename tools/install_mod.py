@@ -170,7 +170,9 @@ def install(larian: Path, pak_file: Path | None, dry_run: bool, out=print, now=t
             )
         record = pak_record(pak_file)
         verb = "would copy" if dry_run else "copying"
-        out(f"{verb} {pak_file} -> {dest}" + (" (replacing the old one)" if dest.exists() else ""))
+        # QA Q1-10: a pak built here lives in a temp dir that is gone after the run; name it by what it is
+        src = f"the built {pak_file.name}" if pak_file.parent == Path(tmp) else str(pak_file)
+        out(f"{verb} {src} -> {dest}" + (" (replacing the old one)" if dest.exists() else ""))
         out(f"{'would write' if dry_run else 'writing'} {dest.name}.json: mod_sha1 {record['mod_sha1']}")
         if not dry_run:
             dest.parent.mkdir(parents=True, exist_ok=True)
