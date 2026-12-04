@@ -116,4 +116,7 @@ calls from a scripted game):
 bench-v0.11 is released: [releases/bench-v0.11.json](releases/bench-v0.11.json) pins the game build, the mod, the code,
 its 24 non-holdout scenarios and the start saves of the 22 that start from one. Its published runs played 7 of
 those scenarios, through pi, with Claude, GPT and DeepSeek models.
+bench-v0.12 ([releases/bench-v0.12.json](releases/bench-v0.12.json)) has bench-v0.11's scenarios, start saves and
+grading with a newer harness, and is the first suite that takes community runs: each run needs a ticket from the
+site ([docs/SUBMIT.md](docs/SUBMIT.md)). We have played no bench-v0.12 runs ourselves.
 The human baseline protocol is [docs/HUMAN-BASELINE.md](../../docs/HUMAN-BASELINE.md).

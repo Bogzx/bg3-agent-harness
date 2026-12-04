@@ -88,7 +88,9 @@ with time, attempts and cost reported next to it.
 
 - 30 scenarios in four families: 15 fights (five of them Tactician twins of a Balanced fight), 7 sandbox goals,
   5 choice scenes and 3 exploration legs. Six are held out. Each has a start, a goal (or, for the two gold
-  scenarios, a score), caps and a closed-book quiz for contamination checks. Start saves are not published yet.
+  scenarios, a score), caps and a closed-book quiz for contamination checks. bench-v0.12 is the first suite that
+  takes community runs ([packages/bench/docs/SUBMIT.md](packages/bench/docs/SUBMIT.md)); its start saves are on the
+  bench site's /submit page.
 - The ranked track runs every model through one frozen client, pi, with the rules text only. Claude Code, Codex and
   Gemini CLI are a separate "bring your own agent" condition.
 - Offline, a fake mod and a scripted model play scenarios end to end through the real bridge, and do-nothing and
