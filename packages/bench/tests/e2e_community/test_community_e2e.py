@@ -238,7 +238,8 @@ def test_a_declared_base_model_the_log_does_not_show_flags_m01(world, capsys, ba
     assert oks(v)["M01"] is ok
     assert ("model_mismatch" in v["flags"]) is not ok
     if not ok:
-        assert detail(v, "M01").endswith("Next: submit the run as it was logged, or correct --base-model.")
+        # QA Q2-12: the next step is the check's `next` line (codes.NEXT), not a second copy in the detail
+        assert "declared base model 'claude-opus-5-5'" in detail(v, "M01") and "Next:" not in detail(v, "M01")
 
 
 def test_a_model_identity_edited_after_packing_is_rejected_by_m02(world, capsys):
