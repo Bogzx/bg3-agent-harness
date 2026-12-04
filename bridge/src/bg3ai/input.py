@@ -29,6 +29,19 @@ DEFAULT_SOCKET = "bg3ai-input"
 BUTTONS = ("L", "R", "M", "X1", "X2")
 
 
+def unavailable(what: str = "") -> str:
+    """The error of a tool that needs an InputClient and has none. Windows session 0 (ssh, a service): the cause,
+    input_win.OFF_DESKTOP, since every command there is refused (the tools' InputClient opener swallows that refusal:
+    live QA Q1-27 read "input shim not available"). Otherwise the shim's absence; what: what the clicks were for."""
+    from . import hostos
+
+    if hostos.WINDOWS and hostos.off_desktop():
+        from .input_win import OFF_DESKTOP
+
+        return OFF_DESKTOP
+    return f"input shim not available{what}"
+
+
 class InputError(RuntimeError):
     """The shim rejected a command (bad key name, queue full, sync timeout, ...)."""
 

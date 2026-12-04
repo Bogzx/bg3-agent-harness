@@ -38,7 +38,7 @@ from typing import Any
 
 from . import clicker
 from .game import Game, GameError
-from .input import InputClient
+from .input import InputClient, unavailable
 
 # act's switch for routing an N-target use_ability here (off until the live acceptance item passes).
 HOTBAR_CAST_ENABLED = False
@@ -673,7 +673,7 @@ def hotbar_cast(game: Game, inp: InputClient | None, caster: str, spell: str, ta
         return res
 
     if inp is None:
-        return done(False, "slot", "no_input", "input shim not available for the clicks")
+        return done(False, "slot", "no_input", unavailable(" for the clicks"))
     if not targets:
         return done(False, "slot", "no_targets", "no targets")
     fail, st = arm(game, inp, caster, spell, res, select, should_stop)
