@@ -9,6 +9,7 @@ from typing import Any
 
 from .. import actq, economy, hotbar, hoverclick, macros, render, twostep
 from ..game import GameError, JobResult
+from ..input import unavailable
 from . import core, overview, plumbing, reporting, transition
 
 # ---------------------------------------------------------------------------
@@ -846,7 +847,7 @@ def click_on(target: str, button: str = "left") -> str:
         raise GameError(f"click_on is {SHARED_SCREEN}")
     inp = _inp()
     if inp is None:
-        raise GameError("input shim not available")
+        raise GameError(unavailable())
     u, btn = plumbing._world_uuid(target), "R" if button.lower().startswith("r") else "L"
     if up := _standing_up({u}):  # night2 review: e.g. a scroll read by interact, then its target clicked by hand
         raise GameError(f"{up} is still standing up from the revive: not clicked")
