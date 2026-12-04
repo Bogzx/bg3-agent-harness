@@ -88,8 +88,10 @@ withdrawn run can't be sent again.
 Keep the checkout you play from. A run's id is its series and a number (`<series>-r001`, `<series>-r002`, ...), and
 the next number comes from the runs already recorded in that checkout's `runtime/sessions/`. A new clone, or a
 checkout whose `runtime/` was deleted, starts again at r001, and the site rejects a run whose id your account already
-has there (D01), even when the run itself is new. So play your next runs from the install that holds the earlier
-ones. A run played there but never submitted still uses its number there, and only there.
+has there (D01), even when the run itself is new. To play the same cell again, copy the matrix file and give the copy
+a new short name you haven't played under (for example `community-v012-b`). Keep it short, because the name starts
+the run id and the video title. The new name gives the run an id the site hasn't seen. A run played in one checkout
+but never submitted still uses its number in that checkout only.
 
 ## What leaves your machine
 
