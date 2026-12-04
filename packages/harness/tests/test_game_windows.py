@@ -289,6 +289,31 @@ class MenuKey(Base):
         self.assertIn('Ext.Input.InjectKeyPress("SPACE")', sent[0])
         self.assertEqual(sent[0].count("return"), 1)
 
+    def test_a_refused_shim_is_logged_only_when_the_engine_key_fails_too(self) -> None:
+        # QA Q1-15 (2026-12-04): "shim key failed (no game window ...); using InjectKeyPress" twice per launch, read as
+        # an error, while the engine key worked
+        class NoShim:
+            def __init__(self, *a: Any, **k: Any) -> None:
+                raise OSError("no game window")
+
+        logged: list[str] = []
+        with mock.patch("bg3ai.input.InputClient", NoShim), mock.patch.object(G, "lua_eval", lambda *a, **k: "1"):
+            self.assertEqual(G.press_menu_key(logged.append), "InjectKeyPress SPACE")
+        self.assertEqual(logged, [])
+
+        def refused(*a: Any, **k: Any) -> str:
+            raise RuntimeError("debug port refused")
+
+        with (
+            mock.patch("bg3ai.input.InputClient", NoShim),
+            mock.patch.object(G, "lua_eval", refused),
+            self.assertRaises(RuntimeError),
+        ):
+            G.press_menu_key(logged.append)
+        self.assertEqual(len(logged), 1)
+        self.assertIn("no game window", logged[0])
+        self.assertIn("debug port refused", logged[0])
+
 
 if __name__ == "__main__":
     unittest.main()

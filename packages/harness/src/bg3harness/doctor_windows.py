@@ -9,6 +9,7 @@ and display checks when sys.platform is win32; on Linux it is not run, so the Li
   win-session   this shell is on the logged-in desktop (not session 0 / ssh): the game, the capture and SendInput
                 need that desktop; from ssh the launcher goes through a scheduled task
   win-capture   one screenshot of the running game window (bg3ai.screen_win): backend, size, time, not black
+  win-checkout  the checkout's mod/ files have LF line ends, so the pak and the run's mod pin match Linux's
 ffmpeg (the recording's encoder and ddagrab) is the doctor's own ffmpeg check on both OSes, not repeated here.
 """
 
@@ -16,7 +17,7 @@ from __future__ import annotations
 
 import time
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from bg3ai import hostos
@@ -97,7 +98,12 @@ def check_bg3se(ctx: Ctx) -> list[Check]:
     fix = ("put bg3se's DWrite.dll (BG3SE-Updater zip) in bin\\, pin it in ScriptExtenderUpdaterConfig.json "
            "(TargetResourceDigest or TargetVersion, DisableUpdates true) and set EnableLuaDebugger true, "
            "SendCrashReports false in ScriptExtenderSettings.json (docs/WINDOWS.md section 2)")  # fmt: skip
-    return _from_checks("win-bg3se", c, f"bg3se updater, pin and Lua debugger on {port} in {bin_dir}", fix)
+    rows = _from_checks("win-bg3se", c, f"bg3se updater, pin and Lua debugger on {port} in {bin_dir}", fix)
+    # QA Q1-07: a lone DisableUpdates WARN (expected on a fresh box: section 2 adds it after bg3se's first download)
+    # got the whole setup as its fix
+    only = (f'add "DisableUpdates": true to {bin_dir / "ScriptExtenderUpdaterConfig.json"} once bg3se has '
+            "downloaded at a first start (docs/WINDOWS.md section 2)")  # fmt: skip
+    return [replace(r, fix=only) if "DisableUpdates is not true" in r.detail else r for r in rows]
 
 
 def check_mod(ctx: Ctx) -> list[Check]:
@@ -139,6 +145,21 @@ def check_capture(probe: WinProbe) -> Check:
     return Check("win-capture", PASS, detail)
 
 
+def check_checkout(ctx: Ctx) -> Check:
+    """QA Q1-09 (2026-12-04): a clone made before the repo had .gitattributes keeps CRLF files after a checkout or a
+    pull (1479 there, mod/ included), so the mod's digest differs from Linux's and nothing said so. Every file in
+    mod/ is LF text in the repo (git ls-files --eol: i/lf)."""
+    mod = ctx.repo / "mod"
+    files = (p for p in mod.rglob("*") if p.is_file())
+    crlf = sorted(p.relative_to(ctx.repo).as_posix() for p in files if b"\r\n" in p.read_bytes())
+    if not crlf:
+        return Check("win-checkout", PASS, f"{mod}: LF line ends (the same mod digest as on Linux)")
+    fix = ("clone the repo again (git ls-files --eol | Select-String w/crlf lists the files), then rebuild the pak "
+           "with tools/install_mod.py")  # fmt: skip
+    detail = f"{len(crlf)} file(s) in mod/ have CRLF line ends (e.g. {crlf[0]}): the mod digest differs from Linux's"
+    return Check("win-checkout", WARN, detail, fix)
+
+
 def windows_checks(ctx: Ctx, probe: WinProbe | None = None) -> list[Check]:
     probe = probe or WinProbe()
     out: list[Check] = []
@@ -148,6 +169,7 @@ def windows_checks(ctx: Ctx, probe: WinProbe | None = None) -> list[Check]:
         ("win-mod", lambda: check_mod(ctx)),
         ("win-session", lambda: check_session(ctx, probe)),
         ("win-capture", lambda: check_capture(probe)),
+        ("win-checkout", lambda: check_checkout(ctx)),
     ]
     for name, step in steps:
         try:

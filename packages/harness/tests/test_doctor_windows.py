@@ -76,7 +76,8 @@ class Win(unittest.TestCase):
     def test_a_ready_windows_box(self) -> None:
         got = self.checks()
         self.assertEqual({n: [c.status for c in cs] for n, cs in got.items()},
-                         {n: [PASS] for n in ("win-game", "win-bg3se", "win-mod", "win-session", "win-capture")},
+                         {n: [PASS] for n in ("win-game", "win-bg3se", "win-mod", "win-session", "win-capture",
+                                              "win-checkout")},
                          got)  # fmt: skip
         self.assertIn("dxgi 2560x1440", got["win-capture"][0].detail)
 
@@ -95,6 +96,23 @@ class Win(unittest.TestCase):
         got = self.checks()["win-bg3se"]
         self.assertEqual(sorted(c.status for c in got), [FAIL, FAIL, WARN])
         self.assertTrue(all(c.fix for c in got))
+
+    def test_a_lone_disable_updates_warn_names_only_that_fix(self) -> None:
+        # QA Q1-07 (2026-12-04): only DisableUpdates was missing, and the fix repeated the whole bg3se setup
+        (self.bin / "ScriptExtenderUpdaterConfig.json").write_text(json.dumps({"TargetResourceDigest": "10ef"}))
+        (got,) = self.checks()["win-bg3se"]
+        self.assertEqual(got.status, WARN)
+        self.assertIn('"DisableUpdates": true', got.fix)
+        self.assertNotIn("DWrite.dll", got.fix)
+        self.assertNotIn("EnableLuaDebugger", got.fix)
+
+    def test_a_crlf_checkout_warns(self) -> None:
+        # QA Q1-09 (2026-12-04): a pre-.gitattributes clone kept mod/Mods/BG3AI/meta.lsx CRLF after a checkout
+        (self.repo / "mod/Mods/BG3AI/meta.lsx").write_bytes(b"<save>\r\n</save>\r\n")
+        (got,) = self.checks()["win-checkout"]
+        self.assertEqual(got.status, WARN)
+        self.assertIn("mod/Mods/BG3AI/meta.lsx", got.detail)
+        self.assertIn("clone", got.fix)
 
     def test_mod_missing(self) -> None:
         (self.profile / "Mods" / "BG3AI.pak").unlink()
@@ -136,7 +154,8 @@ class Win(unittest.TestCase):
         # doctor.check_ffmpeg already probes the recording's encoder (NVENC, AMF or libx264) and ddagrab on Windows;
         # a second encoder check here warned about h264_amf on NVIDIA machines that never use it (ctx's run raises)
         got = self.checks()
-        self.assertEqual(sorted(got), ["win-bg3se", "win-capture", "win-game", "win-mod", "win-session"])
+        names = ["win-bg3se", "win-capture", "win-checkout", "win-game", "win-mod", "win-session"]
+        self.assertEqual(sorted(got), names)
         self.assertTrue(all(c.status == PASS for cs in got.values() for c in cs), got)
 
     def test_fix_texts_point_at_shipped_docs(self) -> None:

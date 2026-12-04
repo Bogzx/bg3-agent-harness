@@ -417,6 +417,21 @@ class TestMemory(Fixture):
         self.have.discard("nvidia-smi")
         self.assertEqual(self.statuses(P.check_vram(self.ctx())), [P.WARN])
 
+    def test_windows_texts_name_no_linux_only_path_or_tool(self):
+        # QA Q1-06 (2026-12-04, Windows): the updates WARN named ~/.config/bg3ai/require-steam-offline and the vram
+        # WARN said "only NVIDIA was tested" on an AMD box, so a player couldn't tell which WARNs mattered
+        ctx = self.ctx()
+        ctx.platform = "win32"
+        ((s, _, d),) = P.check_updates(ctx)
+        self.assertEqual(s, P.WARN)
+        self.assertNotIn("~/", d)
+        self.assertIn(str(steam_paths.offline_marker(self.home)), d)
+        self.have.discard("nvidia-smi")
+        ((s, _, d),) = P.check_vram(ctx)
+        self.assertEqual(s, P.WARN)
+        self.assertNotIn("only NVIDIA was tested", d)
+        self.assertIn("not checked", d)
+
     def test_vram_unreadable_memory_warns(self):
         self.cmds["nvidia-smi"] = (0, "Some GPU, [N/A], [N/A]")
         ((s, _, d),) = P.check_vram(self.ctx())
