@@ -1,0 +1,161 @@
+{
+ "schema": 1,
+ "kind": "bg3bench.arena_release",
+ "community": true,
+ "release": "community-arena-v1",
+ "about": "The community arena: matches played and submitted by other people, both sides on the submitter's own keys, rated among themselves and never mixed into our arena results. A match plays the arena below on the seed its match-1 ticket draws (seeds.base + k, k < seeds.count; only the seed differs from the arena file), with the pins below exactly (bench-v0.12's), a player of `players` on each side (profile digest and each side's served prompt and tools), at most max_cost_per_match USD for both sides together (play.py arena --max-cost: a match over it ends invalid, over_budget); expected_cost_per_side is the split the cap was sized for, not enforced. save_zip is the arena's start save as `bg3bench saves install` takes it. bench_commit: the commit whose bg3bench validates these bundles, set when the release is tagged.",
+ "arena": "builds-l5-4v4-v1",
+ "versions": {
+  "harness": "0.19.0",
+  "bench": "0.12.0"
+ },
+ "pins": {
+  "game_build": "25605617",
+  "bg3le_sha256": "d21546c06f5f307e6c8bd1f68ca3bf70bf95fb23ca54b809405ce4e8d1c16de9",
+  "mod_sha1": "2c638770316b4d4e2d4bf723a47de9564f589750",
+  "code_sha1": "d61932f9dc18c4a2435b78927f98a6460dcca1b0"
+ },
+ "platform_pins": {
+  "windows": {
+   "game_build": "25605617",
+   "extender_digest": "10efd553682357315c002b1f6bdeba7ec97dad1d0bdde8136aefd5b60f66df2d",
+   "mod_sha1": "2c638770316b4d4e2d4bf723a47de9564f589750",
+   "code_sha1": "d61932f9dc18c4a2435b78927f98a6460dcca1b0",
+   "parity": "unchecked"
+  }
+ },
+ "bench_commit": null,
+ "tickets": true,
+ "arenas": {
+  "builds-l5-4v4-v1": {
+   "sha256": "ba6aa05f9439d973123c383e5678990990891a12281d1f8eed3ca6baf4ebffa2",
+   "save": "Tav-34221263934__SCN-crash_site_grove",
+   "save_sha1": "d7b0749e1dc6febb477f302d2a30b25770329213"
+  }
+ },
+ "seeds": {
+  "base": 2026,
+  "count": 100
+ },
+ "max_cost_per_match": 0.6,
+ "expected_cost_per_side": {
+  "pi/deepseek-flash": 0.1,
+  "pi/deepseek-v4-pro": 0.5
+ },
+ "save_zip": {
+  "name": "Tav-34221263934__SCN-crash_site_grove",
+  "zip": "Tav-34221263934__SCN-crash_site_grove.zip",
+  "key": "saves/community-arena-v1/Tav-34221263934__SCN-crash_site_grove.zip",
+  "bytes": 14812148,
+  "sha256": "18c73bd6fa974a6ee3214ea90542232f479b946c681a37e52538056d490638b5",
+  "save_sha1": "d7b0749e1dc6febb477f302d2a30b25770329213"
+ },
+ "players": {
+  "pi/claude-haiku-5-5": {
+   "profile": "profiles/claude-haiku-5-5.toml",
+   "digest": "2e3d5b49c2b206e0b4136d0797df43524c5f7e9dbc503af95233195804bc8ade",
+   "verified": true,
+   "sides": {
+    "A": {
+     "prompt_sha256": "a22a0f58e23d866aafcd77b9e1a3ca7d1b8e75dc4015f5eaa74b0e91204868bb",
+     "tools": {
+      "allowlist_sha256": "79d8ceb2c03dbc92659fd8e8514e9baf78ffe182be5b9839cad6d31db2071614",
+      "count": 40
+     }
+    },
+    "B": {
+     "prompt_sha256": "a22a0f58e23d866aafcd77b9e1a3ca7d1b8e75dc4015f5eaa74b0e91204868bb",
+     "tools": {
+      "allowlist_sha256": "79d8ceb2c03dbc92659fd8e8514e9baf78ffe182be5b9839cad6d31db2071614",
+      "count": 40
+     }
+    }
+   }
+  },
+  "pi/claude-opus-5-5": {
+   "profile": "profiles/claude-opus-5-5.toml",
+   "digest": "b3c3f06c53750c80e1b628f557fcad2685d587b998e538e682af256f40c070a3",
+   "verified": true,
+   "sides": {
+    "A": {
+     "prompt_sha256": "a22a0f58e23d866aafcd77b9e1a3ca7d1b8e75dc4015f5eaa74b0e91204868bb",
+     "tools": {
+      "allowlist_sha256": "79d8ceb2c03dbc92659fd8e8514e9baf78ffe182be5b9839cad6d31db2071614",
+      "count": 40
+     }
+    },
+    "B": {
+     "prompt_sha256": "a22a0f58e23d866aafcd77b9e1a3ca7d1b8e75dc4015f5eaa74b0e91204868bb",
+     "tools": {
+      "allowlist_sha256": "79d8ceb2c03dbc92659fd8e8514e9baf78ffe182be5b9839cad6d31db2071614",
+      "count": 40
+     }
+    }
+   }
+  },
+  "pi/claude-sonnet-5-5": {
+   "profile": "profiles/claude-sonnet-5-5.toml",
+   "digest": "a732d2be28aef44ffbd61fd5b6bf724498e57af0428156a5a4e6a417b724c863",
+   "verified": true,
+   "sides": {
+    "A": {
+     "prompt_sha256": "a22a0f58e23d866aafcd77b9e1a3ca7d1b8e75dc4015f5eaa74b0e91204868bb",
+     "tools": {
+      "allowlist_sha256": "79d8ceb2c03dbc92659fd8e8514e9baf78ffe182be5b9839cad6d31db2071614",
+      "count": 40
+     }
+    },
+    "B": {
+     "prompt_sha256": "a22a0f58e23d866aafcd77b9e1a3ca7d1b8e75dc4015f5eaa74b0e91204868bb",
+     "tools": {
+      "allowlist_sha256": "79d8ceb2c03dbc92659fd8e8514e9baf78ffe182be5b9839cad6d31db2071614",
+      "count": 40
+     }
+    }
+   }
+  },
+  "pi/deepseek-flash": {
+   "profile": "profiles/deepseek-flash.toml",
+   "digest": "8b19320075f3caad8fb0df023ba99f8ea45ca9ad81ae882b5392c8dd9ac12a02",
+   "verified": true,
+   "sides": {
+    "A": {
+     "prompt_sha256": "a22a0f58e23d866aafcd77b9e1a3ca7d1b8e75dc4015f5eaa74b0e91204868bb",
+     "tools": {
+      "allowlist_sha256": "79d8ceb2c03dbc92659fd8e8514e9baf78ffe182be5b9839cad6d31db2071614",
+      "count": 40
+     }
+    },
+    "B": {
+     "prompt_sha256": "a22a0f58e23d866aafcd77b9e1a3ca7d1b8e75dc4015f5eaa74b0e91204868bb",
+     "tools": {
+      "allowlist_sha256": "79d8ceb2c03dbc92659fd8e8514e9baf78ffe182be5b9839cad6d31db2071614",
+      "count": 40
+     }
+    }
+   }
+  },
+  "pi/deepseek-v4-pro": {
+   "profile": "profiles/deepseek-v4-pro.toml",
+   "digest": "6d3a9668f8cd2297e5171e96a371e755bf207f964fb4949d8608e53c72a0720b",
+   "verified": false,
+   "sides": {
+    "A": {
+     "prompt_sha256": "a22a0f58e23d866aafcd77b9e1a3ca7d1b8e75dc4015f5eaa74b0e91204868bb",
+     "tools": {
+      "allowlist_sha256": "79d8ceb2c03dbc92659fd8e8514e9baf78ffe182be5b9839cad6d31db2071614",
+      "count": 40
+     }
+    },
+    "B": {
+     "prompt_sha256": "a22a0f58e23d866aafcd77b9e1a3ca7d1b8e75dc4015f5eaa74b0e91204868bb",
+     "tools": {
+      "allowlist_sha256": "79d8ceb2c03dbc92659fd8e8514e9baf78ffe182be5b9839cad6d31db2071614",
+      "count": 40
+     }
+    }
+   },
+   "note": "Allowed in this arena without being a verified bench profile (its status is offline: never played live in a bench run). Tested in the community arena: not yet (filled after the first test pairing)."
+  }
+ }
+}

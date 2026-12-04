@@ -1,0 +1,313 @@
+# pyright: basic
+"""Validate a community arena match bundle (bg3bench.arena_bundle.v1, arena_pack) against its release.
+
+The job's checks are R01-R49 (the site's own are R50-R53: the ticket's owner and fields, a second live submission of a
+ticket, plumbing, the video's oEmbed). Every check here rejects when it fails, except R12, a flag. A check that can't
+run where it runs (no server ticket on the panel, no video duration) reports ok null.
+
+    R01 files       exactly the files bundle.json lists (flat, only the arena bundle's names), hashes, size caps
+    R02 envelope    bundle.json canonical, its schema (schema/arena-bundle.v1.schema.json)
+    R03 scrub       no secret, path or e-mail left in any file (scrub.file_hits; the panel adds the .env values)
+    R04 release     the release, the arena (by sha256) and a seed of the release; arena.json's arena and seed agree
+    R05 pins        arena.json's pins are the release's exactly (platform_checks.p02_pins; Windows: platform_pins)
+    R06 players     the players are the release's, by profile digest, each side served the release's prompt and tools;
+                    a scripted side only in a plumbing bundle
+    R07 grade       bg3bench.arena.grade of the packed facts and rolls on the release's arena with the bundle's seed
+                    equals grade.json, and its sides are the bundle's players
+    R08 valid       the match is valid by that grade (an invalid match is submitted, its pairing doesn't count)
+    R09 ticket      the ticket's lines and root recompute from the packed streams (facts, rolls, A/B events)
+    R10 beats       (job) every beat the server stored recomputes from the packed streams under the server's nonce, line
+                    counts never fall, an end is stored and its root is the bundle's; the server's ticket names the
+                    bundle's pairing, match, seed and players when it carries them
+    R11 video       (submission) bundle.json's video, render.json made for this run_hash with events in the logs; the
+                    job's --video-duration-s within 5 s of the render's span
+    R12 plumbing    flag: a plumbing bundle (a scripted side's test), never counted
+
+    python -m bg3bench.submission.validate BUNDLE_DIR --release RELEASE --where job --ticket TICKET.json
+        [--video-duration-s S]    # dispatches here on bundle.json kind "arena"
+"""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+import jsonschema
+
+from bg3bench import __version__
+from bg3bench.community_arena import SIDES, CommunityRelease
+from bg3bench.submission import arena_pack, bundle, pack, scrub, ticket_hash
+
+Json = dict[str, Any]
+Outcome = tuple[bool | None, str]
+
+SCHEMA_PATH = bundle.SCHEMA_PATH.parent / "arena-bundle.v1.schema.json"
+VIDEO_SLACK_S = 5.0
+FLAGS = {"R12": "plumbing"}
+SUMMARY = {
+    "R01": "the files are exactly bundle.json's, flat, hashes and sizes match, within the caps",
+    "R02": "bundle.json is canonical and an arena bundle",
+    "R03": "no secret, path or e-mail in any file",
+    "R04": "the release's arena and a seed of the release",
+    "R05": "the release's pins exactly",
+    "R06": "the release's players, profiles, prompts and tools",
+    "R07": "the grade recomputes from the facts and rolls",
+    "R08": "the match is valid",
+    "R09": "the ticket's lines and root recompute from the streams",
+    "R10": "the server's beats recompute from the streams",
+    "R11": "the evidence video and its render",
+    "R12": "a plumbing test (flag)",
+}
+
+
+@dataclass
+class Verdict:
+    """The verdict in the run validator's JSON shape (validate.Verdict.as_json)."""
+
+    bundle_sha256: str | None
+    checks: list[tuple[str, bool | None, str]] = field(default_factory=list)
+
+    @property
+    def accepted(self) -> bool:
+        return not any(ok is False and code not in FLAGS for code, ok, _ in self.checks)
+
+    def as_json(self) -> Json:
+        return {
+            "validator_version": __version__,
+            "kind": arena_pack.KIND,
+            "bundle_sha256": self.bundle_sha256,
+            "accepted": self.accepted,
+            "flags": sorted(FLAGS[c] for c, ok, _ in self.checks if ok is False and c in FLAGS),
+            "checks": [
+                {"code": c, "ok": ok, "severity": "flag" if c in FLAGS else "reject", "detail": d}
+                for c, ok, d in self.checks
+            ],
+        }
+
+
+def _jsonl(data: bytes) -> list[Json]:
+    return [json.loads(ln) for ln in data.decode().splitlines() if ln.strip()]
+
+
+def r01_files(d: Path, raw: dict[str, bytes], env: Json) -> Outcome:
+    if dirs := sorted(p.name for p in d.iterdir() if not p.is_file() or p.is_symlink()):
+        return False, f"not plain files: {', '.join(dirs[:3])}"
+    if bad := sorted(set(raw) - arena_pack.ALLOWED):
+        return False, f"not an arena bundle's file: {', '.join(bad[:5])}"
+    listed = {f["name"]: f for f in env.get("files") or []}
+    if set(listed) != set(raw) - {bundle.ENVELOPE}:
+        return False, "the files differ from bundle.json's list"
+    for n, f in listed.items():
+        if f.get("bytes") != len(raw[n]) or f.get("sha256") != bundle.sha256_bytes(raw[n]):
+            return False, f"{n}: size or sha256 differs from bundle.json"
+    if missing := [n for n in arena_pack.REQUIRED + (arena_pack.GRADE,) if n not in raw]:
+        return False, f"missing {', '.join(missing)}"
+    if problems := pack.size_problems(raw):
+        return False, "; ".join(problems)
+    return True, ""
+
+
+def r02_envelope(raw: dict[str, bytes], env: Json) -> Outcome:
+    if not bundle.is_canonical(raw[bundle.ENVELOPE]):
+        return False, "bundle.json isn't in canonical form"
+    schema = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
+    if errs := [e.message for e in jsonschema.Draft202012Validator(schema).iter_errors(env)]:
+        return False, f"bundle.json: {errs[0]}"[:300]
+    if env["run_hash"] != arena_pack.run_hash(raw):
+        return False, "run_hash doesn't recompute from the record files"
+    return True, ""
+
+
+def r03_scrub(raw: dict[str, bytes], literals: Sequence[str]) -> Outcome:
+    hits = [f"{n}: {h}" for n, d in sorted(raw.items()) for h in scrub.file_hits(n, d, literals)]
+    return (False, f"{len(hits)} unscrubbed values, first in {hits[0].split(':')[0]}") if hits else (True, "")
+
+
+def r04_release(env: Json, doc: Json, rel: CommunityRelease) -> Outcome:
+    if env["release"] != rel.name or env["arena"] != rel.arena_name:
+        return False, f"{env['release']}/{env['arena']} is not {rel.name}/{rel.arena_name}"
+    if env["arena_sha256"] != rel.arena_entry["sha256"]:
+        return False, "arena_sha256 is not the release's"
+    if env["seed"] not in rel.seeds():
+        return False, f"seed {env['seed']} is not one of the release's"
+    if doc.get("arena") != env["arena"] or doc.get("seed") != env["seed"]:
+        return False, "arena.json's arena or seed differs from bundle.json's"
+    return True, ""
+
+
+def r05_pins(env: Json, doc: Json, rel: CommunityRelease) -> Outcome:
+    if why := arena_pack.pins_problem(doc, rel):
+        return False, why
+    pins = doc.get("pins") or {}
+    got = {"code_sha1": (pins.get("repo") or {}).get("code_sha1"), "mod_sha1": (pins.get("mod") or {}).get("sha1")}
+    if any(env["versions"].get(k) != v for k, v in got.items()):
+        return False, "bundle.json's versions differ from arena.json's pins"
+    return True, ""
+
+
+def r06_players(env: Json, doc: Json, rel: CommunityRelease) -> Outcome:
+    played = {s: ((doc.get("sides") or {}).get(s) or {}).get("player") for s in SIDES}
+    if played != env["players"]:
+        return False, "arena.json's players differ from bundle.json's"
+    if probs := arena_pack.side_problems(doc, rel, bool(env["plumbing"])):
+        return False, "; ".join(probs)
+    return True, ""
+
+
+def regrade(raw: dict[str, bytes], env: Json, rel: CommunityRelease) -> Json:
+    return arena_pack.grade(raw, rel, env["seed"]) | {"pairing": env["pairing"], "match": env["match"]}
+
+
+def r07_grade(raw: dict[str, bytes], env: Json, rel: CommunityRelease) -> Outcome:
+    g = regrade(raw, env, rel)
+    if json.loads(raw[arena_pack.GRADE]) != json.loads(json.dumps(g)):
+        return False, "grade.json differs from the grade of the packed facts"
+    if g["sides"] != env["players"]:
+        return False, f"the facts' sides {g['sides']} are not bundle.json's players"
+    return True, ""
+
+
+def r08_valid(raw: dict[str, bytes], env: Json, rel: CommunityRelease) -> Outcome:
+    g = regrade(raw, env, rel)
+    return (True, "") if g["valid"] else (False, f"the match is invalid: {g['invalid_reason']}")
+
+
+def r09_ticket(raw: dict[str, bytes], env: Json) -> Outcome:
+    t = env["ticket"]
+    streams = {n: d for n, d in raw.items() if ticket_hash.is_arena_stream(n)}
+    if torn := sorted(n for n, d in streams.items() if d and not d.endswith(b"\n")):
+        return False, f"bytes after the last complete line of {', '.join(torn)}"
+    want = ticket_hash.counts(raw, ticket_hash.is_arena_stream)
+    if t["lines"] != want:
+        return False, "the ticket's line counts differ from the files"
+    if ticket_hash.root_at(t["nonce"], raw, want) != t["root"] or env["ticket_hash"] != t["root"]:
+        return False, "the root doesn't recompute from the files"
+    if env["ticket_id"] != t["id"] or env["video_code"] != ticket_hash.ticket_video_code(t["nonce"]):
+        return False, "ticket_id or video_code isn't the ticket's"
+    return True, ""
+
+
+def r10_beats(raw: dict[str, bytes], env: Json, server: Json | None) -> Outcome:
+    """The server's stored beats ({"nonce", "beats": [{s, l, r, a, e?}], ...}, run tickets' shape) against the files."""
+    if server is None:
+        return False, "the site holds no such ticket"
+    if server.get("nonce") != env["ticket"]["nonce"]:
+        return False, "the nonce isn't the server's"
+    for key, want in (("pairing", env["pairing"]), ("match", env["match"]), ("seed", env["seed"])):
+        if key in server and server[key] != want:
+            return False, f"the server's ticket names another {key}"
+    if ("side_a" in server or "side_b" in server) and (server.get("side_a"), server.get("side_b")) != (
+        env["players"]["A"],
+        env["players"]["B"],
+    ):
+        return False, "the server's ticket names other players"
+    beats = server.get("beats") or []
+    if not beats:
+        return False, "the server holds no beats for this ticket"
+    wanted: dict[str, set[int]] = {}
+    for beat in beats:
+        for name, n in beat["l"].items():
+            wanted.setdefault(name, set()).add(n)
+    if bad := sorted(n for n in wanted if not ticket_hash.is_arena_stream(n)):
+        return False, f"a beat names a file that isn't an arena stream: {bad[0]}"
+    try:
+        hashes = {n: ticket_hash.digests_at(server["nonce"], n, raw.get(n, b""), c) for n, c in wanted.items()}
+    except ValueError as e:
+        return False, str(e)
+    last: dict[str, int] = {}
+    for beat in beats:
+        if fell := sorted(n for n, c in last.items() if beat["l"].get(n, 0) < c):
+            return False, f"beat {beat.get('s')}: the line count fell in {', '.join(fell)}"
+        last = beat["l"]
+        if ticket_hash.root((n, c, hashes[n][c]) for n, c in beat["l"].items()) != beat["r"]:
+            return False, f"beat {beat.get('s')}: the root doesn't recompute (a committed line differs)"
+        if beat.get("e") and beat["r"] != env["ticket"]["root"]:
+            return False, "the end's root isn't the bundle's"
+    if not any(beat.get("e") for beat in beats):
+        return False, "the server holds no end for this ticket"
+    return True, ""
+
+
+def r11_video(raw: dict[str, bytes], env: Json, duration_s: float | None) -> Outcome:
+    video = env.get("video") or {}
+    if not video.get("youtube_id"):
+        return False, "no video"
+    if arena_pack.RENDER not in raw:
+        return False, "render.json missing"
+    r = json.loads(raw[arena_pack.RENDER])
+    if r.get("run_hash") != env["run_hash"]:
+        return False, "render.json was made for another run (run_hash)"
+    known = {(n, e.get("seq")) for n in ("A.events.jsonl", "B.events.jsonl") if n in raw for e in _jsonl(raw[n])}
+    if unknown := [e for e in r.get("events") or [] if (e.get("file"), e.get("seq")) not in known]:
+        return False, f"{len(unknown)} render events not in the events logs"
+    span = float(r["video_end"]) - float(r["video_start"])
+    if duration_s is not None and abs(duration_s - span) > VIDEO_SLACK_S:
+        return False, f"video {duration_s:.0f} s, render span {span:.0f} s"
+    return True, "" if duration_s is not None else "duration not checked here"
+
+
+def _guarded(check: Callable[..., Outcome], *args: Any) -> Outcome:
+    try:
+        return check(*args)
+    except Exception as e:  # noqa: BLE001 - a malformed bundle fails the check that read it
+        return False, f"unreadable: {type(e).__name__}: {e}"[:300]
+
+
+def validate(
+    bundle_dir: str | Path,
+    rel: CommunityRelease,
+    *,
+    where: str = "panel",
+    submission: bool = True,
+    literals: Sequence[str] = (),
+    ticket: Json | None = None,
+    duration_s: float | None = None,
+) -> Verdict:
+    """Check the arena bundle in bundle_dir against `rel`. `where` "job" runs R10 against `ticket` (the server's);
+    `submission` False (before the render) leaves R11 out."""
+    d = Path(bundle_dir)
+    raw = {p.name: p.read_bytes() for p in sorted(d.iterdir()) if p.is_file() and not p.is_symlink()}
+    v = Verdict(bundle.sha256_bytes(raw[bundle.ENVELOPE]) if bundle.ENVELOPE in raw else None)
+    try:
+        env = json.loads(raw[bundle.ENVELOPE])
+        assert isinstance(env, dict)
+    except (KeyError, ValueError, AssertionError, UnicodeDecodeError):
+        v.checks.append(("R01", False, "no readable bundle.json"))
+        return v
+
+    def add(code: str, out: Outcome) -> None:
+        v.checks.append((code, out[0], out[1]))
+
+    add("R01", _guarded(r01_files, d, raw, env))
+    add("R02", _guarded(r02_envelope, raw, env))
+    if not v.accepted:  # the rest reads files and fields these vouch for
+        return v
+    doc = json.loads(raw[arena_pack.ARENA])
+    add("R03", _guarded(r03_scrub, raw, literals))
+    add("R04", _guarded(r04_release, env, doc, rel))
+    add("R05", _guarded(r05_pins, env, doc, rel))
+    add("R06", _guarded(r06_players, env, doc, rel))
+    add("R07", _guarded(r07_grade, raw, env, rel))
+    add("R08", _guarded(r08_valid, raw, env, rel))
+    add("R09", _guarded(r09_ticket, raw, env))
+    add("R10", _guarded(r10_beats, raw, env, ticket) if where == "job" else (None, "no server data"))
+    add("R11", _guarded(r11_video, raw, env, duration_s) if submission else (None, "not rendered"))
+    add("R12", (False, "plumbing test") if env.get("plumbing") else (True, ""))
+    return v
+
+
+def main_for(a: Any, ticket: Json | None) -> int:
+    """validate.main's arena branch: the parsed arguments (bundle_dir, release, where, draft, video_duration_s)."""
+    from bg3bench import community_arena
+
+    try:
+        rel = community_arena.load(a.release)
+    except community_arena.ArenaReleaseError as e:
+        print(f"no usable arena release file: {e}", file=__import__("sys").stderr)
+        return 2
+    v = validate(a.bundle_dir, rel, where=a.where, submission=not a.draft, ticket=ticket, duration_s=a.video_duration_s)
+    print(json.dumps(v.as_json(), indent=1))
+    return 0 if v.accepted else 1
