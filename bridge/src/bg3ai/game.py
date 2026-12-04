@@ -368,15 +368,20 @@ class Game:
         """One eval with the LuaDebug client's own errors (LuaDebugError, TimeoutError, ConnectionError) and none of
         eval()'s event sync, UI hold or error mapping: the harness's lua_eval on bg3se, on this process's one
         connection (shared()). A connect that gets no handshake (another process has bg3se's one slot) is tried
-        again until `timeout` has passed; a refused one raises NotReady at once."""
+        again until `timeout` has passed; a refused one fails at once. A failed connect raises its OSError
+        (ConnectionRefusedError, TimeoutError), as a connection of its own did: callers catch OSError (game_side's
+        menu load falls back to --load on it)."""
         end = self.now() + timeout
         while True:
             try:
                 client = self._acquire()
                 break
             except NotReady as e:
-                if not isinstance(e.__cause__, TimeoutError) or self.now() >= end:
-                    raise
+                if isinstance(e.__cause__, TimeoutError) and self.now() < end:
+                    continue
+                if isinstance(e.__cause__, OSError):
+                    raise e.__cause__ from None
+                raise
         ok = False
         try:
             out = client.evaluate(code, context=context, timeout=max(end - self.now(), 1.0))
