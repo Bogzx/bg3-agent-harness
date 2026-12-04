@@ -20,6 +20,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from bg3ai import hostos
+
 from bg3harness import profiles
 from bg3harness.profiles import Profile
 
@@ -276,3 +278,29 @@ def tool_count_problem(got: int | None, expected: int | None, env: Mapping[str, 
         return None
     sel = ", ".join(f"{k}={env[k]}" for k in ("BG3AI_TOOLS", "BG3AI_TOOLS_OFF") if env.get(k)) or "all tools"
     return f"the bg3 MCP server gave {got} tools, expected {expected} ({sel})"
+
+
+def login_problem(client: str, env: Mapping[str, str], run: Callable[..., Any] = subprocess.run) -> str | None:
+    """Why the run's client can't start for lack of a login, None when it can or isn't checked. Claude Code: its own
+    `claude auth status --json` (no model call, about a second) with the run's env, so the profile's
+    CLAUDE_CONFIG_DIR and API key count (an API key is logged in). Other clients: None. QA Q1-20: a bench run on a
+    logged-out account launched and loaded the game before the agent exited 'Not logged in'."""
+    if client != "claude":
+        return None
+    cmd = hostos.resolve_command(["claude", "auth", "status", "--json"], env)
+    try:
+        p = run(cmd, env=dict(env), capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return f"`claude auth status` didn't run: {e}"
+    try:
+        status = json.loads(p.stdout)
+    except ValueError:
+        status = None
+    logged = status.get("loggedIn") if isinstance(status, dict) else None
+    if logged is True:
+        return None
+    where = env.get("CLAUDE_CONFIG_DIR") or "its default config dir"
+    if logged is False:
+        return f"Claude Code is not logged in ({where}): run `claude auth login` with that CLAUDE_CONFIG_DIR"
+    said = " ".join((p.stderr or p.stdout or "").split())[-300:]
+    return f"`claude auth status` gave no login status (exit {p.returncode}): {said}"
