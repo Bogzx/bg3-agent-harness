@@ -11,6 +11,7 @@ from typing import Any
 
 from .. import companions, economy, hotbar, leveling, render, spellprep
 from ..game import GameError
+from ..input import unavailable
 from . import combat, core, inventory, overview, plumbing, reporting, travel, world_tools
 
 
@@ -191,9 +192,15 @@ def _level_up_steps(uuid: str, args: dict, note: str) -> str:
         # choices: #1, #2, ..." twice, the same plan right after went through): once more with the page open.
         out = plumbing._act("level_up", "ui.level_up", args, context="client", wait_s=60, note=note)
     res = reporting._batch.get("result")
-    if out.startswith("level_up: FAILED") and isinstance(res, dict) and res.get("needs_clicks") and world_tools._inp() is not None:
+    needs = out.startswith("level_up: FAILED") and isinstance(res, dict) and res.get("needs_clicks")
+    inp = world_tools._inp() if needs else None
+    if needs and inp is None:  # QA Q1-27: the picks were skipped without a word (session 0 refuses every click)
+        why = (f"clicking the spell picks is {world_tools.SHARED_SCREEN}" if world_tools._shared_screen()
+               else unavailable(" for the spell picks"))  # fmt: skip
+        return out + "\n" + why
+    if needs and inp is not None:
         # Spell picks are mouse clicks (leveling.click_spells); then the same plan again finishes the page.
-        clicks = leveling.click_spells(lambda op, a: core.game.rpc(op, a, context="client"), world_tools._inp(), res["needs_clicks"])
+        clicks = leveling.click_spells(lambda op, a: core.game.rpc(op, a, context="client"), inp, res["needs_clicks"])
         note = (note + " " if note else "") + f"(clicked spells: {', '.join(clicks['picked']) or 'none'}" + (
             f"; failed: {clicks['failed']})" if clicks["failed"] else ")")
         # keep_page: the picks live on this page; S032 the rerun closed the (frozen, Started) page and lost them.
