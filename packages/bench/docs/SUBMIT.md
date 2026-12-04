@@ -27,8 +27,9 @@ You do four things by hand. The rest is automatic.
 
 1. Log in once. Run `bg3bench login --site https://<the site>`. It tells you to open the site's Account page,
    sign in with GitHub and create a token. Paste the token when it asks. You won't see it as you paste, and the
-   command never prints it. It goes into `~/.config/bg3bench/site-token` (only your user can read that file), next
-   to the site's URL. The panel's Settings use the same file.
+   command never prints it. The command checks the token with the site before it saves it: if the site doesn't accept
+   it, nothing is saved and the error says why and what to do. The token goes into `~/.config/bg3bench/site-token` (only
+   your user can read that file), next to the site's URL. The panel's Settings use the same file.
 2. Run the bench as usual: from the panel with Record ticked, or with
    `uv run python runner/play.py bench run --matrix packages/bench/matrices/<file>.toml`, which records unless
    `BG3AI_BENCH_RECORD=0` is set. Once you are logged in, a run of a suite that uses tickets gets one from the site
