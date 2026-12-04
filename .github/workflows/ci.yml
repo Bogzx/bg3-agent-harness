@@ -191,7 +191,17 @@ jobs:
           enable-cache: true
           cache-dependency-glob: uv.lock
       - run: uv sync --locked
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # the pinned pi, so runner/test_pi_start.py really starts it as a Windows run does (QA Q7-17: it couldn't);
+      # BG3AI_PI_INSTALLED makes that test fail instead of skip if the install is missing. --prefix: the conformance
+      # suite is the e2e job's (tools/pi/test_pi_install.py CiTest)
+      - name: npm ci tools/pi
+        run: npm ci --prefix tools/pi --ignore-scripts --no-audit --no-fund
       - name: The MCP server, the runner host, the bench and the app import
         run: uv run python -c "import bg3ai.server, bg3harness.runner.run_host, bg3bench.matrix, bg3play.server"
       - name: pytest (portable subset)
+        env:
+          BG3AI_PI_INSTALLED: "1"
         run: uv run pytest -m "not live and not e2e" tools/ci/test_portable_imports.py tools/ci/test_windows_lint.py bridge/tests packages/bench/tests packages/harness/prompts/tests runner packages/harness/tests/test_io_one_client.py
