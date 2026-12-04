@@ -368,7 +368,7 @@ def check_claude_probe(ctx: Ctx, timeout: float = PROBE_TIMEOUT_S) -> Check:
     try:
         proc = subprocess.Popen(
             client.command(req), cwd=play, env={**ctx.env, **client.env(req)}, stdin=subprocess.DEVNULL,
-            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, **hostos.group_popen_kwargs(),
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", **hostos.group_popen_kwargs(),
         )  # fmt: skip
     except OSError as e:
         return Check(PROBE, FAIL, f"can't start {binary}: {e}", PREFLIGHT_FIXES["claude"](ctx, ""))

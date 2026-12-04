@@ -413,7 +413,12 @@ def game_probe(
 
     def xwininfo(d: str) -> str:
         r = subprocess.run(
-            ["xwininfo", "-root", "-tree", "-display", d], capture_output=True, text=True, timeout=5, check=False
+            ["xwininfo", "-root", "-tree", "-display", d],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            timeout=5,
+            check=False,
         )
         return r.stdout
 

@@ -35,7 +35,9 @@ CODE_TREE = ("bridge/src", "runner", "packages/harness/src", "play", "tools/pi",
 
 def _git(cwd: Path, *args: str) -> str | None:
     try:
-        p = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, timeout=30, check=False)
+        p = subprocess.run(
+            ["git", *args], cwd=cwd, capture_output=True, text=True, encoding="utf-8", timeout=30, check=False
+        )
     except (OSError, subprocess.SubprocessError):
         return None
     return p.stdout if p.returncode == 0 else None

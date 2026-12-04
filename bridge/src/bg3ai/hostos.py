@@ -175,7 +175,9 @@ def signal_group(pgid: int, sig: int, run: Callable[..., Any] = subprocess.run) 
         except OSError as e:
             raise PermissionError(f"CTRL_BREAK to process group {pgid} failed: {e}") from e
         return
-    r = run(["taskkill", "/T", "/F", "/PID", str(pgid)], capture_output=True, text=True)
+    r = run(
+        ["taskkill", "/T", "/F", "/PID", str(pgid)], capture_output=True, text=True, encoding="utf-8", errors="replace"
+    )
     if r.returncode == TASKKILL_NOT_FOUND:
         raise ProcessLookupError(pgid)
     if r.returncode:
@@ -347,7 +349,7 @@ def windows_processes(
     names: tuple[str, ...] = GAME_EXES, run: Callable[..., Any] = subprocess.run
 ) -> list[tuple[int, int]]:
     """Windows: (pid, working set in MB) of every process whose image name is one of names (tasklist, any user)."""
-    r = run(["tasklist", "/FO", "CSV", "/NH"], capture_output=True, text=True, errors="replace")
+    r = run(["tasklist", "/FO", "CSV", "/NH"], capture_output=True, text=True, encoding="utf-8", errors="replace")
     want = {n.lower() for n in names}
     out = []
     for row in csv.reader(r.stdout.splitlines()):

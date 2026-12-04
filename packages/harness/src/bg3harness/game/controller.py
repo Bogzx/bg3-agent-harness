@@ -107,7 +107,7 @@ def steam_ready(steam_paths: SteamPaths) -> tuple[bool, str]:
     if hostos.WINDOWS:  # no pgrep there (live 2026-12-03: FileNotFoundError on every launch)
         running = bool(hostos.windows_processes(("steam.exe",)))
     else:
-        r = subprocess.run(["pgrep", "-x", "steam"], capture_output=True, text=True, check=False)
+        r = subprocess.run(["pgrep", "-x", "steam"], capture_output=True, text=True, encoding="utf-8", check=False)
         running = bool(r.stdout.strip())
     if not running:
         # libsteam_api would start Steam itself, maybe online
@@ -382,8 +382,8 @@ class GameController:
         if hostos.WINDOWS:  # winlaunch stop: WM_CLOSE to the recorded game, TerminateProcess after its grace
             name = Path(h.launch_sh).name
             try:
-                r = subprocess.run([str(h.launch_sh), "stop"], capture_output=True, text=True, check=False,
-                                   timeout=WIN_STOP_TIMEOUT)  # fmt: skip
+                r = subprocess.run([str(h.launch_sh), "stop"], capture_output=True, text=True, encoding="utf-8",
+                                   check=False, timeout=WIN_STOP_TIMEOUT)  # fmt: skip
                 h.log(f"{name} stop: exit {r.returncode}: {(r.stdout + r.stderr).strip()[-300:]}")
             except subprocess.TimeoutExpired:  # a hung schtasks call: kill instead of waiting forever
                 h.log(f"{name} stop: no answer in {WIN_STOP_TIMEOUT} s; killing")

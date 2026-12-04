@@ -34,7 +34,7 @@ class Ffmpeg(Protocol):
 
 def run_ffmpeg(args: Sequence[str]) -> None:
     """ffmpeg with args; RenderError with the end of its stderr when it fails."""
-    p = subprocess.run(["ffmpeg", *args], capture_output=True, text=True, check=False)
+    p = subprocess.run(["ffmpeg", *args], capture_output=True, text=True, encoding="utf-8", check=False)
     if p.returncode != 0:
         raise RenderError(f"ffmpeg exited {p.returncode}: {p.stderr.strip()[-800:]}")
 

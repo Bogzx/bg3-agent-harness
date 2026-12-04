@@ -269,7 +269,7 @@ BuildCheck = Callable[[Path], tuple[int, str]]
 def game_build_check(game: Path) -> tuple[int, str]:
     """tools/ci/game_build.py --game <game>: (its exit code, its verdict line)."""
     r = subprocess.run([sys.executable, str(REPO / "tools" / "ci" / "game_build.py"), "--game", str(game)],
-                       capture_output=True, text=True, check=False)  # fmt: skip
+                       capture_output=True, text=True, encoding="utf-8", check=False)  # fmt: skip
     return r.returncode, (r.stdout.strip() or r.stderr.strip())
 
 
@@ -690,7 +690,7 @@ class Win32Ops:
         return self.w.terminate(pid, code)
 
     def run(self, argv: Sequence[str]) -> subprocess.CompletedProcess[str]:
-        return subprocess.run(list(argv), capture_output=True, text=True, check=False)
+        return subprocess.run(list(argv), capture_output=True, text=True, encoding="utf-8", check=False)
 
     def spawn(self, argv: Sequence[str], cwd: Path, env: Mapping[str, str]) -> int:
         flags = 0x00000200 | 0x00000008  # CREATE_NEW_PROCESS_GROUP | DETACHED_PROCESS

@@ -81,9 +81,9 @@ def repo_commit(repo: Path = renv.REPO, paths: tuple[str, ...] = ("mod", "bridge
     the mod snapshot copies), "unknown" without git."""
     try:
         head = subprocess.run(["git", "-C", str(repo), "rev-parse", "--short=9", "HEAD"], capture_output=True,
-                              text=True, timeout=10)
+                              text=True, encoding="utf-8", timeout=10)
         dirty = subprocess.run(["git", "-C", str(repo), "status", "--porcelain", "--", *paths], capture_output=True,
-                               text=True, timeout=10)
+                               text=True, encoding="utf-8", timeout=10)
     except (OSError, subprocess.TimeoutExpired):
         return "unknown"
     if head.returncode != 0 or not head.stdout.strip():

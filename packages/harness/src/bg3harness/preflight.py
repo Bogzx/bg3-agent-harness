@@ -59,7 +59,7 @@ PASS, WARN, FAIL = "PASS", "WARN", "FAIL"
 
 def _run(cmd: list[str], timeout: float = 20) -> tuple[int, str]:
     try:
-        p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, check=False)
+        p = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", timeout=timeout, check=False)
     except (OSError, subprocess.SubprocessError) as e:
         msg = str(e)  # Linux names the missing program; Windows' "[WinError 2] ..." doesn't
         return 127, msg if cmd[0] in msg else f"{cmd[0]}: {msg}"

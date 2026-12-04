@@ -349,7 +349,7 @@ def all_bg3_pids() -> list[int]:
     Windows: every bg3.exe / bg3_dx11.exe."""
     if hostos.WINDOWS:
         return [pid for pid, _mb in hostos.windows_processes()]
-    r = subprocess.run(["pgrep", "-x", "bg3"], capture_output=True, text=True)
+    r = subprocess.run(["pgrep", "-x", "bg3"], capture_output=True, text=True, encoding="utf-8")
     return [int(p) for p in r.stdout.split()]
 
 
@@ -432,7 +432,7 @@ def crash_reporter_pids() -> list[int]:
     Windows: none known (a crashed bg3.exe exits; LaunchWatch then sees the process gone)."""
     if hostos.WINDOWS:
         return []
-    r = subprocess.run(["pgrep", "-f", "LinuxCrashReporter"], capture_output=True, text=True)
+    r = subprocess.run(["pgrep", "-f", "LinuxCrashReporter"], capture_output=True, text=True, encoding="utf-8")
     out = []
     for p in r.stdout.split():
         try:
