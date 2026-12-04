@@ -21,8 +21,7 @@ The harness runs non-Claude models (and Claude on the ranked track, D6 in docs/O
   `live_check.py` makes real calls (it costs money): see its docstring for the cheapest settings.
 - `test_pi_install.py`: the pinned version.
 
-The design and the evidence behind it: research/arch/pi-client.md (local). The runner side is `bg3harness/pi_client.py`
-and the profiles `bg3harness/profiles.py` + `profiles/*.toml`.
+The runner side is `bg3harness/pi_client.py` and the profiles `bg3harness/profiles.py` + `profiles/*.toml`.
 
     python3 -m unittest tools/pi/test_pi_install.py
     python3 -m unittest tools/pi/conformance/test_pi_conformance.py
