@@ -72,3 +72,11 @@ def test_the_guide_says_the_site_has_no_public_address_yet():
 
 def test_the_bench_readme_links_the_guide():
     assert "[docs/SUBMIT.md](docs/SUBMIT.md)" in (suite.PACKAGE_ROOT / "README.md").read_text(encoding="utf-8")
+
+
+def test_only_a_check_the_site_is_set_up_for_sends_a_run_to_review():
+    text = _flat(DOC.read_text(encoding="utf-8"))
+    assert "a check couldn't run" not in text
+    assert "or a check the site is set up for that couldn't run" in text
+    assert "A check the site isn't set up for" in text and "shows as not checked" in text
+    assert "holds nothing back" in text
