@@ -265,6 +265,73 @@ def test_v02_unanswered_call_costs_to_its_session_end_unless_the_runner_stopped_
     assert v02.verdict == "suspected"  # open at the run's end, though 290 s is 8 % of the cap
 
 
+def test_v02_a_call_of_a_message_that_ended_in_a_stream_error_never_ran():
+    # night-luna fight_act2_balthazar r002, 69.4 s: get_status, then its message's usage and a WebSocket error. pi runs
+    # no tool of a message that ended in an error, so the call has no result by design: not a hang on our side.
+    events, facts, manifest = load("stream-error")
+    start = validity.run_start(events, facts)
+    assert [e["kind"] for e in events["S001-c1.events.jsonl"][2:5]] == ["tool_call", "usage", "error"]
+    assert [x.kind for x in validity.tool_faults(events, start)] == []
+    v02 = by_code(validity.check_run(events, facts, manifest, None))["V02"]
+    assert v02.verdict == "ok" and "unanswered" not in v02.detail
+
+
+@pytest.mark.parametrize(
+    "end",
+    [
+        {"t": 110.0, "kind": "error", "text": "WebSocket error"},
+        {"t": 110.0, "kind": "result", "subtype": "aborted", "is_error": True},
+    ],
+)
+def test_v02_calls_of_an_errored_or_aborted_message_are_not_unanswered(end: Json):
+    ev: list[Json] = [
+        {"t": 100.0, "kind": "session_start"},
+        {"t": 110.0, "kind": "text", "text": "checking"},
+        {"t": 110.0, "kind": "tool_call", "tool": "get_status", "call_id": "a"},
+        {"t": 110.0, "kind": "tool_call", "tool": "look", "call_id": "b"},
+        {"t": 110.0, "kind": "usage"},
+        end,
+        {"t": 400.0, "kind": "session_end", "detail": {"reason": "exited", "exit": 1}},
+    ]
+    assert validity.tool_faults({"S001.events.jsonl": ev}, 100.0) == []
+
+
+@pytest.mark.parametrize(
+    "late",
+    [
+        {"t": 310.0, "kind": "error", "text": "WebSocket error"},
+        {"t": 310.0, "kind": "result", "subtype": "aborted", "is_error": True},
+    ],
+)
+def test_v02_an_error_or_abort_long_after_the_message_does_not_close_its_calls(late: Json):
+    # pi writes a failed message's usage and its error (or the abort) in one burst; a closing row 200 s later belongs to
+    # something else, and the call the client sent stays unanswered
+    ev: list[Json] = [
+        {"t": 110.0, "kind": "tool_call", "tool": "get_status", "call_id": "a"},
+        {"t": 110.0, "kind": "usage"},
+        late,
+        {"t": 400.0, "kind": "session_end", "detail": {"reason": "exited", "exit": 1}},
+    ]
+    f = validity.tool_faults({"S001.events.jsonl": ev}, 100.0)
+    assert [(x.kind, x.at_s) for x in f] == [("unanswered", 10.0)]
+
+
+def test_v02_a_call_whose_message_ended_normally_stays_unanswered():
+    # the error comes after the call's own message (a later message failed): the call was sent and got no result
+    ev: list[Json] = [
+        {"t": 110.0, "kind": "tool_call", "tool": "get_status", "call_id": "a"},
+        {"t": 110.0, "kind": "usage"},
+        {"t": 115.0, "kind": "tool_call", "tool": "look", "call_id": "b"},
+        {"t": 115.0, "kind": "usage"},
+        {"t": 115.0, "kind": "tool_result", "tool": "look", "call_id": "b", "text": "ok"},
+        {"t": 120.0, "kind": "usage"},
+        {"t": 120.0, "kind": "error", "text": "WebSocket error"},
+        {"t": 400.0, "kind": "session_end", "detail": {"reason": "exited", "exit": 1}},
+    ]
+    f = validity.tool_faults({"S001.events.jsonl": ev}, 100.0)
+    assert [(x.kind, x.at_s) for x in f] == [("unanswered", 10.0)]
+
+
 def test_v02_a_call_over_the_hang_limit_is_hung():
     ev: list[Json] = [
         {"t": 0.0, "kind": "tool_call", "tool": "travel_to", "call_id": "a"},
