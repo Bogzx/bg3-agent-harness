@@ -454,6 +454,35 @@ class TestMemory(Fixture):
         linux = steam_paths.offline_marker(self.home)
         self.assertEqual(linux, self.home / ".config" / "bg3ai" / "require-steam-offline")
 
+    def test_windows_marker_at_the_old_place_still_requires_offline_and_is_named(self):
+        # REVIEW-q2after should-fix 1 (2026-12-04): Q1-06 moved the Windows marker to %LOCALAPPDATA%\\bg3ai, so a
+        # machine whose marker sat where the doctor used to point (~\\.config\\bg3ai) silently lost its guard
+        for k in ("BG3AI_CONFIG_DIR", "XDG_CONFIG_HOME", "BG3AI_REQUIRE_STEAM_OFFLINE", "BG3AI_ALLOW_STEAM_ONLINE"):
+            os.environ.pop(k, None)
+        old = self.home / ".config" / "bg3ai" / "require-steam-offline"
+        old.parent.mkdir(parents=True)
+        old.write_text("shared account\n", encoding="utf-8")
+        new = self.tmp / "Local" / "bg3ai" / "require-steam-offline"
+        with mock.patch.dict(os.environ, {"LOCALAPPDATA": str(self.tmp / "Local")}), \
+                mock.patch.object(hostos, "WINDOWS", True):  # fmt: skip
+            required, why = steam_paths.offline_required(None)
+            self.assertTrue(required)
+            self.assertEqual(why, f"{old} [the old place: move it to {new}] (shared account)")
+            new.parent.mkdir(parents=True)
+            new.touch()
+            self.assertEqual(steam_paths.offline_required(None), (True, str(new)))  # the new place wins
+        self.assertEqual(steam_paths.offline_required(self.home), (True, f"{old} (shared account)"))  # Linux: same file
+        # the doctor's updates row names a marker found at the old place (Linux layout, old place patched in)
+        other = self.tmp / "old" / "require-steam-offline"
+        other.parent.mkdir()
+        other.touch()
+        old.unlink()
+        with mock.patch.object(steam_paths, "old_offline_marker", lambda home=None: other):
+            ((_, _, d),) = P.check_updates(self.ctx())
+        self.assertIn(f"the Steam-offline marker is at the old place {other}: move it to {old}", d)
+        ((_, _, d),) = P.check_updates(self.ctx())
+        self.assertNotIn("old place", d)
+
     def test_vram_unreadable_memory_warns(self):
         self.cmds["nvidia-smi"] = (0, "Some GPU, [N/A], [N/A]")
         ((s, _, d),) = P.check_vram(self.ctx())

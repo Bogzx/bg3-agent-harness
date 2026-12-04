@@ -94,7 +94,7 @@ class SteamPaths(Protocol):
 
 def steam_ready(steam_paths: SteamPaths) -> tuple[bool, str]:
     """(ok to launch BG3?, why): a Steam client is running and, on a machine that requires it
-    (steam_paths.offline_required: $BG3AI_REQUIRE_STEAM_OFFLINE=1 or ~/.config/bg3ai/require-steam-offline; machine
+    (steam_paths.offline_required: $BG3AI_REQUIRE_STEAM_OFFLINE=1 or the offline_marker() file; machine
     2), Steam's last login was offline. Not required by default (RUN-11: a public user's runner launched never)."""
     required, req_why = steam_paths.offline_required()
     if not required:
