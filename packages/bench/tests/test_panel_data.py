@@ -72,7 +72,9 @@ def test_write_private_on_windows_gives_the_empty_file_a_user_only_acl(tmp_path,
         security.write_private(tmp_path / "t", "secret\n")
     finally:
         security._whoami.cache_clear()
-    assert calls == [(["icacls", str(tmp_path / ".t.tmp"), "/inheritance:r", "/grant:r", "*S-1-5-21-7:F"], "")]
+    # /remove:g: a 0o700 folder (Python 3.13+ mkdir, mkdtemp) gives the file these three as explicit entries
+    want = ["/inheritance:r", "/remove:g", "*S-1-5-18", "*S-1-5-32-544", "*S-1-3-4", "/grant:r", "*S-1-5-21-7:F"]
+    assert calls == [(["icacls", str(tmp_path / ".t.tmp"), *want], "")]
     assert (tmp_path / "t").read_bytes() == b"secret\n"
 
 
@@ -105,6 +107,13 @@ def test_is_private_on_windows_reads_the_acl_with_icacls(tmp_path, monkeypatch):
     listings = {
         "user only": f"{f} HOST\\Me:(F)\n\nSuccessfully processed 1 files; Failed processing 0 files\n",
         "inherited": f"{f} HOST\\Me:(F)\n{' ' * len(str(f))} BUILTIN\\Users:(I)(RX)\n\nSuccessfully processed 1 files\n",
+        # windows-latest, 2026-12-04: a file made in a 0o700 folder before write_private removed the folder's entries
+        "0o700 folder": f"{f} HOST\\Me:(F)\n"
+        + "".join(
+            f"{' ' * len(str(f))} {n}:(F)\n"
+            for n in ("NT AUTHORITY\\SYSTEM", "BUILTIN\\Administrators", "OWNER RIGHTS")
+        )
+        + "\nSuccessfully processed 1 files; Failed processing 0 files\n",
     }
 
     def run(cmd):
@@ -116,8 +125,8 @@ def test_is_private_on_windows_reads_the_acl_with_icacls(tmp_path, monkeypatch):
     try:
         case = "user only"
         assert security.is_private(f)
-        case = "inherited"
-        assert not security.is_private(f)
+        for case in ("inherited", "0o700 folder"):
+            assert not security.is_private(f), case
     finally:
         security._whoami.cache_clear()
 

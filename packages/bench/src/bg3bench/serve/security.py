@@ -59,17 +59,26 @@ def new_token() -> str:
     return secrets.token_urlsafe(32)
 
 
+# A folder made with mode 0o700 on Windows (Python 3.13+: os.mkdir and tempfile.mkdtemp, so this module's own config
+# dir and pytest's tmp_path) gives a file created in it SYSTEM, Administrators and OWNER RIGHTS as explicit entries,
+# not inherited ones, so /inheritance:r leaves them (seen on GitHub's windows-latest runner, 2026-12-04)
+_FOLDER_0700_SIDS = ("*S-1-5-18", "*S-1-5-32-544", "*S-1-3-4")
+
+
 def write_private(path: Path, text: str) -> None:
     """Write `text` to `path` so only this user can read it, from the first byte (the file is created private, then
     renamed over). POSIX: mode 600. Windows has no POSIX modes, and a file inherits its folder's ACL, which outside the
     user profile (a config dir from $BG3BENCH_CONFIG, the repo's .env) can let other users read it: the empty file's
-    ACL is set to this user alone, inheritance off, before the text goes in."""
+    ACL is set to this user alone, inheritance off and a 0o700 folder's explicit entries removed, before the text goes
+    in."""
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     tmp = path.with_name(f".{path.name}.tmp")
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     if sys.platform == "win32":
         try:
-            _run(["icacls", str(tmp), "/inheritance:r", "/grant:r", f"*{_user_sid()}:F"])
+            _run(
+                ["icacls", str(tmp), "/inheritance:r", "/remove:g", *_FOLDER_0700_SIDS, "/grant:r", f"*{_user_sid()}:F"]
+            )
         except BaseException:
             os.close(fd)
             raise
