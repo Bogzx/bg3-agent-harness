@@ -57,9 +57,14 @@ runs; Claude Code running on the Windows machine itself; and NVIDIA's `h264_nven
   git clone https://github.com/Bogzx/bg3-agent-harness.git
   ```
 
-- uv, which also installs Python 3.14. The official installer is `irm https://astral.sh/uv/install.ps1 | iex`; if
-  PowerShell's execution policy blocks it, run that one command in `powershell -ExecutionPolicy Bypass`. Then, in
-  the checkout:
+- uv, which also installs Python 3.14. Its official installer, run from PowerShell or cmd (the execution policy
+  setting applies to this one PowerShell process only):
+
+  ```powershell
+  powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+  ```
+
+  Then, in the checkout:
 
   ```powershell
   uv python install 3.14
@@ -271,27 +276,32 @@ would need one of them). The playthrough runner is not tested on Windows yet.
 
 Checked on the test machine on 2026-12-04: Windows 11 Pro 25H2 (build 26200), Microsoft Defender with real-time
 protection and tamper protection on, the firewall on for every network type, UAC and SmartScreen at Windows'
-defaults. Nothing was turned off and no Defender exclusion was added, and nothing needed to be. Defender's
-detection history on that machine is empty after everything above: bg3se's `DWrite.dll` and the extender it
-downloads, `BG3AI.pak`, uv and Python, the launcher, the screenshot and input helpers and the ffmpeg recorder.
+defaults, and Smart App Control off. We turned nothing off and added no Defender exclusion, and none was needed.
+Defender's detection history on that machine is empty after everything above: bg3se's `DWrite.dll` and the
+extender it downloads, `BG3AI.pak`, uv and Python, the launcher, the screenshot and input helpers and the ffmpeg
+recorder.
 
 - PowerShell execution policy: the machine had Windows' default (Restricted), and uv's installer command failed
-  under it. Running that one command in `powershell -ExecutionPolicy Bypass` (section 1) worked and doesn't change
-  the machine's policy. The harness runs no PowerShell scripts.
+  under it. Running the installer in a PowerShell process started with `-ExecutionPolicy ByPass` (the command in
+  section 1) worked. That setting lasts for that one process and doesn't change the machine's policy. The harness
+  runs no PowerShell scripts.
 - UAC: the setup steps were run from an admin shell on the test machine, so it showed no UAC prompt either way.
   uv and Python install into your user profile and the pak goes under `%LOCALAPPDATA%`, folders your account owns.
   The launcher's scheduled task (used from ssh) runs with normal rights. Not observed: whether copying `DWrite.dll`
   into Steam's game folder under `Program Files (x86)` asks for admin rights.
 - Firewall: the one prompt came for the game itself (`bg3.exe`) at one of its first starts, and it was allowed for
-  public networks. The harness listens on no network port: bg3se's Lua debugger listens on 127.0.0.1 only, the
-  bridge talks to its MCP client over stdin and stdout, and the local web viewers bind 127.0.0.1 by default. Whether
-  blocking the game at that prompt changes anything for the harness was not tested.
+  public networks. Nothing of the harness listens beyond 127.0.0.1: bg3se's Lua debugger listens on 127.0.0.1 only,
+  the bridge talks to its MCP client over stdin and stdout, and the local web viewers bind 127.0.0.1 by default.
+  Whether blocking the game at that prompt changes anything for the harness was not tested.
 - Input, screenshots and recording: the input tools call Windows' SendInput and the screenshots use DXGI Desktop
   Duplication, both from the Python process, with no driver installed. The recorder is ffmpeg's `ddagrab` capture.
-  None of them caused a prompt in the runs on the test machine.
+  In the runs on the test machine they added no firewall rule and raised no Defender event, and the runs finished.
+  Nobody watched the desktop for a UAC or SmartScreen dialog during those runs.
 - SmartScreen and downloaded files: on the test machine the files were fetched without a browser, so they had no
-  "downloaded from the internet" mark and SmartScreen never checked them. What Windows says about a zip downloaded
-  with a browser was not tested. bg3se's `DWrite.dll` is not code-signed.
+  "downloaded from the internet" mark and SmartScreen's check of downloaded files didn't apply to them. What Windows
+  says about a zip downloaded with a browser was not tested.
+- Smart App Control: it was off on the test machine. The updater's `DWrite.dll` from `BG3SE-Updater-20261012.zip` is
+  not code-signed. Whether the game loads it with Smart App Control on was not tested.
 
 ## Known limits
 
