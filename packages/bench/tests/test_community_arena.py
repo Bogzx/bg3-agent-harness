@@ -491,6 +491,10 @@ def test_a_pairing_takes_a_ticket_per_match_and_plays_both_seeds_swapped(tmp_pat
     assert env["BG3AI_RUNTIME"] == str(runtime)
     ends = [c[2] for c in site.calls if c[0] == "end"]
     assert [e["outcome"] for e in ends] == ["valid", "valid"]
+    # the end message names the submit deadline: match 1's ticket (the earlier one) expired + the site's 48 h (Q10-04)
+    m1 = json.loads((runtime / "sessions" / "p~m1" / "ticket.json").read_text())["expires_at"]
+    assert said[-1].endswith(f"by {arena_play.submit_by(m1)}: a started match's ticket still unsubmitted 48 hours "
+                             "after it expired keeps you out of the community ratings.")  # fmt: skip
     assert "A.events.jsonl" in ends[0]["lines"] and "B.events.jsonl" in ends[0]["lines"]
 
 
@@ -499,7 +503,23 @@ def test_an_invalid_match_one_ends_the_pairing(tmp_path):
     said = []
     assert arena_play.play_pairing(t, x, y, "p", say=said.append) == 1
     assert len(run.cmds) == 1 and "match 2 isn't played" in said[-1]
+    expires = json.loads((tmp_path / "runtime" / "sessions" / "p~m1" / "ticket.json").read_text())["expires_at"]
+    assert arena_play.submit_by(expires) in said[-1]  # the deadline of the ticket it took (Q10-04)
     assert [c[2]["reason"] for c in site.calls if c[0] == "end"] == ["client_fault"]
+
+
+def test_a_refused_match_two_still_names_match_ones_submit_deadline(tmp_path):
+    refused = (403, {"error": {"code": "terms_not_accepted"}})
+    t, _site, run, x, y, runtime = pairing_setup(tmp_path, [(0, "wipe")], [answer(1), refused])
+    said = []
+    assert arena_play.play_pairing(t, x, y, "p", say=said.append) == 2 and len(run.cmds) == 1
+    m1 = json.loads((runtime / "sessions" / "p~m1" / "ticket.json").read_text())["expires_at"]
+    assert said[-1].startswith("m2: refused, nothing played: ")
+    assert f"bg3bench submit {runtime / 'sessions' / 'p'}, by {arena_play.submit_by(m1)}: " in said[-1]
+
+
+def test_submit_by_is_48_hours_after_the_expiry_in_utc():
+    assert arena_play.submit_by(1_800_000_000) == "2027-01-17 08:00 UTC"  # 1_800_000_000 + 48 h, as the site's GRACE_S
 
 
 def test_a_refused_ticket_starts_nothing_and_a_short_budget_takes_no_ticket(tmp_path):
