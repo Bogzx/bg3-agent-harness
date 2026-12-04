@@ -45,7 +45,8 @@ the site takes a run without a ticket into review, without the ticketed badge.
 
 - plan: a dry run. The jobs as a table, the reserve, the budget left, the skipped scenarios and what a session run
   (conditions.session_gaps, per client) lacks for each condition (with `--runner legacy`: what play.py and the
-  legacy runner lack instead), each refusal with the key or file that fixes it; writes nothing. run refuses with every fix at once (run_refusals), not one per attempt.
+  legacy runner lack instead), each refusal with the key or file that fixes it, and what this machine still lacks
+  for the jobs (setup_needs: the start save, the API key, pi, the site login), each with its fix; writes nothing. run refuses with every fix at once (run_refusals), not one per attempt.
 - run: writes the plan (or keeps the same one) and runs it until done or a stop. `--runner session` (the default):
   each job is one run_session (adapters/session_run.py; the v2 scenario goes to the RunHost the caller passes in as
   `main(host=...)`: the harness has none to offer yet, so the CLI alone refuses it); a job whose condition the session
@@ -73,9 +74,9 @@ from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import TextIO, cast
 
-from bg3harness import diskguard, profiles
+from bg3harness import client_setup, diskguard, profiles, steam_paths
 
-from bg3bench import conditions, matrix, scenario, suite, tickets
+from bg3bench import conditions, matrix, saves, scenario, suite, tickets
 from bg3bench.adapters import legacy_cli, play_flags, session_run
 from bg3bench.submission import start_states
 from bg3bench.submission.pack import requires_ticket as takes_tickets
@@ -87,6 +88,7 @@ GROUP_KEYS = ("models", "scenarios", "conditions", "repeats")
 ORDERS = ("repeat", "cell")
 TICKET_REQUIRED = "required"
 START_STATES = "start-states"
+PI_BIN = Path("tools/pi/node_modules/.bin/pi")  # the pinned pi a pi client plays through (pi_client, the doctor)
 
 
 class MatrixFileError(ValueError):
@@ -314,6 +316,67 @@ def run_refusals(m: dict, unverified: Sequence[str], runner: str) -> list[str]:
     return out
 
 
+def setup_needs(m: dict, repo: Path, environ: Mapping[str, str]) -> list[str]:
+    """What this machine lacks that the matrix's runs need, found as the runner finds it, each with its fix (QA Q7-04:
+    the plan named only the budget file; plan also names a missing site login, login_problem): a start save not in
+    the Story folder (steam_paths.saves_dir), a profile's API key neither in the environment nor in the repo's .env
+    (client_setup.api_key_env), pi not installed. Never a key's value."""
+    out = []
+    story = saves.DirStory(steam_paths.saves_dir(environ))
+    for name in dict.fromkeys(j["scenario"] for j in m["jobs"]):
+        start = m["scenarios"][name]["start"]
+        if start["kind"] != "save":
+            continue
+        if not story.exists():
+            out.append(f"no Story save folder at {story.root} (start save {start['save']}): the run's start fails; "
+                       f"set BG3AI_SAVE_DIR to your game's Story save folder")  # fmt: skip
+        elif start["save"] not in story.folders():
+            out.append(
+                f"start save {start['save']} (scenario {name}) is not in the Story save folder {story.root}: the run's "
+                f"start fails; download {start['save']}.zip from the site's Submit page, then run bg3bench saves "
+                "install <the zip>"
+            )
+    dotenv = repo / ".env"
+    for path in dict.fromkeys(j["profile"] for j in m["jobs"] if j["profile"]):
+        prof = profiles.load(Path(path))
+        try:
+            client_setup.api_key_env(prof, environ, dotenv)  # the value stays here: only the refusal is shown
+        except client_setup.SetupRefused as e:
+            key = prof.endpoint.api_key_env if prof.endpoint else "the key"  # a refusal means an endpoint
+            out.append(f"{e}: the run's start fails; put {key}=<your key> in {dotenv}")
+    pi_profiles = sorted({Path(j["profile"]).name for j in m["jobs"] if j["client"] == "pi" and j["profile"]})
+    if pi_profiles and not (repo / PI_BIN).exists():
+        from bg3harness.doctor import NODE
+
+        out.append(
+            f"pi ({repo / PI_BIN}), which {', '.join(pi_profiles)} plays through: the run's start fails; in tools/pi "
+            f"run npm ci --ignore-scripts (Node.js {NODE} or newer)"
+        )
+    return out
+
+
+def login_problem(environ: Mapping[str, str]) -> str | None:
+    """Why this machine can't take tickets (no valid site URL, no site token), None: it is logged in."""
+    try:
+        tickets.base_url(tickets.site_url(environ))
+    except ValueError as e:
+        return str(e)
+    token = tickets.config_dir(environ) / tickets.SITE_TOKEN
+    return None if tickets.read_token(token) is not None else f"no site token in {token}"
+
+
+def login_line(m: dict, environ: Mapping[str, str], runner: str) -> str | None:
+    """The plan's line for a machine not logged in to the site when `runner`'s runs take tickets (the session runner:
+    ticket = "required", or the suite takes them, auto_tickets), with what happens to the run; None otherwise."""
+    if runner != "session" or not (m["ticket"] or takes_tickets(suite.suite_version())):
+        return None
+    if (why := login_problem(environ)) is None:
+        return None
+    what = ('run refuses to start (ticket = "required")' if m["ticket"]
+            else "the run plays without a ticket and the site takes it into review")  # fmt: skip
+    return f"not logged in to the site ({why}): {what}; run bg3bench login --site <the site's URL>"
+
+
 def print_plan(m: dict, out: TextIO, runner: str = "session") -> None:
     """The plan of `runner`'s run: the legacy runner's own refusals (play.py's gaps, a goal it can't stop at) only
     under it (QA Q7-05: under the default runner they read as this run's refusals)."""
@@ -396,12 +459,7 @@ def auto_tickets(run_one: object, environ: Mapping[str, str]) -> bool:
     (a token file and a site URL) and the runner names its run dir (the legacy one doesn't)."""
     if not takes_tickets(suite.suite_version()) or getattr(run_one, "run_dir", None) is None:
         return False
-    url = tickets.site_url(environ)
-    try:
-        tickets.base_url(url)
-    except ValueError:
-        return False
-    return tickets.read_token(tickets.config_dir(environ) / tickets.SITE_TOKEN) is not None
+    return login_problem(environ) is None
 
 
 def main(
@@ -433,6 +491,10 @@ def main(
         return 2
     if args.command == "plan":
         print_plan(m, out, args.runner)
+        for need in setup_needs(m, repo, environ):
+            print(f"missing: {need}", file=out)
+        if (line := login_line(m, environ, args.runner)) is not None:
+            print(line, file=out)
         for why in unverified:
             print(f"refusing: {why}", file=sys.stderr)
         return 2 if unverified else 0
