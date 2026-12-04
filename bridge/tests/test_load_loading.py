@@ -152,6 +152,32 @@ class LoadOfASaveNotOnThePage(unittest.TestCase):
         self.assertNotIn("copies", g.jobs[0])
         self.assertEqual(r.error, "stub: pressed")
 
+    def test_a_same_meta_save_with_other_bytes_loads_on_windows(self):
+        # W003 (2026-12-03 23:46) loaded a start save from the menu with same-meta LSLib copies beside it and won;
+        # the refusal is for byte-identical copies only (the game exited with one, 2026-12-04 02:11).
+        from bg3ai import lspk
+        from test_saves import at, make_save, meta_lsf
+
+        class Game:
+            def __init__(self):
+                self.jobs = []
+
+            def run_job(self, op, args, **kw):
+                self.jobs.append(args)
+                return JobResult(status="failed", error="stub: pressed")
+
+        g = Game()
+        with tempfile.TemporaryDirectory() as td, mock.patch.object(core, "SAVE_DIR", Path(td)), \
+                mock.patch.object(core, "game", g), mock.patch.object(saving.hostos, "WINDOWS", True):
+            m = meta_lsf("Tav", at(2026, 12, 3, 19, 44), "sess-1")
+            make_save(Path(td), "Tav-1__SCN-grove", at(2026, 12, 3, 19, 44), m)
+            lsv = make_save(Path(td), "Tav-1__SCNM-grove", at(2026, 12, 3, 20, 33), m) / "SCNM-grove.lsv"
+            lsv.write_bytes(lspk.build([("StorySave.bin", b"\1" * 4096, "none"), ("meta.lsf", m, "none")]))
+            r, _retry = saving._load_once("Tav-1__SCN-grove", None, None)
+        self.assertEqual(len(g.jobs), 1)            # pressed: not refused
+        self.assertNotIn("copies", g.jobs[0])
+        self.assertEqual(r.error, "stub: pressed")
+
 
 if __name__ == "__main__":
     unittest.main()

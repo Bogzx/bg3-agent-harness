@@ -12,6 +12,7 @@ GameSessionID and sit in the Claude group, so a LeaderName count was 4 low.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import struct
 import time
@@ -114,9 +115,11 @@ def load_args(save_dir: Path, folder: str, meta: Callable[[Path], tuple[str, flo
     leader and playthrough) and .lsv mtime. The heading is the leader of the playthrough's oldest save, not the
     newest's: live6 loaded under 'Claude' with a Tav-…__SCN save on top of run 2's group. A save folder deleted
     while this reads the dir isn't listed (no index or date when it is the named one).
-    copies: the other folders holding the same save (the same meta: leader, SaveTime, GameSessionID), when any. Live
-    2026-12-04 02:03/02:11 (Windows): with a hand-made copy in another folder the game exited while loading the
-    original; with the copy gone the same save loaded."""
+    copies: the other folders holding a byte-identical save file, when any (same meta first: leader, SaveTime,
+    GameSessionID; then the .lsv's sha256). Live 2026-12-04 02:03/02:11 (Windows): with a byte-identical copy in
+    another folder the game exited while loading the original; with the copy gone the same save loaded. Same-meta
+    saves with other bytes are not copies: W003 (2026-12-03 23:46) loaded and won a start save with three such
+    folders beside it (LSLib copies with BG3AI added to the module list, and an LZ4-block rewrite)."""
     metas: dict[str, tuple[str, float, str]] = {}
 
     def key(d: Path) -> tuple[str, float, str] | None:
@@ -141,6 +144,17 @@ def load_args(save_dir: Path, folder: str, meta: Callable[[Path], tuple[str, flo
             args["index"] = i
             args["date"] = {"y": t.tm_year, "m": t.tm_mon, "d": t.tm_mday, "H": t.tm_hour, "M": t.tm_min}
             break
-    if folder in metas and (copies := sorted(n for n, m in metas.items() if n != folder and m == metas[folder])):
-        args["copies"] = copies
+    if folder in metas and (same_meta := sorted(n for n, m in metas.items() if n != folder and m == metas[folder])):
+        mine = _sha256(save_file(save_dir / folder))
+        if copies := [n for n in same_meta if mine is not None and _sha256(save_file(save_dir / n)) == mine]:
+            args["copies"] = copies
     return args
+
+
+def _sha256(lsv: Path) -> str | None:
+    """The save file's sha256; None when it can't be read (gone after the listing, locked)."""
+    try:
+        with lsv.open("rb") as f:
+            return hashlib.file_digest(f, "sha256").hexdigest()
+    except OSError:
+        return None
