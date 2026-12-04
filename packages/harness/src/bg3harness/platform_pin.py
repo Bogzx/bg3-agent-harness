@@ -1,18 +1,18 @@
 """The platform a run plays on, for its pins (`pins.platform`, bg3harness.pins.run_pins): the OS, the script extender,
-the game executable, and a host field that is always null. Read-only, stdlib only.
+the game executable and an anonymous host id. Read-only, stdlib only.
 
     {"os": "linux" | "windows",
      "extender": {"name": "bg3le" | "bg3se", "version": str | None, "digest": str | None},
      "game_exe": {"path": "bin/bg3", "sha256": str} | None,
-     "host": None}
+     "host": "<16 hex>" | None}
 
 - extender: Linux plays on bg3le (version = the source's `git describe`, digest = the built binary's sha256, the
   same values as pins.bg3le). Windows plays on Norbyte's bg3se, pinned through the updater's config in the game's
   bin/ (ScriptExtenderUpdaterConfig.json: TargetVersion, TargetResourceDigest); an unpinned updater gives nulls.
 - game_exe: the executable the launcher starts (Linux bin/bg3; Windows the one $BG3AI_RENDERER picks, as the Windows
   launcher does: vulkan (the default) bin/bg3.exe, dx11 bin/bg3_dx11.exe); None when it isn't there.
-- host: always null. No machine id is written until the owner decides whether one may go into published data
-  (2026-12-04); the manifest schema keeps the field, required and nullable.
+- host: sha256("bg3bench-host\\0" + the OS's machine id)[:16] (/etc/machine-id; Windows' MachineGuid): tells runs of
+  one machine from another's without naming it; None when the id can't be read.
 A manifest without `pins.platform` was written before 2026-12-03 on Linux: bg3bench.pins.platform_of reads it as
 linux + bg3le.
 """
@@ -23,7 +23,7 @@ import hashlib
 import json
 import os
 import sys
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any, cast
 
@@ -33,6 +33,7 @@ EXES = {"linux": "bin/bg3", "windows": "bin/bg3.exe"}
 WINDOWS_RENDERER_EXES = {"vulkan": "bin/bg3.exe", "dx11": "bin/bg3_dx11.exe"}
 EXTENDERS = {"linux": "bg3le", "windows": "bg3se"}
 SE_UPDATER_CONFIG = "bin/ScriptExtenderUpdaterConfig.json"
+HOST_SALT = b"bg3bench-host\0"
 
 
 def os_name(platform: str = sys.platform) -> str:
@@ -75,11 +76,36 @@ def bg3se_pin(game: Path) -> dict[str, Any]:
     }
 
 
+def _machine_id(osn: str) -> str | None:
+    if osn == "windows":
+        try:
+            import winreg  # pyright: ignore[reportMissingModuleSource]
+
+            with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Cryptography") as k:  # pyright: ignore
+                return str(winreg.QueryValueEx(k, "MachineGuid")[0])  # pyright: ignore
+        except (ImportError, OSError):
+            return None
+    for p in ("/etc/machine-id", "/var/lib/dbus/machine-id"):
+        try:
+            text = Path(p).read_text(encoding="utf-8").strip()
+        except OSError:
+            continue
+        if text:
+            return text
+    return None
+
+
+def host_id(osn: str, machine_id: Callable[[str], str | None] = _machine_id) -> str | None:
+    mid = machine_id(osn)
+    return hashlib.sha256(HOST_SALT + mid.encode("utf-8")).hexdigest()[:16] if mid else None
+
+
 def describe(
     game: Path,
     bg3le: Mapping[str, Any],
     platform: str = sys.platform,
     env: Mapping[str, str] = os.environ,
+    machine_id: Callable[[str], str | None] = _machine_id,
 ) -> dict[str, Any]:
     """pins.platform for a run of the game in `game`; bg3le: pins.bg3le (the Linux extender's values)."""
     osn = os_name(platform)
@@ -87,4 +113,4 @@ def describe(
         extender = bg3se_pin(game)
     else:
         extender = {"name": EXTENDERS.get(osn, "bg3le"), "version": bg3le.get("source"), "digest": bg3le.get("sha256")}
-    return {"os": osn, "extender": extender, "game_exe": game_exe(game, osn, env), "host": None}
+    return {"os": osn, "extender": extender, "game_exe": game_exe(game, osn, env), "host": host_id(osn, machine_id)}
