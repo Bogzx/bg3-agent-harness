@@ -110,7 +110,11 @@ def login(a: argparse.Namespace, deps: Deps, out: TextIO) -> int:
     security.write_private(cfg / tickets.SITE_TOKEN, token + "\n")
     security.write_private(cfg / tickets.SITE_FILE, base + "\n")
     print(f"Saved: the token in {cfg / tickets.SITE_TOKEN} (only you can read it), the site {base}.", file=out)
-    print("Runs of a suite that takes tickets now take one automatically.", file=out)
+    print(
+        "While this computer is logged in, every run of a suite that takes tickets reports to the site while it plays"
+        " (its start, a heartbeat every minute, its end), also a run you never submit.",
+        file=out,
+    )
     return 0
 
 
