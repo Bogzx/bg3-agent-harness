@@ -96,6 +96,15 @@ class Win(unittest.TestCase):
         self.assertEqual(sorted(c.status for c in got), [FAIL, FAIL, WARN])
         self.assertTrue(all(c.fix for c in got))
 
+    def test_a_lone_disable_updates_warn_names_only_that_fix(self) -> None:
+        # QA Q1-07 (2026-12-04): only DisableUpdates was missing, and the fix repeated the whole bg3se setup
+        (self.bin / "ScriptExtenderUpdaterConfig.json").write_text(json.dumps({"TargetResourceDigest": "10ef"}))
+        (got,) = self.checks()["win-bg3se"]
+        self.assertEqual(got.status, WARN)
+        self.assertIn('"DisableUpdates": true', got.fix)
+        self.assertNotIn("DWrite.dll", got.fix)
+        self.assertNotIn("EnableLuaDebugger", got.fix)
+
     def test_mod_missing(self) -> None:
         (self.profile / "Mods" / "BG3AI.pak").unlink()
         self.assertEqual(self.status("win-mod"), [FAIL])
