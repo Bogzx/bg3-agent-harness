@@ -71,7 +71,7 @@
       "flag": null,
       "weekly": false,
       "summary": "game build, bg3le sha256, mod sha1 and (if pinned) the code's sha1 equal the suite's pins; repo not dirty",
-      "next": "Play the run again on the game build, bg3le and mod the suite's release names (docs/SETUP.md), from a clean checkout; then submit that run."
+      "next": "Play the run again on the game build, bg3le and mod that the suite's release names (docs/SETUP.md), from a clean checkout; then submit that run."
     },
     {
       "code": "C01",
