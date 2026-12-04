@@ -78,3 +78,14 @@ def test_the_rules_are_said_in_the_sites_words():
     assert "Its ratings are separate from ours and not verified." in t
     assert "Log in to the site once with `bg3bench login`, as step 1 of" in t
     assert "A submitter can end a match early by making a side fail; such pairings are listed but not rated." in t
+
+
+def test_a_crashed_match_is_sent_without_a_video():
+    """D-y/D-z: bg3bench submit sends a crashed match (no arena.json) as invalid harness_failure, with no --video."""
+    t = " ".join(text().split())
+    assert (
+        "A match that crashed (the game runner stopped without writing `arena.json`) is still submitted, without a video"
+        in t
+    )
+    assert "uploads the bundle without asking for `--video`" in t and "invalid (`harness_failure`)" in t
+    assert "If match 1 ends invalid or crashes, `bg3bench arena` doesn't play match 2" in t

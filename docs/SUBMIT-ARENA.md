@@ -23,7 +23,7 @@ arena ticket unsubmitted after it expires is left out of the community ratings.
 
 So submit every match that took a ticket, also a match that ended invalid. An invalid match (a side faulted, went over
 the money cap, the harness failed) is accepted with its grade, and its pairing is listed but not counted. If match 1
-ends invalid, `bg3bench arena` doesn't play match 2. A rerun is a new pairing with new tickets.
+ends invalid or crashes, `bg3bench arena` doesn't play match 2. A rerun is a new pairing with new tickets.
 
 ## Players
 
@@ -87,6 +87,11 @@ example `{"cap": 1.20, "spent": 0}` for one pairing. Without it, `bg3bench arena
 Running the same `bg3bench submit` command again shows the submissions' status, or picks up where it stopped.
 `--repack` packs a match and renders its video again.
 
+A match that crashed (the game runner stopped without writing `arena.json`) is still submitted, without a video:
+`bg3bench submit` packs the lines its ticket's end counted, checks them against that end, and uploads the bundle
+without asking for `--video`. It counts as invalid (`harness_failure`), its pairing isn't counted, and the site counts
+it with the matches where a side faulted.
+
 ## What leaves your machine
 
 - When a match starts, the site gets your account, the two players and their profile digests. While it plays, the site
@@ -98,7 +103,8 @@ Running the same `bg3bench submit` command again shows the submissions' status, 
   hidden reasoning), `grade.json` and the video's timing file `render.json`. Home folders, e-mail addresses, Steam IDs,
   things shaped like API keys and every value in your `.env` are replaced before packing. The raw client logs, each
   side's config folder (it holds the client's auth file), the recording, your saves and the ticket files are never
-  included. The video goes to YouTube, not to the site.
+  included. The video goes to YouTube, not to the site. A crashed match's bundle has only `bundle.json` and the
+  record files its ticket's end counted: no `arena.json`, `grade.json`, `render.json` or video.
 
 The site grades each match again from its facts and rolls and keeps its own grade, not `grade.json`.
 
