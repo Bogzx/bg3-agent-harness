@@ -177,7 +177,7 @@ def test_side_served_works_the_prompt_out_as_a_match_does(monkeypatch):
     seen = {}
 
     def run_files(d, client, seed, timing, repo, log, dump=None, version=None, environ=None):
-        seen.update(environ)
+        seen.update(environ or {})
         return {"manifest": {"prompt": {"sha256": "p" * 64}, "tools": {"allowlist_sha256": "t" * 64, "count": 3}}}
 
     monkeypatch.setattr("bg3harness.client_setup.run_files", run_files)
@@ -457,7 +457,11 @@ def pairing_setup(tmp_path, results, answers, budget=5.0):
     mr = arena_play.MatchRun(REL, REPO, runtime, runtime / "sessions" / "p", run=run, environ={})
     site = FakeSite(answers=answers)
     t = arena_play.ArenaTicketed(
-        mr, site, token=lambda: "tok", values=lambda t: [], start_beats=lambda tick, s: lambda: None
+        mr,
+        site,  # pyright: ignore[reportArgumentType]
+        token=lambda: "tok",
+        values=lambda t: [],
+        start_beats=lambda tick, s: lambda: None,
     )
     x = arena_play.seat("profiles/deepseek-flash.toml", REL, REPO)
     y = arena_play.seat("profiles/deepseek-v4-pro.toml", REL, REPO)
@@ -540,7 +544,7 @@ class FakeArenaSite:
         self.posts = []
 
     def post_submission(self, token, archive):
-        self.posts.append((self.ticket_id, archive))
+        self.posts.append(archive)
         return 202, {"id": f"sub-{self.ticket_id[-1]}", "status": "queued"}
 
     def get_submission(self, token, sid):
@@ -598,9 +602,10 @@ def test_submit_a_pairing_dir_renders_asks_for_both_videos_then_uploads_each_wit
     assert rc == 0, out.getvalue()
     assert sorted(sites) == ["11111111-2222-4333-8444-555555555551", "11111111-2222-4333-8444-555555555552"]
     assert "uploaded, submission sub-1" in out.getvalue() and "uploaded, submission sub-2" in out.getvalue()
-    for tid, s in sites.items():
-        ((tid_sent, archive),) = s.posts
-        names = tarfile.open(fileobj=io.BytesIO(archive)).getnames()
+    for s in sites.values():
+        (archive,) = s.posts
+        with tarfile.open(fileobj=io.BytesIO(archive)) as tf:
+            names = tf.getnames()
         assert "render.json" in names and "frames.tar" not in names and "A.jsonl" not in names
 
 
@@ -620,7 +625,8 @@ def test_the_arena_site_names_the_ticket_in_x_arena_ticket():
         def read(self):
             return b'{"id": "s"}'
 
-        headers = {}
+        def __init__(self):
+            self.headers = {}
 
         def __enter__(self):
             return self
