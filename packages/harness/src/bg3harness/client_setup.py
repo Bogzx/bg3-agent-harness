@@ -302,5 +302,8 @@ def login_problem(client: str, env: Mapping[str, str], run: Callable[..., Any] =
     where = env.get("CLAUDE_CONFIG_DIR") or "its default config dir"
     if logged is False:
         return f"Claude Code is not logged in ({where}): run `claude auth login` with that CLAUDE_CONFIG_DIR"
-    said = " ".join((p.stderr or p.stdout or "").split())[-300:]
-    return f"`claude auth status` gave no login status (exit {p.returncode}): {said}"
+    # nothing of its output: it can name the account (e-mail, organization), and this text reaches run logs and jobs
+    return (
+        f"`claude auth status` gave no login status (exit {p.returncode}, {where}): run it with that "
+        "CLAUDE_CONFIG_DIR to see why"
+    )
