@@ -88,6 +88,18 @@ def session_id() -> int | None:
     return int(sid.value)
 
 
+def account_name() -> str | None:
+    """This process's account as "DOMAIN\\user" from its token (GetUserNameExW, NameSamCompatible): on a workgroup
+    machine the domain is the computer's name, where %USERDOMAIN% from an ssh session says WORKGROUP (QA Q1-11)."""
+    ctypes, _, _ = _dlls()
+    secur32 = ctypes.WinDLL("secur32", use_last_error=True)  # pyright: ignore[reportAttributeAccessIssue]
+    size = ctypes.c_ulong(256)
+    buf = ctypes.create_unicode_buffer(size.value)
+    if not secur32.GetUserNameExW(2, buf, ctypes.byref(size)):  # 2 = NameSamCompatible
+        return None
+    return buf.value or None
+
+
 def top_windows(pid: int, visible_only: bool = True) -> list[int]:
     """The top-level windows (HWNDs) of `pid`."""
     ctypes, _, u32 = _dlls()
