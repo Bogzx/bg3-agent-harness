@@ -41,9 +41,23 @@ class Describe(unittest.TestCase):
     def test_windows_unpinned_updater_and_another_exe(self) -> None:
         (self.game / "bin" / "bg3_dx11.exe").write_bytes(b"dx")
         (self.game / PP.SE_UPDATER_CONFIG).write_text('{"UpdateChannel": "Release"}')
-        got = PP.describe(self.game, BG3LE, "win32", env={"BG3AI_GAME_EXE": "bin/bg3_dx11.exe"})
+        got = PP.describe(self.game, BG3LE, "win32", env={"BG3AI_RENDERER": "dx11"})
         self.assertEqual(got["extender"], {"name": "bg3se", "version": None, "digest": None})
         self.assertEqual(got["game_exe"]["path"], "bin/bg3_dx11.exe")
+
+    def test_the_pinned_exe_is_the_one_the_renderer_launches(self) -> None:
+        """REVIEW-parity S2: a dx11 run recorded bin/bg3.exe's hash, the Vulkan exe it didn't run."""
+        (self.game / "bin" / "bg3.exe").write_bytes(b"MZ")
+        (self.game / "bin" / "bg3_dx11.exe").write_bytes(b"dx")
+
+        def exe(env: dict[str, str]) -> dict[str, str] | None:
+            return PP.describe(self.game, BG3LE, "win32", env=env)["game_exe"]
+
+        self.assertEqual(exe({"BG3AI_RENDERER": "dx11"}),
+                         {"path": "bin/bg3_dx11.exe", "sha256": hashlib.sha256(b"dx").hexdigest()})  # fmt: skip
+        self.assertEqual(exe({})["path"] if exe({}) else None, "bin/bg3.exe")  # vulkan, the launcher's default
+        self.assertIsNone(exe({"BG3AI_RENDERER": "metal"}))  # the launcher refuses it: nothing ran
+        self.assertIsNone(exe({"BG3AI_GAME_EXE": "C:/Users/me/x.exe", "BG3AI_RENDERER": "metal"}))  # no override
 
     def test_nothing_readable_is_null_never_an_error(self) -> None:
         got = PP.describe(self.game / "missing", {}, "win32", env={})
