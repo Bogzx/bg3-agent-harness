@@ -43,8 +43,9 @@ You do four things by hand. The rest is automatic.
    submission's status and its status page, `https://<the site>/submission?id=<submission id>`. Add `--dry-run` if
    you want to see all of that without uploading anything.
 
-Running `bg3bench submit <run>` again picks up where it stopped. Once a run is submitted, the same command shows its
-status. If something goes wrong, the error ends with a line starting `next:` that says what to do.
+Running `bg3bench submit <run>` again picks up where it stopped, with the bundle it packed before. If the check finds
+that bundle's files changed or don't match the run (F01, F02 or M02), `bg3bench submit runtime/sessions/<run> --repack`
+packs the run and renders its video again. Once a run is submitted, the same command shows its status. If something goes wrong, the error ends with a line starting `next:` that says what to do.
 
 To take a run back while it is being checked, in review or on the board, use "Withdraw this run" on its status page. A
 withdrawn run can't be sent again.
