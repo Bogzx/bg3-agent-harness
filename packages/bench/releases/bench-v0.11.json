@@ -11,7 +11,7 @@
   "game_build": "25605617",
   "bg3le_sha256": "d21546c06f5f307e6c8bd1f68ca3bf70bf95fb23ca54b809405ce4e8d1c16de9",
   "mod_sha1": "2c638770316b4d4e2d4bf723a47de9564f589750",
-  "code_sha1": "16a61295aa5f32b7b6add9f0cc4be6463561ebba"
+  "code_sha1": "c2523bca39cab1ab90713a65e4015c53325a3ac6"
  },
  "scenarios": {
   "act1_goblin_camp_no_fight": {
