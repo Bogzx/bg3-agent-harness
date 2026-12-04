@@ -109,6 +109,27 @@ class Shared(unittest.TestCase):
         with mock.patch.object(world_tools, "_inp", lambda: None):
             self.assertIn("input shim not available", world_tools.click_on("e1"))
 
+    def test_session_0_click_names_the_desktop_session(self):
+        # live QA Q1-27 (04:15): a bridge from ssh answered click with "input shim not available": _inp() swallowed
+        # the SendInput backend's "clicks need the desktop session" refusal
+        from bg3ai import hostos, input_win
+        from bg3ai.input import InputClient
+
+        class Inj:  # never reached: session 0 refuses before the window
+            def __getattr__(self, name):
+                raise AssertionError(name)
+
+        self.use(None)
+        world_tools._inp_client["c"] = None
+        with mock.patch.object(hostos, "WINDOWS", True), \
+                mock.patch.object(hostos, "off_desktop", lambda session_id=None: True), \
+                mock.patch("bg3ai.input.InputClient",
+                           lambda: InputClient(backend=input_win.WinInput(Inj(), off_desktop=True))):  # fmt: skip
+            self.assertIsNone(world_tools._inp())  # the opener still returns None ...
+            for out in (uitools.click(0.5, 0.5), world_tools.click_on("e1")):
+                self.assertIn(input_win.OFF_DESKTOP, out)  # ... and the tool names the cause
+                self.assertNotIn("input shim not available", out)
+
     def test_click_actions(self):  # loot_corpse, lockpick, disarm, pickpocket's walk-up-and-click
         g = self.use("A")
         with mock.patch("bg3ai.clicker.run_click_action") as run:
