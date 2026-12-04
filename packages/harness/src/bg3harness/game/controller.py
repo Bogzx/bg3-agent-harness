@@ -648,7 +648,11 @@ class GameController:
         if not hostos.WINDOWS:
             return
         if copies is None:
-            copies = bsaves.load_args(self.host.save_dir, folder).get("copies")
+            try:
+                copies = bsaves.load_args(self.host.save_dir, folder).get("copies")
+            except OSError as e:  # a save rotated away mid-read: the load reads the dir again and handles it
+                self.host.log(f"copy check of {folder} skipped: the save folder couldn't be read ({e})")
+                return
         if copies:
             raise game.SaveHasCopy(
                 f"{folder} and {', '.join(copies)} hold the same save; bg3se exited loading a save with an identical "
