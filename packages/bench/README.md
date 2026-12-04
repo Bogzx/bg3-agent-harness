@@ -74,14 +74,16 @@ uv run --project packages/bench python -m bg3bench.human check runtime/human/own
 
 `plan` is a dry run: the jobs, the budget reserve, and what a session run (per condition and client) and play.py
 can't play exactly yet. A job with such a gap is refused unless the matrix file sets `allow_gaps = true`; its runs
-are labelled `pilot` in result.json and `publish` refuses them. A paid job needs `runtime/budget.json`
-(`{"cap": ..., "spent": ...}`); without it `run` stops before its first job.
+are labelled `pilot` in result.json and `publish` refuses them. Every matrix needs `runtime/budget.json`
+(`{"cap": ..., "spent": ...}`; a subscription client such as Claude Code is never charged, so a cap of 0 runs it);
+without it `run` refuses. `plan` names each fix, and `run` refuses with all of them at once.
 
 A bench run has no playthrough memory (the memory tools are off and the server's memory dir is the run's own empty
 `memory/`), no wiki and no `load_game` unless its condition says `+wiki` or `+reloads:N`. Its kickoff starts with the
 scenario's `task` and `scored_by`, and it ends once graded (an `until` milestone, or a goal scenario's live verdict)
 or at its time cap (docs/BENCHMARK.md §2).
 The format of a matrix file is in `matrix_cli.py`'s docstring; `matrices/pilot-2026-10-22.toml` is an example.
+`matrices/try-claude-code.toml` is one ready run for a Claude Code login (its comments list what it needs).
 
 The choice scenarios' result has the picks (`choices`), and the leaderboard adds a table of who picked what at each
 scene. The fit score needs a judge: `bg3harness.judge` takes any client profile (Claude through `claude -p`, or a pi

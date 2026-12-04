@@ -9,6 +9,7 @@ through pi on the stub model in runner/test_pi_e2e.py (DeepSeekCap); research/ov
 
 from __future__ import annotations
 
+import contextlib
 import io
 import json
 import subprocess
@@ -102,9 +103,11 @@ class Pilot(unittest.TestCase):
             def record(self, job, sc, run_dir, outcome):
                 raise AssertionError("no job may start")
 
-        rc, out = self.run_matrix(host=Host())
-        self.assertEqual((rc, started), (1, []))
-        self.assertIn("stopped: budget", out)
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            rc, _out = self.run_matrix(host=Host())
+        self.assertEqual((rc, started), (2, []))  # refused before the queue, with the file and what to write (Q1-16)
+        self.assertIn('budget.json: no budget file): write {"cap": USD, "spent": 0} to it', err.getvalue())
 
     def billed_in_full(self, ran: list[str]):
         def run_one(job: dict) -> matrix.RunResult:  # every paid run spends its whole reserve
