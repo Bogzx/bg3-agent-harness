@@ -30,7 +30,7 @@ from typing import Any
 from bg3harness import profiles, spend
 
 from bg3bench import matrix, tickets
-from bg3bench.community_arena import SCRIPTED, SCRIPTED_PLAYER, SIDES, CommunityRelease
+from bg3bench.community_arena import SCRIPTED, SCRIPTED_PLAYER, CommunityRelease
 from bg3bench.submission import ticket_hash
 
 Json = dict[str, Any]
@@ -293,7 +293,3 @@ def read_pairing(pairing_dir: Path) -> Json:
 
 def is_match_dir(d: Path) -> bool:
     return (d / "arena.json").is_file() or ((d / "facts.jsonl").is_file() and (d / "A.events.jsonl").is_file())
-
-
-def sides_of(arena_doc: Mapping[str, Any]) -> dict[str, str]:
-    return {s: (arena_doc.get("sides") or {}).get(s, {}).get("player") for s in SIDES}
