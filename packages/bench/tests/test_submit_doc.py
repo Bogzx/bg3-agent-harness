@@ -181,6 +181,7 @@ def test_the_guide_says_where_the_start_saves_go_as_the_harness_finds_them(monke
     from bg3harness import steam_paths
 
     text = _before_you_start()
+    monkeypatch.setattr(hostos, "WINDOWS", False)  # the host's own OS doesn't matter (CI runs this on Windows too)
     linux = steam_paths.saves_dir({}, Path("~")).as_posix()
     monkeypatch.setattr(hostos, "WINDOWS", True)
     windows = steam_paths.saves_dir({"LOCALAPPDATA": "%LOCALAPPDATA%"}, Path("~")).as_posix()
