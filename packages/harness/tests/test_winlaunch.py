@@ -463,6 +463,62 @@ class Stopping(Base):
         self.assertTrue(self.said("run `python -m bg3harness.game.winlaunch stop` from a terminal on the desktop"))
         self.assertEqual(self.ops.calls[-1][:2], ["schtasks", "/Delete"])
 
+    def left_sanity(self) -> Path:
+        """The folder the game creates at start and removes only once the main menu has loaded the mods."""
+        sanity = self.profile / "ModCrashSanityCheck"
+        sanity.mkdir()
+        return sanity
+
+    def test_a_stop_removes_the_sanity_folder_the_game_left(self) -> None:
+        # QA round 2 Q1r2-01: a clean stop at the title screen left ModCrashSanityCheck (the next Steam start: no mods)
+        self.ops.procs[5000] = W.Proc(5000, "bg3.exe", 50.0)
+        (self.runtime / "game-current.json").write_text(json.dumps(self.rec()))
+        sanity = self.left_sanity()
+        self.assertEqual(self.run_launch("stop"), 0)
+        self.assertFalse(sanity.exists())
+        self.assertTrue(self.said(f"removed {sanity} (last written "), self.out)
+        self.assertTrue(self.said("the game left it at this stop"), self.out)
+
+    def test_a_stop_that_stopped_nothing_leaves_the_folder(self) -> None:
+        self.ops.procs[5000] = W.Proc(5000, "bg3.exe", 999.0)  # another process got the pid: not our game
+        (self.runtime / "game-current.json").write_text(json.dumps(self.rec()))
+        sanity = self.left_sanity()
+        self.assertEqual(self.run_launch("stop"), 0)
+        self.assertTrue(sanity.exists())
+
+    def test_ctrl_c_stop_removes_the_sanity_folder(self) -> None:
+        real_wait = self.ops.wait
+        sanity = self.profile / "ModCrashSanityCheck"
+
+        def wait(pid: int, timeout: float | None) -> int | None:
+            if pid == 5000 and not self.ops.closed:
+                sanity.mkdir(exist_ok=True)  # the game made it at start; still at the title screen
+                raise KeyboardInterrupt
+            return real_wait(pid, timeout)
+
+        self.ops.wait = wait  # type: ignore[method-assign]
+        self.assertEqual(self.run_launch("--via", "direct"), 0)
+        self.assertEqual(self.ops.closed, [5000])
+        self.assertFalse(sanity.exists())
+        self.assertTrue(self.said("the game left it at this stop"), self.out)
+
+    def test_a_game_that_exits_by_itself_keeps_its_folder(self) -> None:
+        # not our stop (a crash, or the player quit): the folder is the game's own signal, left for it and the next
+        # start's log line
+        real_wait = self.ops.wait
+        sanity = self.profile / "ModCrashSanityCheck"
+
+        def wait(pid: int, timeout: float | None) -> int | None:
+            if pid == 5000:
+                sanity.mkdir(exist_ok=True)
+                self.ops.exited[5000] = 0xC0000005
+            return real_wait(pid, timeout)
+
+        self.ops.wait = wait  # type: ignore[method-assign]
+        self.run_launch("--via", "direct")
+        self.assertEqual(self.ops.closed, [])
+        self.assertTrue(sanity.exists())
+
     def test_stop_without_record_is_a_no_op(self) -> None:
         self.assertEqual(self.run_launch("stop"), 0)
         self.assertTrue(self.said("nothing to stop"))

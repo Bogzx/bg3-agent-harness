@@ -462,6 +462,23 @@ def sanity_written(d: Path) -> str:
     return time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(max(times)))
 
 
+LEFT_AT_STOP = (
+    ": the game left it at this stop (it removes the folder itself only once the main menu has loaded the mods, after"
+    ' "Press any key"), and while it exists the next start from Steam loads no mods'
+)
+
+
+def remove_sanity(env: Mapping[str, str], log: Callable[[str], None], why: str = "") -> None:
+    """Remove the ModCrashSanityCheck folder if one is there, logged with when it was last written (and why). The
+    game creates it at start and removes it once the main menu has loaded the mods; a killed run, or a stop before
+    that (at the title screen, even a clean one: QA round 2 Q1r2-01, 2026-12-04), leaves it behind."""
+    sanity = hostos.profile_dir(env) / "ModCrashSanityCheck"
+    if sanity.is_dir() and not sanity.is_symlink():
+        written = sanity_written(sanity)
+        shutil.rmtree(sanity)
+        log(f"removed {sanity} (last written {written}){why}")
+
+
 def ours(ops: WinOps, rec: Mapping[str, object]) -> Proc | None:
     """The recorded game process if it is still that process (same pid, image name and create time)."""
     for p in ops.processes((str(rec.get("exe", "")).lower(),)):
@@ -623,15 +640,11 @@ def run(argv: Sequence[str], env: Mapping[str, str], ops: WinOps, build: BuildCh
                 print(" ".join(cmd_quote(x) for x in [str(lc.bin_dir / lc.exe), *lc.args]))
             return 0
         (lc.runtime / "logs").mkdir(parents=True, exist_ok=True)
-        sanity = hostos.profile_dir(env) / "ModCrashSanityCheck"  # bg3se removes it too; a killed run leaves it behind
-        if sanity.is_dir() and not sanity.is_symlink():
-            written = sanity_written(sanity)
-            shutil.rmtree(sanity)
-            log(f"removed {sanity} (last written {written})")
+        remove_sanity(env, log)
         proc = start(lc, ops, env, log)
         write_record(lc, proc)
         log(f"started (pid {proc.pid}, {proc.name}); record {lc.record}")
-        return supervise(lc, proc, ops, log, closer(ops, env, lc.task))
+        return supervise(lc, proc, ops, env, log, closer(ops, env, lc.task))
     except LaunchError as e:
         log(f"REFUSING TO LAUNCH: {e}" if e.code in (EXIT_STALE_SE, EXIT_OTHER_BUILD) else f"error: {e}")
         return e.code
@@ -672,10 +685,12 @@ def exit_status(rc: int) -> str:
     return f"status 0x{u:08X}" + (f", {name}" if name else "")
 
 
-def supervise(lc: Launch, proc: Proc, ops: WinOps, log: Callable[[str], None],
+def supervise(lc: Launch, proc: Proc, ops: WinOps, env: Mapping[str, str], log: Callable[[str], None],
               close: Callable[[int], int] | None = None) -> int:  # fmt: skip
-    """Wait for the port, then for the game's exit; a stop request (Ctrl-C/Ctrl-Break/SIGTERM) closes it."""
+    """Wait for the port, then for the game's exit; a stop request (Ctrl-C/Ctrl-Break/SIGTERM) closes it, and the
+    ModCrashSanityCheck folder that stop left behind is removed."""
     rec = json.loads(lc.record.read_text(encoding="utf-8"))
+    stopped = False
     try:
         wait_port(ops, proc.pid, lc.port, PORT_WAIT_S, log)
         while (rc := ops.wait(proc.pid, 1.0)) is None:
@@ -684,8 +699,11 @@ def supervise(lc: Launch, proc: Proc, ops: WinOps, log: Callable[[str], None],
         log("stop requested: closing the game")
         with stops_ignored():  # a second Ctrl-C during the grace would leave a game that ignores WM_CLOSE running
             rc = stop_game(ops, rec, STOP_GRACE_S, log, close)
+        stopped = rc is not None
         rc = 1 if rc is None else rc
     log(f"game exited ({exit_status(rc)})")
+    if stopped:
+        remove_sanity(env, log, LEFT_AT_STOP)
     return rc
 
 
@@ -717,6 +735,7 @@ def cmd_stop(argv: Sequence[str], env: Mapping[str, str], ops: WinOps, log: Call
     rc = stop_game(ops, rec, a.grace, log, closer(ops, env, want_task("auto", env, ops)))
     if rc is not None:
         log(f"game exited ({exit_status(rc)})")
+        remove_sanity(env, log, LEFT_AT_STOP)
     return 0
 
 
