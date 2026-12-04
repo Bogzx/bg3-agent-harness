@@ -19,6 +19,7 @@ SCHEMA = Path(__file__).resolve().parents[1] / "schema"
 FIXTURE = Path(__file__).parent / "fixtures" / "submission" / "fight_act2_balthazar.bundle.tar.gz"
 GOLD = FIXTURE.with_name("act3_gold_max.bundle.tar.gz")
 PILOT = Path("/data/Repos/ovh-e2e/runtime/sessions")  # the 2026-10-25 pilot's run dirs, where present
+PILOT_RUNS = sorted(PILOT.glob("diverse-2026-10-25-*")) if PILOT.is_dir() else []
 ID = "00000000-0000-4000-8000-000000000001"
 # Personal-data shapes, built at run time so this file holds none (tools/ci/scrub.py scans the tree).
 WIN, MAIL, STEAM, KEY = "C:" + "\\Users\\bob", "bob" + "@corp.io", "7656119" + "8000000042", "sk-" + "a" * 24
@@ -206,11 +207,10 @@ def test_archive_bytes_are_stable():
         assert [(m.name, m.mtime, m.uid) for m in tar.getmembers()] == [("a.txt", 0, 0), ("b.json", 0, 0)]
 
 
-@pytest.mark.skipif(not PILOT.is_dir(), reason="the pilot's run dirs are on the dev machine only")
+@pytest.mark.skipif(not PILOT_RUNS, reason="the pilot's run dirs are on the dev machine only")
 def test_pilot_run_dirs(tmp_path):
-    runs = sorted(PILOT.glob("diverse-2026-10-25-*"))
     packed = refused = 0
-    for i, d in enumerate(runs):
+    for i, d in enumerate(PILOT_RUNS):
         if not (d / "manifest.json").is_file():
             continue
         try:

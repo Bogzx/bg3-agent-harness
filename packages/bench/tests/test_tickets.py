@@ -423,7 +423,7 @@ def test_a_tick_survives_a_run_dir_that_went_away(tmp_path):
         (RunResult("r", True, None, 1.0, score=-3.0), "valid", None),
         (RunResult("r", False, False, 1.0, "harness_failure"), "invalid", "harness_failure"),
         (
-            RunResult("r", False, False, 1.0, "harness_failure: /home/me/x crashed (no resume)"),
+            RunResult("r", False, False, 1.0, "harness_failure: /home/u/x crashed (no resume)"),
             "invalid",
             "harness_failure",
         ),
@@ -433,17 +433,17 @@ def test_a_tick_survives_a_run_dir_that_went_away(tmp_path):
         (RunResult("r", False, False, 1.0, "unseeded"), "invalid", "unseeded"),
         (RunResult("r", False, False, 1.0, "foreign_save"), "invalid", "foreign_save"),
         (
-            RunResult(None, False, False, 1.0, "artifacts failed: ValueError: /home/me/secret"),
+            RunResult(None, False, False, 1.0, "artifacts failed: ValueError: /home/u/secret"),
             "invalid",
             "artifacts_failed",
         ),
-        (RunResult(None, False, False, 0.0, "start failed: ValueError: /home/me/x", True), "invalid", "runner_error"),
+        (RunResult(None, False, False, 0.0, "start failed: ValueError: /home/u/x", True), "invalid", "runner_error"),
         (RunResult(None, False, False, None, "error: KeyError: k"), "invalid", "error"),
-        (RunResult(None, False, False, 1.0, "interrupted (cost from /home/me/x)"), "invalid", "interrupted"),
-        (RunResult(None, False, False, 1.0, "something new: /home/me/x"), "invalid", "error"),
+        (RunResult(None, False, False, 1.0, "interrupted (cost from /home/u/x)"), "invalid", "interrupted"),
+        (RunResult(None, False, False, 1.0, "something new: /home/u/x"), "invalid", "error"),
         (RunResult(None, False, False, 1.0, None), "invalid", "error"),
         (
-            RunResult(None, False, False, 0.0, "start refused: Steam: /home/me/x", True, refused=True),
+            RunResult(None, False, False, 0.0, "start refused: Steam: /home/u/x", True, refused=True),
             "not_played",
             "refused",
         ),
@@ -462,7 +462,7 @@ def test_each_result_maps_to_its_reason_and_free_text_never_leaves(tmp_path, res
 
 def test_a_raising_run_one_ends_as_error_and_still_raises(tmp_path):
     site = FakeSite()
-    run = FakeRun(tmp_path, result=RuntimeError("/home/me/x"))
+    run = FakeRun(tmp_path, result=RuntimeError("/home/u/x"))
     with pytest.raises(RuntimeError):
         ticketed(site, run)(JOB)
     assert (site.ends[0]["outcome"], site.ends[0]["reason"]) == ("invalid", "error")
