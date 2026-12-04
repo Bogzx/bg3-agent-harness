@@ -904,8 +904,8 @@ game unless it says so.
   what to check. YouTube Studio links name their video. The help leaves out the site's job commands (`reference`,
   `near-copy`, which still run).
 - Windows runs in the bench (Windows, part 2): a run's pins name its platform (`pins.platform`: OS, the extender
-  with bg3se's pinned digest, the game executable's sha256, an anonymous host id). A manifest without it reads as
-  Linux with bg3le, and a series drifts when its platform changes. A release can pin Windows
+  with bg3se's pinned digest, the game executable's sha256; `host` is always null, no machine id is written). A
+  manifest without it reads as Linux with bg3le, and a series drifts when its platform changes. A release can pin Windows
   (`platform_pins.windows`, parity `unchecked` or `verified`). The validator refuses a Windows bundle without them as
   not a counted run, checks the bg3se digest and the executable in P02, and accepts a Windows run with unchecked
   parity under the new flag check P03 (`parity_unchecked`). This follows the owner's rule for Windows runs: "I want
