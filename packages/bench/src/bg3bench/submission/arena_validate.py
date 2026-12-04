@@ -24,6 +24,10 @@ accepted, and the site counts no pairing with it and shows why from grade.json. 
     R11 video       (submission) bundle.json's video, render.json made for this run_hash with events in the logs; the
                     job's --video-duration-s within 5 s of the render's span
     R12 plumbing    flag: a plumbing bundle (a scripted side's test), never counted
+    R13 cost        both sides together cost at most the release's max_cost_per_match, unless the match ended
+                    over_budget (play.py stops a match only after the call that crossed the cap, so that end is a little
+                    over it and is accepted invalid); the cost is the larger of arena.json's `costs` and the sum of the
+                    events logs' usage cost_usd (the ticket's root covers the logs, not arena.json)
 
     python -m bg3bench.submission.validate BUNDLE_DIR --release RELEASE --where job --ticket TICKET.json
         [--video-duration-s S]    # dispatches here on bundle.json kind "arena"
@@ -62,6 +66,7 @@ SUMMARY = {
     "R10": "the server's beats recompute from the streams",
     "R11": "the evidence video and its render",
     "R12": "a plumbing test (flag)",
+    "R13": "both sides' cost within the release's cap per match",
 }
 
 
@@ -157,6 +162,28 @@ def r06_players(env: Json, doc: Json, rel: CommunityRelease) -> Outcome:
     if probs := arena_pack.side_problems(doc, rel, bool(env["plumbing"])):
         return False, "; ".join(probs)
     return True, ""
+
+
+def match_cost(raw: dict[str, bytes], doc: Json) -> float:
+    """Both sides' cost: the larger of arena.json's `costs` and the events logs' usage cost_usd."""
+    told = sum(float(v or 0.0) for v in (doc.get("costs") or {}).values())
+    logged = sum(
+        float(e.get("cost_usd") or 0.0)
+        for s in SIDES
+        for e in _jsonl(raw.get(f"{s}.events.jsonl", b""))
+        if e.get("kind") == "usage"
+    )
+    return round(max(told, logged), 6)
+
+
+def r13_cost(raw: dict[str, bytes], env: Json, doc: Json, rel: CommunityRelease) -> Outcome:
+    cost, cap = match_cost(raw, doc), rel.max_cost_per_match
+    if cost <= cap or regrade(raw, env, rel).get("reason") == "over_budget":
+        return True, ""
+    return (
+        False,
+        f"both sides cost ${cost:.4f}, over the release's ${cap:g} per match, and the match didn't end over_budget",
+    )
 
 
 def regrade(raw: dict[str, bytes], env: Json, rel: CommunityRelease) -> Json:
@@ -298,6 +325,7 @@ def validate(
     add("R10", _guarded(r10_beats, raw, env, ticket) if where == "job" else (None, "no server data"))
     add("R11", _guarded(r11_video, raw, env, duration_s) if submission else (None, "not rendered"))
     add("R12", (False, "plumbing test") if env.get("plumbing") else (True, ""))
+    add("R13", _guarded(r13_cost, raw, env, doc, rel))
     return v
 
 

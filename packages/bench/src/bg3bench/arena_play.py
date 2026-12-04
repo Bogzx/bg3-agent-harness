@@ -86,8 +86,8 @@ def match_names(out: str) -> dict[str, str]:
 
 
 def budget_refusal(seats: Sequence[Seat], cap: float, runtime: Path) -> str | None:
-    """A paid side needs runtime/budget.json with the match's cap left (bg3harness.arena.live.budget_refusal's rule),
-    checked before any ticket is taken."""
+    """A paid side needs runtime/budget.json with both matches' caps left (2 x `cap`, D-v), checked before any ticket
+    is taken: with one cap left, match 1 would play and match 2 be refused, a pairing that can never count."""
     if not any(s.paid for s in seats):
         return None
     try:
@@ -97,8 +97,8 @@ def budget_refusal(seats: Sequence[Seat], cap: float, runtime: Path) -> str | No
     if budget is None:
         return f'a paid side needs a global budget: {runtime / "budget.json"} with {{"cap": USD, "spent": 0}}'
     left = round(budget["cap"] - budget["spent"], 6)
-    if left < cap:
-        return f"the global budget has ${max(left, 0):.2f} left, less than a match's cap ${cap:g}"
+    if left < round(2 * cap, 6):
+        return f"the global budget has ${max(left, 0):.2f} left, less than a pairing's two matches need (2 x ${cap:g})"
     return None
 
 

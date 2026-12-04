@@ -384,7 +384,7 @@ def test_the_validator_cli_dispatches_on_kind_arena(tmp_path):
     )  # fmt: skip
     doc = json.loads(out.stdout)
     assert out.returncode == 0 and doc["accepted"] and doc["kind"] == "arena"
-    assert [c["code"] for c in doc["checks"]] == [f"R{i:02d}" for i in range(1, 13)]
+    assert [c["code"] for c in doc["checks"]] == [f"R{i:02d}" for i in range(1, 14)]
     assert {c["code"]: c["ok"] for c in doc["checks"]}["R10"] is True
 
 
@@ -506,7 +506,7 @@ def test_a_refused_ticket_starts_nothing_and_a_short_budget_takes_no_ticket(tmp_
     t, site, run, x, y, _ = pairing_setup(tmp_path, [], [(403, {"error": {"code": "terms_not_accepted"}})])
     assert arena_play.play_pairing(t, x, y, "p", say=lambda m: None) == 2 and run.cmds == []
     t, site, run, x, y, _ = pairing_setup(tmp_path / "b", [], [], budget=0.5)
-    with pytest.raises(arena_play.ArenaPlayError, match="less than a match's cap"):
+    with pytest.raises(arena_play.ArenaPlayError, match="less than a pairing's two matches need"):
         arena_play.play_pairing(t, x, y, "p", say=lambda m: None)
     assert site.calls == []
 
