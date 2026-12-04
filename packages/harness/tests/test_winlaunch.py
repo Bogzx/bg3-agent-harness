@@ -387,6 +387,26 @@ class Stopping(Base):
         self.assertEqual(self.run_launch("stop"), 0)
         self.assertEqual(self.ops.closed, [5000])
 
+    def test_a_ctrl_c_exit_is_named_not_a_bare_number(self) -> None:
+        # QA Q1-18: "game exited (status 3221225786)" after a clean stop read as a crash code
+        self.ops.procs[5000] = W.Proc(5000, "bg3.exe", 50.0)
+        (self.runtime / "game-current.json").write_text(json.dumps(self.rec()))
+
+        def close_windows(pid: int) -> int:
+            self.ops.closed.append(pid)
+            self.ops.exited[pid] = 0xC000013A
+            return 1
+
+        self.ops.close_windows = close_windows  # type: ignore[method-assign]
+        self.assertEqual(self.run_launch("stop"), 0)
+        self.assertTrue(self.said("game exited (status 0xC000013A, STATUS_CONTROL_C_EXIT: closed by a Ctrl-C or close "
+                                  "event, not a crash)"), self.out)  # fmt: skip
+        self.assertFalse(self.said("3221225786"))
+        self.assertEqual(W.exit_status(0), "status 0")
+        self.assertEqual(W.exit_status(1), "status 1")
+        self.assertEqual(W.exit_status(-1073741819), "status 0xC0000005, STATUS_ACCESS_VIOLATION: a crash")  # signed
+        self.assertEqual(W.exit_status(0xC0000142), "status 0xC0000142")  # unnamed: hex only
+
     def test_stop_from_ssh_closes_through_an_interactive_task(self) -> None:
         self.ops.procs[5000] = W.Proc(5000, "bg3.exe", 50.0)
         (self.runtime / "game-current.json").write_text(json.dumps(self.rec()))
