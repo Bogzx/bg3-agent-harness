@@ -202,7 +202,7 @@ NEXT: dict[str, str] = {
     "F03": "Re-pack with the released bench (bg3bench submit); if it still fails, the run's files were edited: play it again.",
     "F04": "Submit a valid, finished run of a released, non-holdout scenario.",
     "P01": "Play the run again with an unmodified checkout of the released suite (git status clean), then submit that run.",
-    "P02": "Play the run again on the suite's pins: the game build, bg3le and mod its release names (docs/SETUP.md), with an unmodified checkout (git status clean); then submit that run.",
+    "P02": "Play the run again on the game build, bg3le and mod the suite's release names (docs/SETUP.md), from a clean checkout; then submit that run.",
     "C01": "Play the run again with an unmodified checkout of the released suite (git status clean), then submit that run.",
     "C02": "Play the run again with an unmodified checkout of the released suite (git status clean), then submit that run.",
     "C03": "Play the scenario with its own caps, seed and difficulty (an unmodified scenario file), then submit that run.",

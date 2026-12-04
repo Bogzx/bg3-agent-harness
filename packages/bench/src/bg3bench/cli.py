@@ -113,10 +113,15 @@ def _check_token(site: submit.Site, base: str, token: str) -> None:
         raise _unreachable(
             e, base, "check your network and the site's address, then run bg3bench login again"
         ) from None
-    if status == 401:
+    if status == 401:  # unknown, expired or revoked: the site's message says which
         raise Refused(
-            "the site doesn't know this token (HTTP 401)",
+            f"the site doesn't accept this token: {submit.site_error(status, body)}",
             f"create a new token on {base}/account and run bg3bench login again",
+        )
+    if status == 403:
+        raise Refused(
+            f"the site doesn't accept this account: {submit.site_error(status, body)}",
+            "the message says why; a new token won't change it",
         )
     if status != 404:
         raise Refused(submit.site_error(status, body), "try bg3bench login again later")
@@ -210,7 +215,7 @@ def submit_cmd(a: argparse.Namespace, deps: Deps, out: TextIO) -> int:
     )
     st = submit.state(s.root, s.run)
     if st["submission"]:
-        if ignored := [f for f, given in _changing_flags(a) if given]:
+        if ignored := [f for f, given in _changing_flags(a, st["submission"]) if given]:
             s.say(
                 f"This run is submitted already, so {_and(ignored)} change{'s' if len(ignored) == 1 else ''} nothing: "
                 "a submitted run can't be changed or sent again (its status page can withdraw it)."
@@ -232,10 +237,10 @@ def submit_cmd(a: argparse.Namespace, deps: Deps, out: TextIO) -> int:
         )
     except PanelError as e:
         raise Refused(str(e), "pass the video's YouTube URL (youtube.com/watch?v=..., youtu.be/...)") from None
-    _show(s, prepared)
+    stop = None if a.yes else _model_stop(prepared)
+    _show(s, prepared, sending=not (a.dry_run or stop))
     if not prepared["verdict"].get("accepted"):
         raise Refused("the local validation rejects this bundle; the site would too", _fix_hint(prepared["verdict"]))
-    stop = None if a.yes else _model_stop(prepared)
     if a.dry_run:
         if stop:
             s.say(f"Without --yes the upload stops here: {stop}.")
@@ -266,17 +271,24 @@ def submit_cmd(a: argparse.Namespace, deps: Deps, out: TextIO) -> int:
     return _status(s)
 
 
-def _changing_flags(a: argparse.Namespace) -> list[tuple[str, bool]]:
-    """The submit flags that change what is sent, and whether each was given."""
+def _changing_flags(a: argparse.Namespace, submitted: Mapping[str, Any]) -> list[tuple[str, bool]]:
+    """The submit flags that would change what is sent, and whether each was given: --video only for another video
+    than the submitted one (a status check repeats the upload's command, vrev-154 S1)."""
     return [
-        ("--video", bool(a.video)),
+        ("--video", bool(a.video) and _video_id(a.video) != submitted.get("youtube_id")),
         ("--model-name", bool(a.model_name)),
         ("--base-model", bool(a.base_model)),
         ("--model-link", bool(a.model_link)),
         ("--repack", a.repack),
-        ("--dry-run", a.dry_run),
         ("--yes", a.yes),
     ]
+
+
+def _video_id(url: str) -> str | None:
+    try:
+        return pack.youtube_id(url)
+    except pack.PackError:
+        return None
 
 
 def _and(words: Sequence[str]) -> str:
@@ -370,8 +382,9 @@ def _video_todo(s: Submitting, prepared: Json) -> int:
     return 0
 
 
-def _show(s: Submitting, prepared: Json) -> None:
-    """The verdict, the ticket and model lines, and exactly what leaves the machine."""
+def _show(s: Submitting, prepared: Json, *, sending: bool = True) -> None:
+    """The verdict, the ticket and model lines, and exactly what leaves the machine (`sending`: this command sends it;
+    else, a dry run or an upload that stops first, what would leave)."""
     v, bdir = prepared["verdict"], Path(prepared["bundle_dir"])
     env = json.loads((bdir / submit.ENVELOPE).read_text(encoding="utf-8"))
     flags = f", flags: {', '.join(v.get('flags') or [])}" if v.get("flags") else ""
@@ -400,7 +413,8 @@ def _show(s: Submitting, prepared: Json) -> None:
         return
     files = prepared["files"]
     archive = bdir.parent / submit.ARCHIVE
-    s.say(f"These {len(files)} files leave this machine, as {archive.name} ({_size(archive)}):")
+    leave = "leave" if sending else "would leave"
+    s.say(f"These {len(files)} files {leave} this machine, as {archive.name} ({_size(archive)}):")
     for f in files:
         s.say(f"  {f['name']:<32} {f['bytes']:>12,} bytes")
     s.say("with your site token (your GitHub account) to " + (f"{s.base}/api/submissions" if s.base else "the site"))
@@ -446,15 +460,16 @@ PENDING = frozenset({"received", "queued", "validating", "error"})
 NOTHING_TO_DO = "Nothing to do"
 
 
-def status_view(doc: Mapping[str, Any]) -> tuple[str, str]:
-    """(the status page's title, its line) for a submission's status from the API."""
+def status_view(doc: Mapping[str, Any], run_dir: object = "<run_dir>") -> tuple[str, str]:
+    """(the status page's title, its line) for a submission's status from the API; `run_dir` for the command that
+    shows the status again."""
     status, reason = doc.get("status"), doc.get("status_reason")
     raw = doc.get("flags")
     flags: list[Any] = raw if isinstance(raw, list) else []
     if status in PENDING:
         return (
             "Pending",
-            "We are checking the run. That usually takes a few minutes: run this command again to see the result.",
+            f"We are checking the run. That usually takes a few minutes: run bg3bench submit {run_dir} again to see the result.",
         )
     if status == "accepted" and "quarantined" in flags:
         return (
@@ -508,8 +523,9 @@ def _status(s: Submitting) -> int:
         if str(e).startswith(submit.NO_ANSWER):
             raise _unreachable(e, s.base, "check your network, then run the same command again") from None
         raise Refused(str(e), "try again later: bg3bench submit <run_dir> shows the status") from None
-    title, line = status_view(doc)
-    s.say(f"Status of {doc['id']}: {title}", f"  {line}", *(f"  next: {step}" for step in next_steps(doc)))
+    title, line = status_view(doc, s.run_dir)
+    lines = line.splitlines() or [""]  # a rejection's reason is the site's sentence, then the stored reason
+    s.say(f"Status of {doc['id']}: {title}", *(f"  {ln}" for ln in lines), *(f"  next: {st}" for st in next_steps(doc)))
     if doc.get("run_url"):
         s.say(f"Run page: {doc['run_url']}")
     # the site's status page for this submission: pending, in review, accepted or rejected, with the checks
