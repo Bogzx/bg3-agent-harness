@@ -37,8 +37,8 @@ session deadline, the port and the RPC pool). The ones a standalone client may w
 The memory tools need a memory folder. Create one with
 
 ```bash
-python3 tools/memory/new_playthrough.py my-run                                  # playthroughs/my-run/memory, linked from play/memory
-python3 tools/memory/new_playthrough.py my-run --memory-dir DIR --no-link       # DIR, and play/memory is left alone
+uv run python tools/memory/new_playthrough.py my-run  # playthroughs/my-run/memory, linked from play/memory
+uv run python tools/memory/new_playthrough.py my-run --memory-dir DIR --no-link  # DIR, and play/memory is left alone
 ```
 
 and point `BG3AI_MEMORY_DIR` at it if it isn't `play/memory`. With a memory, the first tool call opens session
