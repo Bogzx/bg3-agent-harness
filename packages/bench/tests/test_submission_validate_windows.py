@@ -103,3 +103,34 @@ def test_a_windows_bundle_on_another_bg3se_build_fails_p02(good):
     on_windows(bdir)
     p02 = row(run(bdir, rel), "P02")
     assert p02 is not None and p02.detail == "Windows pins differ from the release: game_exe_sha256"
+
+
+def test_bench_v012s_windows_runs_pass_p02_with_either_renderers_exe():
+    """Amendment 16:27 (FROM-main-10-exe-hashes.md): a Windows run pins the exe its renderer starts, bin/bg3.exe for
+    Vulkan or bin/bg3_dx11.exe for DX11 (build 25605617, both read on the Windows machine). release.v1 holds one
+    game_exe_sha256, so bench-v0.12 pins none; the game build and the bg3se digest pin the install."""
+    import json
+
+    from bg3bench.submission import platform_checks, release
+
+    doc = json.loads((release.RELEASES / "bench-v0.12.json").read_text(encoding="utf-8"))
+    rel = validate.Release.from_json(doc)
+    win = doc["platform_pins"]["windows"]
+    for exe, sha in (
+        ("bin/bg3.exe", "e37dacd2fe5e9b781e44de7220266b9228f23f52c20f73099e9facb2e62ecda0"),
+        ("bin/bg3_dx11.exe", "6fa3cd43e1ade63c49d7ab9d82231f6e60ff5fc906db62c1be76cd926f37af00"),
+    ):
+        man = {
+            "pins": {
+                "game_build": win["game_build"],
+                "mod": {"sha1": win["mod_sha1"]},
+                "repo": {"dirty": False, "code_sha1": win["code_sha1"]},
+                "platform": {
+                    "os": "windows",
+                    "extender": {"name": "bg3se", "version": "33", "digest": win["extender_digest"]},
+                    "game_exe": {"path": exe, "sha256": sha},
+                    "host": None,
+                },
+            }
+        }
+        assert platform_checks.p02_platform(man, rel, "windows") == (True, ""), exe

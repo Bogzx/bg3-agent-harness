@@ -25,9 +25,11 @@ rebuilt whenever that code changes. The build refuses a suite that isn't the ins
 missing pins.
 
 --windows-pins FILE: the release's platform_pins.windows from `python -m bg3harness.windows_pins` (its JSON, measured on
-the Windows machine): that file's game_build, extender_digest and game_exe_sha256, with this release's mod_sha1 and
-code_sha1 (a Windows checkout computes both the same way: mod paths keyed with /, code from git blobs) and parity
-"unchecked" (a person sets "verified" once the parity test passed). A file listing problems is refused.
+the Windows machine): that file's game_build and extender_digest, with this release's mod_sha1 and code_sha1 (a
+Windows checkout computes both the same way: mod paths keyed with /, code from git blobs) and parity "unchecked" (a
+person sets "verified" once the parity test passed). A file listing problems is refused. Its game_exe_sha256 is not
+taken: a Windows run pins the exe its renderer starts (bin/bg3.exe for Vulkan, bin/bg3_dx11.exe for DX11) and release.v1
+holds one exe hash, so the game build and the bg3se digest pin the install.
 """
 
 from __future__ import annotations
@@ -60,7 +62,7 @@ RELEASES = suite.PACKAGE_ROOT / "releases"  # <suite>.json: committed when the s
 CLIENTS = ("pi", "claude")
 NO_MEMORY = "memory"  # the bridge's memory tool group: off in every bench run (bg3harness.runner.run_host)
 PIN_KEYS = ("game_build", "bg3le_sha256", "mod_sha1")
-WINDOWS_GAME_KEYS = ("game_build", "extender_digest", "game_exe_sha256")  # what --windows-pins takes from its file
+WINDOWS_GAME_KEYS = ("game_build", "extender_digest")  # what --windows-pins takes from its file (no exe: two renderers)
 # The code a run plays with besides the mod (bg3harness.pins.code_digest of the repo the release is built from).
 # Optional: bench-v0.8 and v0.9's releases predate it, and P02 checks it only when the release has it.
 CODE_PIN = "code_sha1"
