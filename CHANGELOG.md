@@ -652,9 +652,9 @@ game unless it says so.
     `bin/bg3_dx11.exe`); `BG3AI_GAME_EXE`, which nothing set, is gone.
 - When `claude auth status` gives no login status, the bench's login refusal names only its exit code and the config
   dir, none of its output: that output can name the account, and the refusal goes into run logs, jobs and runs.jsonl.
-- Windows, parts 1-5 and the login refusal: the harness code and the mod changed, so `releases/bench-v0.11.json` pins
-  the new code_sha1 (c2523bca) and mod_sha1 (2c638770). No published run cites the pins they replace, so suite.json
-  doesn't change; the suite digest and bg3bench 0.11.0 are unchanged.
+- Windows, parts 1-5, the login refusal and the machine id hash in `pins.platform.host`: the harness code and the mod
+  changed, so `releases/bench-v0.11.json` pins the new code_sha1 (e799cb09) and mod_sha1 (2c638770). No published run
+  cites the pins they replace, so suite.json doesn't change; the suite digest and bg3bench 0.11.0 are unchanged.
 
 ### Benchmark (`packages/bench`)
 
