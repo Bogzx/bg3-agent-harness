@@ -596,7 +596,7 @@ game unless it says so.
     level-up pick is kept by its id, and `new_game` reads character creation off the screen when its job is lost.
     On bg3se `load_game` selects the save as the Load page's `SelectedSave`, and `create_character` checks the
     character in the world only after the load that follows Venture forth. On bg3se `load_game` also refuses, before
-    pressing anything, a save with an identical copy in the save folder (same leader, save time and session): the
+    pressing anything, a save with an identical copy in the save folder (the same save file, byte for byte): the
     game exited loading one.
   - `tools/install_mod.py` packs the mod, installs the pak under `Mods` and adds BG3AI to `modsettings.lsx` (backup
     first), and writes a build record beside the pak (`BG3AI.pak.json`, the mod pin's digest over the packed files).
