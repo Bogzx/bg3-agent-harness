@@ -17,7 +17,6 @@
   "windows": {
    "game_build": "25605617",
    "extender_digest": "10efd553682357315c002b1f6bdeba7ec97dad1d0bdde8136aefd5b60f66df2d",
-   "game_exe_sha256": "e37dacd2fe5e9b781e44de7220266b9228f23f52c20f73099e9facb2e62ecda0",
    "mod_sha1": "2c638770316b4d4e2d4bf723a47de9564f589750",
    "code_sha1": "5f656543741c0f489392e1807c82d402c6e6955d",
    "parity": "unchecked"
