@@ -6,10 +6,12 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import signal
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from collections.abc import Collection, Mapping, Sequence
 from pathlib import Path
@@ -355,8 +357,12 @@ class Starting(Base):
         (sanity / "sub").mkdir(parents=True)
         (sanity / "sub" / "x").write_text("1")
         self.ops.start_exe = "nothing.exe"
+        when = time.mktime((2026, 12, 4, 4, 18, 7, 0, 0, -1))
+        for p in (sanity / "sub" / "x", sanity / "sub", sanity):
+            os.utime(p, (when, when))
         self.run_launch("--via", "direct")
         self.assertFalse(sanity.exists())
+        self.assertTrue(self.said(f"removed {sanity} (last written 2026-12-04 04:18:07)"), self.out)
 
 
 class Stopping(Base):
