@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import shutil
 import tarfile
 from pathlib import Path
@@ -374,6 +375,10 @@ def test_bench_v012_is_bench_v011s_tasks_with_tickets_and_unchecked_windows_pins
     win = v12["platform_pins"]["windows"]
     assert win["parity"] == "unchecked" and win["game_build"] == v12["pins"]["game_build"]
     assert (win["mod_sha1"], win["code_sha1"]) == (v12["pins"]["mod_sha1"], v12["pins"]["code_sha1"])
+    # no exe pin (Vulkan and DX11 start different exes, release.v1 holds one), and the docs don't claim one
+    assert "game_exe_sha256" not in win
+    windows_doc = re.sub(r"\s+", " ", (suite.PACKAGE_ROOT.parents[1] / "docs" / "WINDOWS.md").read_text("utf-8"))
+    assert "digest, the mod and the code; not the game executable" in windows_doc
 
 
 @pytest.mark.integration  # the real server dump (tools/pi/dump_server.py in the bridge's env), offline

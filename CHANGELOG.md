@@ -943,8 +943,9 @@ game unless it says so.
   saves, conditions and grading as bench-v0.11 (the bench-v0.11.1 rules), played with a newer harness (the Windows
   port and the harness fixes above). suite.json pins bench-v0.11's last digest for it under `shared`, since no suite
   file changed. Its release, `releases/bench-v0.12.json`, is the first with `tickets` (each run needs one from the
-  site) and with `platform_pins.windows`: the game build, bg3se's digest and the game executable measured on the
-  Windows test machine, this release's mod and code pins, and parity `unchecked`, so a Windows run gets the
+  site) and with `platform_pins.windows`: the game build and bg3se's digest measured on the Windows test machine
+  (not the game executable: Vulkan starts bin/bg3.exe, DX11 bin/bg3_dx11.exe, and the release holds one exe hash),
+  this release's mod and code pins, and parity `unchecked`, so a Windows run gets the
   `parity_unchecked` flag. The start saves are bench-v0.11's zips (same sha256) under `saves/bench-v0.12/`. We have
   played no bench-v0.12 runs, so it has no reference runs and no ranking. The release builder takes the Windows pins
   from `python -m bg3harness.windows_pins` output (`--windows-pins`). The harness stays 0.19.0, and the platform tag

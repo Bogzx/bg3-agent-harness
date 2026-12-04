@@ -327,6 +327,7 @@ recorder.
 - Steam Cloud syncs your account's saves into the save folder, so the Load page lists them
   next to the scenario saves. The harness finds its save by name; leave the others where they are.
 - Windows runs don't count like Linux runs yet. bench-v0.12's release has Windows pins (the game build, bg3se's
-  digest, the executable, the mod and the code), but no parity test against Linux has been run, so the bench
+  digest, the mod and the code; not the game executable, since Vulkan and DX11 start different ones and the release
+  holds one hash), but no parity test against Linux has been run, so the bench
   validator gives a Windows run of bench-v0.12 the `parity_unchecked` flag ("parity not checked").
   Earlier suites have no Windows pins, and the validator refuses their Windows runs as "not a counted run".
