@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import time
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from bg3ai import hostos
@@ -97,7 +97,12 @@ def check_bg3se(ctx: Ctx) -> list[Check]:
     fix = ("put bg3se's DWrite.dll (BG3SE-Updater zip) in bin\\, pin it in ScriptExtenderUpdaterConfig.json "
            "(TargetResourceDigest or TargetVersion, DisableUpdates true) and set EnableLuaDebugger true, "
            "SendCrashReports false in ScriptExtenderSettings.json (docs/WINDOWS.md section 2)")  # fmt: skip
-    return _from_checks("win-bg3se", c, f"bg3se updater, pin and Lua debugger on {port} in {bin_dir}", fix)
+    rows = _from_checks("win-bg3se", c, f"bg3se updater, pin and Lua debugger on {port} in {bin_dir}", fix)
+    # QA Q1-07: a lone DisableUpdates WARN (expected on a fresh box: section 2 adds it after bg3se's first download)
+    # got the whole setup as its fix
+    only = (f'add "DisableUpdates": true to {bin_dir / "ScriptExtenderUpdaterConfig.json"} once bg3se has '
+            "downloaded at a first start (docs/WINDOWS.md section 2)")  # fmt: skip
+    return [replace(r, fix=only) if "DisableUpdates is not true" in r.detail else r for r in rows]
 
 
 def check_mod(ctx: Ctx) -> list[Check]:
