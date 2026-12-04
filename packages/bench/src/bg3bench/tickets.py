@@ -67,6 +67,7 @@ REASONS = (
     "foreign_save",
     "refused",
 )
+TERMS_NOT_ACCEPTED = "terms_not_accepted"  # the site's refusal while the account is on older terms (/welcome)
 STOP_BEATS = (401, 410)  # revoked, closed or expired: no later beat can land
 
 
@@ -469,6 +470,11 @@ class Ticketed:
         if status != 201:
             err: Any = body.get("error")
             code = cast(Json, err).get("code") if isinstance(err, dict) else None
+            if code == TERMS_NOT_ACCEPTED:  # the account hasn't accepted the site's current terms version
+                return (
+                    f"the site answered HTTP {status} ({code}): accept the current terms on {self.site.base}/welcome,"
+                    " then start a new run; a run without a ticket can't be submitted as ticketed"
+                )
             return f"the site answered HTTP {status}{f' ({code})' if code else ''}"
         fields = ("issued_at", "expires_at", "beat_s")
         if (
