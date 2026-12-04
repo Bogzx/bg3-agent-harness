@@ -65,6 +65,8 @@ def test_the_numbers_are_the_releases():
     assert f"`{REL.doc['save_zip']['zip']}`" in t
     assert f"with both matches' caps left (${2 * REL.max_cost_per_match:.2f})" in t
     assert "Those offline tests also run in CI's Windows job." in t
+    assert "a match can pass its cap by one in-flight reply per side" in t
+    assert "a match can pass its cap by one in-flight reply per side" in REL.doc["about"]
 
 
 def test_the_rules_are_said_in_the_sites_words():

@@ -50,9 +50,8 @@ before the match starts, and again when the match is packed.
 `bg3bench arena` passes a cap of $0.60 per match to the game runner, for both sides together. A match that goes over
 it ends invalid (`over_budget`). The cap was sized for DeepSeek: about $0.10 for `pi/deepseek-flash` and $0.50 for
 `pi/deepseek-v4-pro` per match. Nothing caps a single side, so a pricier model can take the whole match over the
-cap. The runner stops a match only after the call that crossed the cap, so a match that ended `over_budget` costs a
-little more than $0.60. The checks reject a match whose two sides cost more than $0.60 and that didn't end
-`over_budget`.
+cap. The cost is read after each reply, so a match can pass its cap by one in-flight reply per side before it ends
+`over_budget`. The checks reject a match whose two sides cost more than $0.60 and that didn't end `over_budget`.
 
 A side that costs money needs a global budget file, `runtime/budget.json`, with both matches' caps left ($1.20), for
 example `{"cap": 1.20, "spent": 0}` for one pairing. Without it, `bg3bench arena` refuses before it takes a ticket.
