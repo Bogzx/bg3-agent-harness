@@ -17,6 +17,7 @@ from test_community_arena import (  # pyright: ignore[reportMissingImports]
     REPO,
     SEED,
     FakeArenaSite,
+    answer,
     checks,
     fake_render,
     make_match,
@@ -762,3 +763,65 @@ def test_a_windows_match_packs_and_validates_against_the_releases_windows_pins(t
     (p.bundle_dir / "arena.json").write_text(json.dumps(doc))
     relist(p.bundle_dir)
     assert checks(arena_validate.validate(p.bundle_dir, REL, submission=False))["R05"][0] is False
+
+
+# ------------------------------------------------------------------- unverified profiles (pR's blocker on #164)
+
+
+def test_only_an_allowlisted_unverified_seat_gets_allow_unverified(tmp_path):
+    """profiles/deepseek-v4-pro.toml is status offline, an arena allowlist entry (verified false): play.py arena loads
+    it only with --allow-unverified (matrix_cli.load_profile). Two verified seats never get the flag."""
+    mr = arena_play.MatchRun(REL, REPO, tmp_path, tmp_path / "p", environ={})
+    flash = arena_play.seat("profiles/deepseek-flash.toml", REL, REPO)
+    pro = arena_play.seat("profiles/deepseek-v4-pro.toml", REL, REPO)
+    haiku = arena_play.seat("profiles/claude-haiku-5-5.toml", REL, REPO)
+    assert pro.unverified and not flash.unverified and not haiku.unverified
+    for a, b in ((flash, pro), (pro, flash)):
+        assert "--allow-unverified" in mr.command({"A": a, "B": b, "name": "p~m1"}, tmp_path / "a.json")
+    assert "--allow-unverified" not in mr.command({"A": flash, "B": haiku, "name": "p~m1"}, tmp_path / "a.json")
+
+
+def test_an_unverified_profile_the_release_doesnt_allowlist_is_refused_before_any_ticket(tmp_path, capsys):
+    # not a player of the release at all (an offline profile of another model)
+    with pytest.raises(arena_play.ArenaPlayError, match="is not a player"):
+        arena_play.seat("profiles/deepseek-v4.1-flash-pi.toml", REL, REPO)
+    # the release's verified player with its profile's status set to offline: same digest (status isn't in it)
+    offline = tmp_path / "deepseek-flash.toml"
+    offline.write_text(
+        (REPO / "profiles/deepseek-flash.toml").read_text().replace('status = "verified"', 'status = "offline"')
+    )
+    with pytest.raises(arena_play.ArenaPlayError, match="plays pi/deepseek-flash only verified"):
+        arena_play.seat(str(offline), REL, REPO)
+    unsupported = tmp_path / "deepseek-v4-pro.toml"
+    unsupported.write_text(
+        (REPO / "profiles/deepseek-v4-pro.toml").read_text().replace('status = "offline"', 'status = "unsupported"')
+    )
+    with pytest.raises(arena_play.ArenaPlayError, match="'unsupported'"):
+        arena_play.seat(str(unsupported), REL, REPO)
+    asked = []
+
+    def site(*a, **k):
+        asked.append(a)
+        raise OSError("no site here")
+
+    (tmp_path / "budget.json").write_text(json.dumps({"cap": 5, "spent": 0}))
+    deps = cli.Deps(environ={"BG3BENCH_SITE": "http://127.0.0.1:1"},
+                    ticket_site=lambda base, env: tickets.Site(base, urlopen=site))  # fmt: skip
+    rc = cli.main(["arena", "--repo", str(REPO), "--runtime", str(tmp_path), "--pair", str(offline),
+                   "profiles/deepseek-v4-pro.toml"], deps=deps, out=io.StringIO())  # fmt: skip
+    assert rc == 1 and asked == [] and "only verified" in capsys.readouterr().err
+
+
+def test_a_match_play_py_refuses_after_its_ticket_ends_not_played_with_no_beat(tmp_path):
+    """D-v: a refusal after the ticket was taken (play.py exits 2 before the game) ends the ticket not_played, and the
+    beat timer firing meanwhile sends nothing (no record line yet), so the site never counts it as started."""
+    t, site, run, x, y, _ = pairing_setup(tmp_path, [(2, "")], [answer(1)])
+    t.start_beats = lambda tick, s: (tick(), lambda: None)[1]
+    said = []
+    assert arena_play.play_pairing(t, x, y, "p", say=said.append) == 2
+    assert [c[0] for c in site.calls] == ["issue", "end"]
+    end = site.calls[1][2]
+    assert (end["outcome"], end["reason"], end["seq"]) == ("not_played", "refused", 0) and not any(
+        end["lines"].values()
+    )
+    assert "refused, nothing played" in said[-1] and len(run.cmds) == 1
