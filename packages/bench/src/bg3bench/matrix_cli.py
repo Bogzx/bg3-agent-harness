@@ -44,7 +44,8 @@ can't get (site down, a refusal) plays without, with a warning on stderr. Otherw
 the site takes a run without a ticket into review, without the ticketed badge.
 
 - plan: a dry run. The jobs as a table, the reserve, the budget left, the skipped scenarios and what a session run
-  (conditions.session_gaps, per client) and play.py lack for each condition; writes nothing.
+  (conditions.session_gaps, per client) and play.py lack for each condition, each refusal with the key or file that
+  fixes it; writes nothing. run refuses with every fix at once (run_refusals), not one per attempt.
 - run: writes the plan (or keeps the same one) and runs it until done or a stop. `--runner session` (the default):
   each job is one run_session (adapters/session_run.py; the v2 scenario goes to the RunHost the caller passes in as
   `main(host=...)`: the harness has none to offer yet, so the CLI alone refuses it); a job whose condition the session
@@ -92,6 +93,10 @@ class MatrixFileError(ValueError):
     pass
 
 
+class UnverifiedProfile(MatrixFileError):
+    """A profile that never played live ("offline") in a matrix without allow_unverified."""
+
+
 def _list(raw: dict, key: str, path: Path) -> list[str]:
     v = raw.get(key)
     if not isinstance(v, list) or not v or not all(isinstance(x, str) and x for x in v):
@@ -107,9 +112,10 @@ def load_profile(path: Path, allow_unverified: bool = False) -> dict:
         raise MatrixFileError(f"{path}: {e}") from None
     except profiles.ProfileError as e:  # it names the file
         raise MatrixFileError(str(e)) from None
-    if p.status == "unsupported" or (p.status != "verified" and not allow_unverified):
-        why = "" if p.status == "unsupported" else " (allow_unverified = true runs it)"
-        raise MatrixFileError(f"{path}: profile status {p.status!r}{why}")
+    if p.status == "unsupported":
+        raise MatrixFileError(f"{path}: profile status {p.status!r}")
+    if p.status != "verified" and not allow_unverified:
+        raise UnverifiedProfile(f"{path}: profile status {p.status!r} (allow_unverified = true runs it)")
     return {"slug": p.model, "client": p.client, "effort": p.effort, "profile": str(path)}
 
 
@@ -157,10 +163,21 @@ def _budget(budget: object, path: Path, where: str) -> tuple[dict, list[str]]:
     return max_cost, shared
 
 
-def _group(raw: dict, path: Path, repo: Path, max_cost: dict, allow_unverified: bool) -> tuple[list[dict], list[str]]:
-    """One grid's jobs and conditions (after _scenarios checked it)."""
+def _group(
+    raw: dict, path: Path, repo: Path, max_cost: dict, allow_unverified: bool, unverified: list[str] | None = None
+) -> tuple[list[dict], list[str]]:
+    """One grid's jobs and conditions (after _scenarios checked it). unverified: see load."""
     scenarios, repeats = raw["scenarios"], raw.get("repeats", 1)
-    models = [load_profile(repo / p, allow_unverified) for p in _list(raw, "models", path)]
+    models = []
+    for p in _list(raw, "models", path):
+        try:
+            models.append(load_profile(repo / p, allow_unverified))
+        except UnverifiedProfile as e:
+            if unverified is None:
+                raise
+            if str(e) not in unverified:
+                unverified.append(str(e))
+            models.append(load_profile(repo / p, allow_unverified=True))
     conds = _list(raw, "conditions", path)
     for c in conds:
         play_flags.entry(c)  # a malformed condition id raises here
@@ -171,10 +188,11 @@ def _group(raw: dict, path: Path, repo: Path, max_cost: dict, allow_unverified: 
     return jobs, conds
 
 
-def load(path: str | Path, repo: Path) -> dict:
+def load(path: str | Path, repo: Path, unverified: list[str] | None = None) -> dict:
     """The matrix file -> {"name", "path", "jobs", "budget", "conditions", "allow_gaps", "scenarios", "skipped"}
     (scenarios: name -> the v2 scenario, scenario.load; skipped: name -> why it isn't ready, its jobs left out);
-    checks profiles and scenarios."""
+    checks profiles and scenarios. unverified: given a list, each never-played-live profile the file doesn't allow
+    is added to it as its refusal (and its jobs are planned) instead of raising, so the CLI names every fix at once."""
     path = Path(path)
     try:
         raw = tomllib.loads(path.read_text(encoding="utf-8"))
@@ -210,7 +228,7 @@ def load(path: str | Path, repo: Path) -> dict:
             raise MatrixFileError(f"{path}: group[{i}].budget.max_cost names scenarios not in the group: {unknown}")
         if set(g_shared) & {own, *shared} or len(set(g_shared)) != len(g_shared):
             raise MatrixFileError(f"{path}: group[{i}].budget.shared lists a budget file twice")
-        g_jobs, g_conds = _group(g, path, repo, {**max_cost, **g_max}, raw.get("allow_unverified") is True)
+        g_jobs, g_conds = _group(g, path, repo, {**max_cost, **g_max}, raw.get("allow_unverified") is True, unverified)
         for j in g_jobs if g_shared else ():
             j["shared"] = [str(repo / f) for f in g_shared]
         jobs += g_jobs
@@ -266,6 +284,36 @@ def _usd(x: float | None) -> str:
     return "-" if x is None else f"${x:.2f}"
 
 
+GAPS_FIX = "allow_gaps = true runs it as a pilot"
+BUDGET_FIX = (
+    'write {"cap": USD, "spent": 0} to it (a subscription client such as claude is never charged: a cap of 0 runs it)'
+)
+
+
+def _budget_files(m: dict) -> list[Path]:
+    """The budget files the matrix's jobs are checked against: its own, its shared ones, its groups' shared ones."""
+    return list(dict.fromkeys([m["budget"], *m["shared"], *(Path(f) for j in m["jobs"] for f in j.get("shared", ()))]))
+
+
+def run_refusals(m: dict, unverified: Sequence[str], runner: str) -> list[str]:
+    """Everything that makes `run` refuse this matrix before its first job, each with the key or file that fixes it:
+    profiles that never played live, conditions a session run can't play exactly (the session runner; the legacy
+    one refuses its own gaps through play_flags), and budget files that are missing or broken (QA Q1-16: one
+    refusal per attempt, the budget's without a hint)."""
+    out = list(unverified)
+    if runner == "session" and not m["allow_gaps"]:
+        gapped = sorted({j["condition"] for j in m["jobs"] if conditions.session_gaps(j["condition"], j["client"])})
+        if gapped:
+            out.append(f"a session run can't play {', '.join(gapped)} exactly (bench plan says why): set "
+                       "allow_gaps = true for a pilot")  # fmt: skip
+    for path in _budget_files(m):
+        try:
+            matrix.read_budget(path)
+        except (OSError, ValueError) as e:
+            out.append(f"budget {path}: unreadable ({e}): {BUDGET_FIX}")
+    return out
+
+
 def print_plan(m: dict, out: TextIO) -> None:
     jobs = m["jobs"]
     paid = [j for j in jobs if j["client"] in matrix.PAID_CLIENTS]
@@ -288,25 +336,26 @@ def print_plan(m: dict, out: TextIO) -> None:
     _table(rows, out)
     reserve = sum(j["max_cost"] for j in paid)
     print(f"\n{len(jobs)} jobs ({len(paid)} paid), reserve {_usd(reserve)}", file=out)
-    for path in dict.fromkeys([m["budget"], *m["shared"], *(Path(f) for j in jobs for f in j.get("shared", ()))]):
+    for path in _budget_files(m):
         try:
             b = matrix.read_budget(path)
             print(f"budget {path}: {_usd(b['spent'])} of {_usd(b['cap'])} spent", file=out)
         except (OSError, ValueError) as e:
-            print(f"budget {path}: unreadable ({e}): run stops before its first job", file=out)
+            print(f"budget {path}: unreadable ({e}): run refuses to start; {BUDGET_FIX}", file=out)
     if m["ticket"]:
         print(f"each run takes a ticket from the site (${tickets.SITE_ENV}); a refused one stops the matrix", file=out)
     for name, why in m["skipped"].items():
         print(f"scenario {name}: skipped, not ready: {why}", file=out)
+    fix = "" if m["allow_gaps"] else f" ({GAPS_FIX})"
     for c, client in sorted({(j["condition"], j["client"]) for j in m["jobs"]}):
         if gaps := conditions.session_gaps(c, client):
             how = "a pilot (allow_gaps)" if m["allow_gaps"] else "refused by run"
-            print(f"condition {c} through {client}: {how}; a session run lacks " + "; ".join(gaps), file=out)
+            print(f"condition {c} through {client}: {how}; a session run lacks " + "; ".join(gaps) + fix, file=out)
     for c in m["conditions"]:
         gaps = play_flags.entry(c).gaps
         if gaps:
             how = "a pilot (allow_gaps)" if m["allow_gaps"] else "refused by run --runner legacy"
-            print(f"condition {c}: {how}; play.py lacks " + "; ".join(gaps), file=out)
+            print(f"condition {c}: {how}; play.py lacks " + "; ".join(gaps) + fix, file=out)
     for name, sc in m["scenarios"].items():
         if name in m["skipped"]:
             continue
@@ -372,14 +421,20 @@ def main(
     ap.add_argument("--matrix", required=True, metavar="TOML")
     ap.add_argument("--runner", choices=("session", "legacy"), default="session")
     args = ap.parse_args(argv)
+    unverified: list[str] = []
     try:
-        m = load(args.matrix, repo)
+        m = load(args.matrix, repo, unverified)
     except (MatrixFileError, ValueError) as e:
         print(f"refusing: {e}", file=sys.stderr)
         return 2
     if args.command == "plan":
         print_plan(m, out)
-        return 0
+        for why in unverified:
+            print(f"refusing: {why}", file=sys.stderr)
+        return 2 if unverified else 0
+    if args.command == "status" and unverified:
+        print(f"refusing: {'; '.join(unverified)}", file=sys.stderr)
+        return 2
     root = repo / "runtime" / "matrix" / m["name"]
     if args.command in ("status", "resume") and not (root / "queue.jsonl").is_file():
         print(f"refusing: matrix {m['name']} has no queue ({root / 'queue.jsonl'}): run it first", file=sys.stderr)
@@ -392,18 +447,15 @@ def main(
     if not m["jobs"]:
         print(f"refusing: matrix {m['name']} has no job: no scenario of it is ready", file=sys.stderr)
         return 2
+    if run_one is None and args.runner == "session" and host is None:
+        print("refusing: no run_session host (the harness has none yet): use --runner legacy", file=sys.stderr)
+        return 2
+    if refusals := run_refusals(m, unverified, args.runner if run_one is None else "given"):
+        print("refusing: this matrix can't run yet; each line names its fix:", file=sys.stderr)
+        for why in refusals:
+            print(f"  {why}", file=sys.stderr)
+        return 2
     if run_one is None and args.runner == "session":
-        if host is None:
-            print("refusing: no run_session host (the harness has none yet): use --runner legacy", file=sys.stderr)
-            return 2
-        gapped = sorted({j["condition"] for j in m["jobs"] if conditions.session_gaps(j["condition"], j["client"])})
-        if gapped and not m["allow_gaps"]:
-            print(
-                f"refusing: a session run can't play {', '.join(gapped)} exactly (bench plan says why): set "
-                "allow_gaps = true for a pilot",
-                file=sys.stderr,
-            )
-            return 2
         run_one = session_run.SessionRun(m["name"], host, scenarios=m["scenarios"], sessions=repo / SESSIONS)
     elif run_one is None:
         try:
