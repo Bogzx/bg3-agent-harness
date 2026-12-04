@@ -5,7 +5,7 @@ below), and bench-v0.11 doesn't, so the submit command refuses its runs. The fir
 bench-v0.12, which is planned but not out yet. The rest of this page describes how submitting works once it is.
 
 You play a bench run on your own machine and send it to the site. If it passes the site's checks it shows on the
-board straight away, marked "community, not verified". It counts as verified once we have checked or re-run it.
+board straight away, marked "community, not verified". It counts as verified once an admin checks it by hand.
 
 ## Before you start
 
