@@ -518,7 +518,47 @@ def test_a_token_without_a_site_url_says_how_to_name_the_site(tmp_path, capsys):
         code, _ = env.submit("--video", VIDEO_URL)
         err = capsys.readouterr().err
         assert code == 1 and "error: no site URL" in err and "next: run `bg3bench login --site" in err
+        assert "this computer isn't logged in to a site and no --site was given" in err and "<the site>" not in err
         assert site.requests == []  # no site known: not even the ticket's end was resent
+
+
+def test_login_without_a_site_says_none_is_known_and_names_no_placeholder(tmp_path, capsys):
+    """QA Q6 (pR): the refusals printed `https://<the site>`. With no --site, no $BG3BENCH_SITE and no saved site,
+    login says that no site is known."""
+    deps = cli.Deps(environ={tickets.CONFIG_ENV: str(tmp_path / "c")}, getpass=lambda p: TOKEN)
+    assert cli.main(["login"], deps=deps, out=io.StringIO()) == 1
+    err = capsys.readouterr().err
+    assert "error: no site URL: no --site was given and this computer isn't logged in to a site" in err
+    assert "next: run `bg3bench login --site` with the site's https:// address" in err and "<the site>" not in err
+
+
+@pytest.mark.parametrize("where", ["--site", "env", "saved"])
+def test_a_bad_site_url_is_refused_naming_where_it_came_from(tmp_path, capsys, where):
+    cfg = tmp_path / "c"
+    environ = {tickets.CONFIG_ENV: str(cfg)}
+    argv = ["login"]
+    if where == "--site":
+        argv += ["--site", "http://b.example"]
+    elif where == "env":
+        environ[tickets.SITE_ENV] = "http://b.example"
+    else:
+        cfg.mkdir()
+        (cfg / tickets.SITE_FILE).write_text("http://b.example\n")
+    deps = cli.Deps(environ=environ, getpass=lambda p: TOKEN)
+    assert cli.main(argv, deps=deps, out=io.StringIO()) == 1
+    err = capsys.readouterr().err
+    named = {"--site": "--site", "env": f"${tickets.SITE_ENV}", "saved": "the site bg3bench login saved in"}[where]
+    assert "error: bad site URL 'http://b.example': https://<host> only, from " + named in err
+    assert "next: pass --site with the site's https:// address" in err and "<the site>" not in err
+
+
+def test_submit_names_the_bad_site_it_was_given(tmp_path, capsys):
+    with Site() as site:
+        env = Env(tmp_path, site.url)
+        code, _ = env.submit("--site", "ftp://b.example")
+        err = capsys.readouterr().err
+        assert code == 1 and "bad site URL 'ftp://b.example'" in err and "from --site" in err
+        assert "<the site>" not in err
 
 
 def test_the_same_declared_model_again_leaves_the_bundle_as_it_is(tmp_path, capsys):
