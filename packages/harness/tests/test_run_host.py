@@ -12,7 +12,7 @@ import hashlib
 import json
 import os
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import SimpleNamespace
@@ -20,7 +20,14 @@ from typing import Any, cast
 
 import pytest
 from bg3harness import client_setup
-from bg3harness.game.io import Bg3leStale, ForeignGameRunning, NotOurGame, OperatorStop, SteamNotOffline
+from bg3harness.game.io import (
+    Bg3leStale,
+    ClientNotLoggedIn,
+    ForeignGameRunning,
+    NotOurGame,
+    OperatorStop,
+    SteamNotOffline,
+)
 from bg3harness.runner import env as renv
 from bg3harness.runner import run_host as H  # noqa: N812
 from bg3harness.runner import state as rstate
@@ -480,6 +487,25 @@ def test_a_failed_start_forgets_the_run_stops_the_game_and_raises(
     assert se_names() == ["nav_aa.json", "nav_guard_aa.json", "other.json"]  # put back
     assert not H.nav_marker().exists()
     rig.prepare = None  # the rerun in a fresh dir starts clean
+    rig.h.start(JOB, SAVE_SC, run_dir("m-grove-r2"))
+    assert list(rig.h.runs) == [run_dir("m-grove-r2")]
+
+
+def test_a_logged_out_client_is_refused_before_the_game_is_touched(rig: Rig):
+    # QA Q1-20: the agent exited "Not logged in" only after the game launched and loaded the save
+    seen: list[tuple[str, str | None]] = []
+
+    def login(client: str, env: Mapping[str, str]) -> str | None:
+        seen.append((client, env.get("BG3AI_MEMORY_DIR")))  # the job's env, after its setup
+        return "Claude Code is not logged in (/cfg): run `claude auth login` with that CLAUDE_CONFIG_DIR"
+
+    rig.h.login = login
+    with pytest.raises(ClientNotLoggedIn, match="not logged in"):
+        rig.h.start(JOB, SAVE_SC, run_dir("m-grove"))
+    assert rig.calls == [] and rig.runners == [] and rig.h.runs == {}  # no runner, no game
+    assert seen == [("claude", str(run_dir("m-grove") / "memory"))]
+    assert se_names() == ["nav_aa.json", "nav_guard_aa.json", "other.json"]
+    rig.h.login = lambda client, env: None
     rig.h.start(JOB, SAVE_SC, run_dir("m-grove-r2"))
     assert list(rig.h.runs) == [run_dir("m-grove-r2")]
 
