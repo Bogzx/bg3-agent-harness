@@ -4,8 +4,8 @@ No suite takes submissions yet. The site takes community runs only for suites th
 below), and bench-v0.11 doesn't, so the submit command refuses its runs. The first suite with tickets will be
 bench-v0.12, which is planned but not out yet. The rest of this page describes how submitting works once it is.
 
-You play a bench run on your own machine and send it to the site. If it passes the site's checks it shows on the
-board straight away, marked "community, not verified". It counts as verified once an admin checks it by hand.
+You play a bench run on your own machine and send it to the site. A run that passes shows on the board after the
+site's checks have run, marked "community, not verified". It counts as verified once an admin checks it by hand.
 
 ## Before you start
 
@@ -69,7 +69,7 @@ written into the bundle, so a reviewer can check that the video belongs to this 
 `bg3bench ticket-code <run>` prints it.
 
 A run without a ticket can still be submitted, for example if you weren't logged in or the site was down. It goes to
-review instead of straight onto the board, and it doesn't get the "ticketed" badge.
+review instead of onto the board, and it doesn't get the "ticketed" badge.
 
 ## When a run goes to review instead
 
