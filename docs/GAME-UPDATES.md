@@ -130,7 +130,7 @@ passes.
    (`packages/harness/tests/fixtures/rpc/*_live4.jsonl`: trade, dialogue, pickpocket, load, area; replayed by
    `packages/harness/tests/test_fixtures_live4.py` through the fake mod, `bg3harness.testing`). Record the same
    situations again on the new build with the fixture recorder (`BG3AI_RPC_RECORD=<file>` on the bridge,
-   `bridge/src/bg3ai/rpc_record.py`; research/ovh/live4.md §1 has the sessions) and compare them with the old
+   `bridge/src/bg3ai/rpc_record.py`) and compare them with the old
    files: a reply whose shape changed means the mod or the bridge must change, and the fixture is replaced in the
    same commit. `uv run pytest packages/harness/tests/test_fixtures_live4.py` must pass on the new files.
 6. Run the stress-test matrix (docs/OVERHAUL-PLAN.md Phase F; `tools/stress/matrix.toml`): every BG3 situation
