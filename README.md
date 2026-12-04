@@ -253,7 +253,7 @@ with no game installed. `--supervise` adds the Launcher (start, stop, resume) an
    bench recordings to `~/.config/bg3ai/record-encoder` (on Windows `%LOCALAPPDATA%\bg3ai\record-encoder`).
 
    ```bash
-   uv run python tools/doctor.py
+   uv run python -m bg3harness.doctor
    ```
 
 3. Create a memory for a playthrough, then play it:

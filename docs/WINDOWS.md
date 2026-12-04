@@ -18,14 +18,22 @@ MCP client (section 6).
 ## Windows: from zero to a listed run
 
 These are the steps from a Windows PC with Baldur's Gate 3 to a run on the bench site,
-https://benchmark.bogdantruta.com, in order. Sections 1 to 6 below explain each part. The commands are written for a
-Command Prompt (cmd) on the desktop, in the checkout's folder unless a step says otherwise. Each step says what it
-prints when it worked.
+https://benchmark.bogdantruta.com, in order. Sections 1 to 6 below explain each part. Type the commands in a
+terminal on the desktop, in the checkout's folder unless a step says otherwise. They are the same in Command Prompt
+(cmd) and in Windows PowerShell, the shell Windows 11's Terminal opens by default. Each step says what it prints when
+it worked.
 
 You need: the game on Steam at build 25605617, Git, ffmpeg 6.1 or newer (section 1), Node.js 22.19 or newer, a
-DeepSeek API key with a little credit (the run's cap is $0.70), a GitHub account at least 30 days old and a
-YouTube account verified by phone ([SUBMIT.md](../packages/bench/docs/SUBMIT.md), "Before you start"). Claude Code is
-not needed: this run plays DeepSeek V4.1 Flash through pi.
+DeepSeek API key with about $3 of credit (the run's cap is $0.70, and three attempts cost about $2.10, step 7), a
+GitHub account at least 30 days old and a YouTube account verified by phone
+([SUBMIT.md](../packages/bench/docs/SUBMIT.md), "Before you start"). Claude Code is not needed: this run plays
+DeepSeek V4.1 Flash through pi. If Git or Node.js is missing, Windows' winget installs it (winget's Node.js LTS
+was 26.14.0 on 2026-12-05); open a new terminal afterwards, so that it is on the PATH:
+
+```bat
+winget install --id Git.Git -e
+winget install --id OpenJS.NodeJS.LTS -e
+```
 
 1. Install uv, get the repo and its Python:
 
@@ -46,8 +54,9 @@ not needed: this run plays DeepSeek V4.1 Flash through pi.
 2. Check the game: `uv run python tools/steam_paths.py buildid` prints `25605617`, and
    `uv run python tools/steam_paths.py saves` prints your Story save folder,
    `C:\Users\<you>\AppData\Local\Larian Studios\Baldur's Gate 3\PlayerProfiles\Public\Savegames\Story`.
-3. Install the Script Extender (section 2): its `DWrite.dll` and two settings files in the game's `bin` folder. Start
-   the game once from Steam, wait for the main menu and close it.
+3. Install the Script Extender (section 2): its `DWrite.dll` and two settings files in the game's `bin` folder
+   (`uv run python tools/steam_paths.py game` prints the game's folder). Start the game once from Steam, wait for
+   the main menu and close it.
 4. Install the mod (section 3): `uv run python tools/install_mod.py`. It prints `built BG3AI.pak from ...`, a
    `copying` line, `writing BG3AI.pak.json: mod_sha1 2c638770...` (bench-v0.12's mod pin) and a line saying it added
    BG3AI to `modsettings.lsx` (or that BG3AI is listed already).
@@ -66,14 +75,19 @@ not needed: this run plays DeepSeek V4.1 Flash through pi.
    Code profiles). For this run the `node` and `pi` rows must say PASS.
    The `pi` row starts pi the way a run does and then reads `pi <version> starts: ...`; a WARN there says why pi
    doesn't start and that it is "needed for pi profiles such as community-v012".
-7. Give the run its key and its budget (the space before `>` matters: cmd reads a digit right before it as part of
-   the redirection):
+7. Give the run its key and its budget. These two commands let Python write the files, so they are the same in cmd
+   and PowerShell and the files come out as UTF-8 (PowerShell's `echo` and `>>` would write UTF-16, which the runner
+   can't read, and PowerShell doesn't pass `{...}` on as text). The first asks for the key and doesn't show it as you
+   paste it, so the key stays out of the shell's history; the second writes `{"cap": 1.5, "spent": 0}` to
+   `runtime\budget.json`:
 
    ```bat
-   echo DEEPSEEK_API_KEY=<your key> >> .env
-   mkdir runtime
-   echo {"cap": 1.5, "spent": 0} > runtime\budget.json
+   uv run python -c "import getpass; k = getpass.getpass('DeepSeek API key: ').strip(); open('.env', 'a', encoding='utf-8').write(chr(10) + 'DEEPSEEK_API_KEY=' + k + chr(10))"
+   uv run python -c "import json, os; os.makedirs('runtime', exist_ok=True); open('runtime/budget.json', 'w', encoding='utf-8').write(json.dumps({'cap': 1.5, 'spent': 0}))"
    ```
+
+   The first command adds a line to `.env`; the runner uses the last `DEEPSEEK_API_KEY` line, so running it again
+   replaces a wrong key. The second starts the budget over at $0 spent: run it once.
 
    `.env` is ignored by git, and the runner reads the key from it. The budget file is the runner's spending limit in
    USD: the runner refuses to start without it, and holds the run's cap ($0.70) back from it while the run plays. A
@@ -91,8 +105,10 @@ not needed: this run plays DeepSeek V4.1 Flash through pi.
    it is the only one this run needs. Then:
 
    ```bat
-   uv run bg3bench saves install %USERPROFILE%\Downloads\Tav-26221264947__SCN-fight_act1_windmill.zip
+   uv run bg3bench saves install C:\Users\<you>\Downloads\Tav-26221264947__SCN-fight_act1_windmill.zip
    ```
+
+   with your Windows user name for `<you>`, or the zip's own path if you saved it somewhere else.
 
    It prints `Story save folder: ...` and `installed: Tav-26221264947__SCN-fight_act1_windmill`.
 10. Check what the run still needs:
@@ -205,22 +221,22 @@ are not); playthrough runs; Claude Code running on the Windows machine itself; a
   the launcher refuses to start unless `BG3AI_ALLOW_OTHER_BUILD=1`.
 - Git. The repo's `.gitattributes` checks text files out with LF on every OS, so a pak built on Windows matches the
   Linux one, and no git setting is needed. A clone made before the repo had a `.gitattributes` keeps its CRLF files,
-  even after a pull: `git ls-files --eol | Select-String w/crlf` lists them. If it lists any, clone again.
+  even after a pull: `git ls-files --eol | findstr w/crlf` lists them. If it lists any, clone again.
 
-  ```powershell
+  ```bat
   git clone https://github.com/Bogzx/bg3-agent-harness.git
   ```
 
 - uv, which also installs Python 3.14. Its official installer, run from PowerShell or cmd (the execution policy
   setting applies to this one PowerShell process only):
 
-  ```powershell
+  ```bat
   powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
   ```
 
   Then, in the checkout:
 
-  ```powershell
+  ```bat
   uv python install 3.14
   uv sync --locked
   ```
@@ -231,12 +247,13 @@ are not); playthrough runs; Claude Code running on the Windows machine itself; a
   CPU's `libx264` both worked; NVIDIA's `h264_nvenc` is not yet tested on Windows.
 - For a run you can submit (`community-v012.toml`, section 6): Node.js 22.19 or newer, pi installed from the
   checkout with `cd tools\pi` then `npm ci --ignore-scripts`, and a DeepSeek API key in the repo's `.env` as
-  `DEEPSEEK_API_KEY=<your key>` (or in the environment). The doctor's `node` and `pi` rows must pass for this run:
-  the `pi` row starts pi the way a run does.
+  `DEEPSEEK_API_KEY=<your key>` (step 7 at the top writes it) or in the environment. The doctor's `node` and `pi`
+  rows must pass for this run: the `pi` row starts pi the way a run does.
 - An agent. The harness starts Claude Code for its own runs; any MCP client can use the bridge
   ([MCP-SERVER.md](MCP-SERVER.md)). Claude Code is not needed for `community-v012.toml`, which plays through pi.
   Install Claude Code with its native installer, which needs no admin rights and puts `claude.exe` in
-  `%USERPROFILE%\.local\bin` ([Claude Code setup](https://code.claude.com/docs/en/setup.md)):
+  `%USERPROFILE%\.local\bin` ([Claude Code setup](https://code.claude.com/docs/en/setup.md)). This one command is
+  for PowerShell only:
 
   ```powershell
   irm https://claude.ai/install.ps1 | iex
@@ -256,8 +273,12 @@ The mod needs Norbyte's Script Extender. Its updater (a `DWrite.dll` in the game
 extender itself when the game starts. The harness requires a pinned extender version, so a series of runs
 doesn't change extender halfway through.
 
-1. Download the updater zip from the Script Extender's GitHub releases (Norbyte/bg3se; `BG3SE-Updater-20261012.zip`,
-   release v33, was tested) and put its `DWrite.dll` in `<game>\bin\`, next to `bg3.exe`.
+`<game>` below is the game's folder, which `uv run python tools/steam_paths.py game` prints (by default
+`C:\Program Files (x86)\Steam\steamapps\common\Baldurs Gate 3`).
+
+1. Download the updater zip from the Script Extender's GitHub release v33,
+   https://github.com/Norbyte/bg3se/releases/tag/v33 (`BG3SE-Updater-20261012.zip`, the tested one), and put its
+   `DWrite.dll` in `<game>\bin\`, next to `bg3.exe`.
 2. Create `<game>\bin\ScriptExtenderUpdaterConfig.json`, pinning the tested build (v33.0.0.0 on the Release channel):
 
    ```json
@@ -282,15 +303,24 @@ doesn't change extender halfway through.
    The debugger listens on 127.0.0.1 only. `CreateConsole: true` opens bg3se's console window, which is useful the
    first time.
 
+To make the two files with Notepad, save each one on your Desktop with "Save as type" set to "All files" (else
+Notepad adds `.txt`) and "Encoding" set to "UTF-8", then copy both into `<game>\bin\` with File Explorer. Under
+`Program Files (x86)` Windows may ask for administrator permission for that copy and for the `DWrite.dll`. Not
+observed: on the test machine the files were written from an admin shell, so neither this Notepad route nor that
+permission prompt was seen there.
+
 ## 3. Install the mod
 
 bg3se loads mods as `.pak` files from the profile's `Mods` folder, listed in `modsettings.lsx`. Start the game once
 first (it writes `modsettings.lsx` on its first start), close it, then from the checkout:
 
-```powershell
-uv run python tools/install_mod.py --dry-run   # what it would do
-uv run python tools/install_mod.py             # builds mod\ into BG3AI.pak, copies it, adds BG3AI to modsettings.lsx
+```bat
+uv run python tools/install_mod.py --dry-run
+uv run python tools/install_mod.py
 ```
+
+The first prints what it would do; the second builds `mod\` into `BG3AI.pak`, copies it and adds BG3AI to
+`modsettings.lsx`.
 
 It writes `%LOCALAPPDATA%\Larian Studios\Baldur's Gate 3\Mods\BG3AI.pak`, a build record beside it
 (`BG3AI.pak.json`: the digest of the mod files it packed and the pak's sha256), and keeps a copy of the old
@@ -308,7 +338,7 @@ the first install back over it. That also drops any mod you enabled since then, 
 
 ## 4. Check the setup
 
-```powershell
+```bat
 uv run python -m bg3harness.doctor
 ```
 
@@ -321,7 +351,7 @@ checked, and its bg3se row warns about a missing `"DisableUpdates": true` until 
 
 Before an agent run, check that Claude Code starts and reaches the bridge:
 
-```powershell
+```bat
 uv run python -m bg3harness.doctor --claude-probe
 ```
 
@@ -330,7 +360,7 @@ message, for example "Not logged in", when the agent couldn't start.
 
 To test the screenshot path alone, with the game running and visible:
 
-```powershell
+```bat
 uv run python -m bg3ai.screen_win --check --out shot.png
 ```
 
@@ -344,7 +374,7 @@ command works on Linux. Run it from a terminal on the desktop, with the game clo
 one of your saves, in the folder `uv run python tools/steam_paths.py saves` prints
 (`%LOCALAPPDATA%\Larian Studios\Baldur's Gate 3\PlayerProfiles\Public\Savegames\Story`):
 
-```powershell
+```bat
 uv run python -m bg3harness.acceptance --launch --save <save>
 ```
 
@@ -365,14 +395,14 @@ only when the party walks to the gate.
 The launcher starts `bin\bg3.exe` (Vulkan, the same renderer as the Linux runs) without Larian's launcher, after
 checking everything above. Run it from a terminal on the desktop, where it starts the exe directly:
 
-```powershell
-uv run python -m bg3harness.game.winlaunch          # start the game; this terminal stays busy until it exits
-uv run python -m bg3harness.game.winlaunch stop     # from a second terminal: close it cleanly
+```bat
+uv run python -m bg3harness.game.winlaunch
+uv run python -m bg3harness.game.winlaunch stop
 ```
 
-The first command stays in the foreground until the game exits (Ctrl-C there also closes the game cleanly), so run
-`stop` from a second terminal. The game opens at its title screen ("Press any key to continue"): press a key to
-reach the main menu.
+The first starts the game, the second closes it cleanly. The first stays in the foreground until the game exits
+(Ctrl-C there also closes the game cleanly), so run `stop` from a second terminal. The game opens at its title
+screen ("Press any key to continue"): press a key to reach the main menu.
 
 From an ssh session (or session 0) it starts the game through a one-shot interactive scheduled task instead, so that
 the game shows on the logged-in desktop, and `stop` closes it through such a task too. Both worked from an ssh session
@@ -394,11 +424,11 @@ page play it; it needs pi and a DeepSeek key in `.env` (section 1) and `runtime\
 
 `packages/bench/matrices/try-claude-code.toml` is one ready run for a Claude Code login (the grove-gate fight). It
 needs the scenario's start save (from the bench site's /submit page), `runtime\budget.json`
-(`{"cap": 0, "spent": 0}` is enough: a Claude Code run uses your subscription and is never charged) and Claude Code
-logged in. Its runs are labelled pilot (Claude Code plays the rules with coaching), so they can't be published or
-packed into a bundle.
+(`{"cap": 0, "spent": 0}` is enough, step 7's second command with 0 for 1.5: a Claude Code run uses your
+subscription and is never charged) and Claude Code logged in. Its runs are labelled pilot (Claude Code plays the
+rules with coaching), so they can't be published or packed into a bundle.
 
-```powershell
+```bat
 uv run python runner/play.py bench run --matrix packages/bench/matrices/try-claude-code.toml
 ```
 
