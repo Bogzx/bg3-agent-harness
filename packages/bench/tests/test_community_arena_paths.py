@@ -674,3 +674,91 @@ def test_a_rejection_with_every_check_run_lists_no_unchecked_codes(tmp_path, mon
     monkeypatch.setattr(arena_submit.ArenaSubmission, "validate", lambda self, *a, **k: no)
     rc, out = submit(tmp_path, deps, sessions / "p~m1")
     assert rc == 1 and "R05 failed: pins" in out and "not checked here" not in out
+
+
+# ------------------------------------------------------------------------------------- D-v: seeds, cost, budget, Windows
+
+
+def test_pack_refuses_a_seed_outside_the_releases_range_even_when_the_ticket_names_it(tmp_path):
+    m = make_match(tmp_path / "m", seed=REL.seeds().stop)
+    with pytest.raises(pack.PackError, match=f"seed {REL.seeds().stop} is not"):
+        arena_pack.pack_match(m, tmp_path / "o", REL)
+
+
+def _usage(s, cost_usd):
+    return {"v": 1, "seq": 99, "t": 120.0, "src": "client", "kind": "usage", "cost_usd": cost_usd,
+            "tokens": {"input": 10, "output": 5, "cache_read": 0, "cache_write": 0}}  # fmt: skip
+
+
+def _costly(tmp_path, *, costs=None, logged=None, reason="wipe"):
+    m = make_match(tmp_path / "m", reason=reason)
+    if costs is not None:
+        doc = json.loads((m / "arena.json").read_text())
+        (m / "arena.json").write_text(json.dumps({**doc, "costs": costs}))
+    if logged is not None:
+        with (m / "B.events.jsonl").open("a") as f:
+            f.write(json.dumps(_usage("B", logged)) + "\n")
+    p = arena_pack.pack_match(m, tmp_path / "o", REL)
+    return checks(arena_validate.validate(p.bundle_dir, REL, submission=False))
+
+
+def test_r13_rejects_a_valid_match_whose_two_sides_cost_more_than_the_releases_cap(tmp_path):
+    """D-v: the cap is per match for both sides ($0.60); arena.json says so, or the events logs (which the ticket covers)."""
+    assert _costly(tmp_path / "ok", costs={"A": 0.1, "B": 0.5})["R13"] == (True, "")
+    c = _costly(tmp_path / "told", costs={"A": 1.29, "B": 0.5})
+    assert c["R13"][0] is False and "$1.7900, over the release's $0.6 per match" in c["R13"][1]
+    assert _costly(tmp_path / "logged", logged=0.75)["R13"][0] is False
+    # play.py stops a match after the call that crossed the cap: an over_budget end is over it and accepted invalid
+    c = _costly(tmp_path / "capped", costs={"A": 0.1, "B": 0.52}, reason="over_budget")
+    assert c["R13"] == (True, "") and c["R08"][0] is False
+
+
+def test_a_pairing_needs_both_matches_caps_in_the_budget_before_a_ticket(tmp_path):
+    """D-v: with one match's cap left, match 1 would play and match 2 be refused: a pairing that never counts."""
+    flash = arena_play.seat("profiles/deepseek-flash.toml", REL, REPO)
+    (tmp_path / "budget.json").write_text(json.dumps({"cap": 1.19, "spent": 0}))
+    assert "less than a pairing's two matches need (2 x $0.6)" in (
+        arena_play.budget_refusal((flash, flash), REL.max_cost_per_match, tmp_path) or ""
+    )
+    (tmp_path / "budget.json").write_text(json.dumps({"cap": 1.5, "spent": 0.3}))
+    assert arena_play.budget_refusal((flash, flash), REL.max_cost_per_match, tmp_path) is None
+
+
+def _windows_pins(**over):
+    w = REL.doc["platform_pins"]["windows"]
+    ext = {"name": "bg3se", "version": "x", "digest": w["extender_digest"]} | over.pop("extender", {})
+    return {
+        "game_build": w["game_build"],
+        "mod": {"sha1": w["mod_sha1"]},
+        "repo": {"code_sha1": w["code_sha1"], "dirty": False, "commit": "0" * 40},
+        "platform": {"os": "windows", "extender": ext, "game_exe": {"sha256": "e" * 64}},
+    } | over
+
+
+def test_a_windows_match_packs_and_validates_against_the_releases_windows_pins(tmp_path, monkeypatch):
+    """C5: the arena's only platform branch is P02's, through the release's platform_pins.windows; on a simulated
+    Windows host the play command is the same as on Linux (sys.executable runner/play.py arena)."""
+    from bg3ai import hostos
+
+    monkeypatch.setattr(hostos, "WINDOWS", True)
+    mr = arena_play.MatchRun(REL, REPO, tmp_path, tmp_path / "p", environ={})
+    flash = arena_play.seat("profiles/deepseek-flash.toml", REL, REPO)
+    cmd = mr.command({"A": flash, "B": flash, "name": "p~m1"}, tmp_path / "a.json")
+    assert (
+        cmd[1:3] == [str(REPO / "runner" / "play.py"), "arena"]
+        and cmd[cmd.index("--a") + 1] == "profiles/deepseek-flash.toml"
+    )
+    m = make_match(tmp_path / "m", pins=_windows_pins())
+    p = arena_pack.pack_match(m, tmp_path / "o", REL)
+    assert checks(arena_validate.validate(p.bundle_dir, REL, submission=False))["R05"] == (True, "")
+    other = make_match(tmp_path / "m2", pins=_windows_pins(extender={"digest": "0" * 64}))
+    with pytest.raises(pack.PackError, match="Windows pins differ from the release: extender_digest"):
+        arena_pack.pack_match(other, tmp_path / "o2", REL)
+    code = make_match(tmp_path / "m3", pins=_windows_pins(repo={"code_sha1": "0" * 40, "dirty": False}))
+    with pytest.raises(pack.PackError, match="the code differs from the release's"):
+        arena_pack.pack_match(code, tmp_path / "o3", REL)
+    doc = json.loads((p.bundle_dir / "arena.json").read_text())
+    doc["pins"]["platform"]["extender"]["digest"] = "0" * 64
+    (p.bundle_dir / "arena.json").write_text(json.dumps(doc))
+    relist(p.bundle_dir)
+    assert checks(arena_validate.validate(p.bundle_dir, REL, submission=False))["R05"][0] is False
