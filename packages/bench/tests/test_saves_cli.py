@@ -56,10 +56,29 @@ def test_install_unzips_each_published_zip_of_a_folder_into_story_and_refuses_a_
     assert f"not installed: {OTHER}: the download's size or sha256 differs from saves.json" in text
     record = json.loads((tmp_path / "cfg" / cli.INSTALLED_SAVES).read_text(encoding="utf-8"))
     assert record == {"installed": [NAME]}
-    # again: the folder that is there is never overwritten
+    # again (QA Q7-08): the same save is already installed, no error; a folder with another .lsv is never overwritten
+    out = io.StringIO()
+    assert cli.main(["saves", "install", str(downloads / f"{NAME}.zip")], deps=deps(tmp_path), out=out) == 0
+    assert f"already installed: {NAME} (its .lsv in Story has the published sha1)" in out.getvalue()
+    (story / NAME / f"{NAME}.lsv").write_bytes(b"played on since")
     out = io.StringIO()
     assert cli.main(["saves", "install", str(downloads / f"{NAME}.zip")], deps=deps(tmp_path), out=out) == 1
-    assert f"{NAME} is already in the Story folder: not overwritten" in out.getvalue()
+    assert f"{NAME} is already in the Story folder with another .lsv: not overwritten" in out.getvalue()
+    assert (story / NAME / f"{NAME}.lsv").read_bytes() == b"played on since"
+
+
+def test_install_names_a_truncated_download_of_a_save_already_installed(tmp_path, monkeypatch, capsys):
+    """QA Q7-09: the hash is checked before the folder that is there."""
+    monkeypatch.setattr(cli.saves, "load", lambda: {TAG: {NAME: save(NAME, GOOD, LSV)}})
+    (tmp_path / "Story").mkdir()
+    z = tmp_path / f"{NAME}.zip"
+    z.write_bytes(GOOD)
+    assert cli.main(["saves", "install", str(z)], deps=deps(tmp_path), out=io.StringIO()) == 0
+    z.write_bytes(GOOD[: len(GOOD) // 2])
+    out = io.StringIO()
+    assert cli.main(["saves", "install", str(z)], deps=deps(tmp_path), out=out) == 1
+    assert f"not installed: {NAME}: the download's size or sha256 differs from saves.json" in out.getvalue()
+    assert "download a zip again" in capsys.readouterr().err
 
 
 def test_install_refuses_a_zip_the_suite_does_not_publish(tmp_path, capsys):

@@ -160,10 +160,39 @@ def test_install_and_remove():
     assert store.asked == [f"saves/bench-v0.8/{NAME}.zip"]
     assert p.story.folders_[NAME] == {f"{NAME}.lsv": LSV, f"{NAME}.WebP": b"img"}
     assert p.status(NAME, None)["status"] == "installed"
-    with pytest.raises(saves.SavesError, match="already in the Story folder"):
-        p.install(NAME, store)
     p.remove(NAME)
     assert NAME not in p.story.folders() and p.record.names() == set()
+
+
+def test_install_of_a_save_already_there_with_the_published_lsv_writes_nothing_and_says_so():
+    """QA Q7-08: installing again (a Downloads folder after fetching more saves) is no error."""
+    p = panel()
+    assert p.install(NAME, FakeStore(GOOD_ZIP)) == saves.INSTALLED
+    p.story.folders_[NAME][f"{NAME}.WebP"] = b"kept"
+    assert p.install(NAME, FakeStore(GOOD_ZIP)) == saves.ALREADY
+    assert p.story.folders_[NAME] == {f"{NAME}.lsv": LSV, f"{NAME}.WebP": b"kept"}
+    stray = panel()
+    stray.story.write(NAME, {f"{NAME}.lsv": LSV})  # put there by Steam's cloud, not this install
+    assert stray.install(NAME, FakeStore(GOOD_ZIP)) == saves.ALREADY
+    assert stray.record.names() == set()  # so remove still refuses it
+
+
+def test_install_over_a_folder_with_another_lsv_is_refused_and_the_folder_kept():
+    p = panel()
+    p.story.write(NAME, {f"{NAME}.lsv": b"played on since"})
+    with pytest.raises(saves.SavesError, match="already in the Story folder with another .lsv: not overwritten"):
+        p.install(NAME, FakeStore(GOOD_ZIP))
+    assert p.story.folders_[NAME] == {f"{NAME}.lsv": b"played on since"}
+
+
+@pytest.mark.parametrize("installed", [False, True])
+def test_a_broken_download_is_named_whether_or_not_its_save_is_installed(installed):
+    """QA Q7-09: the size and sha256 are checked before the folder that is there."""
+    p = panel()
+    if installed:
+        p.install(NAME, FakeStore(GOOD_ZIP))
+    with pytest.raises(saves.SavesError, match="the download's size or sha256 differs"):
+        p.install(NAME, FakeStore(GOOD_ZIP[: len(GOOD_ZIP) // 2]))
 
 
 def test_remove_refuses_what_it_did_not_install():
