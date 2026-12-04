@@ -760,3 +760,67 @@ def test_the_m01_stop_offers_only_a_step_that_works(tmp_path, capsys, monkeypatc
         code, _ = env.submit("--video", VIDEO_URL)  # the flag left out: the declaration stays, so does the stop
         assert code == 1 and "the model this submission names" in capsys.readouterr().err
         assert site.posts("/api/submissions") == []
+
+
+# ------------------------------------------------------------------- coverage of #154's lines (CI gate, 2026-12-04)
+
+
+def test_login_with_a_site_error_saves_nothing_and_says_to_try_later(tmp_path, capsys):
+    cfg = tmp_path / "config"
+    deps = cli.Deps(environ={tickets.CONFIG_ENV: str(cfg)}, getpass=lambda p: TOKEN)
+    with Site(paths={PROBE: (500, {"error": {"code": "internal", "message": "the database is down"}})}) as site:
+        assert cli.main(["login", "--site", site.url], deps=deps, out=io.StringIO()) == 1
+    err = capsys.readouterr().err
+    assert "(HTTP 500): the database is down" in err and "next: try bg3bench login again later" in err
+    assert not (cfg / tickets.SITE_TOKEN).exists()
+
+
+@pytest.mark.parametrize(
+    ("doc", "title", "line"),
+    [
+        (
+            {"status": "accepted", "flags": ["evidence_missing"]},
+            "Off the board",
+            "Its evidence video is gone or private on YouTube, so the run is off the board.",
+        ),
+        ({"status": "rejected", "status_reason": "F01: the bundle changed"}, "Rejected", "F01: the bundle changed"),
+        ({"status": "rejected"}, "Rejected", "A check failed: see the status page."),
+        ({"status": "withdrawn"}, "Withdrawn", "You took this run back."),
+        (
+            {"status": "removed", "status_reason": "spam"},
+            "Removed",
+            "The admin took this run off the board. Reason: spam",
+        ),
+        ({"status": "removed"}, "Removed", "The admin took this run off the board."),
+        ({"status": "paused"}, "Pending", "Status: paused."),
+    ],
+)
+def test_each_status_reads_as_the_status_page_says_it(doc, title, line):
+    got_title, got_line = cli.status_view(doc)
+    assert got_title == title and got_line.startswith(line)
+    if title == "Removed" and "status_reason" not in doc:
+        assert "Reason" not in got_line
+
+
+def test_failed_checks_with_different_next_steps_point_to_each_checks_own_line():
+    one = {"checks": [{"code": "F01", "ok": False}, {"code": "F02", "ok": False}, {"code": "P02", "ok": True}]}
+    assert cli._fix_hint(one) == codes.NEXT["F01"] == codes.NEXT["F02"]
+    mixed = {"checks": [{"code": "F01", "ok": False}, {"code": "P02", "ok": False}]}
+    assert codes.NEXT["F01"] != codes.NEXT["P02"]
+    assert cli._fix_hint(mixed) == "do what each failed check's next line above says, then run bg3bench submit again"
+    assert cli._fix_hint({"checks": [{"code": "no-such-check", "ok": False}]}).startswith("do what each")
+
+
+def test_a_video_flag_that_is_no_youtube_link_counts_as_a_new_video():
+    assert cli._video_id(VIDEO_URL) == "dQw4w9WgXcQ"
+    assert cli._video_id("https://example.com/not-a-video") is None
+
+
+def test_a_status_with_the_site_gone_says_it_could_not_reach_it(tmp_path, capsys):
+    with Site(get_body={"status": "accepted", "flags": [], "checks": []}) as site:
+        env = Env(tmp_path, site.url)
+        assert env.submit()[0] == 0 and env.submit("--video", VIDEO_URL)[0] == 0
+    capsys.readouterr()
+    code, _ = env.submit()  # the server is gone
+    err = capsys.readouterr().err
+    assert code == 1 and f"couldn't reach {site.url}" in err and "next: check your network, then run the same" in err

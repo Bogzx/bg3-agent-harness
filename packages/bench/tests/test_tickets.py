@@ -256,6 +256,7 @@ def test_a_line_the_scrub_can_not_read_holds_its_stream_only(tmp_path):
         (422, "HTTP 422 (nope)"),
         (429, "HTTP 429 (nope)"),
         (403, "HTTP 403 (nope)"),
+        (401, "doesn't know the saved token (HTTP 401): run `bg3bench login` again"),
         (urlerror.URLError("offline"), "didn't answer: URLError"),
         (TimeoutError(), "didn't answer: TimeoutError"),
     ],
