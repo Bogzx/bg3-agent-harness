@@ -10,6 +10,7 @@ from typing import Any
 from unittest import mock
 
 import test_se_tools as T
+from bg3ai import hostos
 from bg3ai.game import JobResult
 from bg3ai.tools import core, saving
 
@@ -21,19 +22,20 @@ class LoadDuringLoadingScreen(unittest.TestCase):
     run_load = T.LoadVerified.run_load   # its fake game; run_job is swapped for the results below
     g: Any                               # set by run_load
 
-    def _run(self, jobs, states, screens=("game",), escape_to=None):
+    def _run(self, jobs, states, screens=("game",), escape_to=None, escapes=None):
         jobs = list(jobs)
         real_init = T.Fake.__init__
+        closes = escapes or ({"save_load": escape_to} if escape_to is not None else {})  # screen -> after an ESCAPE
 
         def init(g, *a, **kw):
             real_init(g, *a, **kw)
-            if escape_to is not None:   # ESCAPE closes the Load page to this screen
+            if closes:
                 rpc = g.rpc
 
                 def rpc2(op, args=None, context="server", timeout=12.0):
-                    if op == "ui.key" and (args or {}).get("key") == "ESCAPE" and g.screens[-1] == "save_load":
+                    if op == "ui.key" and (args or {}).get("key") == "ESCAPE" and g.screens[-1] in closes:
                         g.keys.append("ESCAPE")
-                        g.screens = [escape_to]
+                        g.screens = [closes[g.screens[-1]]]
                         return {}
                     return rpc(op, args, context, timeout)
                 g.rpc = g.try_rpc = rpc2
@@ -92,6 +94,19 @@ class LoadDuringLoadingScreen(unittest.TestCase):
                 ended = JobResult(status=status, result={"stage": "select"}, error="job timed out")
                 self._run([ended], states=["Running"], screens=["save_load"], escape_to="game")
                 self.assertEqual(self.g.keys, ["ESCAPE"])
+
+    def test_linux_a_load_that_ends_without_loading_closes_the_load_page_and_the_menu(self):
+        # Q5-05, the one load_game change Linux sees (shared bridge code): failed, timeout or interrupted all leave the
+        # game view, the Load page and the game menu under it closed by one ESCAPE each, and the tool says it failed
+        for status in ("failed", "timeout", "interrupted"):
+            with self.subTest(status=status), mock.patch.object(hostos, "WINDOWS", False):
+                ended = JobResult(status=status, result={"stage": "select"}, error=f"the load ended {status}")
+                out = self._run([ended], states=["Running"], screens=["save_load"],
+                                escapes={"save_load": "game_menu", "game_menu": "game"})
+                self.assertEqual(self.g.keys, ["ESCAPE", "ESCAPE"], out)
+                self.assertEqual(self.g.screens, ["game"])
+                self.assertIn(f"the load ended {status}", out)
+                self.assertNotIn("load_game: done", out)
 
     def test_a_final_failure_at_the_main_menu_closes_only_the_load_page(self):
         bad = JobResult(status="failed", result={"stage": "select"},
