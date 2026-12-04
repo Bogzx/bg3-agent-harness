@@ -10,7 +10,8 @@ into a recorded result.json afterwards (bg3bench.regrade only prints what today'
 classifier change never makes a superseded attempt count, and this module reads the queue, not the run dir.
 
 `refusal(run_dir, matrices)` is why a run can't be packed: its run_id is in some queue but isn't its job's accepted
-one, or it is a run of a series some queue's runs belong to that the queue never named (an interrupted attempt).
+one (a job none of whose attempts ended valid has no run to submit: no_valid_run), or it is a run of a series some
+queue's runs belong to that the queue never named (an interrupted attempt). `refused` adds what to do next.
 Auto-submit packs only `accepted_run_ids`; the panel's prepare and the pack CLI ask `refusal`. A run outside every
 matrix passes.
 """
@@ -70,9 +71,33 @@ def accepted_run_ids(matrix_dir: Path) -> list[str]:
     return [r for tried in attempts(matrix_dir).values() if (r := _accepted(tried)) is not None]
 
 
+def no_valid_run(tried: list[Json]) -> str | None:
+    """A job whose every attempt ended invalid: how many and why (each attempt's invalid_reason with its first
+    invalid_cause, once each), else None (QA Q7-20: submit said "not the run its queue accepted (none)")."""
+    if not tried or any(a["result"] is None or a["result"].get("valid") is not False for a in tried):
+        return None
+    whys = []
+    for a in tried:
+        res = a["result"]
+        cause = next(iter(res.get("invalid_cause") or ()), None)
+        why = str(res.get("invalid_reason") or "invalid")
+        whys.append(f"{why}: {cause.get('kind')}: {cause.get('detail')}" if isinstance(cause, dict) else why)
+    n = len(tried)
+    return f"this job has no valid run ({n} attempt{'s' * (n != 1)}, all invalid: {'; '.join(dict.fromkeys(whys))})"
+
+
+NOTHING = "nothing to submit: only a run that ends valid counts; fix the cause, then play the job again with bench run"
+SUPERSEDED = "submit the run its matrix job accepted (bench status lists it)"
+
+
 def refusal(run_dir: Path, matrices: Path) -> str | None:
     """Why the run in run_dir isn't its matrix job's run, or None (accepted, or outside every matrix under
     `matrices`, runtime/matrix)."""
+    return r[0] if (r := refused(run_dir, matrices)) else None
+
+
+def refused(run_dir: Path, matrices: Path) -> tuple[str, str] | None:
+    """refusal's why with what to do next (the CLI's `next:`), or None."""
     try:
         man = json.loads((Path(run_dir) / "manifest.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -93,10 +118,13 @@ def refusal(run_dir: Path, matrices: Path) -> str | None:
             ok = _accepted(tried)
             if ok == run_id:
                 return None
+            if none := no_valid_run(tried):
+                return f"{run_id} is attempt {mine} of matrix {name} job {job}: {none}", NOTHING
             return (
                 f"{run_id} is attempt {mine} of matrix {name} job {job}, not the run its queue accepted "
                 f"({ok or 'none'}): a superseded attempt never counts"
-            )
+            ), SUPERSEDED
         if isinstance(series, str) and series in {RUN_NO.sub("", r) for r in named}:
-            return f"{run_id} is a run of matrix {name}'s series {series} that its queue never named (interrupted)"
+            why = f"{run_id} is a run of matrix {name}'s series {series} that its queue never named (interrupted)"
+            return why, SUPERSEDED
     return None

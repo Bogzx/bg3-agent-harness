@@ -354,8 +354,8 @@ def _refuse_untick_suite(release: Path) -> None:
 
 
 def _pack_and_render(s: Submitting) -> Json:
-    if why := accepted.refusal(s.run_dir, s.runtime / "matrix"):
-        raise Refused(why, "submit the run its matrix job accepted (bench status lists it)")
+    if refused := accepted.refused(s.run_dir, s.runtime / "matrix"):
+        raise Refused(*refused)
     rows = panel.results(s.run_dir.parent)
     try:
         n, unsubmitted = submit.attempt(rows, s.run, lambda d: submit.submitted(s.root, d))
