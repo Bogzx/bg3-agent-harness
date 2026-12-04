@@ -65,7 +65,7 @@ def test_a_crashed_match_packs_as_a_minimal_invalid_bundle(tmp_path):
         json.loads((d / "ticket.json").read_text())["pairing"],
     )
     assert env["players"] == {"A": FLASH, "B": HAIKU} and env["versions"]["code_sha1"] is None
-    assert env["cost_usd"] == {"A": 0.003, "B": 0.003}
+    assert env["cost_usd"] == {"A": 0.001, "B": 0.001}  # each side's running total (side_costs), not a sum
     # the torn last line isn't packed: the ticket's end counted only complete lines
     assert not (p.bundle_dir / "facts.jsonl").read_bytes().endswith(TORN)
     end = json.loads((d / "ticket.json").read_text())["end"]
