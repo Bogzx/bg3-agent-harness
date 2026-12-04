@@ -256,10 +256,15 @@ def steam_offline(home: Path | None = None) -> tuple[bool, str]:
 
 def offline_marker(home: Path | None = None) -> Path:
     """This machine's "Steam must stay offline" marker: $BG3AI_CONFIG_DIR (default $XDG_CONFIG_HOME/bg3ai, else
-    ~/.config/bg3ai) / require-steam-offline. Its text, if any, is the reason (shown in refusals)."""
+    ~/.config/bg3ai; on Windows %LOCALAPPDATA%\\bg3ai, beside the recording encoder: QA Q1-06) /
+    require-steam-offline. Its text, if any, is the reason (shown in refusals)."""
     base = os.environ.get("BG3AI_CONFIG_DIR")
     if base:
         return Path(base) / "require-steam-offline"
+    if hostos.WINDOWS:
+        local = os.environ.get("LOCALAPPDATA")
+        root = Path(local) if local and home is None else (home or Path.home()) / "AppData" / "Local"
+        return root / "bg3ai" / "require-steam-offline"
     xdg = os.environ.get("XDG_CONFIG_HOME")
     root = Path(xdg) if xdg and home is None else (home or Path.home()) / ".config"
     return root / "bg3ai" / "require-steam-offline"

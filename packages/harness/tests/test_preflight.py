@@ -437,6 +437,23 @@ class TestMemory(Fixture):
         self.assertNotIn("only NVIDIA was tested", d)
         self.assertIn("not checked", d)
 
+    def test_windows_build_row_and_offline_marker_name_no_linux_path(self):
+        # QA round 2 (Q1-06 partly fixed): the build PASS cited tools/dev/first_launch.sh and the updates row's marker
+        # was C:\\Users\\<user>\\.config\\bg3ai\\require-steam-offline on Windows
+        self.install()
+        ctx = self.ctx()
+        ctx.platform = "win32"
+        ((s, _, d),) = P.check_build(ctx)
+        self.assertEqual((s, d), (P.PASS, "buildid 25605617 = the pinned build"))
+        self.assertIn("first_launch.sh", P.check_build(self.ctx())[0][2])  # Linux keeps its source
+        with mock.patch.dict(os.environ, {"LOCALAPPDATA": str(self.tmp / "Local")}), \
+                mock.patch.object(hostos, "WINDOWS", True):  # fmt: skip
+            self.assertEqual(steam_paths.offline_marker(), self.tmp / "Local" / "bg3ai" / "require-steam-offline")
+            self.assertEqual(steam_paths.offline_marker(self.home),
+                             self.home / "AppData" / "Local" / "bg3ai" / "require-steam-offline")  # fmt: skip
+        linux = steam_paths.offline_marker(self.home)
+        self.assertEqual(linux, self.home / ".config" / "bg3ai" / "require-steam-offline")
+
     def test_vram_unreadable_memory_warns(self):
         self.cmds["nvidia-smi"] = (0, "Some GPU, [N/A], [N/A]")
         ((s, _, d),) = P.check_vram(self.ctx())
