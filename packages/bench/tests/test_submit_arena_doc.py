@@ -1,0 +1,76 @@
+"""docs/SUBMIT-ARENA.md against the code: every `bg3bench ...` command it shows parses with cli.parser(), its players
+table is the release's players with their profiles, and the numbers it states (cap, expected split, seeds, the save)
+are the release file's."""
+
+from __future__ import annotations
+
+import re
+import shlex
+
+import pytest
+
+from bg3bench import cli, community_arena, suite
+
+DOC = suite.PACKAGE_ROOT.parents[1] / "docs" / "SUBMIT-ARENA.md"
+PLACEHOLDER = re.compile(r"<[^>]+>")
+REL = community_arena.load()
+
+
+def text() -> str:
+    return re.sub(r"\s+", " ", DOC.read_text(encoding="utf-8"))
+
+
+def commands() -> list[str]:
+    """The commands it shows with arguments; a bare `bg3bench arena` in a sentence names the command."""
+    return re.findall(r"`((?:uv run )?bg3bench [\w-]+ [^`]+)`", text())
+
+
+def test_the_guide_shows_play_render_and_send():
+    shown = " | ".join(commands())
+    for want in (
+        "bg3bench arena --pair profiles/",
+        "bg3bench submit runtime/sessions/my-pairing --video m1=",
+        "bg3bench saves install",
+    ):
+        assert want in shown, want
+
+
+@pytest.mark.parametrize("command", commands())
+def test_every_command_in_the_guide_parses(command: str):
+    argv = shlex.split(PLACEHOLDER.sub("x", command.removeprefix("uv run ")))[1:]
+    try:
+        cli.parser().parse_args(argv)
+    except SystemExit as e:
+        pytest.fail(f"`{command}` does not parse: exit {e.code}")
+
+
+def test_the_players_table_is_the_releases():
+    rows = dict(
+        re.findall(r"^\| `(pi/[^`]+)` \| `(profiles/[^`]+)` \|$", DOC.read_text(encoding="utf-8"), re.MULTILINE)
+    )
+    assert rows == {p: e["profile"] for p, e in REL.players.items()}
+    unverified = [p for p, e in REL.players.items() if not e["verified"]]
+    assert unverified == ["pi/deepseek-v4-pro"]
+    assert "The arena allows `pi/deepseek-v4-pro` without it being a verified bench profile" in text()
+
+
+def test_the_numbers_are_the_releases():
+    t = text()
+    seeds = REL.doc["seeds"]
+    assert f"${REL.max_cost_per_match:.2f} per match" in t
+    split = REL.doc["expected_cost_per_side"]
+    assert f"${split['pi/deepseek-flash']:.2f} for `pi/deepseek-flash`" in t
+    assert f"${split['pi/deepseek-v4-pro']:.2f} for `pi/deepseek-v4-pro`" in t
+    assert f"one of {seeds['count']} seeds, {seeds['base']} to {seeds['base'] + seeds['count'] - 1}" in t
+    assert f"`{REL.doc['save_zip']['zip']}`" in t
+
+
+def test_the_rules_are_said_in_the_sites_words():
+    t = text()
+    assert (
+        "A pairing counts only when both of its ticketed matches are submitted and valid; a submitter who leaves a "
+        "started arena ticket unsubmitted after it expires is left out of the community ratings." in t
+    )
+    assert "Its ratings are separate from ours and not verified." in t
+    assert "Log in to the site once with `bg3bench login`, as step 1 of" in t
+    assert "A submitter can end a match early by making a side fail; such pairings are listed but not rated." in t
