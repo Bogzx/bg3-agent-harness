@@ -8,9 +8,11 @@ from __future__ import annotations
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from bg3ai import game as game_mod
 from bg3ai.game import BG3SE_HOLD_S, BG3SE_IDLE_S, Game
 from bg3ai.luadebug import LuaDebugClient
 from fake_bg3le import FakeBg3le
@@ -82,6 +84,37 @@ class Bg3seSlot(unittest.TestCase):
         self.assertEqual(g.open_connections, 0)
         self.assertEqual(_other_process_answer(self.fake.port), "Running")
         self.assertEqual(self.fake.handshakes, [4, 5, 5])
+
+
+class ProcessShared(unittest.TestCase):
+    """game.shared: the runner's skipper and checks (REVIEW-idle blocker: a 150 ms skipper on a kept connection made
+    each agent tool call wait ~1 s for the slot)."""
+
+    def test_on_bg3se_it_keeps_no_connection_between_evals(self):
+        fake = _fake(5)
+        self.addCleanup(fake.stop)
+        with mock.patch.dict(game_mod._SHARED, clear=True):
+            runner = game_mod.shared(fake.port)
+            self.addCleanup(runner.close)
+            bridge = Game(port=fake.port)
+            self.addCleanup(bridge.close)
+            for _ in range(3):
+                runner.rpc("state.status")  # the skipper's poll
+                self.assertEqual(runner.open_connections, 0)  # the slot is free as soon as the poll returns
+                bridge.rpc("state.status")  # so a tool call's eval gets it at once
+                bridge.close()
+            # each Game's first connect asks 4 and is dropped; every later one asks 5 at once
+            self.assertEqual(fake.handshakes.count(4), 2)
+
+    def test_on_bg3le_it_keeps_its_pool(self):
+        fake = _fake(4)
+        self.addCleanup(fake.stop)
+        with mock.patch.dict(game_mod._SHARED, clear=True):
+            runner = game_mod.shared(fake.port)
+            self.addCleanup(runner.close)
+            runner.rpc("state.status")
+            runner.rpc("state.status")
+            self.assertEqual((runner.open_connections, fake.handshakes), (1, [4]))
 
 
 class Bg3leUnchanged(unittest.TestCase):
