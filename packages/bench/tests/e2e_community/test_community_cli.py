@@ -20,7 +20,7 @@ from community_world import World, fixture_run
 
 from bg3bench import cli, tickets
 from bg3bench.serve import submit, video
-from bg3bench.submission import ticket_hash
+from bg3bench.submission import codes, ticket_hash
 
 pytestmark = pytest.mark.integration
 
@@ -154,9 +154,15 @@ def test_a_declared_base_model_the_log_does_not_show_is_flagged_not_refused(worl
     )  # fmt: skip
     assert rc == 0, out
     assert "Local validation: accepted, flags: model_mismatch" in out
-    assert re.search(r"M01 failed: .*\n    next: Submit the run as it was logged, or correct --base-model", out)
+    row = re.search(r"M01 failed: .*\n    next: (.+)", out)
+    assert row and row[1] == codes.NEXT["M01"]  # QA Q2r2-01: the step that works, not "as it was logged"
     # QA Q2-28: a dry run says the real upload stops here; without --dry-run it does, unless --yes
     assert "Without --yes the upload stops here: the run's log doesn't show the model this submission names" in out
+    # QA Q2r2-02: and says what sends it, not "Run the same command without --dry-run to send it."
+    assert (
+        "To send it, run the same command without --dry-run and with --base-model corrected, or with --yes added."
+        in out
+    )
     assert 'Model, declared by you: {"base_model": "claude-opus-5-5", "link": "https://example.org/luna"' in out
 
 
