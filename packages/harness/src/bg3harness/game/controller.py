@@ -612,6 +612,12 @@ class GameController:
         # The page's row hint counts the save's playthrough as the game groups it (meta GameSessionID, as the agent's
         # load_game): live N7 counted by folder prefix and missed the PROBE- copies in Vessa's group.
         args = bsaves.load_args(self.host.save_dir, folder)
+        copies = args.pop("copies", None)  # the mod reads no such argument
+        if copies and hostos.WINDOWS:  # as the agent's load_game: bg3se exited loading a save with a copy beside it
+            raise RuntimeError(
+                f"{folder}: not loaded: the save folder also holds an identical copy of it "
+                f"({', '.join(copies)}); with a copy there the game exited while loading the save"
+            )
         if "index" not in args:  # without a row and a date the mod would load row 1 unchecked: setup fails, and the
             # recovery picks a save again
             raise RuntimeError(f"{folder}: not on the Load page (gone or unknown)")
