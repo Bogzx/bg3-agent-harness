@@ -55,7 +55,8 @@ class Describe(unittest.TestCase):
 
         self.assertEqual(exe({"BG3AI_RENDERER": "dx11"}),
                          {"path": "bin/bg3_dx11.exe", "sha256": hashlib.sha256(b"dx").hexdigest()})  # fmt: skip
-        self.assertEqual(exe({})["path"] if exe({}) else None, "bin/bg3.exe")  # vulkan, the launcher's default
+        vulkan = exe({})
+        self.assertEqual(vulkan["path"] if vulkan else None, "bin/bg3.exe")  # vulkan, the launcher's default
         self.assertIsNone(exe({"BG3AI_RENDERER": "metal"}))  # the launcher refuses it: nothing ran
         self.assertIsNone(exe({"BG3AI_GAME_EXE": "C:/Users/me/x.exe", "BG3AI_RENDERER": "metal"}))  # no override
 
