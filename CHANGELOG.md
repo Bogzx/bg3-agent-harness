@@ -544,8 +544,6 @@ game unless it says so.
   - CI: a portability lint (pyright as Windows against pyright as Linux, shrink-only allowlist) in the lint job, and
     a `windows-latest` job that installs the workspace, imports the MCP server, the run host, the bench and the app,
     and runs a named subset of the offline tests. `tools/ci/task.py` runs both.
-  - The harness code changed, so `releases/bench-v0.11.json` pins its new code_sha1 (9acdd438). The suite digest and
-    bg3bench 0.11.0 are unchanged.
 - Windows, part 3 (the mod on bg3se), on 0.19.0. bg3le keeps its paths; one thing the agent sees on Linux changes:
   a `load_game` that ends without loading (failed or the mod's job timed out) closes the Load page it left open
   (only the retry path did).
@@ -604,6 +602,9 @@ game unless it says so.
     `python -m bg3harness.acceptance` runs the acceptance list (launch, attach, read state, move, dialogue, combat
     turn, save/load, recorder) through the run host and the real bridge.
   - The offline tests pass on Windows: Linux-only features skip there with a reason; nothing is skipped on Linux.
+- Windows, parts 1-4: the harness code and the mod changed, so `releases/bench-v0.11.json` pins the new code_sha1
+  (98a0d152) and mod_sha1 (60b7e883). No published run cites the pins they replace, so suite.json doesn't change; the suite
+  digest and bg3bench 0.11.0 are unchanged.
 
 ### Benchmark (`packages/bench`)
 
