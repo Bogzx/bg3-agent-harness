@@ -237,7 +237,7 @@ class Game:
                 raise NotReady(f"game not reachable on {self.host}:{self.port} ({e}); is it running?") from e
             with self._cond:
                 self._gen_of[id(c)] = gen
-                self._born[id(c)] = time.monotonic()
+                self._born[id(c)] = self.now()
             return c
 
     def handshake(self) -> None:
@@ -259,7 +259,7 @@ class Game:
             keep = ok and client.connected and self._gen_of.get(id(client)) == self._gen
             one_client = (self.protocol or 0) >= BG3SE_PROTOCOL_VERSION
             if keep and one_client:
-                self._last_use = now = time.monotonic()
+                self._last_use = now = self.now()
                 keep = now - self._born.get(id(client), now) < self.hold_s
             if keep:
                 self._idle.append(client)
@@ -280,23 +280,29 @@ class Game:
         self._reap_wake.set()
 
     def _reap_idle(self) -> None:
-        """Closes the idle connections once no eval released one for idle_s (bg3se: frees its one client slot)."""
+        """The reaper thread: _reap_due whenever a release woke it or the idle time it named has passed."""
         while True:
-            with self._cond:
-                due = self._last_use + self.idle_s if self._idle else None
-                idle: list[LuaDebugClient] = []
-                if due is not None and time.monotonic() >= due:
-                    idle, self._idle = self._idle, []
-                    self._open_n -= len(idle)
-                    for c in idle:
-                        self._gen_of.pop(id(c), None)
-                        self._born.pop(id(c), None)
-                    due = None
-            for c in idle:
-                c.close()
-            # State decides, not the event: a release between this read and the wait only makes the wait short.
-            self._reap_wake.wait(None if due is None else max(due - time.monotonic(), 0.0))
+            due = self._reap_due(self.now())
+            # State decides, not the event: a release between the read and the wait only makes the wait short.
+            self._reap_wake.wait(None if due is None else max(due - self.now(), 0.0))
             self._reap_wake.clear()
+
+    def _reap_due(self, now: float) -> float | None:
+        """Closes the idle connections when no eval released one for idle_s by `now` (bg3se: frees its one client
+        slot). Returns when to look again: the idle deadline, or None when nothing is idle."""
+        with self._cond:
+            if not self._idle:
+                return None
+            if now < self._last_use + self.idle_s:
+                return self._last_use + self.idle_s
+            idle, self._idle = self._idle, []
+            self._open_n -= len(idle)
+            for c in idle:
+                self._gen_of.pop(id(c), None)
+                self._born.pop(id(c), None)
+        for c in idle:
+            c.close()
+        return None
 
     def close(self) -> None:
         """Close every connection (in-flight ones as they finish). A later RPC reopens the pool."""
@@ -306,6 +312,7 @@ class Game:
             self._open_n -= len(idle)
             for c in idle:
                 self._gen_of.pop(id(c), None)
+                self._born.pop(id(c), None)
         for c in idle:
             c.close()
 
@@ -358,17 +365,17 @@ class Game:
         eval()'s event sync, UI hold or error mapping: the harness's lua_eval on bg3se, on this process's one
         connection (shared()). A connect that gets no handshake (another process has bg3se's one slot) is tried
         again until `timeout` has passed; a refused one raises NotReady at once."""
-        end = time.monotonic() + timeout
+        end = self.now() + timeout
         while True:
             try:
                 client = self._acquire()
                 break
             except NotReady as e:
-                if not isinstance(e.__cause__, TimeoutError) or time.monotonic() >= end:
+                if not isinstance(e.__cause__, TimeoutError) or self.now() >= end:
                     raise
         ok = False
         try:
-            out = client.evaluate(code, context=context, timeout=max(end - time.monotonic(), 1.0))
+            out = client.evaluate(code, context=context, timeout=max(end - self.now(), 1.0))
             ok = True
             return out
         except LuaDebugError:
