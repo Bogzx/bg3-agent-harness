@@ -16,7 +16,8 @@ this adds what a first install misses:
   shim       the SDL input shim build/bg3sdl/libbg3sdl.so ($BG3AI_INPUT_LIB): the agent's clicks and keys
   display    DISPLAY / XAUTHORITY the game can open a window with, as the launcher fills them (bg3harness.display_env)
   ffmpeg     ffmpeg with libx264 (the evidence video), and the bench recording's encoder encoding a test frame
-             ($BG3AI_BENCH_RECORD_ENCODER, else ~/.config/bg3ai/record-encoder; with neither, the first of h264_nvenc,
+             ($BG3AI_BENCH_RECORD_ENCODER, else ~/.config/bg3ai/record-encoder, on Windows
+             %LOCALAPPDATA%\\bg3ai\\record-encoder; with neither, the first of h264_nvenc,
              h264_amf and libx264 that encodes is written there); the h264 encoders ffmpeg lists; on Windows, whether
              it has the ddagrab screen grab the recorder uses
   disk       free space for the runtime dir: recordings take 1-2 GB per hour

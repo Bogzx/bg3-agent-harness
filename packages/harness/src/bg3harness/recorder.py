@@ -101,9 +101,14 @@ ENCODER_ENV = "BG3AI_BENCH_RECORD_ENCODER"  # this run's encoder; else the machi
 
 def encoder_file(env: Mapping[str, str], home: Path | None = None) -> Path:
     """This machine's bench recording encoder setting, written once by bg3harness.doctor from its test encode:
-    $BG3AI_CONFIG_DIR (default $XDG_CONFIG_HOME/bg3ai, else ~/.config/bg3ai) / record-encoder, the encoder's name."""
+    $BG3AI_CONFIG_DIR (default $XDG_CONFIG_HOME/bg3ai, else ~/.config/bg3ai; on Windows %LOCALAPPDATA%\\bg3ai, where
+    a Windows user looks, not a Linux-style .config in the home folder: QA Q1-08) / record-encoder, the encoder's
+    name."""
     if base := env.get("BG3AI_CONFIG_DIR"):
         return Path(base) / "record-encoder"
+    if hostos.WINDOWS:
+        local = env.get("LOCALAPPDATA")
+        return (Path(local) if local else (home or Path.home()) / "AppData" / "Local") / "bg3ai" / "record-encoder"
     xdg = env.get("XDG_CONFIG_HOME")
     root = Path(xdg) if xdg else (home or Path.home()) / ".config"
     return root / "bg3ai" / "record-encoder"
