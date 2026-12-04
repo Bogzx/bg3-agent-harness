@@ -85,6 +85,12 @@ goes wrong, the error ends with a line starting `next:` that says what to do.
 To take a run back while it is being checked, in review or on the board, use "Withdraw this run" on its status page. A
 withdrawn run can't be sent again.
 
+Keep the checkout you play from. A run's id is its series and a number (`<series>-r001`, `<series>-r002`, ...), and
+the next number comes from the runs already recorded in that checkout's `runtime/sessions/`. A new clone, or a
+checkout whose `runtime/` was deleted, starts again at r001, and the site rejects a run whose id your account already
+has there (D01), even when the run itself is new. So play your next runs from the install that holds the earlier
+ones. A run played there but never submitted still uses its number there, and only there.
+
 ## What leaves your machine
 
 - When the run starts (only for a run with a ticket), the site gets your account, plus the scenario, model, client and
