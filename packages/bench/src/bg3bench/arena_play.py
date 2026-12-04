@@ -48,12 +48,15 @@ class ArenaPlayError(ValueError):
 
 @dataclass(frozen=True)
 class Seat:
-    """One side's player: its profile as play.py arena takes it (a path, or `scripted`), name and profile digest."""
+    """One side's player: its profile as play.py arena takes it (a path, or `scripted`), name and profile digest;
+    `unverified` when its profile's status isn't verified, which the release allows only for an arena allowlist entry
+    (its `players` entry with verified false): play.py arena then needs --allow-unverified."""
 
     profile: str
     player: str
     digest: str | None
     client: str
+    unverified: bool = False
 
     @property
     def paid(self) -> bool:
@@ -76,9 +79,14 @@ def seat(ref: str, rel: CommunityRelease, repo: Path, *, plumbing: bool = False)
     player = f"{p.client}/{p.model}"  # bg3bench.arena_matrix.player: what arena_start's sides name
     if why := rel.player_problem(player, digest, plumbing=plumbing):
         raise ArenaPlayError(f"{ref}: {why}")
+    # play.py arena refuses an unverified profile without --allow-unverified (matrix_cli.load_profile), after the
+    # ticket: so it is decided here, before any ticket. The status isn't part of the digest.
+    allowlisted = rel.players[player].get("verified") is False
+    if p.status == "unsupported" or (p.status != "verified" and not allowlisted):
+        raise ArenaPlayError(f"{ref}: profile status {p.status!r}; {rel.name} plays {player} only verified")
     resolved = path.resolve()
     shown = resolved.relative_to(repo.resolve()).as_posix() if resolved.is_relative_to(repo.resolve()) else str(path)
-    return Seat(shown, player, digest, p.client)
+    return Seat(shown, player, digest, p.client, unverified=p.status != "verified")
 
 
 def match_names(out: str) -> dict[str, str]:
@@ -133,6 +141,8 @@ class MatchRun:
         a, b = job["A"], job["B"]
         cmd = [self.python, str(self.repo / "runner" / "play.py"), "arena", "--arena", str(arena_file)]
         cmd += ["--a", a.profile, "--b", b.profile, "--out", job["name"]]
+        if a.unverified or b.unverified:  # only an allowlist entry of the release gets here unverified (seat)
+            cmd += ["--allow-unverified"]
         if a.paid or b.paid:
             cmd += ["--max-cost", f"{self.rel.max_cost_per_match:g}"]
         return cmd
