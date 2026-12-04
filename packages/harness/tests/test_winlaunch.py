@@ -41,6 +41,7 @@ class FakeOps:
         self.terminated: list[int] = []
         self.started_at: float | None = None
         self.next_pid = 5000
+        self.acct: str | None = None  # the token's account (None: the env's names are used)
 
     def _start_game(self) -> None:
         pid = self.next_pid
@@ -86,6 +87,9 @@ class FakeOps:
 
     def session_id(self) -> int | None:
         return self.sid
+
+    def account(self) -> str | None:
+        return self.acct
 
     def now(self) -> float:
         return self.t
@@ -402,6 +406,18 @@ class Stopping(Base):
         self.assertIn("/IT", create)
         self.assertEqual((run_[:2], delete[:2]), (["schtasks", "/Run"], ["schtasks", "/Delete"]))
         self.assertEqual((self.ops.closed, self.ops.terminated), ([], []))
+
+    def test_the_tasks_run_as_the_tokens_account_not_ssh_s_workgroup(self) -> None:
+        # QA Q1-11: from OpenSSH %USERDOMAIN% is WORKGROUP; schtasks /RU WORKGROUP\admin fails ("No mapping between
+        # account names and security IDs was done"). The token says MY-GAMING-PC\admin.
+        self.ops.acct = "MY-GAMING-PC\\admin"
+        env = {"USERDOMAIN": "WORKGROUP", "USERNAME": "admin"}
+        self.assertEqual(W.task_user(env, self.ops.account()), "MY-GAMING-PC\\admin")
+        self.assertEqual(W.task_user(env), "WORKGROUP\\admin")  # no token name: the env's, as before
+        self.ops.procs[5000] = W.Proc(5000, "bg3.exe", 50.0)
+        W.close_via_task(self.ops, 5000, env)
+        create = self.ops.calls[0]
+        self.assertEqual(create[create.index("/RU") + 1], "MY-GAMING-PC\\admin")
 
     def test_stop_task_failing_falls_to_terminate(self) -> None:
         self.ops.procs[5000] = W.Proc(5000, "bg3.exe", 50.0)
