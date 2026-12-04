@@ -15,7 +15,13 @@ video_code, video ({youtube_id, duration_s, mp4_sha256}, add_video) and video_ur
 result {valid, winner, reason, rounds}, versions {bench, panel, code_sha1, mod_sha1}, plumbing, run_hash (over the
 RECORD files: the renderer draws it), files, scrub, packed}.
 
-Refused (PackError): a dir that isn't a finished match (no arena.json, facts or a side's events log), a match without
+A crashed match (D-y: it took a ticket and then play.py ended without writing arena.json, its ticket ended invalid) is
+packed as a minimal invalid bundle: bundle.json with `crashed: true`, the release, arena, pairing, match, seed and players
+its ticket names and result {valid false, reason harness_failure}, and of the record streams the first lines the
+ticket's end covered (a torn last line left out); no arena.json, no grade.json, no render and no video. It is packed
+only when those lines recompute to the end's root and the ticket names this release and its allowed players.
+
+Refused (PackError): a dir that isn't a finished match (no facts or a side's events log), a match without
 its ticket (ticket.json with the pairing and seed the site drew: there is no ticket-less community match), another
 arena or seed than the release's and the ticket's, pins that aren't the release's (P02's rule, Windows through the
 release's platform_pins), a player or profile the release doesn't allow or a side served other tools or another
@@ -49,6 +55,10 @@ RENDER = "render.json"
 RECORD = ("arena.json", "facts.jsonl", "rolls.jsonl", "A.events.jsonl", "B.events.jsonl")
 REQUIRED = ("arena.json", "facts.jsonl", "A.events.jsonl", "B.events.jsonl")
 ALLOWED = frozenset({*RECORD, GRADE, RENDER, bundle.ENVELOPE})
+STREAMS = tuple(n for n in RECORD if ticket_hash.is_arena_stream(n))
+CRASHED_ALLOWED = frozenset({*STREAMS, bundle.ENVELOPE})  # a crashed match's bundle (D-y)
+CRASHED = {"valid": False, "result": None, "reason": "harness_failure", "rounds": None}
+CRASHED_RESULT = {"valid": False, "winner": None, "reason": "harness_failure", "rounds": None}  # its bundle.json
 PIN_KEYS = ("game_build", "bg3le_sha256", "mod_sha1", "code_sha1")
 
 
@@ -195,6 +205,11 @@ def pack_match(
     match_dir, out_dir = Path(match_dir), Path(out_dir)
     if not match_dir.is_dir():
         raise PackError(f"{match_dir}: not a match dir")
+    if not (match_dir / ARENA).is_file() and (match_dir / pack.TICKET).is_file():
+        return pack_crashed(
+            match_dir, out_dir, rel, literals=literals, plumbing=plumbing, panel_version=panel_version,
+            new_id=new_id, now=now,
+        )  # fmt: skip
     if missing := [n for n in REQUIRED if not (match_dir / n).is_file()]:
         raise PackError(f"{match_dir}: missing {', '.join(missing)}: not a finished match")
     doc = json.loads((match_dir / ARENA).read_bytes())
@@ -213,6 +228,10 @@ def pack_match(
         json.loads(files[ARENA]), g, ticket, files, rel, plumbing=plumbing, replacements=scrubber.replacements,
         bundle_id=new_id(), packed=round(now(), 3), panel_version=panel_version,
     )  # fmt: skip
+    return _write(match_dir, out_dir, files, env)
+
+
+def _write(match_dir: Path, out_dir: Path, files: dict[str, bytes], env: Json) -> Packed:
     files[bundle.ENVELOPE] = bundle.canonical_bytes(env)
     if problems := pack.size_problems(files):
         raise PackError(f"{match_dir.name}: refused, {'; '.join(problems)}")
@@ -225,6 +244,63 @@ def pack_match(
     arch.write_bytes(pack.archive_bytes(files))
     (out_dir / pack.TICKET).write_bytes((match_dir / pack.TICKET).read_bytes())
     return Packed(env, bundle.sha256_bytes(files[bundle.ENVELOPE]), bdir, arch)
+
+
+def crashed_refusal(ticket: Json | None, rel: CommunityRelease, plumbing: bool) -> str | None:
+    """Why a match dir without arena.json can't be packed as a crashed match (D-y), else None."""
+    if ticket is None:
+        return "the match has no ticket (ticket.json with its pairing and seed): only ticketed matches are submitted"
+    end = ticket.get("end")
+    if not isinstance(end, dict) or end.get("outcome") != "invalid" or not isinstance(end.get("lines"), dict):
+        return "it has no arena.json and its ticket no invalid end: not a finished match (still playing?)"
+    cell = ticket.get("cell") or {}
+    if (cell.get("release"), cell.get("arena")) != (rel.name, rel.arena_name):
+        return f"its ticket is for {cell.get('release')}/{cell.get('arena')}, not {rel.name}/{rel.arena_name}"
+    if ticket["seed"] not in rel.seeds() or cell.get("match") not in (1, 2):
+        return f"its ticket's seed {ticket['seed']} or match {cell.get('match')} isn't one of the release's"
+    digests = cell.get("digests") or {}
+    probs = [
+        f"side {s}: {why}"
+        for s in SIDES
+        if (why := rel.player_problem(str(cell.get(f"side_{s.lower()}")), digests.get(s), plumbing=plumbing))
+    ]
+    return "; ".join(probs) or None
+
+
+def pack_crashed(
+    match_dir: Path, out_dir: Path, rel: CommunityRelease, *, literals: Iterable[str], plumbing: bool,
+    panel_version: str | None, new_id: Callable[[], str], now: Callable[[], float],
+) -> Packed:  # fmt: skip
+    """A crashed match's minimal invalid bundle (D-y): each stream's first lines as its ticket's end counted them."""
+    ticket = match_ticket(match_dir)
+    if why := crashed_refusal(ticket, rel, plumbing):
+        raise PackError(f"{match_dir.name}: refused, {why}")
+    assert ticket is not None
+    end, cell = ticket["end"], ticket["cell"]
+    if bad := sorted(n for n in end["lines"] if n not in STREAMS or not (match_dir / n).is_file()):
+        raise PackError(f"{match_dir.name}: refused, its ticket's end counted {bad[0]}, which isn't here")
+    scrubber = scrub.Scrubber(literals)
+    files: dict[str, bytes] = {}
+    for n, count in sorted(end["lines"].items()):
+        lines = ticket_hash.complete_lines((match_dir / n).read_bytes())[:count]
+        files[n] = scrubber.file(n, b"".join(ln + b"\n" for ln in lines))
+    try:
+        root = ticket_hash.root_at(ticket["nonce"], files, end["lines"])
+    except ValueError as e:
+        raise PackError(f"{match_dir.name}: refused, {e}") from None
+    if root != end.get("root"):
+        raise PackError(f"{match_dir.name}: refused, its streams aren't the lines its ticket's end covered")
+    costs = {
+        s: round(sum(float(e.get("cost_usd") or 0.0) for e in _jsonl(files[f"{s}.events.jsonl"])
+                     if e.get("kind") == "usage"), 6) if f"{s}.events.jsonl" in files else None
+        for s in SIDES
+    }  # fmt: skip
+    doc = {"sides": {s: {"player": cell[f"side_{s.lower()}"]} for s in SIDES}, "costs": costs, "pins": {}}
+    env = envelope(
+        doc, CRASHED, ticket, files, rel, plumbing=plumbing, replacements=scrubber.replacements,
+        bundle_id=new_id(), packed=round(now(), 3), panel_version=panel_version,
+    ) | {"crashed": True}  # fmt: skip
+    return _write(match_dir, out_dir, files, env)
 
 
 def add_render(render_dir: str | Path, out_dir: str | Path, literals: Iterable[str] = ()) -> Packed:

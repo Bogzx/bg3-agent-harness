@@ -430,15 +430,17 @@ def upload(
     token: str | None,
     site: Site,
     resend_end: Callable[[str], object] = lambda run: None,
+    video: bool = True,
 ) -> dict[str, Any]:
+    """Send the prepared bundle; `video` False for a bundle that has none (a crashed arena match, D-y)."""
     base = root / _safe_name(run)
     prepared = _prepared(base, run, bundle_sha256)
     resend_end(run)
-    if not prepared.get("final"):
+    if video and not prepared.get("final"):
         raise PanelError(f"{run}: render the evidence video first: the site takes the bundle with its render")
     bdir = Path(prepared["bundle_dir"])
     vid = bundle_video(bdir)
-    if vid is None:
+    if video and vid is None:
         raise PanelError(f"{run}: add the YouTube link of its evidence video first: the site needs it in bundle.json")
     if not prepared["verdict"].get("accepted"):
         raise PanelError(f"{run}: the local validation rejects this bundle; the site would too")
