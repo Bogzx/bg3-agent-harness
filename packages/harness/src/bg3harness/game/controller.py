@@ -353,7 +353,16 @@ class GameController:
         launcher's process group (only while owned_group proves it is that launch) and this harness's bg3 processes
         (pids_of_game: never a user's own BG3, RUN-4); then require port 9998 to be free."""
         h = self.host
-        h.log("killing the game")
+
+        def gone() -> bool:
+            return not game.pids_of_game() and not game.crash_reporter_pids() and not game.port_open()
+
+        # Windows: with no game of ours up (a launcher that refused, or game.pid left by an earlier run) winlaunch stop
+        # only said "not stopping pid N: not the game this launcher started" after "killing the game" (QA round 2
+        # Q1r2-07); and its stop closes the game, it doesn't kill it
+        idle = hostos.WINDOWS and (self.proc is None or self.proc.poll() is not None) and gone()
+        h.log("no game is running: nothing to stop" if idle else "closing the game" if hostos.WINDOWS else
+              "killing the game")  # fmt: skip
         groups: list[int] = []
         if self.proc is not None and self.proc.poll() is None:
             groups.append(self.proc.pid)
@@ -378,11 +387,8 @@ class GameController:
                 with contextlib.suppress(ProcessLookupError, PermissionError):
                     os.kill(pid, sig)
 
-        def gone() -> bool:
-            return not game.pids_of_game() and not game.crash_reporter_pids() and not game.port_open()
-
         grace = KILL_GRACE
-        if hostos.WINDOWS:  # winlaunch stop: WM_CLOSE to the recorded game, TerminateProcess after its grace
+        if hostos.WINDOWS and not idle:  # winlaunch stop: WM_CLOSE to the game, TerminateProcess after its grace
             name = Path(h.launch_sh).name
             try:
                 r = subprocess.run([str(h.launch_sh), "stop"], capture_output=True, text=True, encoding="utf-8",
@@ -391,7 +397,7 @@ class GameController:
             except subprocess.TimeoutExpired:  # a hung schtasks call: kill instead of waiting forever
                 h.log(f"{name} stop: no answer in {WIN_STOP_TIMEOUT} s; killing")
                 grace = 0
-        else:
+        elif not hostos.WINDOWS:
             send(signal.SIGTERM)
         end = time.time() + grace
         while time.time() < end and not gone():
