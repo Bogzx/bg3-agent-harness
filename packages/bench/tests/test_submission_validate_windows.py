@@ -50,6 +50,16 @@ def test_a_linux_bundle_has_no_p03_row_and_the_same_verdict(good):
     assert w.accepted and row(w, "P03") is None and [r.code for r in w.checks] == [r.code for r in v.checks]
 
 
+def test_a_linux_bundle_that_stops_early_has_no_p03_skip_row(good):
+    """REVIEW-parity S3: an early exit (here F01) lists the checks it skipped; P03 isn't one of them on Linux."""
+    bdir, release = good
+    (bdir / "facts.jsonl").unlink()
+    v = run(bdir, release)
+    assert not v.accepted and row(v, "F01") is not None and not row(v, "F01").ok
+    assert row(v, "P02") is not None and row(v, "P02").ok is None  # the rest are skip rows
+    assert row(v, "P03") is None
+
+
 def test_a_windows_bundle_without_windows_pins_is_not_a_counted_run(good):
     bdir, release = good
     on_windows(bdir)
