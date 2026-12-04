@@ -55,8 +55,9 @@ def test_a_linux_bundle_that_stops_early_has_no_p03_skip_row(good):
     bdir, release = good
     (bdir / "facts.jsonl").unlink()
     v = run(bdir, release)
-    assert not v.accepted and row(v, "F01") is not None and not row(v, "F01").ok
-    assert row(v, "P02") is not None and row(v, "P02").ok is None  # the rest are skip rows
+    f01, p02 = row(v, "F01"), row(v, "P02")
+    assert not v.accepted and f01 is not None and not f01.ok
+    assert p02 is not None and p02.ok is None  # the rest are skip rows
     assert row(v, "P03") is None
 
 
