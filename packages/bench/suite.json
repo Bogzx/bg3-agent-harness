@@ -68,7 +68,7 @@
  "code": {
   "bench-v0.11": {
    "64be8d5f08a97375b1d9da55388936cc7c12a462": "bench-v0.11's code as its runs played it: the release's code pin until the GPU temperature limit was removed (#136), which changed the harness code and so the pin. The change is in the heat watchdogs, the recorder and the dashboard; it touches no gameplay code.",
-   "5ca81c594bf058babae4b52496326e9dc8bae911": "bench-v0.11's code with the recorder's heat stop removed, for the bench-v0.11 runs played on dev1 at this code on 2026-11-21 (owner, D292). The change is in video capture only; it touches no gameplay code."
+   "5ca81c594bf058babae4b52496326e9dc8bae911": "bench-v0.11's code with the recorder's heat stop removed, for the bench-v0.11 runs played on the owner's machine at this code on 2026-11-21 (owner, D292). The change is in video capture only; it touches no gameplay code."
   }
  },
  "mod": {
