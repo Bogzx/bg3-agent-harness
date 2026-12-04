@@ -63,6 +63,17 @@ class NewPlaythroughTest(unittest.TestCase):
             self.assertEqual(rc, 0)
             self.assertIn(b"play/memory -> ", out.buffer.getvalue())  # pyright: ignore[reportAttributeAccessIssue]
 
+    def test_its_output_names_a_junction_as_typed_and_the_uv_command(self):
+        # QA round 2 Q1r2-10: Windows' readlink of the junction printed "play/memory -> \\\\?\\C:\\...", and "next:" had
+        # no `uv run python`
+        with mock.patch.object(new_playthrough.os, "readlink", lambda p: "\\\\?\\C:\\Repo\\pt\\memory"):
+            rc, out, _ = self.run_main("run1")
+        self.assertEqual(rc, 0)
+        self.assertIn("play/memory -> C:\\Repo\\pt\\memory\n", out)
+        self.assertIn("next: uv run python runner/play.py run --playthrough", out)
+        self.assertEqual(new_playthrough.shown("\\\\?\\UNC\\host\\share\\m"), "\\\\host\\share\\m")
+        self.assertEqual(new_playthrough.shown("../playthroughs/run1/memory"), "../playthroughs/run1/memory")
+
     def test_replaces_existing_symlink(self):
         self.run_main("run1")
         rc, out, _ = self.run_main("run2")
