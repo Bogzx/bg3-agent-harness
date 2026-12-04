@@ -423,7 +423,8 @@ def test_cli_writes_windows_pins_from_the_measured_file_with_this_releases_mod_a
     assert release.main([*argv, "--windows-pins", str(pins_file)]) == 0
     doc = json.loads(out.read_text())
     code = doc["pins"]["code_sha1"]
-    assert doc["platform_pins"] == {"windows": WIN | {"mod_sha1": "b" * 40, "code_sha1": code, "parity": "unchecked"}}
+    game = {k: WIN[k] for k in ("game_build", "extender_digest")}  # not the exe: Vulkan and DX11 start different ones
+    assert doc["platform_pins"] == {"windows": game | {"mod_sha1": "b" * 40, "code_sha1": code, "parity": "unchecked"}}
     assert not release.errors(doc)
     assert validate.Release.from_json(doc).platform_pins == doc["platform_pins"]
 
