@@ -49,7 +49,7 @@ def test_the_shipped_bench_v011_release_takes_the_code_its_published_runs_cite()
     # #136 (no GPU temperature limit) changed the harness code, so bench-v0.11's release pins a new code_sha1; the
     # published bench-v0.11 runs cite 64be8d5f, its pin until then, and the dev1 runs of 2026-11-21 cite 5ca81c59:
     # suite.json `code` keeps both valid, and any other code is still refused
-    rel = validate.Release.from_json(json.loads(release.default_path().read_text(encoding="utf-8")))
+    rel = validate.Release.from_json(json.loads(release.default_path("bench-v0.11").read_text(encoding="utf-8")))
     assert rel.suite == "bench-v0.11"
     pins = {"game_build": rel.pins["game_build"], "bg3le": {"sha256": rel.pins["bg3le_sha256"]}}
     pins["mod"] = {"sha1": rel.pins["mod_sha1"]}
@@ -93,7 +93,7 @@ def test_p02_takes_a_mod_sha1_suite_json_lists_under_the_suite_with_its_exceptio
 def test_the_shipped_bench_v011_release_takes_the_mod_its_published_runs_cite():
     # the long_rest Book-page refusal changed the mod, so bench-v0.11's release pins a new mod_sha1; the published
     # bench-v0.11 runs cite 90fc1070, its pin until then: suite.json `mod` keeps them valid, any other mod is refused
-    rel = validate.Release.from_json(json.loads(release.default_path().read_text(encoding="utf-8")))
+    rel = validate.Release.from_json(json.loads(release.default_path("bench-v0.11").read_text(encoding="utf-8")))
     assert rel.suite == "bench-v0.11"
     repo = {"commit": "abc", "dirty": False, "code_sha1": rel.pins["code_sha1"]}
     pins = {"game_build": rel.pins["game_build"], "bg3le": {"sha256": rel.pins["bg3le_sha256"]}, "repo": repo}
