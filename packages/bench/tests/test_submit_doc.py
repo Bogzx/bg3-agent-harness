@@ -81,10 +81,22 @@ def test_a_run_shows_on_the_board_after_the_checks_not_straight_away():
     assert "straight away" not in text and "straight onto" not in text
 
 
-def test_the_guide_says_the_site_has_no_public_address_yet():
+SITE = "https://benchmark.bogdantruta.com"
+
+
+def test_the_guide_names_the_sites_address_and_writes_the_commands_out():
+    # QA Q6-03: once production is live the guide names its address, and the commands carry it, not a placeholder.
+    text = _flat(DOC.read_text(encoding="utf-8"))
+    assert "<the site>" not in text and "isn't public yet" not in text
     before = _flat(DOC.read_text(encoding="utf-8").split("## The four steps", 1)[0])
-    assert "The site isn't public yet; its address goes here when it is." in before
-    assert "`https://<the site>`" in before  # the placeholder the commands use, explained before step 1
+    assert f"The site is at {SITE}." in before
+    assert f"bg3bench login --site {SITE}" in commands()
+    assert f"`{SITE}/submission?id=<submission id>`" in text
+
+
+def test_the_repo_readme_names_the_sites_address():
+    readme = _flat((suite.PACKAGE_ROOT.parents[1] / "README.md").read_text(encoding="utf-8"))
+    assert f"its start saves are on the bench site's [/submit page]({SITE}/submit)" in readme
 
 
 def test_the_bench_readme_links_the_guide():
