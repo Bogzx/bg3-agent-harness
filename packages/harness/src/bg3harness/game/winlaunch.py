@@ -746,7 +746,9 @@ class Win32Ops:
         return self.w.terminate(pid, code)
 
     def run(self, argv: Sequence[str]) -> subprocess.CompletedProcess[str]:
-        return subprocess.run(list(argv), capture_output=True, text=True, encoding="utf-8", check=False)
+        # schtasks and the other console tools write the OEM code page (localized messages): read, not decoded strictly
+        return subprocess.run(list(argv), capture_output=True, text=True, encoding="utf-8", errors="replace",
+                              check=False)  # fmt: skip
 
     def spawn(self, argv: Sequence[str], cwd: Path, env: Mapping[str, str]) -> int:
         flags = 0x00000200 | 0x00000008  # CREATE_NEW_PROCESS_GROUP | DETACHED_PROCESS
