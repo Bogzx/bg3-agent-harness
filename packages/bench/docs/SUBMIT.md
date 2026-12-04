@@ -45,6 +45,9 @@ You do four things by hand. The rest is automatic.
 Running `bg3bench submit <run>` again picks up where it stopped. Once a run is submitted, the same command shows its
 status. If something goes wrong, the error ends with a line starting `next:` that says what to do.
 
+To take a run back while it is being checked, in review or on the board, use "Withdraw this run" on its status page. A
+withdrawn run can't be sent again.
+
 ## What leaves your machine
 
 - When the run starts (only for a run with a ticket), the site gets your account, plus the scenario, model, client and

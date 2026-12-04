@@ -84,3 +84,14 @@ def test_only_a_check_the_site_is_set_up_for_sends_a_run_to_review():
     assert "or a check the site is set up for that couldn't run" in text
     assert "A check the site isn't set up for" in text and "shows as not checked" in text
     assert "holds nothing back" in text
+
+
+def test_the_guide_says_how_to_take_a_run_back():
+    # QA Q2-34: the CLI has no withdraw command; the site's status page has "Withdraw this run" for a run that is being
+    # checked, in review or on the board (site status.js canWithdraw), and a withdrawn run keeps its run id reserved
+    # (site submissions.ts NOT_RESERVING), as the CLI keeps it submitted.
+    text = _flat(DOC.read_text(encoding="utf-8"))
+    assert (
+        'To take a run back while it is being checked, in review or on the board, use "Withdraw this run" on its status'
+        " page. A withdrawn run can't be sent again." in text
+    )
