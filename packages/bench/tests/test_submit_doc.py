@@ -54,7 +54,11 @@ def test_the_guide_says_first_that_no_suite_takes_submissions_yet():
 
 def test_verified_means_an_admin_checked_it_and_no_rerun_is_promised():
     text = _flat(DOC.read_text(encoding="utf-8"))
-    assert "It counts as verified once an admin checks it by hand." in text
+    assert (
+        "A community run the admin checks by hand is marked verified and counts in its model's numbers, but gets no"
+        " place: places come only from the release's ranking of our own runs. The submitter doesn't need to do anything"
+        " for it: the admin decides which runs to check." in text
+    )  # the site's statement (fix/q4-a), word for word
     assert not re.search(r"re-?run", text, re.IGNORECASE)
 
 
