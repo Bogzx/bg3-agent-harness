@@ -7,7 +7,9 @@ It copies the parts of third_party/bg3le/src/debug_server.cpp that set read late
   every queued eval runs in that tick, one after another (pump_where), each costing its op's `cost_s`.
 Lua isn't run: the two expression shapes the bridge sends are parsed instead, a single
 `return Mods.BG3AI.BG3AI.rpc([=[json]=])` and Game.multi's `local R=... return '['..R([=[json]=])..','..']'`.
-Ops are Python callables; events.since is built in (emit() adds events).
+Ops are Python callables; events.since is built in (emit() adds events). The bridge's bg3se wrapping of a client op
+(`rpc_defer(function() <code> end)`, then `rpc_take(<ticket>, true)` / `rpc_drop(<ticket>)`) runs <code> at the next
+client tick (Ext.UI.Defer runs at the UI's next update); `client_ops` lists (op, ran inside Defer) per client op.
 """
 
 from __future__ import annotations
@@ -27,6 +29,9 @@ from bg3ai.luadebug import _bytes_field, _fields, _first, _uint_field  # noqa: E
 
 _SINGLE = re.compile(r"^return Mods\.BG3AI\.BG3AI\.rpc\(\[(=*)\[(.*)\]\1\]\)$", re.S)
 _MULTI_PART = re.compile(r"R\(\[(=*)\[(.*?)\]\1\]\)", re.S)
+_DEFER = re.compile(r"^return Mods\.BG3AI\.BG3AI\.rpc_defer\(function\(\) (.*) end\)$", re.S)
+_TAKE = re.compile(r"^return Mods\.BG3AI\.BG3AI\.rpc_take\((\d+), true\)$")
+_DROP = re.compile(r"^return Mods\.BG3AI\.BG3AI\.rpc_drop\((\d+)\)$")
 
 
 class _Job:
@@ -55,6 +60,12 @@ class FakeBg3le:
         self.events = {"server": [], "client": []}
         self.seq = {"server": 0, "client": 0}
         self.evals: list[tuple[str, float]] = []   # (ctx, tick time) per eval run
+        self.client_ops: list[tuple[str, bool]] = []  # (op, ran inside Defer) per client-context op
+        self.defer_wait_ticks = 1  # client ticks before a deferred op runs (the UI's next update)
+        self._in_defer = False
+        self._next_ticket = 0
+        self._tickets: dict[int, tuple[str, str] | None] = {}  # ticket -> ("ok"|"err", text), None while it waits
+        self._deferred: list[tuple[int, str, int]] = []  # (ticket, code, client ticks left)
         self.conns = 0
         self.peak_conns = 0
         self._q: list[_Job] = []
@@ -97,6 +108,8 @@ class FakeBg3le:
         ctx = "client" if client else "server"
         while not self._stop.is_set():
             time.sleep(period)
+            if client:
+                self._run_deferred()
             with self._cv:
                 mine = [j for j in self._q if j.client == client]
                 self._q = [j for j in self._q if j.client != client]
@@ -110,9 +123,26 @@ class FakeBg3le:
                     self.evals.append((ctx, time.monotonic()))
                     self._cv.notify_all()
 
+    def _run_deferred(self) -> None:
+        with self._cv:
+            due = [(t, c) for t, c, n in self._deferred if n <= 1]
+            self._deferred = [(t, c, n - 1) for t, c, n in self._deferred if n > 1]
+        for t, code in due:
+            if t not in self._tickets:
+                continue  # dropped
+            self._in_defer = True
+            try:
+                self._tickets[t] = ("ok", self._run(code, "client"))
+            except Exception as e:  # noqa: BLE001
+                self._tickets[t] = ("err", str(e))
+            finally:
+                self._in_defer = False
+
     def _rpc(self, payload: str, ctx: str) -> str:
         req = json.loads(payload)
         op, args = req["op"], req.get("args") or {}
+        if ctx == "client":
+            self.client_ops.append((op, self._in_defer))
         if op == "events.since":
             with self._cv:
                 since, limit = args.get("seq", 0), args.get("limit", 200)
@@ -129,6 +159,27 @@ class FakeBg3le:
             return json.dumps({"ok": False, "error": str(e)})
 
     def _run(self, code: str, ctx: str) -> str:
+        if ctx == "client" and (d := _DEFER.match(code.strip())):
+            self._next_ticket += 1
+            t = self._next_ticket
+            self._tickets[t] = None
+            with self._cv:
+                self._deferred.append((t, d.group(1), self.defer_wait_ticks))
+            return json.dumps({"ok": True, "ticket": t})
+        if ctx == "client" and (m := _TAKE.match(code.strip()) or _DROP.match(code.strip())):
+            t = int(m.group(1))
+            if m.re is _DROP:
+                self._tickets.pop(t, None)
+                return "nil"
+            if t not in self._tickets:
+                raise RuntimeError(f"no such ticket {t}")
+            got = self._tickets[t]
+            if got is None:
+                return "pending"
+            del self._tickets[t]
+            if got[0] == "err":
+                raise RuntimeError(got[1])
+            return got[1]
         m = _SINGLE.match(code.strip())
         if m:
             return self._rpc(m.group(2), ctx)

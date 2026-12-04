@@ -465,6 +465,11 @@ end
 --   * BG3AI.rpc_defer(json) runs an op inside Defer and returns a ticket; BG3AI.rpc_take(ticket) returns its answer
 --     (BG3AI.rpc's JSON) once it ran, else {"ok":false,"pending":true}. Its end is printed as
 --     "BG3AI.rpc <context> <ticket>" (the job push's channel). Without Defer it runs at once.
+--   * BG3AI.rpc_defer(fn): the bridge's synchronous client ops on bg3se. The debugger eval makes fn, a closure over
+--     the op's code (string constants only, no UI object crosses a frame), so the op's UI reads and presses run inside
+--     Defer and a press's answer is its real one. BG3AI.rpc_take(ticket, true) then returns fn's result, the word
+--     "pending" before it ran, and raises fn's error (or "no such ticket" after a load reset the Lua state).
+--     BG3AI.rpc_drop(ticket): the bridge stopped waiting; a callback that hasn't run does nothing.
 -- RPC.uiDefer: Defer in use (client with Ext.UI.Defer); sys.ui_defer {on=false} turns it off for a live A/B test.
 -- RPC.inDefer: our code runs inside one of these callbacks now; RPC.deferNeeded() is Ext.UI.Defer when Defer is in
 -- use and we are not inside one (Client/UI.lua runs a command's Execute through it: F-live 20:12, a press from the
@@ -540,7 +545,7 @@ if not RPC.tickSubscribed then
     Ext.Events.Tick:Subscribe(function() RPC.on_game_tick() end)
 end
 
-function BG3AI.rpc_defer(json)
+function BG3AI.rpc_defer(job)
     local t = RPC.nextTicket
     RPC.nextTicket = t + 1
     RPC.tickets[t] = false
@@ -548,15 +553,22 @@ function BG3AI.rpc_defer(json)
     while #RPC.ticketOrder > RPC.TICKET_CAP do
         RPC.tickets[table.remove(RPC.ticketOrder, 1)] = nil
     end
+    local fn = type(job) == "function" and job or nil
     local function run()
-        if RPC.tickets[t] == nil then return end -- dropped by the cap
-        RPC.tickets[t] = BG3AI.rpc(json)
+        if RPC.tickets[t] == nil then return end -- dropped by the cap or by rpc_drop
+        if fn then
+            local ok, res = pcall(fn)
+            RPC.tickets[t] = ok and { fn = true, res = res } or { fn = true, err = tostring(res) }
+        else
+            RPC.tickets[t] = BG3AI.rpc(job)
+        end
         pcall(Ext.Utils.Print, "BG3AI.rpc " .. CONTEXT .. " " .. tostring(t))
     end
     if deferring() then
         local ok, err = pcall(defer_fn(), function() in_defer(run) end)
         if not ok then
-            RPC.tickets[t] = encode({ ok = false, error = "Ext.UI.Defer refused the op: " .. tostring(err) })
+            local why = "Ext.UI.Defer refused the op: " .. tostring(err)
+            RPC.tickets[t] = fn and { fn = true, err = why } or encode({ ok = false, error = why })
         end
     else
         run()
@@ -564,11 +576,7 @@ function BG3AI.rpc_defer(json)
     return encode({ ok = true, ticket = t })
 end
 
-function BG3AI.rpc_take(ticket)
-    local t = tonumber(ticket)
-    local ans = t and RPC.tickets[t]
-    if ans == nil then return encode({ ok = false, error = "no such ticket " .. tostring(ticket) }) end
-    if ans == false then return encode({ ok = false, pending = true }) end
+local function forget(t)
     RPC.tickets[t] = nil
     for i, x in ipairs(RPC.ticketOrder) do
         if x == t then
@@ -576,7 +584,25 @@ function BG3AI.rpc_take(ticket)
             break
         end
     end
-    return ans
+end
+
+function BG3AI.rpc_take(ticket, raw)
+    local t = tonumber(ticket)
+    local ans = t and RPC.tickets[t]
+    if ans == nil then
+        if raw then error("no such ticket " .. tostring(ticket), 0) end
+        return encode({ ok = false, error = "no such ticket " .. tostring(ticket) })
+    end
+    if ans == false then return raw and "pending" or encode({ ok = false, pending = true }) end
+    forget(t)
+    if type(ans) ~= "table" or not ans.fn then return ans end
+    if ans.err ~= nil then error(ans.err, 0) end
+    return ans.res
+end
+
+function BG3AI.rpc_drop(ticket)
+    local t = tonumber(ticket)
+    if t then forget(t) end
 end
 
 ------------------------------------------------------------------------

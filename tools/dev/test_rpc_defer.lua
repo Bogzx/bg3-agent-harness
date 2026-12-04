@@ -141,6 +141,37 @@ ok(prints[1]:find("Ext.UI.Defer refused the job tick", 1, true) ~= nil, "logged"
 ans = BG3AI.rpc_take(BG3AI.rpc_defer(req("t.echo", { v = 1 })).ticket)
 ok(ans.ok == false and ans.error:find("refused the op", 1, true), "a refused op says so")
 
+-- 10. rpc_defer(fn): the bridge's synchronous client ops on bg3se (REVIEW-mod S2/S3). fn runs inside Defer (a press
+-- in it runs at once: no deferNeeded), take(t, true) gives its result, "pending" before, and raises its error.
+RPC = load({ defer = true })
+local where
+t = BG3AI.rpc_defer(function()
+    where = { inside = RPC.inDefer, need = RPC.deferNeeded() }
+    return '{"ok":true,"result":1}'
+end)
+ok(t.ok and where == nil and BG3AI.rpc_take(t.ticket, true) == "pending", "fn: waits for the UI, pending")
+flush()
+ok(where.inside == true and where.need == nil and RPC.inDefer == false, "fn: ran inside Defer, a press there runs now")
+ok(BG3AI.rpc_take(t.ticket, true) == '{"ok":true,"result":1}', "fn: its result")
+local okt, err = pcall(BG3AI.rpc_take, t.ticket, true)
+ok(not okt and err == "no such ticket " .. t.ticket, "fn: taken once, then an error: " .. tostring(err))
+t = BG3AI.rpc_defer(function() error("index a nil value", 0) end)
+flush()
+okt, err = pcall(BG3AI.rpc_take, t.ticket, true)
+ok(not okt and err == "index a nil value", "fn: its error is raised by take, as a direct eval would")
+local ran = false
+t = BG3AI.rpc_defer(function() ran = true end)
+BG3AI.rpc_drop(t.ticket)
+flush()
+ok(ran == false and RPC.tickets[t.ticket] == nil, "fn: dropped before the UI update: never runs")
+RPC = load({})
+t = BG3AI.rpc_defer(function() return RPC.inDefer and "deferred" or "now" end)
+ok(BG3AI.rpc_take(t.ticket, true) == "now" and #queue == 0, "fn on bg3le: at once")
+RPC = load({ defer = true, refuse = true })
+t = BG3AI.rpc_defer(function() return "x" end)
+okt, err = pcall(BG3AI.rpc_take, t.ticket, true)
+ok(not okt and err:find("refused the op", 1, true) ~= nil, "fn with a refusing Defer: take raises the refusal")
+
 -- 9. RPC.uiCall: client code that reads the UI on its own (AutoSkip's tick, the saved settings) runs inside Defer on
 -- bg3se, at most one queued per key; bg3le runs it at once; a refusing Defer skips it with a warning.
 RPC = load({})

@@ -71,7 +71,9 @@
 --     as a Lua value and cannot be passed back; execute()/press() report that.
 --     Raising a routed "Click" event does not run a button's command either.
 --   * bg3se (SE v33): a command's Execute from outside an Ext.UI.Defer callback returns OK and does nothing (F-live
---     20:12, the tamper box's Accept); execute() queues it in Defer there (RPC.deferNeeded) and answers ok at once.
+--     20:12, the tamper box's Accept). The bridge's client ops and the job ticks run inside Defer there
+--     (BG3AI.rpc_defer, Shared/RPC.lua), so a press in them runs at once and answers with its real result; a press
+--     from anywhere else is queued in Defer (RPC.deferNeeded) and answers ok at once.
 --   * Never keep element proxies across calls: a re-templated element is
 --     freed and a stale pointer may crash the game. Lookups are cached as
 --     child-index paths and re-resolved (and checked) on every use.
@@ -651,7 +653,8 @@ function UI.execute(cmd, param, dry)
     local defer = RPC and RPC.deferNeeded and RPC.deferNeeded()
     if defer then
         -- bg3se outside the render thread: an Execute here returns OK and the game does nothing (F-live 20:12), so it
-        -- runs at the UI's next update. The answer is "queued": its own failure is only logged.
+        -- runs at the UI's next update. The answer is "queued": its own failure is only logged. Not reached by the
+        -- bridge's ops or the job ticks (they run inside Defer); a fallback for code outside both.
         local function run() -- gated like every acting call; a boxed parameter boxed again in this frame
             local okp, p = arg()
             if not okp then return false, "Ext.UI.Box refused the parameter: " .. tostring(p) end

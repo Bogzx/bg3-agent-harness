@@ -94,6 +94,13 @@ RECORD = rpc_record.from_env()  # BG3AI_RPC_RECORD=<file>: every eval and its an
 # After a refused connect the pool stays at the connections that worked for this long, then tries to grow again
 # (a load or the game's boot refuses connections for a while; bg3se takes one for good and refuses again).
 POOL_RETRY_S = 30.0
+# bg3se's Noesis rule: UI objects are read inside an Ext.UI.Defer callback (REVIEW-mod S2: the bridge's synchronous
+# client ops walked the UI from the debugger eval, the crash class bg3se warns about, and a press there reported
+# success before it ran, S3). On bg3se a client-context BG3AI op is sent as `rpc_defer(function() <the op's eval>
+# end)`: the mod runs it at the UI's next update and the bridge polls `rpc_take(<ticket>, true)` every DEFER_POLL_S
+# (an eval on a kept bg3se connection answers in 0.07 ms, so the wait is the UI's next update, not the polls).
+DEFER_POLL_S = 0.004
+_MOD_RPC = ("return Mods.BG3AI.BG3AI.rpc(", "local R=Mods.BG3AI.BG3AI.rpc ")
 
 
 _SHARED: dict[int, "Game"] = {}
@@ -198,6 +205,28 @@ class Game:
             if self._by_protocol["push"] and version >= BG3SE_PROTOCOL_VERSION:
                 self.job_push = False
             self._by_protocol = {"pool": False, "push": False}
+
+    def _deferred(self, client: LuaDebugClient, code: str, timeout: float) -> str:
+        """bg3se: one client op inside Ext.UI.Defer (DEFER_POLL_S). Its answer, or the mod's own error raised as the
+        eval's LuaDebugError; NotReady when the UI didn't run it within the timeout (the op is dropped, so it can't
+        act later)."""
+        deadline = time.monotonic() + timeout
+        raw = client.evaluate(f"return Mods.BG3AI.BG3AI.rpc_defer(function() {code} end)", context="client",
+                              timeout=timeout)  # fmt: skip
+        if raw in ("", "nil"):
+            return raw  # the mod isn't loaded (NotReady at the caller)
+        ticket = int(json.loads(raw)["ticket"])
+        take = f"return Mods.BG3AI.BG3AI.rpc_take({ticket}, true)"
+        while (left := deadline - time.monotonic()) > 0:
+            out = client.evaluate(take, context="client", timeout=left)
+            if out != "pending":
+                return out
+            time.sleep(DEFER_POLL_S)
+        try:  # best effort: a callback that runs after this does nothing
+            client.evaluate(f"return Mods.BG3AI.BG3AI.rpc_drop({ticket})", context="client", timeout=2.0)
+        except (OSError, LuaDebugError):
+            pass
+        raise NotReady(f"the game's UI didn't run the call within {timeout:g} s (it may be loading or minimized)")
 
     def _acquire(self) -> LuaDebugClient:
         while True:
@@ -318,7 +347,11 @@ class Game:
             ok = False
             t0 = RECORD.now() if RECORD else 0.0
             try:
-                out = client.evaluate(code, context=context, timeout=timeout)
+                if context == "client" and (client.server_version or 0) >= BG3SE_PROTOCOL_VERSION \
+                        and code.startswith(_MOD_RPC):  # fmt: skip
+                    out = self._deferred(client, code, timeout)
+                else:
+                    out = client.evaluate(code, context=context, timeout=timeout)
                 ok = True
                 if RECORD:
                     RECORD.record(code, context, t0, RECORD.now(), result=out)
