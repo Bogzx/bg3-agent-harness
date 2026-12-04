@@ -122,14 +122,18 @@ class TestDoctor(DoctorFixture):
         # `touch ~/.config/...`, vram's fix named nvidia-smi on an AMD box
         ctx = self.dctx()
         ctx.platform = "win32"
-        fixes = {n: doctor.PREFLIGHT_FIXES[n](ctx, "") for n in ("docker", "updates", "vram")}
-        self.assertNotIn("bg3le", fixes["docker"])
-        self.assertNotIn("docker group", fixes["docker"])
+        fixes = {n: doctor.PREFLIGHT_FIXES[n](ctx, "") for n in ("updates", "vram")}
         self.assertNotIn("touch", fixes["updates"])
         self.assertNotIn("~/", fixes["updates"])
+        self.assertIn("makes the runner refuse", fixes["updates"])  # review nit 1: winlaunch checks no Steam state
         self.assertNotIn("nvidia-smi", fixes["vram"])
+        # review should-fix: the container recipe is Linux only, so Windows has nothing to install (no WARN, no fix)
+        (docker,) = [c for c in doctor.from_preflight(ctx) if c.name == "docker"]
+        self.assertEqual((docker.status, docker.fix), (PASS, ""))
+        self.assertIn("not used on Windows", docker.detail)
         ctx.platform = "linux"  # Linux keeps its advice
         self.assertIn("docker group", doctor.PREFLIGHT_FIXES["docker"](ctx, ""))
+        self.assertIn("makes the launcher refuse", doctor.PREFLIGHT_FIXES["updates"](ctx, ""))
 
     def test_screenshot_layer(self):
         (self.layers / doctor.LAYER).unlink()
