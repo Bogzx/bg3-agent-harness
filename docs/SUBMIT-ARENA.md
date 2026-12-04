@@ -12,6 +12,10 @@ The release file is
 [packages/bench/releases/arena/community-arena-v1.json](../packages/bench/releases/arena/community-arena-v1.json). It
 fixes the arena, the code and mod pins (the same as bench-v0.12's), the players, the seeds and the money cap.
 
+Play from the release's tag: `git checkout community-arena-v1` in your clone. The checks compare the code you played
+with against the release's code pin (R05), and a later commit on `main` can change that code, so a match played from
+`main` can fail the pin check where the same match from the tag passes.
+
 ## Pairings
 
 You play a pairing: two matches on the same seed with the sides swapped. The first profile you name plays side A in
@@ -19,11 +23,23 @@ match 1 and side B in match 2. The site draws the seed when match 1 takes its ti
 2125), and match 2 gets the same seed. A pairing of a player with itself is listed but never rated.
 
 A pairing counts only when both of its ticketed matches are submitted and valid; a submitter who leaves a started
-arena ticket unsubmitted after it expires is left out of the community ratings.
+arena ticket unsubmitted after it expires is left out of the community ratings. A match's ticket expires 2 hours after
+the site issues it (the fight's 60-minute cap plus an hour), and you then have 48 more hours to submit it: a started
+ticket still unsubmitted 48 hours after it expired leaves you out, with all your pairings. `bg3bench arena` prints that
+deadline when it finishes, and when it ends a pairing early after a match took a ticket.
 
 So submit every match that took a ticket, also a match that ended invalid. An invalid match (a side faulted, went over
 the money cap, the harness failed) is accepted with its grade, and its pairing is listed but not counted. If match 1
 ends invalid or crashes, `bg3bench arena` doesn't play match 2. A rerun is a new pairing with new tickets.
+
+### If you stop between matches
+
+If `bg3bench arena` stops after match 1 and before match 2 has played (the site refuses match 2's ticket, or you stop
+the command in between), match 2 can't be played later: running `bg3bench arena` again with the same `--out` refuses, because that
+folder holds a pairing already, and nothing else plays match 2 of that pairing. The pairing can't count, and the money
+match 1 spent is spent. Submit match 1 anyway, by its own folder: `bg3bench submit runtime/sessions/my-pairing~m1`,
+then the same command with `--video <URL>`. To play again, start a new pairing with another `--out`; it takes new
+tickets and a new seed. A stop while a match is playing is a crashed match (below).
 
 ## Players
 
@@ -47,11 +63,30 @@ before the match starts, and again when the match is packed.
 
 ## Money
 
-`bg3bench arena` passes a cap of $0.60 per match to the game runner, for both sides together. A match that goes over
-it ends invalid (`over_budget`). The cap was sized for DeepSeek: about $0.10 for `pi/deepseek-flash` and $0.50 for
-`pi/deepseek-v4-pro` per match. Nothing caps a single side, so a pricier model can take the whole match over the
-cap. The cost is read after each reply, so a match can pass its cap by one in-flight reply per side before it ends
-`over_budget`. The checks reject a match whose two sides cost more than $0.60 and that didn't end `over_budget`.
+You pay for both sides, and a match that costs more than $0.60 ends invalid (`over_budget`): its pairing is listed
+but never rated, and the money it spent is gone. With `pi/claude-opus-5-5` on a side, half of our matches against the
+other allowed players cost more than that (see the table).
+
+`bg3bench arena` passes a cap of $0.60 per match to the game runner, for both sides together. The cap was sized for
+DeepSeek: about $0.10 for `pi/deepseek-flash` and $0.50 for `pi/deepseek-v4-pro` per match. Nothing caps a single
+side, so a pricier model can take the whole match over the cap. The cost is read after each reply, so a match can pass
+its cap by one in-flight reply per side before it ends `over_budget`. The checks reject a match whose two sides cost
+more than $0.60 and that didn't end `over_budget`.
+
+What one side cost per match when we played this fight in our own arena (79 matches, 2026-11-09 to 2026-11-11, with
+the same prompt and tools, the code and prices of then and no $0.60 cap; 78 ended in a wipe, one when the game stopped):
+
+| player | one side, per match | matches |
+| --- | --- | --- |
+| `pi/deepseek-flash` | $0.01 to $0.10, median $0.03 | 37 |
+| `pi/claude-haiku-5-5` | $0.01 to $0.04, median $0.02 | 12 |
+| `pi/claude-sonnet-5-5` | $0.08 to $0.40, median $0.16 | 12 |
+| `pi/claude-opus-5-5` | $0.20 to $0.62, median $0.51 | 12 |
+| `pi/deepseek-v4-pro` | not measured: it hasn't played a match yet | 0 |
+
+An Opus side alone cost more than $0.60 in 3 of its 12 matches. Of its 6 matches against Haiku, Sonnet or DeepSeek
+Flash, 3 cost more than $0.60 for both sides together. Opus against Opus has not been played; at a median of $0.51 a
+side, such a match would usually go over the cap.
 
 A side that costs money needs a global budget file, `runtime/budget.json`, with both matches' caps left ($1.20), for
 example `{"cap": 1.20, "spent": 0}` for one pairing. Without it, `bg3bench arena` refuses before it takes a ticket.
@@ -60,7 +95,14 @@ example `{"cap": 1.20, "spent": 0}` for one pairing. Without it, `bg3bench arena
 
 - The game and this repo, set up as [docs/SETUP.md](SETUP.md) describes, with `ffmpeg` on your PATH. Run the commands
   below from the repo root, with `uv run` in front if the repo's `.venv` isn't active.
-- The API keys for the models you pick, in `.env`, as for a bench run.
+- pi, the client every player runs through: Node.js 22.19 or newer with npm, then
+  `cd tools/pi && npm ci --ignore-scripts` from the repo root.
+- The API key of each model you pick, in the repo's `.env` or in the environment, under the name its profile reads:
+
+  | players | variable |
+  | --- | --- |
+  | `pi/claude-haiku-5-5`, `pi/claude-sonnet-5-5`, `pi/claude-opus-5-5` | `BG3AI_ANTHROPIC_API_KEY` |
+  | `pi/deepseek-flash`, `pi/deepseek-v4-pro` | `DEEPSEEK_API_KEY` |
 - Log in to the site once with `bg3bench login`, as step 1 of
   [packages/bench/docs/SUBMIT.md](../packages/bench/docs/SUBMIT.md) describes. A community match can't play without a ticket, so
   `bg3bench arena` refuses when you aren't logged in or the site refuses the ticket.
@@ -117,8 +159,8 @@ making a side fail; such pairings are listed but not rated.
 ## Windows
 
 `bg3bench arena` plays through the same runner, paths, recorder and pins a Windows bench run uses, and the release
-lists the Windows pins. No community arena match has been played on Windows yet, and none on Linux under this release
-either: the code was tested offline, with fake sites and copies of matches played before. Those offline tests also run
-in CI's Windows job. On Windows, pi can't start a side yet: a pi match there waits for a fix to how the harness starts
-pi on Windows, which also moves the release's code pin. This section will say what was played once the first test
-pairing is done.
+lists the Windows pins. The release's code starts pi on Windows. On Windows we have played one test match with
+scripted sides (no model, no ticket): the game, the recording and the evidence video worked. No match with model
+players has been played on Windows yet, and none on Linux under this release either: the rest was tested offline,
+with fake sites and copies of matches played before. Those offline tests also run in CI's Windows job. Until a
+pairing with model players has been played on a system, this section says so for that system.
