@@ -132,7 +132,7 @@ def release_for(d: Path) -> validate.Release:
 
 VIDEO = {"youtube_id": "dQw4w9WgXcQ", "duration_s": 0, "mp4_sha256": None}
 TICKET_CODES = ("T01", "T02", "T03", "T04", "T05", "T06", "T07")
-NOT_TICKET_CODES = [c.code for c in codes.CHECKS if c.code not in TICKET_CODES]
+NOT_TICKET_CODES = [c.code for c in codes.CHECKS if c.code not in (*TICKET_CODES, "M01", "M02")]  # M0x: ticketed
 
 
 def ctx_for(env: dict, duplicate: str | None = None) -> validate.Context:
@@ -195,7 +195,7 @@ def test_panel_runs_its_checks_offline(good):
     v = validate.validate(bdir, release, where="panel")
     assert v.accepted
     codes_run = {r.code for r in v.checks}
-    assert codes_run == {c.code for c in codes.CHECKS if "panel" in c.where} - set(TICKET_CODES)
+    assert codes_run == {c.code for c in codes.CHECKS if "panel" in c.where} - {*TICKET_CODES, "M01", "M02"}
     assert {r.code for r in v.checks if r.ok is None} == {"E01", "V01"}  # no YouTube lookup injected; no summary
 
 

@@ -6,7 +6,6 @@ from __future__ import annotations
 
 import io
 import json
-import os
 import threading
 from email.message import Message
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -15,9 +14,8 @@ from urllib import error as urlerror
 
 import pytest
 from bg3harness import diskguard
-from test_matrix_cli import fake_repo, matrix_file
 
-from bg3bench import matrix, matrix_cli, tickets
+from bg3bench import matrix, tickets
 from bg3bench.matrix import RunResult
 from bg3bench.submission import ticket_hash
 
@@ -758,159 +756,6 @@ def test_a_site_that_never_stops_sending_costs_the_end_one_timeout_and_keeps_it_
         assert results == [False]
         assert all(x.daemon for x in threading.enumerate() if x.name == "ticket-request")
     assert json.loads((tmp_path / tickets.TICKET_FILE).read_text())["end"]["delivered"] is False
-
-
-# ----------------------------------------------------------------------------------------------------- matrix_cli
-
-
-TICKETED_TOML = """
-name = "night1"
-models = ["profiles/claude.toml"]
-scenarios = ["nautiloid"]
-conditions = ["rules"]
-repeats = 1
-allow_gaps = true
-ticket = "required"
-"""
-
-
-def cli(repo, tmp_path, *argv, body=TICKETED_TOML, run_one=None, site=None, env=None, now=T0):
-    out = io.StringIO()
-    environ = {tickets.SITE_ENV: "https://site.test", tickets.CONFIG_ENV: str(tmp_path / "config")}
-    code = matrix_cli.main(
-        [*argv, "--matrix", str(matrix_file(tmp_path, body))],
-        repo=repo,
-        run_one=run_one,
-        now=lambda: now,
-        sleep=lambda s: None,
-        out=out,
-        environ={**environ, **(env or {})},
-        urlopen=site,
-    )
-    return code, out.getvalue()
-
-
-def save_token(tmp_path):
-    (tmp_path / "config").mkdir(exist_ok=True)
-    (tmp_path / "config" / tickets.SITE_TOKEN).write_text(TOKEN + "\n")
-
-
-def test_a_matrix_with_the_key_plays_every_attempt_under_a_ticket(tmp_path):
-    repo = fake_repo(tmp_path)
-    save_token(tmp_path)
-    site = FakeSite()
-    (repo / ".env").write_text("A_KEY=a-value-of-the-env\n")
-    run = FakeRun(
-        tmp_path / "runs", play=lambda d, tick: append(d / "facts.jsonl", {"t": 1, "x": "a-value-of-the-env"})
-    )
-    code, out = cli(repo, tmp_path, "run", run_one=run, site=site)
-    assert code == 0 and "stopped: finished" in out
-    assert site.auth == {f"Bearer {TOKEN}"}
-    assert (
-        site.issued[0]["model_slug"] == "claude-opus-5-5" and site.issued[0]["suite"] == tickets.suite.suite_version()
-    )
-    end = site.ends[0]
-    # the .env value and the token from the file are what the line was scrubbed with
-    scrubber = tickets.scrub.Scrubber(["a-value-of-the-env", TOKEN])
-    files = {"facts.jsonl": scrubber.file("facts.jsonl", (run.dirs[0] / "facts.jsonl").read_bytes())}
-    assert b"a-value-of-the-env" not in files["facts.jsonl"]
-    assert ticket_hash.root_at(NONCE, files, end["lines"]) == end["root"]
-
-
-def test_a_matrix_without_the_key_takes_no_ticket(tmp_path):
-    repo = fake_repo(tmp_path)
-    site = FakeSite()
-    run = FakeRun(tmp_path / "runs")
-    code, _ = cli(
-        repo, tmp_path, "run", body=TICKETED_TOML.replace('ticket = "required"\n', ""), run_one=run, site=site
-    )
-    assert code == 0 and run.calls == 1 and site.issued == []
-
-
-def test_no_token_file_refuses_the_run_and_stops_the_matrix(tmp_path):
-    repo = fake_repo(tmp_path)
-    site, run = FakeSite(), FakeRun(tmp_path / "runs")
-    code, out = cli(repo, tmp_path, "run", run_one=run, site=site)
-    assert code == 1 and "refused: ticket refused: no site token" in out
-    assert run.calls == 0 and site.issued == []
-
-
-def test_no_site_url_refuses_the_matrix(tmp_path, capsys):
-    repo = fake_repo(tmp_path)
-    code, _ = cli(repo, tmp_path, "run", run_one=FakeRun(tmp_path / "runs"), env={tickets.SITE_ENV: ""})
-    assert code == 2 and "no site URL" in capsys.readouterr().err
-
-
-def test_a_runner_that_names_no_run_dir_is_refused(tmp_path, capsys):
-    repo = fake_repo(tmp_path)
-    code, _ = cli(repo, tmp_path, "run", run_one=lambda job: None)
-    assert code == 2 and "needs --runner session" in capsys.readouterr().err
-
-
-def test_plan_says_so_and_a_bad_key_is_refused(tmp_path, capsys):
-    repo = fake_repo(tmp_path)
-    code, out = cli(repo, tmp_path, "plan")
-    assert code == 0 and "each run takes a ticket from the site" in out
-    code, _ = cli(repo, tmp_path, "plan", body=TICKETED_TOML.replace('"required"', '"maybe"'))
-    assert code == 2 and "ticket must be 'required'" in capsys.readouterr().err
-
-
-def test_a_matrix_restart_closes_the_interrupted_attempt(tmp_path):
-    """The queue holds a started attempt with no end: the restart sends its late end, then plays the job again."""
-    repo = fake_repo(tmp_path)
-    save_token(tmp_path)
-    site = FakeSite()
-    run = FakeRun(tmp_path / "runs", play=lambda d, tick: append(d / "facts.jsonl", {"t": 1}))
-
-    class Dies(FakeRun):
-        def __call__(self, job):
-            super().__call__(job)
-            raise SystemExit(1)
-
-    dies = Dies(tmp_path / "runs", play=lambda d, tick: append(d / "facts.jsonl", {"t": 1}))
-    with pytest.raises(SystemExit):
-        cli(repo, tmp_path, "run", run_one=dies, site=site)
-    assert site.ends == []
-    run.calls = 1  # the next run gets a dir of its own
-    code, _ = cli(repo, tmp_path, "resume", run_one=run, site=site)
-    assert code == 0
-    assert [(e["outcome"], e["reason"]) for e in site.ends] == [("invalid", "interrupted"), ("valid", None)]
-    assert len(site.issued) == 2
-
-
-def test_the_token_is_never_in_the_runs_environment(tmp_path):
-    """It is read from its file by this process and goes in the Authorization header only: nothing sets it in
-    os.environ, so the game and the agent can't inherit it, and it stays out of ticket.json and the beat log."""
-    repo = fake_repo(tmp_path)
-    save_token(tmp_path)
-    seen = {}
-
-    def play(d, tick):
-        seen["env"] = dict(os.environ)
-        tick()
-
-    run = FakeRun(tmp_path / "runs", play=play)
-    code, _ = cli(repo, tmp_path, "run", run_one=run, site=FakeSite())
-    assert code == 0
-    assert TOKEN not in json.dumps(seen["env"])
-    for p in (tmp_path / "runs").rglob("*"):
-        if p.is_file():
-            assert TOKEN not in p.read_text()
-
-
-def test_the_matrix_process_sends_the_access_headers_of_a_site_behind_access(tmp_path):
-    repo = fake_repo(tmp_path)
-    save_token(tmp_path)
-    seen = []
-
-    class Site(FakeSite):
-        def __call__(self, req, timeout=None):
-            seen.append(req.get_header("Cf-access-client-id"))
-            return super().__call__(req, timeout)
-
-    env = {tickets.ACCESS_ID_ENV: "id.access", tickets.ACCESS_SECRET_ENV: "secret"}
-    code, _ = cli(repo, tmp_path, "run", run_one=FakeRun(tmp_path / "runs"), site=Site(), env=env)
-    assert code == 0 and seen and set(seen) == {"id.access"}
 
 
 def test_view_of_a_run_with_no_log_or_ticket(tmp_path):

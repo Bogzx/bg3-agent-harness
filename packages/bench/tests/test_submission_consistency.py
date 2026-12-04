@@ -184,6 +184,8 @@ def test_x07_outlier():
     rich = loaded(result={"score": {"gain": 500}})
     assert "over twice" in c.x07_outlier(rich, {"gain_max": 100})[1]
     assert c.x07_outlier(rich, {"gain_max": 300, "t_pass_min": None}) == (True, "")
+    usual = loaded(result={"passed": True, "t_pass_s": 60})  # a pass at least half the verified minimum's time
+    assert c.x07_outlier(usual, {"n_passed": 3, "pass_rate": 0.5, "t_pass_min": 100}) == (True, "")
 
 
 def test_g01_and_g02_on_a_goal_scenario():

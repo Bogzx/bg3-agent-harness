@@ -352,7 +352,6 @@ class App:
                 record=launch.flag(body, "record", True),
                 submit_when_done=launch.flag(body, "submit_when_done", False),
                 proc=self.proc,
-                ticket=self.ticket_view()["will"],
             )
         if path == "/api/v1/run/stop":
             return self.stop()

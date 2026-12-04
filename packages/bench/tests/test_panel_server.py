@@ -845,7 +845,7 @@ def test_plan_says_whether_start_gives_a_ticket_and_the_matrix_file_follows(serv
     assert plan["ticket"] == {"required": True, "token": bool(token), "site": True, "will": will}
     code, started = post(server, "/api/v1/run/start", FORM)
     assert code == 200
-    assert ('ticket = "required"' in Path(started["matrix_file"]).read_text()) is will
+    assert "ticket" not in Path(started["matrix_file"]).read_text()  # automatic: matrix_cli.auto_tickets
 
 
 def test_a_finished_run_shows_its_ticket_without_the_nonce(server: App):

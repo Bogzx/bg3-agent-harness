@@ -12,10 +12,15 @@ released, a run without its manifest, result, facts or events, and a bundle over
 panel's prepare) also refuses a matrix attempt its queue didn't accept (accepted.refusal: one run per job, the
 queue's; a superseded attempt never counts, even one whose result.json says valid).
 
-A run of a suite whose release has `tickets` needs its run dir's ticket.json (bg3bench.tickets): bundle.json's `ticket`
-names it, with root and lines recomputed from the scrubbed files (ticket_hash), and a copy of ticket.json goes beside
-the bundle dir for the panel's T03. Without one it is refused. Any other suite's bundle has no `ticket`, whatever the
-run dir holds: a validator from before tickets, at that suite's own commit, would reject the key (F03).
+A run of a suite whose release has `tickets` that played with a ticket (its run dir's ticket.json, bg3bench.tickets):
+bundle.json's `ticket` names it, with root and lines recomputed from the scrubbed files (ticket_hash), its
+`video_code` is the ticket's (ticket_hash.ticket_video_code: the code the evidence video's id line shows), and a copy
+of ticket.json goes beside the bundle dir for the panel's T03. Tickets are optional (CONTRACT.md revision 2): a run
+without one, or with a ticket.json that isn't a ticket, is packed without them and the site sends it to review. Any
+other suite's bundle has neither key, whatever the run dir holds: a validator from before tickets, at that suite's own
+commit, would reject them (F03). The same suites' bundles carry `model_identity`, which model played as the client's own
+log names it (model_identity.extract, CONTRACT.md revision 3), and, once `add_declared` sets it, the submitter's
+`declared` block (name, base model, link: shown as "declared by submitter").
 
 A maximise run's score is graded again from its packed facts by this grader (`rescored`), so a run recorded with an
 older one (before the score started at the published start state) is submitted with the score G01 computes; the
@@ -52,8 +57,10 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
+import jsonschema
+
 from bg3bench import accepted, graders, saves, scenario, suite, validity
-from bg3bench.submission import bundle, scrub, ticket_hash
+from bg3bench.submission import bundle, model_identity, scrub, ticket_hash
 
 Json = dict[str, Any]
 
@@ -158,12 +165,22 @@ def rescored(sc: Json, timeline: list[Json], fingerprint: Json | None) -> Json |
 
 
 def requires_ticket(tag: str, releases: Path | None = None) -> bool:
-    """Whether a suite's shipped release file has `tickets` (no such file: no)."""
+    """Whether a suite's shipped release file has `tickets`: its runs take one when they can (no such file: no)."""
     try:
         doc = json.loads(((releases or RELEASES) / f"{tag}.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return False
     return isinstance(doc, dict) and doc.get("tickets") is not None
+
+
+def run_ticket(run_dir: Path) -> Json | None:
+    """The ticket a run played with (its ticket.json), or None: no file, or one that isn't a ticket."""
+    try:
+        ticket = json.loads((run_dir / TICKET).read_bytes())
+    except (OSError, ValueError):
+        return None
+    ok = isinstance(ticket, dict) and isinstance(ticket.get("id"), str) and isinstance(ticket.get("nonce"), str)
+    return ticket if ok else None
 
 
 def ticket_field(ticket: Json, files: Mapping[str, bytes]) -> Json:
@@ -191,6 +208,7 @@ def envelope(
     recording: Json | None = None,
     kind: str | None = None,
     ticket: Json | None = None,
+    identity: Json | None = None,
 ) -> Json:
     model, client, sc = man["model"], man["client"], man["scenario"]
     events = [e for n, d in files.items() if EVENTS.fullmatch(n) for e in _jsonl(d)]
@@ -221,7 +239,10 @@ def envelope(
         "recording": recording,
         "scrub": {"version": scrub.VERSION, "replacements": replacements},
         "packed": packed,
-    } | ({"ticket": ticket} if ticket else {})
+    } | (
+        ({"ticket": ticket, "video_code": ticket_hash.ticket_video_code(ticket["nonce"])} if ticket else {})
+        | ({"model_identity": identity} if identity is not None else {})
+    )
 
 
 def size_problems(files: Mapping[str, bytes]) -> list[str]:
@@ -291,7 +312,7 @@ def pack(
     """Pack run_dir into out_dir (bundle/ and bundle.tar.gz; out_dir must not hold a bundle yet). `scenarios` and
     `released` default to the installed suite's scenario files and pinned suite versions; `literals` are values
     to scrub verbatim (the submitter's .env values); `ticket_required` defaults to what the run's suite's shipped
-    release file says (requires_ticket)."""
+    release file says (requires_ticket): the run's ticket goes into the bundle when it has one."""
     run_dir, out_dir = Path(run_dir), Path(out_dir)
     if not run_dir.is_dir():
         raise PackError(f"{run_dir}: not a run dir")
@@ -306,17 +327,15 @@ def pack(
     if why := refusal(man, res, scenarios, released):
         raise PackError(f"{run_dir.name}: refused, {why}")
     ticket: Json | None = None
+    identity: Json | None = None
     if requires_ticket(man["versions"]["suite"]) if ticket_required is None else ticket_required:
-        try:
-            ticket = json.loads((run_dir / TICKET).read_bytes())
-        except (OSError, ValueError):
-            ticket = None
-        if not isinstance(ticket, dict) or not {"id", "nonce"} <= ticket.keys():
-            raise PackError(f"{run_dir.name}: refused, this suite takes only runs played with a ticket")
+        ticket = run_ticket(run_dir)
+        identity = model_identity.extract(run_dir)
     scrubber = scrub.Scrubber(literals)
     files = {n: scrubber.file(n, (run_dir / n).read_bytes()) for n in names}
     if (summary := validity_summary(run_dir, files)) is not None:
         files[VALIDITY] = scrubber.file(VALIDITY, summary)
+    identity = None if identity is None else scrubber.value(identity)  # read from the raw run dir, like the files
     man = json.loads(files["manifest.json"])  # scrubbed
     sc = scenarios[man["scenario"]["name"]]
     fp = saves.start_fingerprint(sc, man["versions"]["suite"])
@@ -338,6 +357,7 @@ def pack(
         recording=recording,
         kind=kind,
         ticket=ticket_field(ticket, files) if ticket else None,
+        identity=identity,
     )
     files[bundle.ENVELOPE] = bundle.canonical_bytes(env)
     if problems := size_problems(files):
@@ -458,10 +478,32 @@ def add_video(render_dir: str | Path, out_dir: str | Path, youtube: str) -> Pack
         raise PackError(f"{render_dir}/render.json was rendered for another run_hash")
     mp4 = render_dir / VIDEO
     env["video"] = {"youtube_id": vid, "duration_s": mp4_duration(mp4), "mp4_sha256": file_sha256(mp4)}
+    return _rewrite_envelope(Path(out_dir), env)
+
+
+def add_declared(out_dir: str | Path, declared: Mapping[str, str], literals: Iterable[str] = ()) -> Packed:
+    """Set bundle.json's `declared` in out_dir: what the submitter says the model is ({name, base_model, link}, each
+    optional; the site shows it as "declared by submitter", M01 holds base_model to the logged ids), scrubbed like the
+    record files (`literals`: the .env's values). Empty: the block goes. PackError for a block the schema refuses. The
+    record files and the run_hash stay."""
+    bdir = Path(out_dir) / BUNDLE_DIR
+    env = json.loads((bdir / bundle.ENVELOPE).read_bytes())
+    want = model_identity.BUNDLE_SCHEMA_PROPERTIES["declared"]
+    if errs := [e.message for e in jsonschema.Draft202012Validator(want).iter_errors(dict(declared))]:
+        raise PackError(f"declared model: {errs[0]}"[:300])
+    env.pop("declared", None)
+    if declared:
+        env["declared"] = scrub.Scrubber(literals).value(dict(declared))  # not counted: adding it again is a no-op
+    return _rewrite_envelope(Path(out_dir), env)
+
+
+def _rewrite_envelope(out_dir: Path, env: Json) -> Packed:
+    """Write a changed bundle.json into out_dir's bundle and its archive (only the envelope changed)."""
+    bdir = out_dir / BUNDLE_DIR
     files = {p.name: p.read_bytes() for p in sorted(bdir.iterdir()) if p.is_file()}
     files[bundle.ENVELOPE] = bundle.canonical_bytes(env)
     (bdir / bundle.ENVELOPE).write_bytes(files[bundle.ENVELOPE])
-    arch = Path(out_dir) / ARCHIVE
+    arch = out_dir / ARCHIVE
     arch.write_bytes(archive_bytes(files))
     return Packed(env, bundle.sha256_bytes(files[bundle.ENVELOPE]), bdir, arch)
 

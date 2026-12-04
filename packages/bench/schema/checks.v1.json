@@ -10,7 +10,8 @@
       "severity": "reject",
       "flag": null,
       "weekly": false,
-      "summary": "the files are exactly those bundle.json lists, sizes match, within the size caps"
+      "summary": "the files are exactly those bundle.json lists, sizes match, within the size caps",
+      "next": "Submit the bundle bg3bench packed, unchanged: run bg3bench submit again to re-pack it."
     },
     {
       "code": "F02",
@@ -21,7 +22,8 @@
       "severity": "reject",
       "flag": null,
       "weekly": false,
-      "summary": "every file's sha256 equals bundle.json files[]; canonical bundle.json; run_hash recomputes"
+      "summary": "every file's sha256 equals bundle.json files[]; canonical bundle.json; run_hash recomputes",
+      "next": "Submit the bundle bg3bench packed, unchanged: run bg3bench submit again to re-pack it."
     },
     {
       "code": "F03",
@@ -32,7 +34,8 @@
       "severity": "reject",
       "flag": null,
       "weekly": false,
-      "summary": "bundle, manifest, result and every facts/rolls/events/fights line match their schemas; bundle.json's fields and attempt.cell agree with the manifest"
+      "summary": "bundle, manifest, result and every facts/rolls/events/fights line match their schemas; bundle.json's fields and attempt.cell agree with the manifest; video_code is its ticket's",
+      "next": "Re-pack with the released bench (bg3bench submit); if it still fails, the run's files were edited: play it again."
     },
     {
       "code": "F04",
@@ -43,7 +46,8 @@
       "severity": "reject",
       "flag": null,
       "weekly": false,
-      "summary": "not a pilot, valid, no invalid_reason, not a holdout scenario"
+      "summary": "not a pilot, valid, no invalid_reason, not a holdout scenario",
+      "next": "Submit a valid, finished run of a released, non-holdout scenario."
     },
     {
       "code": "P01",
@@ -54,7 +58,8 @@
       "severity": "reject",
       "flag": null,
       "weekly": false,
-      "summary": "released suite; harness/bench versions, scenario digest and start save match it"
+      "summary": "released suite; harness/bench versions, scenario digest and start save match it",
+      "next": "Play the run again with an unmodified checkout of the released suite (git status clean), then submit that run."
     },
     {
       "code": "P02",
@@ -65,7 +70,8 @@
       "severity": "reject",
       "flag": null,
       "weekly": false,
-      "summary": "game build, bg3le sha256, mod sha1 and (if pinned) the code's sha1 equal the suite's pins; repo not dirty"
+      "summary": "game build, bg3le sha256, mod sha1 and (if pinned) the code's sha1 equal the suite's pins; repo not dirty",
+      "next": "Play the run again with an unmodified checkout of the released suite (git status clean), then submit that run."
     },
     {
       "code": "C01",
@@ -76,7 +82,8 @@
       "severity": "reject",
       "flag": null,
       "weekly": false,
-      "summary": "prompt sha256 and tool allowlist sha256 equal the condition's"
+      "summary": "prompt sha256 and tool allowlist sha256 equal the condition's",
+      "next": "Play the run again with an unmodified checkout of the released suite (git status clean), then submit that run."
     },
     {
       "code": "C02",
@@ -87,7 +94,8 @@
       "severity": "reject",
       "flag": null,
       "weekly": false,
-      "summary": "the tool list names equal the allowlist, its definitions the release's; served texts hash to prompt.parts"
+      "summary": "the tool list names equal the allowlist, its definitions the release's; served texts hash to prompt.parts",
+      "next": "Play the run again with an unmodified checkout of the released suite (git status clean), then submit that run."
     },
     {
       "code": "C03",
@@ -98,7 +106,8 @@
       "severity": "reject",
       "flag": null,
       "weekly": false,
-      "summary": "caps, seed (and seed applied) and difficulty equal the scenario's"
+      "summary": "caps, seed (and seed applied) and difficulty equal the scenario's",
+      "next": "Play the scenario with its own caps, seed and difficulty (an unmodified scenario file), then submit that run."
     },
     {
       "code": "C04",
@@ -109,7 +118,32 @@
       "severity": "reject",
       "flag": null,
       "weekly": false,
-      "summary": "the events' model is the manifest's slug; the served effort is the declared one"
+      "summary": "the events' model is the manifest's slug; the served effort is the declared one",
+      "next": "Run the model the profile names at its declared effort, then submit that run."
+    },
+    {
+      "code": "M01",
+      "where": [
+        "panel",
+        "job"
+      ],
+      "severity": "flag",
+      "flag": "model_mismatch",
+      "weekly": false,
+      "summary": "the client's log names the manifest's model and any declared base model; a mixed run is shown, not flagged",
+      "next": "Submit the run as it was logged, or correct --base-model to the model the log names."
+    },
+    {
+      "code": "M02",
+      "where": [
+        "panel",
+        "job"
+      ],
+      "severity": "reject",
+      "flag": null,
+      "weekly": false,
+      "summary": "bundle.json's model_identity names, as requested, the models the events' init rows name",
+      "next": "Submit the bundle bg3bench packed, unchanged: run bg3bench submit again to re-pack it."
     },
     {
       "code": "D01",
@@ -119,7 +153,8 @@
       "severity": "reject",
       "flag": null,
       "weekly": false,
-      "summary": "no submission with this bundle hash; no accepted one by this user and run id"
+      "summary": "no submission with this bundle hash; no accepted one by this user and run id",
+      "next": "This bundle is on the site already: check your submissions on the Account page."
     },
     {
       "code": "D02",
@@ -129,7 +164,8 @@
       "severity": "flag",
       "flag": "duplicate_suspect",
       "weekly": false,
-      "summary": "the events are not a near-copy of another submission's"
+      "summary": "the events are not a near-copy of another submission's",
+      "next": "Nothing to do: a reviewer compares it with the similar submission."
     },
     {
       "code": "X01",
@@ -140,7 +176,8 @@
       "severity": "reject",
       "flag": null,
       "weekly": false,
-      "summary": "the first facts snapshot matches the scenario's start-state fingerprint"
+      "summary": "the first facts snapshot matches the scenario's start-state fingerprint",
+      "next": "Start the run from the scenario's released save, then submit that run."
     },
     {
       "code": "X02",
@@ -151,7 +188,8 @@
       "severity": "reject",
       "flag": null,
       "weekly": false,
-      "summary": "run_start and run_end marks; wall_s equals their distance; events lie between"
+      "summary": "run_start and run_end marks; wall_s equals their distance; events lie between",
+      "next": "The run's time marks don't hold together: play it again."
     },
     {
       "code": "X03",
@@ -162,7 +200,8 @@
       "severity": "reject",
       "flag": null,
       "weekly": false,
-      "summary": "loads match load_game calls; trades and party kills follow the agent's tool calls"
+      "summary": "loads match load_game calls; trades and party kills follow the agent's tool calls",
+      "next": "The facts don't follow the agent's tool calls: play the run again without changing its files."
     },
     {
       "code": "X04",
@@ -173,7 +212,8 @@
       "severity": "reject",
       "flag": null,
       "weekly": false,
-      "summary": "the rolls agree with the facts; luck recomputed equals result.luck"
+      "summary": "the rolls agree with the facts; luck recomputed equals result.luck",
+      "next": "The rolls don't match the facts: play the run again without changing its files."
     },
     {
       "code": "X05",
@@ -184,7 +224,8 @@
       "severity": "flag",
       "flag": "cost_mismatch",
       "weekly": false,
-      "summary": "tokens equal the events' usage; cost within 25 % of the recomputed"
+      "summary": "tokens equal the events' usage; cost within 25 % of the recomputed",
+      "next": "Nothing to do: a reviewer checks the token and cost counts."
     },
     {
       "code": "X06",
@@ -195,7 +236,8 @@
       "severity": "reject",
       "flag": null,
       "weekly": false,
-      "summary": "no resumed process counted twice; first_stop_s consistent with the events"
+      "summary": "no resumed process counted twice; first_stop_s consistent with the events",
+      "next": "The run's processes are counted twice: play it again."
     },
     {
       "code": "X07",
@@ -205,7 +247,8 @@
       "severity": "flag",
       "flag": "outlier",
       "weekly": false,
-      "summary": "the outcome is not far outside the verified distribution"
+      "summary": "the outcome is not far outside the verified distribution",
+      "next": "Nothing to do: a reviewer compares the result with our verified runs."
     },
     {
       "code": "G01",
@@ -216,7 +259,8 @@
       "severity": "reject",
       "flag": null,
       "weekly": false,
-      "summary": "the graders over the submitted facts give the result's verdict, time and score"
+      "summary": "the graders over the submitted facts give the result's verdict, time and score",
+      "next": "Re-grading gives another result: submit the run's own result.json, or play it again."
     },
     {
       "code": "G02",
@@ -227,7 +271,8 @@
       "severity": "reject",
       "flag": null,
       "weekly": false,
-      "summary": "deaths and reloads equal the facts' party losses and load marks"
+      "summary": "deaths and reloads equal the facts' party losses and load marks",
+      "next": "Deaths or reloads differ from the facts: submit the run's own result.json, or play it again."
     },
     {
       "code": "A01",
@@ -238,7 +283,8 @@
       "severity": "reject",
       "flag": null,
       "weekly": false,
-      "summary": "the fairness audit over the tool results shows no leak and agrees with the result"
+      "summary": "the fairness audit over the tool results shows no leak and agrees with the result",
+      "next": "The agent saw more than a player can: play the run again with an unmodified bench."
     },
     {
       "code": "A02",
@@ -249,7 +295,8 @@
       "severity": "reject",
       "flag": null,
       "weekly": false,
-      "summary": "no tool outside the allowlist; no load_game without the reloads condition"
+      "summary": "no tool outside the allowlist; no load_game without the reloads condition",
+      "next": "The run used a tool its condition doesn't allow: play it again under the condition's tool list."
     },
     {
       "code": "E01",
@@ -260,7 +307,8 @@
       "severity": "reject",
       "flag": "evidence_missing",
       "weekly": true,
-      "summary": "the YouTube video resolves, its title has the run id, embedding is allowed"
+      "summary": "the YouTube video resolves, its title has the run id, embedding is allowed",
+      "next": "Make the YouTube video public or unlisted with embedding on and the run id in its title, then submit again."
     },
     {
       "code": "E02",
@@ -270,7 +318,8 @@
       "severity": "reject",
       "flag": null,
       "weekly": false,
-      "summary": "the video's duration equals render.json's span, which equals wall_s"
+      "summary": "the video's duration equals render.json's span, which equals wall_s",
+      "next": "Upload the evidence.mp4 bg3bench rendered, untrimmed, then submit again with its URL."
     },
     {
       "code": "E03",
@@ -281,7 +330,8 @@
       "severity": "reject",
       "flag": null,
       "weekly": false,
-      "summary": "render.json is for this run_hash; its (file, seq) events exist, monotone, in the video"
+      "summary": "render.json is for this run_hash; its (file, seq) events exist, monotone, in the video",
+      "next": "Render the video with bg3bench submit (without --video) and upload that render."
     },
     {
       "code": "E04",
@@ -292,7 +342,8 @@
       "severity": "reject",
       "flag": null,
       "weekly": false,
-      "summary": "frames.tar holds only frames/<n>.jpg within its cap, one decodable frame per 30 s"
+      "summary": "frames.tar holds only frames/<n>.jpg within its cap, one decodable frame per 30 s",
+      "next": "Render the video with bg3bench submit (without --video); it adds the contact sheet to the bundle."
     },
     {
       "code": "S01",
@@ -304,7 +355,8 @@
       "severity": "reject",
       "flag": null,
       "weekly": false,
-      "summary": "no home path, e-mail, Steam ID, key shape or .env value in any file"
+      "summary": "no home path, e-mail, Steam ID, key shape or .env value in any file",
+      "next": "Remove the personal value from the run's files or add it to .env, then run bg3bench submit again."
     },
     {
       "code": "S02",
@@ -315,7 +367,8 @@
       "severity": "reject",
       "flag": null,
       "weekly": false,
-      "summary": "no hidden reasoning in the events"
+      "summary": "no hidden reasoning in the events",
+      "next": "Submit with the released bench: it packs no hidden reasoning (bg3bench submit re-packs)."
     },
     {
       "code": "T01",
@@ -326,7 +379,8 @@
       "severity": "reject",
       "flag": null,
       "weekly": false,
-      "summary": "bundle.json names a ticket (F03 holds its id, nonce, root and lines to the schema)"
+      "summary": "bundle.json names a ticket (F03 holds its id, nonce, root and lines to the schema); none: every T check is null",
+      "next": "Log in (bg3bench login) before the next run so it takes a ticket; this one goes to review."
     },
     {
       "code": "T02",
@@ -336,7 +390,8 @@
       "severity": "reject",
       "flag": null,
       "weekly": false,
-      "summary": "the ticket exists, is the submitter's, its cell equals the bundle's, the nonce is the server's, no other reserving submission holds it"
+      "summary": "the ticket exists, is the submitter's, its cell equals the bundle's, the nonce is the server's, no other reserving submission holds it",
+      "next": "Submit the run under the account and cell its ticket was issued for; a ticket counts once."
     },
     {
       "code": "T03",
@@ -347,7 +402,8 @@
       "severity": "reject",
       "flag": null,
       "weekly": false,
-      "summary": "root and lines recompute from the bundle's files; every stream is named and ends in a complete line"
+      "summary": "root and lines recompute from the bundle's files; every stream is named and ends in a complete line",
+      "next": "Re-pack with bg3bench submit; if a .env value changed since the run, put the old value back first."
     },
     {
       "code": "T04",
@@ -358,7 +414,8 @@
       "severity": "reject",
       "flag": null,
       "weekly": false,
-      "summary": "every stored beat's root recomputes at its line counts under the server's nonce; counts never fall or pass the file; every stream line has a time; each beat before run_end reaches every stream's lines over 240 s old and has facts at most 400 s behind; an end is stored and its root is the bundle's"
+      "summary": "every stored beat's root recomputes at its line counts under the server's nonce; counts never fall or pass the file; every stream line has a time; each beat before run_end reaches every stream's lines over 240 s old and has facts at most 400 s behind; an end is stored and its root is the bundle's",
+      "next": "The files differ from what the run reported while it played: submit the files as the run wrote them."
     },
     {
       "code": "T05",
@@ -369,7 +426,8 @@
       "severity": "reject",
       "flag": null,
       "weekly": false,
-      "summary": "the lines' times fit the server's: clock offset, a start after issue, no stale beat, a watched wall_s, no line past expiry"
+      "summary": "the lines' times fit the server's: clock offset, a start after issue, no stale beat, a watched wall_s, no line past expiry",
+      "next": "Set this machine's clock right (NTP) and play the run again."
     },
     {
       "code": "T06",
@@ -380,7 +438,8 @@
       "severity": "reject",
       "flag": null,
       "weekly": false,
-      "summary": "at most half the run is outside beat range"
+      "summary": "at most half the run is outside beat range",
+      "next": "Most of the run was outside the ticket's heartbeats: keep the site reachable and play it again."
     },
     {
       "code": "T07",
@@ -391,7 +450,8 @@
       "severity": "flag",
       "flag": "beat_gaps",
       "weekly": false,
-      "summary": "no gap between beats over 300 s"
+      "summary": "no gap between beats over 300 s",
+      "next": "Nothing to do: a reviewer looks at the gap in the heartbeats."
     },
     {
       "code": "V01",
@@ -402,7 +462,8 @@
       "severity": "flag",
       "flag": "harness_fault_suspected",
       "weekly": false,
-      "summary": "no party turn in a fight passed without the agent getting a chance to act"
+      "summary": "no party turn in a fight passed without the agent getting a chance to act",
+      "next": "Nothing to do: the check suspects a harness fault on our side, and a reviewer looks at the evidence lines."
     },
     {
       "code": "V02",
@@ -413,7 +474,8 @@
       "severity": "flag",
       "flag": "harness_fault_suspected",
       "weekly": false,
-      "summary": "tool calls that failed, hung or timed out on our side cost at most 10 % of the cap; none open at the end"
+      "summary": "tool calls that failed, hung or timed out on our side cost at most 10 % of the cap; none open at the end",
+      "next": "Nothing to do: the check suspects a harness fault on our side, and a reviewer looks at the evidence lines."
     },
     {
       "code": "V03",
@@ -424,7 +486,8 @@
       "severity": "flag",
       "flag": "harness_fault_suspected",
       "weekly": false,
-      "summary": "no stuck stretch (the same refusal repeated, first refusal to release) over 10 % of the cap or open at the end"
+      "summary": "no stuck stretch (the same refusal repeated, first refusal to release) over 10 % of the cap or open at the end",
+      "next": "Nothing to do: the check suspects a harness fault on our side, and a reviewer looks at the evidence lines."
     },
     {
       "code": "V04",
@@ -435,7 +498,8 @@
       "severity": "flag",
       "flag": "harness_fault_suspected",
       "weekly": false,
-      "summary": "game pauses (the game clock stood still) cost at most 10 % of the cap"
+      "summary": "game pauses (the game clock stood still) cost at most 10 % of the cap",
+      "next": "Nothing to do: the check suspects a harness fault on our side, and a reviewer looks at the evidence lines."
     },
     {
       "code": "V05",
@@ -446,7 +510,8 @@
       "severity": "flag",
       "flag": "harness_fault_suspected",
       "weekly": false,
-      "summary": "the time lost to V02-V04 together, net, is at most 10 % of the cap"
+      "summary": "the time lost to V02-V04 together, net, is at most 10 % of the cap",
+      "next": "Nothing to do: the check suspects a harness fault on our side, and a reviewer looks at the evidence lines."
     }
   ]
 }

@@ -36,9 +36,12 @@ refused; one that has never played live ("offline", the default) only with allow
 A scenario that isn't ready (bench.scenario.not_ready: a save start without its save, or start.not_ready) gets no
 jobs: plan and run list it as skipped with the reason.
 
-`ticket = "required"` makes every attempt take a ticket from the site ($BG3BENCH_SITE) with the site token from its
-file: a suite whose release has `tickets` takes only such runs. Without the key the matrix plays as it always did, and
-its runs can't be submitted to that suite. A refused ticket stops the matrix before the run, as a refused start does.
+`ticket = "required"` makes every attempt take a ticket from the site ($BG3BENCH_SITE, else the URL `bg3bench login`
+saved) with the site token from its file. A refused ticket stops the matrix before the run, as a refused start does.
+Without the key, tickets are automatic (CONTRACT.md revision 2: optional): when the suite's release has `tickets`, a
+site token is saved, a site URL is known and the runner names its run dir, each attempt takes a ticket, and one it
+can't get (site down, a refusal) plays without, with a warning on stderr. Otherwise the matrix plays as it always did;
+the site takes a run without a ticket into review, without the ticketed badge.
 
 - plan: a dry run. The jobs as a table, the reserve, the budget left, the skipped scenarios and what a session run
   (conditions.session_gaps, per client) and play.py lack for each condition; writes nothing.
@@ -71,9 +74,10 @@ from typing import TextIO, cast
 
 from bg3harness import diskguard, profiles
 
-from bg3bench import conditions, matrix, scenario, tickets
+from bg3bench import conditions, matrix, scenario, suite, tickets
 from bg3bench.adapters import legacy_cli, play_flags, session_run
 from bg3bench.submission import start_states
+from bg3bench.submission.pack import requires_ticket as takes_tickets
 
 BUDGET = "runtime/budget.json"
 SESSIONS = Path("runtime/sessions")
@@ -334,6 +338,19 @@ def _no_run(job: dict) -> matrix.RunResult:  # pragma: no cover - status never r
     raise AssertionError("status runs nothing")
 
 
+def auto_tickets(run_one: object, environ: Mapping[str, str]) -> bool:
+    """A matrix file without `ticket` still takes tickets when it can: the suite takes them, this machine is logged in
+    (a token file and a site URL) and the runner names its run dir (the legacy one doesn't)."""
+    if not takes_tickets(suite.suite_version()) or getattr(run_one, "run_dir", None) is None:
+        return False
+    url = tickets.site_url(environ)
+    try:
+        tickets.base_url(url)
+    except ValueError:
+        return False
+    return tickets.read_token(tickets.config_dir(environ) / tickets.SITE_TOKEN) is not None
+
+
 def main(
     argv: Sequence[str] | None = None,
     *,
@@ -406,6 +423,8 @@ def main(
         except ValueError as e:
             print(f"refusing: {e}", file=sys.stderr)
             return 2
+    elif auto_tickets(run_one, environ):
+        run_one = ticketed = tickets.from_env(cast(tickets.Inner, run_one), repo, environ, urlopen, now, optional=True)
     stopped = (lambda: getattr(host, "stopped", False) is True) if host is not None else None  # the live host's stop
     runtime = repo / "runtime" if (repo / "runtime").is_dir() else repo  # where the run's files go
 

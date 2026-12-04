@@ -1,0 +1,13 @@
+{
+ "providers": {
+  "openai-codex": {
+   "baseUrl": "https://chatgpt.com/backend-api",
+   "api": "openai-codex-responses",
+   "models": [
+    {
+     "id": "gpt-6.1-sol"
+    }
+   ]
+  }
+ }
+}

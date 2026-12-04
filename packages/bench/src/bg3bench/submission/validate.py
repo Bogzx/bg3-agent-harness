@@ -13,12 +13,17 @@ YouTube lookups (E01, E02) are injected by the caller; without them those checks
 
 The T checks run only against a release with `tickets`. They compare the bundle with the ticket the site stored
 (`ticket`, the job's --ticket file), and they fail closed: where the job has no ticket data T04-T06 are false, not
-null, because a null never rejects. The panel has no server data, so it reports T04-T07 null.
+null, because a null never rejects. The panel has no server data, so it reports T04-T07 null. A bundle that names no
+ticket gets null for every T check: tickets are optional, and the site sends such a run to review.
 
 The bundle is untrusted input: the files are read as bytes, JSON depth is capped, frames.tar is listed, never
 extracted, and nothing in it is executed.
 
     python -m bg3bench.submission.validate BUNDLE_DIR [--release FILE] [--where panel|job] [--draft] [--ticket FILE]
+        [--video-duration-s SECONDS] [--reference FILE] [--near-copy-index FILE]
+
+The last three give the job's outside data (formats: bg3bench.submission.lookups): E02, X07 and D02 run with it and
+report null without it.
 
 --release defaults to the installed suite's release file (packages/bench/releases/<suite>.json).
 """
@@ -43,7 +48,7 @@ from bg3harness.run_manifest import tools_digest
 
 import bg3bench
 from bg3bench import facts, luck, scenario, suite, validity
-from bg3bench.submission import bundle, codes, consistency, pack, scrub, ticket_hash
+from bg3bench.submission import bundle, codes, consistency, model_identity, pack, scrub, ticket_hash
 from bg3bench.submission.release import CODE_PIN, condition_entry, defs_digest
 from bg3bench.submission.release import default_path as release_default_path
 from bg3bench.submission.release import errors as release_errors
@@ -55,7 +60,7 @@ MAX_JSON_DEPTH = 32
 SCHEMA_DIR = bundle.SCHEMA_PATH.parent
 FRAME_EVERY_S = 30.0
 FRAME_SLACK = 2
-VIDEO_SLACK_S = 3.0
+VIDEO_SLACK_S = 5.0  # E02: the YouTube duration against the render's span (whole seconds on YouTube; D22)
 VIDEO_WALL_SLACK_S = 10.0
 # The times a ticket's beats are held to (T05, T06, T07). Provisional until step X1 of RUN-TICKETS.md has measured them
 # over more runs.
@@ -66,6 +71,7 @@ MAX_FACTS_LAG_S = 400  # how far the committed facts may: a snapshot every 300 s
 WALL_SLACK_S = 300  # wall_s past what the server watched
 MAX_GAP_S = 300  # between beats inside the run
 MAX_UNCOVERED = 0.5  # of wall_s
+NO_TICKET = "no ticket: the run goes to review without the ticketed badge"
 
 
 @dataclass(frozen=True)
@@ -309,6 +315,12 @@ def f03_schemas(raw: dict[str, bytes], env: Json) -> Outcome:
     cell = f"{same['scenario']}/{model.get('slug')}/{same['condition']}"
     if (env.get("attempt") or {}).get("cell") != cell:
         errs.append(f"bundle.json attempt.cell {(env.get('attempt') or {}).get('cell')!r} != {cell!r}")
+    ticket = env.get("ticket")
+    want_code = (
+        ticket_hash.ticket_video_code(ticket["nonce"]) if isinstance(ticket, dict) and "nonce" in ticket else None
+    )
+    if env.get("video_code") != want_code:
+        errs.append(f"bundle.json video_code {env.get('video_code')!r} is not its ticket's ({want_code!r})")
     return (False, "; ".join(errs[:10])) if errs else (True, "")
 
 
@@ -740,18 +752,22 @@ def _ticket_checks(
     b: Loaded, ticket: Json | None, where: codes.Where, local_end: Json | None
 ) -> list[tuple[str, Outcome]]:
     """T01 and T03-T07 (T02 is the Worker's, at the verdict: the job reports it null, as D01). `ticket`: what the site
-    stored, None when the job got none. The panel has no server data; the job fails closed without it."""
+    stored, None when the job got none. The panel has no server data; the job fails closed without it. A bundle that
+    names no ticket contradicts nothing: tickets are optional (CONTRACT.md revision 2), so every T check is null and the
+    site sends the submission to review."""
     env = b.envelope
     named = "ticket" in env  # its form is the schema's: F03 has passed
+    if not named:
+        return [(c, (None, NO_TICKET)) for c in ("T01", "T02", "T03", "T04", "T05", "T06", "T07")]
     out: list[tuple[str, Outcome]] = [
-        ("T01", (True, "") if named else (False, "bundle.json names no ticket")),
+        ("T01", (True, "")),
         ("T02", (None, "the site checks this at the verdict")),
-        ("T03", _guarded(t03_recompute, b.raw, env, local_end) if named else (False, "no ticket to recompute")),
+        ("T03", _guarded(t03_recompute, b.raw, env, local_end)),
     ]
     if where != "job":
         return [*out, *((c, (None, "no server data here")) for c in ("T04", "T05", "T06", "T07"))]
-    if ticket is None or not named:
-        why = "the site holds no such ticket" if named else "bundle.json names no ticket"
+    if ticket is None:
+        why = "the site holds no such ticket"
         return [*out, *((c, (False, why)) for c in ("T04", "T05", "T06")), ("T07", (None, why))]
     out.append(("T04", _guarded(t04_beats, b, ticket)))
     out.append(("T05", _guarded(t05_times, b, ticket)))
@@ -807,7 +823,7 @@ def validate(
     # the job re-runs the Worker's checks too: one Python code path backs every verdict
     runs_here = {c.code for c in codes.CHECKS if where in c.where or (where == "job" and "worker" in c.where)}
     if release.tickets is None:
-        runs_here = {c for c in runs_here if not c.startswith("T")}
+        runs_here = {c for c in runs_here if not c.startswith("T") and c not in ("M01", "M02")}
 
     def add(code: str, outcome: Outcome) -> None:
         if code in runs_here:
@@ -851,6 +867,8 @@ def validate(
     add("C02", _guarded(c02_served, b))
     add("C03", _guarded(c03_settings, b))
     add("C04", _guarded(c04_model, b))
+    add("M01", _guarded(model_identity.m01_model, env, man))
+    add("M02", _guarded(model_identity.m02_requested, env, b.events))
     if "D01" in runs_here:
         add("D01", (None, "no submission store here") if ctx.duplicate is None else _dup(ctx.duplicate, verdict, env))
     if "D02" in runs_here:
@@ -953,6 +971,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("--where", choices=("panel", "job"), default="panel")
     ap.add_argument("--draft", action="store_true", help="not rendered yet: don't require the video and frames")
     ap.add_argument("--ticket", type=Path, help='the ticket the site stored, or {"found": false} (a ticketed release)')
+    ap.add_argument("--video-duration-s", type=float, help="the YouTube video's duration in seconds (E02)")
+    ap.add_argument("--reference", type=Path, help="X07's reference file (bg3bench.submission.lookups)")
+    ap.add_argument("--near-copy-index", type=Path, help="D02's index of earlier submissions (lookups)")
     a = ap.parse_args(argv)
     path = a.release or release_default_path()
     try:
@@ -960,8 +981,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     except (OSError, ValueError) as e:
         print(f"no usable release file {path}: {e}", file=sys.stderr)
         return 2
+    from bg3bench.submission import job_context  # it builds this module's Context
+
+    try:
+        ctx = job_context.cli_context(a.video_duration_s, a.reference, a.near_copy_index)
+    except (OSError, ValueError) as e:
+        print(f"unusable data file: {e}", file=sys.stderr)
+        return 2
     ticket = read_ticket(a.ticket) if a.ticket else None
-    v = validate(a.bundle_dir, rel, where=a.where, submission=not a.draft, ticket=ticket)
+    v = validate(a.bundle_dir, rel, where=a.where, submission=not a.draft, ticket=ticket, ctx=ctx)
     print(json.dumps(v.as_json(), indent=1))
     return 0 if v.accepted else 1
 

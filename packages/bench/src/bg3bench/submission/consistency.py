@@ -244,14 +244,22 @@ def x06_resumes(b: Loaded) -> Outcome:
 
 
 def x07_outlier(b: Loaded, reference: Json | None) -> Outcome:
-    """Flag a pass faster than half the verified minimum or a gain over twice the verified maximum."""
+    """Flag a pass where no verified run passed, a pass faster than half the verified minimum, or a gain over twice the
+    verified maximum. Null (review) when the reference lacks what the run's outcome needs, never ok."""
     if reference is None:
         return None, "no verified cell to compare with"
     t, best = b.result.get("t_pass_s"), reference.get("t_pass_min")
-    if b.result.get("passed") and t is not None and best and t < best / 2:
-        return False, f"t_pass_s {t} under half the verified minimum {best}"
+    if b.result.get("passed"):
+        if reference.get("n_passed") == 0 or reference.get("pass_rate") == 0:
+            return False, f"a pass where none of the {reference.get('n')} verified runs passed"
+        if t is not None and not best:
+            return None, "no verified pass time to compare with"
+        if t is not None and best and t < best / 2:
+            return False, f"t_pass_s {t} under half the verified minimum {best}"
     gain, top = (b.result.get("score") or {}).get("gain"), reference.get("gain_max")
-    if gain is not None and top is not None and top > 0 and gain > 2 * top:
+    if gain is not None and (top is None or top <= 0):
+        return None, f"no verified gain above 0 to compare with (max {top})"
+    if gain is not None and top is not None and gain > 2 * top:
         return False, f"gain {gain} over twice the verified maximum {top}"
     return True, ""
 

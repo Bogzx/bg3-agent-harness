@@ -8,6 +8,7 @@ dependencies = ["bg3-agent-harness", "jsonschema>=4.20"]
 
 [project.scripts]
 bg3bench-serve = "bg3bench.serve.server:main"  # the local panel
+bg3bench = "bg3bench.cli:main"  # login, submit, ticket-code (docs/SUBMIT.md)
 
 [project.optional-dependencies]
 # Inspect AI .eval export (export_inspect.py). Pinned: Inspect moves event classes and the .eval layout between

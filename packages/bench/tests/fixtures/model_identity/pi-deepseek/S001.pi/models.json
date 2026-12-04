@@ -1,0 +1,13 @@
+{
+ "providers": {
+  "deepseek": {
+   "baseUrl": "https://api.deepseek.com",
+   "api": "openai-completions",
+   "models": [
+    {
+     "id": "deepseek-flash"
+    }
+   ]
+  }
+ }
+}

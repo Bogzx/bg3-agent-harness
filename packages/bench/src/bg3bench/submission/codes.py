@@ -47,7 +47,7 @@ CHECKS: tuple[Check, ...] = (
         _PW,
         "reject",
         "bundle, manifest, result and every facts/rolls/events/fights line match their schemas; bundle.json's"
-        " fields and attempt.cell agree with the manifest",
+        " fields and attempt.cell agree with the manifest; video_code is its ticket's",
     ),
     Check("F04", _PW, "reject", "not a pilot, valid, no invalid_reason, not a holdout scenario"),
     Check("P01", _PW, "reject", "released suite; harness/bench versions, scenario digest and start save match it"),
@@ -66,6 +66,18 @@ CHECKS: tuple[Check, ...] = (
     ),
     Check("C03", _PJ, "reject", "caps, seed (and seed applied) and difficulty equal the scenario's"),
     Check("C04", _PJ, "reject", "the events' model is the manifest's slug; the served effort is the declared one"),
+    # Run only when the release has `tickets` (its bundles carry model_identity, pack.py). No per-response log: null.
+    Check(
+        "M01",
+        _PJ,
+        "flag",
+        "the client's log names the manifest's model and any declared base model; a mixed run is shown, not flagged",
+        flag="model_mismatch",
+    ),
+    # Ticketed suites too: the block is the submitter's file; the events' init rows are ticket-hashed.
+    Check(
+        "M02", _PJ, "reject", "bundle.json's model_identity names, as requested, the models the events' init rows name"
+    ),
     Check("D01", ("worker",), "reject", "no submission with this bundle hash; no accepted one by this user and run id"),
     Check(
         "D02",
@@ -103,7 +115,12 @@ CHECKS: tuple[Check, ...] = (
     Check("S01", _PWJ, "reject", "no home path, e-mail, Steam ID, key shape or .env value in any file"),
     Check("S02", _PJ, "reject", "no hidden reasoning in the events"),
     # Run tickets: run only when the release has `tickets`. Without the server's data the panel reports T04-T07 null.
-    Check("T01", _PJ, "reject", "bundle.json names a ticket (F03 holds its id, nonce, root and lines to the schema)"),
+    Check(
+        "T01",
+        _PJ,
+        "reject",
+        "bundle.json names a ticket (F03 holds its id, nonce, root and lines to the schema); none: every T check is null",
+    ),
     Check(
         "T02",
         ("worker",),
@@ -176,6 +193,56 @@ CHECKS: tuple[Check, ...] = (
 BY_CODE: dict[str, Check] = {c.code: c for c in CHECKS}
 
 
+# What a submitter does when a check fails (CONTRACT.md revision 2): checks.v1.json `next`, printed by bg3bench submit.
+# D33: the same text as the site's contract-validity.ts, for all five V checks.
+_V_NEXT = "Nothing to do: the check suspects a harness fault on our side, and a reviewer looks at the evidence lines."
+NEXT: dict[str, str] = {
+    "F01": "Submit the bundle bg3bench packed, unchanged: run bg3bench submit again to re-pack it.",
+    "F02": "Submit the bundle bg3bench packed, unchanged: run bg3bench submit again to re-pack it.",
+    "F03": "Re-pack with the released bench (bg3bench submit); if it still fails, the run's files were edited: play it again.",
+    "F04": "Submit a valid, finished run of a released, non-holdout scenario.",
+    "P01": "Play the run again with an unmodified checkout of the released suite (git status clean), then submit that run.",
+    "P02": "Play the run again with an unmodified checkout of the released suite (git status clean), then submit that run.",
+    "C01": "Play the run again with an unmodified checkout of the released suite (git status clean), then submit that run.",
+    "C02": "Play the run again with an unmodified checkout of the released suite (git status clean), then submit that run.",
+    "C03": "Play the scenario with its own caps, seed and difficulty (an unmodified scenario file), then submit that run.",
+    "C04": "Run the model the profile names at its declared effort, then submit that run.",
+    "M01": "Submit the run as it was logged, or correct --base-model to the model the log names.",
+    "M02": "Submit the bundle bg3bench packed, unchanged: run bg3bench submit again to re-pack it.",
+    "D01": "This bundle is on the site already: check your submissions on the Account page.",
+    "D02": "Nothing to do: a reviewer compares it with the similar submission.",
+    "X01": "Start the run from the scenario's released save, then submit that run.",
+    "X02": "The run's time marks don't hold together: play it again.",
+    "X03": "The facts don't follow the agent's tool calls: play the run again without changing its files.",
+    "X04": "The rolls don't match the facts: play the run again without changing its files.",
+    "X05": "Nothing to do: a reviewer checks the token and cost counts.",
+    "X06": "The run's processes are counted twice: play it again.",
+    "X07": "Nothing to do: a reviewer compares the result with our verified runs.",
+    "G01": "Re-grading gives another result: submit the run's own result.json, or play it again.",
+    "G02": "Deaths or reloads differ from the facts: submit the run's own result.json, or play it again.",
+    "A01": "The agent saw more than a player can: play the run again with an unmodified bench.",
+    "A02": "The run used a tool its condition doesn't allow: play it again under the condition's tool list.",
+    "E01": "Make the YouTube video public or unlisted with embedding on and the run id in its title, then submit again.",
+    "E02": "Upload the evidence.mp4 bg3bench rendered, untrimmed, then submit again with its URL.",
+    "E03": "Render the video with bg3bench submit (without --video) and upload that render.",
+    "E04": "Render the video with bg3bench submit (without --video); it adds the contact sheet to the bundle.",
+    "S01": "Remove the personal value from the run's files or add it to .env, then run bg3bench submit again.",
+    "S02": "Submit with the released bench: it packs no hidden reasoning (bg3bench submit re-packs).",
+    "T01": "Log in (bg3bench login) before the next run so it takes a ticket; this one goes to review.",
+    "T02": "Submit the run under the account and cell its ticket was issued for; a ticket counts once.",
+    "T03": "Re-pack with bg3bench submit; if a .env value changed since the run, put the old value back first.",
+    "T04": "The files differ from what the run reported while it played: submit the files as the run wrote them.",
+    "T05": "Set this machine's clock right (NTP) and play the run again.",
+    "T06": "Most of the run was outside the ticket's heartbeats: keep the site reachable and play it again.",
+    "T07": "Nothing to do: a reviewer looks at the gap in the heartbeats.",
+    "V01": _V_NEXT,
+    "V02": _V_NEXT,
+    "V03": _V_NEXT,
+    "V04": _V_NEXT,
+    "V05": _V_NEXT,
+}
+
+
 def as_json() -> dict[str, Any]:
     """The table as schema/checks.v1.json holds it."""
     return {
@@ -188,6 +255,7 @@ def as_json() -> dict[str, Any]:
                 "flag": c.flag,
                 "weekly": c.weekly,
                 "summary": c.summary,
+                "next": NEXT[c.code],
             }
             for c in CHECKS
         ],

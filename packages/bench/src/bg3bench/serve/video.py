@@ -8,6 +8,11 @@ packed, scrubbed files, so the side panel shows no path or key the bundle doesn'
 and writes render.json, evidence.mp4 and frames/ into <out>, a new render-<n>/ beside that bundle. The id line shows
 the bundle's run_hash (bundle.json), a hash over the record files that the render's own outputs don't change; once
 the render ends well, the panel adds render.json and frames/ to the bundle (submit.add_render).
+
+A ticketed run's bundle names its ticket's video code (bundle.json `video_code`, CONTRACT.md revision 2). The id line
+shows it in the slot right of the run hash, before the site's host: the renderer's --site text is "<code> · <host>".
+(bg3harness.video has no field of its own for it: a `--video-code` there would change the harness code pin, so that
+waits for a release that re-pins anyway, bench-v0.12.)
 """
 
 from __future__ import annotations
@@ -24,6 +29,7 @@ from typing import Any, Protocol
 from urllib.parse import urlparse
 
 RUN_HASH = re.compile(r"[0-9a-f]{64}")
+VIDEO_CODE = re.compile(r"T-[a-z2-7]{8}")
 
 from bg3bench.serve.launch import Popen, Proc
 from bg3bench.serve.panel import PanelError
@@ -48,6 +54,7 @@ class Job:
     site: str = ""
     pilot: bool = False  # the header's pilot badge
     ending: str = ""  # how a run that didn't pass ended: WIPED, COST CAP, TIME CAP or ENDED BY AGENT ("" none of them)
+    video_code: str = ""  # the ticket's video code from bundle.json ("" no ticket): shown on the id line
 
 
 class Renderer(Protocol):
@@ -94,7 +101,17 @@ def job_for(run_dir: Path, man: Mapping[str, Any], res: Mapping[str, Any], sc: M
         site=(urlparse(site).hostname or "") if site else "",
         pilot=bool(res.get("pilot")),
         ending=ending(res),
+        video_code=bundle_video_code(source),
     )
+
+
+def bundle_video_code(bundle_dir: Path) -> str:
+    """bundle.json's `video_code` when it is one ("" without a ticket or a readable bundle.json)."""
+    try:
+        code = json.loads((bundle_dir / "bundle.json").read_text(encoding="utf-8")).get("video_code")
+    except (OSError, ValueError, AttributeError):
+        return ""
+    return code if isinstance(code, str) and VIDEO_CODE.fullmatch(code) else ""
 
 
 def run_hash(bundle_dir: Path) -> str:
@@ -112,7 +129,8 @@ def command(python: str, job: Job) -> list[str]:
     argv = [python, "-m", "bg3harness.video", str(job.source), "--index", str(job.run_dir / RECORDING_INDEX),
             "--out", str(job.out), "--run-id", job.run_id, "--run-hash", job.run_hash,
             "--cost-kind", job.cost_kind]  # fmt: skip
-    for flag, v in (("--site", job.site), ("--title", job.title), ("--task", job.task)):
+    id_slot = " · ".join(x for x in (job.video_code, job.site) if x)  # the id line's right-hand text
+    for flag, v in (("--site", id_slot), ("--title", job.title), ("--task", job.task)):
         if v:
             argv += [flag, v]
     if job.cap_min is not None:

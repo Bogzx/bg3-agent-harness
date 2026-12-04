@@ -89,14 +89,14 @@ export function attempts(runs: RunRow[]): Map<string, [number, number]> {
 export function ticketNote(t: Plan["ticket"]): string | null {
   if (!t.required) return null;
   if (!t.will) {
-    const missing = t.token ? "a site URL (--site)" : "a site token (Settings)";
-    return `Without ${missing} these runs play as usual, but can't be submitted: this suite takes only runs with a ticket from the site.`;
+    const missing = t.token ? "a site URL (--site)" : "a site token (Settings, or bg3bench login)";
+    return `Without ${missing} these runs play as usual and can still be submitted: the site reviews them by hand, without the ticketed badge.`;
   }
   return (
     "Each run takes a ticket from the site before it starts. The site learns your account, the scenario, model, client " +
     "and condition, the start and end times, line counts and hashes, and whether the run ended valid (or why not, from " +
     "a fixed list), also for runs you never submit. It gets no game text, score or cost. If the site can't be reached, " +
-    "the run doesn't start."
+    "the run plays without a ticket."
   );
 }
 

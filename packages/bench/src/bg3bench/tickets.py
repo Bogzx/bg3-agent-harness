@@ -6,7 +6,9 @@ far each record stream has got and the root over those lines, ticket_hash); when
 
 Nothing here can stop a run or block the game. Taking the ticket is the one step that can refuse: no token, the site
 down or refusing, or a clock over MAX_CLOCK_S off give `RunResult(refused=True)`, the matrix's path for a start refused
-before any play (no attempt, $0, the matrix stops and a later `bench run` resumes). From then on every failure goes to
+before any play (no attempt, $0, the matrix stops and a later `bench run` resumes). An `optional` Ticketed (the
+matrix's automatic tickets, CONTRACT.md revision 2: tickets are optional) plays the run without a ticket instead and
+says why through `warn`: the site takes such a run into review, without the ticketed badge. From then on every failure goes to
 ticket.beats.jsonl: each request has one try and a 10 s timeout, a lost beat is covered by the next (they are
 cumulative), and a 401 or 410 stops the beats while the run plays on. An end that can't be delivered stays in
 ticket.json, and `deliver_end` tries again (a matrix restart, Validate, Upload).
@@ -21,6 +23,7 @@ from __future__ import annotations
 
 import json
 import re
+import sys
 import threading
 import time
 from collections.abc import Callable, Mapping, Sequence
@@ -47,6 +50,7 @@ JOIN_S = TIMEOUT_S + 5  # how long the end waits for a beat that is still being 
 SITE_ENV = "BG3BENCH_SITE"
 CONFIG_ENV = "BG3BENCH_CONFIG_DIR"  # where the panel keeps the site token (its --config-dir)
 SITE_TOKEN = "site-token"
+SITE_FILE = "site"  # the site's URL, saved by `bg3bench login`: $BG3BENCH_SITE wins
 ACCESS_ID_ENV, ACCESS_SECRET_ENV = "CF_ACCESS_CLIENT_ID", "CF_ACCESS_CLIENT_SECRET"
 UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 HEX64 = re.compile(r"[0-9a-f]{64}")
@@ -96,6 +100,11 @@ def access_headers(environ: Mapping[str, str]) -> dict[str, str]:
 
 def config_dir(environ: Mapping[str, str]) -> Path:
     return Path(environ.get(CONFIG_ENV) or Path.home() / ".config" / "bg3bench")
+
+
+def site_url(environ: Mapping[str, str]) -> str | None:
+    """The site's URL: $BG3BENCH_SITE, else the one `bg3bench login` saved in the config dir; None: neither."""
+    return environ.get(SITE_ENV) or read_token(config_dir(environ) / SITE_FILE)
 
 
 def read_token(path: Path) -> str | None:
@@ -425,15 +434,21 @@ class Ticketed:
         suite_tag: str | None = None,
         now: Callable[[], float] = time.time,
         start_beats: Callable[[Callable[[], None], float], Callable[[], None]] = thread_beats,
+        optional: bool = False,
+        warn: Callable[[str], None] = lambda msg: print(msg, file=sys.stderr, flush=True),
     ) -> None:
         self.run_one, self.site, self.token, self.values = run_one, site, token, values
         self.suite = suite_tag or suite.suite_version()
         self.now, self.start_beats = now, start_beats
+        self.optional, self.warn = optional, warn
 
     def run_dir(self, job: dict[str, Any]) -> Path:
         return self.run_one.run_dir(job)
 
-    def _refused(self, why: str) -> matrix.RunResult:
+    def _refused(self, why: str, job: dict[str, Any]) -> matrix.RunResult:
+        if self.optional:
+            self.warn(f"{job.get('id', 'run')}: no ticket ({why}): it plays without a ticket and the site reviews it")
+            return self.run_one(job)
         return matrix.RunResult(None, False, False, 0.0, f"ticket refused: {why}", True, refused=True)
 
     def _issue(self, job: Mapping[str, Any], token: str) -> Json | str:
@@ -463,32 +478,36 @@ class Ticketed:
             return "the site's answer isn't a ticket"
         return {k: body[k] for k in ("id", "nonce", *fields)} | {"site": self.site.base, "cell": cell}
 
-    def _not_played(self, ticket: Json, token: str, why: str) -> matrix.RunResult:
+    def _not_played(self, ticket: Json, token: str, why: str, job: dict[str, Any]) -> matrix.RunResult:
         """The ticket exists and nothing will play under it: it ends not_played and counts as no attempt."""
         doc: Json = {"seq": 0, "lines": {}, "root": ticket_hash.root([]), "outcome": "not_played", "reason": "refused"}
         try:
             self.site.end(token, ticket["id"], doc)
         except Exception:  # noqa: BLE001, S110 - the run is refused either way; the open ticket shows as "no result"
             pass
-        return self._refused(why)
+        return self._refused(why, job)
 
     def __call__(self, job: dict[str, Any]) -> matrix.RunResult:
         run_dir = self.run_dir(job)
+        # a reused dir (an attempt killed before facts.jsonl) holds that attempt's ticket and beat log; a matrix restart
+        # sent its late end before this (close_interrupted), and this attempt mustn't carry them on
+        for name in (TICKET_FILE, BEATS_FILE) if run_dir.is_dir() else ():
+            (run_dir / name).unlink(missing_ok=True)
         token = self.token()
         if not token:
-            return self._refused("no site token: create one on the site and save it in the panel's Settings")
+            return self._refused("no site token: run `bg3bench login` or save one in the panel's Settings", job)
         ticket = self._issue(job, token)
         if isinstance(ticket, str):
-            return self._refused(ticket)
+            return self._refused(ticket, job)
         off = ticket["issued_at"] - self.now()
         if abs(off) > MAX_CLOCK_S:
-            return self._not_played(ticket, token, f"this machine's clock is {abs(off):.0f} s off the site's")
+            return self._not_played(ticket, token, f"this machine's clock is {abs(off):.0f} s off the site's", job)
         try:
             run_dir.mkdir(parents=True, exist_ok=True)
             _write_json(run_dir / TICKET_FILE, ticket)
             values = self.values(token)
         except OSError as e:
-            return self._not_played(ticket, token, f"can't write {TICKET_FILE}: {type(e).__name__}")
+            return self._not_played(ticket, token, f"can't write {TICKET_FILE}: {type(e).__name__}", job)
         beats = Beats(run_dir, ticket, self.site, token, values, self.now)
         halt = self.start_beats(beats.tick, ticket["beat_s"])
         try:
@@ -556,9 +575,18 @@ def from_env(
     environ: Mapping[str, str],
     urlopen: Open | None = None,
     now: Callable[[], float] = time.time,
+    *,
+    optional: bool = False,
 ) -> Ticketed:
-    """Ticketed against the site this machine was told about ($BG3BENCH_SITE), the token from its file. ValueError for
-    a missing or bad URL."""
-    site = http_site(base_url(environ.get(SITE_ENV)), environ, urlopen)
+    """Ticketed against the site this machine was told about (site_url), the token from its file. ValueError for a
+    missing or bad URL."""
+    site = http_site(base_url(site_url(environ)), environ, urlopen)
     path = config_dir(environ) / SITE_TOKEN
-    return Ticketed(run_one, site, token=lambda: read_token(path), values=lambda t: literals(repo / ".env", t), now=now)
+    return Ticketed(
+        run_one,
+        site,
+        token=lambda: read_token(path),
+        values=lambda t: literals(repo / ".env", t),
+        now=now,
+        optional=optional,
+    )
