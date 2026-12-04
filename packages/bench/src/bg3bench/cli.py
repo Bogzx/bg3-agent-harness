@@ -7,6 +7,8 @@
                                                  name the video, validate, show what leaves the machine, upload
     bg3bench submit RUN_DIR --repack             pack and render the run again (its prepared bundle was changed)
     bg3bench ticket-code RUN_DIR                 the run's ticket video code (shown on the video's id line)
+    bg3bench saves install ZIP|DIR ...           check downloaded start-save zips against saves.json and unzip each
+                                                 into the game's Story save folder (a DIR: every .zip in it)
     bg3bench reference build RESULTS_JSON [-o F] X07's reference file from a release's results.json (the site's job)
     bg3bench near-copy entry BUNDLE --id ID [--index F]   D02's index entry of a bundle (the site's job)
 
@@ -35,7 +37,9 @@ from pathlib import Path
 from typing import Any, TextIO
 from urllib.parse import quote
 
-from bg3bench import __version__, accepted, suite, tickets
+from bg3harness import steam_paths
+
+from bg3bench import __version__, accepted, saves, suite, tickets
 from bg3bench.adapters import legacy_cli
 from bg3bench.serve import panel, security, settings, submit, video
 from bg3bench.serve.panel import PanelError
@@ -582,13 +586,66 @@ def _status(s: Submitting) -> int:
     return 0
 
 
+# ------------------------------------------------------------------------------------------------------- saves
+
+
+INSTALLED_SAVES = "installed-saves.json"  # in the config dir: the saves this command put into Story (saves.Record)
+SAVE_DIR_ENV = "BG3AI_SAVE_DIR"  # steam_paths.saves_dir's override
+
+
+@dataclass(frozen=True)
+class ZipFiles:
+    """saves.Store over downloaded zips: {storage key: the zip's path}."""
+
+    files: Mapping[str, Path]
+
+    def get(self, key: str) -> bytes:
+        return self.files[key].read_bytes()
+
+
+def saves_install(a: argparse.Namespace, deps: Deps, out: TextIO) -> int:
+    """Install each zip (a DIR: every .zip in it) with saves.Saves.install: its name, size and sha256 must be the
+    suite's (saves.json), its entries plain files in the one save folder, its .lsv the scenario's; a folder already in
+    Story is never overwritten. QA Q6-04: the installer had no command, and no doc said where a save goes."""
+    zips = sorted(z for p in a.zips for z in (p.glob("*.zip") if p.is_dir() else [p]))
+    if not zips:
+        raise Refused("no .zip files given", "pass the start-save zips you downloaded, or the folder holding them")
+    tag = suite.suite_version()
+    story = steam_paths.saves_dir(deps.environ)
+    index = saves.load().get(tag, {})
+    s = saves.Saves(index, saves.DirStory(story), saves.FileRecord(tickets.config_dir(deps.environ) / INSTALLED_SAVES))
+    print(f"Story save folder: {story}", file=out)
+    failed = []
+    for z in zips:
+        name = z.name.removesuffix(".zip")
+        try:
+            if name not in index:
+                raise saves.SavesError(f"{z.name} is not a published start save of {tag}")
+            if not z.is_file():
+                raise saves.SavesError(f"{z} is not a file")
+            s.install(name, ZipFiles({index[name].key: z}))
+        except (saves.SavesError, OSError) as e:
+            failed.append(name)
+            print(f"not installed: {e}", file=out)
+            continue
+        print(f"installed: {name}", file=out)
+    if failed:
+        if not story.is_dir():
+            raise Refused(f"no Story save folder at {story}", f"set {SAVE_DIR_ENV} to your game's Story save folder")
+        raise Refused(
+            f"{len(failed)} of {len(zips)} zips not installed",
+            "download a zip again from the site's Submit page if its sha256 differs; a save already in Story stays",
+        )
+    return 0
+
+
 # ------------------------------------------------------------------------------------------------------ parser
 
 
 def parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="bg3bench", description="Submit a bench run to the site (docs/SUBMIT.md).")
     # the site's job commands (reference, near-copy) stay out of the help: a submitter never runs them
-    sub = ap.add_subparsers(dest="cmd", required=True, metavar="{login,submit,ticket-code}")
+    sub = ap.add_subparsers(dest="cmd", required=True, metavar="{login,submit,ticket-code,saves}")
     lg = sub.add_parser("login", help="save the site token (pasted once) and the site's URL")
     lg.add_argument("--site", help=f"the site's URL (default ${tickets.SITE_ENV}, else the one saved)")
     sm = sub.add_parser("submit", help="pack, validate, render, and with --video upload a run")
@@ -614,6 +671,10 @@ def parser() -> argparse.ArgumentParser:
     )
     tc = sub.add_parser("ticket-code", help="the run's ticket video code")
     tc.add_argument("run_dir", type=Path)
+    sv = sub.add_parser("saves", help="install the suite's start saves")
+    sv_sub = sv.add_subparsers(dest="what", required=True)
+    si = sv_sub.add_parser("install", help="check downloaded start-save zips and unzip them into the Story folder")
+    si.add_argument("zips", type=Path, nargs="+", metavar="ZIP|DIR", help="the zips, or a folder holding them")
     ref = sub.add_parser("reference")  # X07's reference file (the site's validation job)
     ref_sub = ref.add_subparsers(dest="what", required=True)
     rb = ref_sub.add_parser("build", help="from a release's results.json")
@@ -639,6 +700,8 @@ def main(argv: Sequence[str] | None = None, *, deps: Deps | None = None, out: Te
             return ticket_code(a, stream)
         if a.cmd == "submit":
             return submit_cmd(a, deps, stream)
+        if a.cmd == "saves":
+            return saves_install(a, deps, stream)
         if a.cmd == "reference":
             return lookups.main(["reference", str(a.results), *(["-o", str(a.out)] if a.out else [])])
         return lookups.main(
