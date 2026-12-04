@@ -454,6 +454,14 @@ def write_record(lc: Launch, proc: Proc) -> None:
     (lc.runtime / "game-current.json").write_text(json.dumps(rec) + "\n", encoding="utf-8")
 
 
+def sanity_written(d: Path) -> str:
+    """When the game last wrote its ModCrashSanityCheck folder (the newest mtime of it and what it holds), local time:
+    the start that removes one says when it appeared, so a stop that left one can be told from a later crash (QA
+    Q1-29 live: a folder appeared after a clean stop, when is unknown)."""
+    times = [d.stat().st_mtime] + [p.stat().st_mtime for p in d.rglob("*")]
+    return time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(max(times)))
+
+
 def ours(ops: WinOps, rec: Mapping[str, object]) -> Proc | None:
     """The recorded game process if it is still that process (same pid, image name and create time)."""
     for p in ops.processes((str(rec.get("exe", "")).lower(),)):
@@ -617,8 +625,9 @@ def run(argv: Sequence[str], env: Mapping[str, str], ops: WinOps, build: BuildCh
         (lc.runtime / "logs").mkdir(parents=True, exist_ok=True)
         sanity = hostos.profile_dir(env) / "ModCrashSanityCheck"  # bg3se removes it too; a killed run leaves it behind
         if sanity.is_dir() and not sanity.is_symlink():
+            written = sanity_written(sanity)
             shutil.rmtree(sanity)
-            log(f"removed {sanity}")
+            log(f"removed {sanity} (last written {written})")
         proc = start(lc, ops, env, log)
         write_record(lc, proc)
         log(f"started (pid {proc.pid}, {proc.name}); record {lc.record}")
