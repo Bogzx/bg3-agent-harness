@@ -33,14 +33,13 @@ Checked on that machine:
 - Screenshots of the game window (DXGI Desktop Duplication), recording with ffmpeg (h264_amf and libx264), and
   packing and validating a bench bundle, with the same result as on Linux.
 
-Does not work yet:
+Does not work yet: screenshots and clicks from an ssh session (a shell outside the desktop). The launcher starts
+and stops the game from there, but a bridge or recorder started there answers that it needs the desktop session
+(sections 5 and 6). Use a terminal on the desktop.
 
-- Bench runs and playthrough runs (`runner/play.py`): see section 6.
-- From an ssh session (a shell outside the desktop): the launcher could not start the game on the test machine,
-  `winlaunch stop` killed the game instead of closing it, and a bridge started there can't take screenshots or click
-  (sections 5 and 6). Use a terminal on the desktop.
-
-Not yet tested on Windows: Claude Code running on the Windows machine itself and NVIDIA's `h264_nvenc`.
+Not yet tested on Windows: a whole bench run through the run host with its recording and bundle (rehearsed as far as
+the agent's start, section 6), playthrough runs, Claude Code running on the Windows machine itself and NVIDIA's
+`h264_nvenc`.
 
 ## 1. Prerequisites
 
@@ -204,10 +203,8 @@ uv run python -m bg3harness.game.winlaunch stop     # close it cleanly
 ```
 
 From an ssh session (or session 0) it starts the game through a one-shot interactive scheduled task instead, so that
-the game shows on the logged-in desktop. On the test machine, a PC in a workgroup, that failed: schtasks answered
-"No mapping between account names and security IDs was done" and the game never started. Run `stop` from the desktop
-too: from an ssh session it found no game window to close, so it killed the game, which leaves the
-`ModCrashSanityCheck` folder behind (see Known limits).
+the game shows on the logged-in desktop, and `stop` closes it through such a task too. Both worked from an ssh session
+on the test machine (2026-12-04). Screenshots and clicks still need a terminal on the desktop (section 6).
 
 Load saves from the main menu's Load page, never with the game's `-loadSaveGame` option: on Windows that option
 drops BG3AI from the loaded game, because the save's own mod list replaces the load order and bg3se only starts mods
@@ -218,13 +215,21 @@ test machine (section 4).
 
 ## 6. Run an agent
 
-Bench runs do not work on Windows yet. The runner (`runner/play.py bench run`, and `runner/play.py run` for a
-playthrough) holds bg3se's one debugger connection with its own cutscene skipper and checks, so its wait for the
-main menu never gets an answer: on the test machine each launch ended with "debug port 9998 has refused" and the
-run was retried. So there is no documented way yet to a recorded and packed run on Windows.
+The bench run host is started the same way as on Linux, from a terminal on the desktop, with the game closed (it
+launches the game and records the run). It needs the scenario's start saves, which are not published yet:
 
-What does work is the acceptance tool from a terminal on the desktop (section 4), and your own MCP client
-([MCP-SERVER.md](MCP-SERVER.md)) playing a save of your own:
+```powershell
+uv run --locked python runner/play.py bench run --matrix <your matrix>.toml
+```
+
+On Windows it has been rehearsed once (2026-12-04, `fight_act1_grove_gate`): it started the game, got past the splash
+screen, loaded the start save from the main menu with the cutscene skipper running, applied the game settings and
+started the agent, which stopped there because Claude Code was not logged in. A whole run, its recording and its
+bundle have not been done on Windows yet, so treat them as untested. The run host refuses a start save that has a
+byte-identical copy in another save folder (the game exited loading a save with such a copy beside it). If Steam
+Cloud holds such a copy, the game puts it back each time it starts.
+
+With your own MCP client ([MCP-SERVER.md](MCP-SERVER.md)) you can play a save of your own:
 
 1. Start the game from a terminal on the desktop: `uv run python -m bg3harness.game.winlaunch`.
 2. Load your save from the main menu's Load page. The first time, the game's "Mod Verification" box asks about BG3AI:
@@ -240,20 +245,20 @@ The agent can also run on another machine. The second and third won sessions abo
 config starts the bridge on the Windows machine over ssh, with Windows' OpenSSH server and its default cmd.exe
 shell, for example command `ssh` with the arguments `-T`, `<user>@<windows-pc>` and
 `cd /d C:\path\to\checkout\play && uv run --project ..\bridge bg3ai-mcp`. A bridge started over ssh runs outside
-the desktop session: the game must already be up with your save loaded (steps 1 and 2, on the desktop), screenshots
-fail, and the tools that click through Windows' SendInput fail too (level-up spell picks failed that way). The
-engine tools worked in those sessions: reads, moving, dialogue and the fight.
+the desktop session: the game must already be up with your save loaded (steps 1 and 2, on the desktop),
+screenshots fail, and the tools that click through Windows' SendInput (level-up spell picks among them) answer that
+clicks need the desktop session. The engine tools worked in those sessions: reads, moving, dialogue and the fight.
 
 `uv run python tools/memory/new_playthrough.py <name>` makes a playthrough's memory folder and points `play\memory`
 at it. On Windows that is a directory junction, which needs neither Developer Mode nor admin rights (a symbolic link
-would need one of them). When its output doesn't go to a console window (redirected, or over ssh), it then fails
-printing an arrow character; the junction is made all the same.
+would need one of them). The playthrough runner is not tested on Windows yet.
 
 ## Known limits
 
 - bg3se's Lua debugger serves one client connection at a time; a second one hangs at connect until the first
-  closes. A running bridge keeps its connection open after its first call, so while it is up nothing else reaches
-  the game: don't start a second bridge or attach another debugger (for example VS Code's bg3se extension).
+  closes. The bridge and the runner hold it only while their calls come back to back, and let it go after 0.3 s idle
+  or 1 s held, so they take turns. Don't attach another debugger (for example VS Code's bg3se extension) while the
+  harness runs.
 - The game must be in front. Screenshots capture what the desktop shows, so the game window must be visible,
   not minimized and not covered. Tools that click or press keys through Windows' SendInput (level-up spell picks,
   reaction prompts, the character-creation name field and the raw click and key tools) move the real mouse
