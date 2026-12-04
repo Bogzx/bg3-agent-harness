@@ -181,6 +181,7 @@ class Ctl:
 
 def test_launch_row_choices(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(game, "game_state", lambda timeout=0.0: "Running")
+    monkeypatch.setattr(game, "available_ops", lambda context: {"ui.state", "ui.menu"})  # the mod is up
     save = "Tav-1522126493__SCN-fight_act1_grove_gate"
 
     def row(up: bool, launch: bool, folder: str | None) -> tuple[acc.Row, list[str]]:
@@ -197,6 +198,30 @@ def test_launch_row_choices(monkeypatch: pytest.MonkeyPatch) -> None:
     assert r.status == acc.PASS and calls == [f"launch_and_load {save} Tav"]
     r, calls = row(True, False, save)
     assert r.status == acc.PASS and calls == [f"menu_load {save}", "wait_running"]
+
+
+def test_a_load_without_launch_waits_for_the_mod_before_loading(monkeypatch: pytest.MonkeyPatch) -> None:
+    # QA round 2 Q1r2-04: 6 s after winlaunch started the game the load's first eval was refused
+    # (EVAL_ENGINE_NOT_READY): FAIL launch, 7 SKIP; 60 s later the same command passed
+    monkeypatch.setattr(game, "game_state", lambda timeout=0.0: "Running")
+    save = "Tav-1522126493__SCN-fight_act1_grove_gate"
+    answers = iter([set(), set(), {"ui.state", "ui.menu"}])
+    monkeypatch.setattr(game, "available_ops", lambda context: next(answers))
+    polled: list[str] = []
+
+    class Waits(Ctl):
+        def wait_for(self, what: str, pred: Any, timeout: float, interval: float = 2.0) -> bool:
+            polled.append(what)
+            return any(pred() for _ in range(3)) if "ui.menu" in what else pred()
+
+    ctl = Waits()
+    r = acc.game_row(ctl, True, False, save)  # pyright: ignore[reportArgumentType]
+    assert r.status == acc.PASS and ctl.calls == [f"menu_load {save}", "wait_running"]
+    assert polled[0].startswith("the game to finish starting")
+    monkeypatch.setattr(game, "available_ops", lambda context: set())
+    ctl = Waits()
+    r = acc.game_row(ctl, True, False, save)  # pyright: ignore[reportArgumentType]
+    assert r.status == acc.FAIL and "still starting" in r.excerpt and ctl.calls == []  # never loaded
 
 
 def test_main_writes_the_summary_and_fails_on_a_failed_row(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
