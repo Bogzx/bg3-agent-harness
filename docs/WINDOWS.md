@@ -172,16 +172,24 @@ Load scenario saves from the main menu's Load page, never with the game's `-load
 that option drops BG3AI from the loaded game, because the save's own mod list replaces the load order and bg3se only
 starts mods in it. A load from the menu keeps the mod. The first time, the game asks about the new mod in a "Mod
 Verification" box; Start Game continues with BG3AI enabled (its checkbox is on by default). The harness's run host
-loads saves from the menu on Windows by itself (not yet tested on Windows).
+loads saves from the menu on Windows by itself (rehearsed once, see section 6).
 
 ## 6. Run an agent
 
-The bench run host works the same as on Linux, from a terminal on the desktop, with the game closed (it launches the
-game and records the run):
+The bench run host is started the same way as on Linux, from a terminal on the desktop, with the game closed (it
+launches the game and records the run):
 
 ```powershell
 uv run --locked python runner/play.py bench run --matrix <your matrix>.toml
 ```
+
+On Windows it has been rehearsed once (2026-12-04, `fight_act1_grove_gate`): it started the game, got past the splash
+screen, loaded the start save from the main menu with the cutscene skipper running, applied the game settings and
+started the agent, which stopped there because Claude Code was not logged in. A whole run, its recording and its
+bundle have not been done on Windows yet, so treat them as untested. The run host refuses a start save that has a
+copy in another save folder (same leader, save time and playthrough). If Steam Cloud holds such a copy, the game puts
+it back each time it starts: in the rehearsal the first three attempts stopped on one until it was moved aside after
+the game had started.
 
 To drive the game with your own MCP client instead, start the game with the mod, load a save and run the bridge
 ([MCP-SERVER.md](MCP-SERVER.md)): `uv run --project bridge bg3ai-mcp`.
@@ -189,7 +197,7 @@ To drive the game with your own MCP client instead, start the game with the mod,
 For a playthrough (`runner/play.py run`), `play\memory` points at the playthrough's memory folder. On Windows it is a
 directory junction, which needs neither Developer Mode nor admin rights (a symbolic link would need one of them).
 
-Neither is tested on Windows yet.
+The playthrough runner is not tested on Windows yet.
 
 ## Known limits
 
