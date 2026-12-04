@@ -66,12 +66,15 @@ class RunnerChecks(unittest.TestCase):
     def test_a_check_gets_the_slot_from_a_busy_bridge_at_its_hold_time(self):
         fake = self.fake(5)
         g = self.bridge(fake)
-        gio.game_state(8)  # this process has seen bg3se
+        self.clock.t += BG3SE_IDLE_S  # the bridge lets go once (else this first check waits out its own timeout)
+        g._reap_due(self.clock())  # pyright: ignore[reportPrivateUsage]
+        self.assertEqual(gio.game_state(8), "Running")  # this process has seen bg3se
         g.rpc("state.status")
+        start = self.clock.t
         while g.open_connections:  # e.g. a job's 0.1 s polls through a long end_turn: never idle
             self.clock.t += 0.1
             g.rpc("state.status")
-        self.assertGreaterEqual(self.clock.t - 1000.0, BG3SE_HOLD_S)
+        self.assertGreaterEqual(self.clock.t - start, BG3SE_HOLD_S)
         self.assertEqual(gio.game_state(8), "Running")
         self.assertEqual(gio.rpc("state.status"), {"party": []})  # pyright: ignore[reportUnknownMemberType]  # its own signature's bare dict
 
