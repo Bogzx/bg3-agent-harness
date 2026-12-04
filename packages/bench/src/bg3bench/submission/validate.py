@@ -952,6 +952,15 @@ def _ordered(verdict: Verdict) -> Verdict:
     return verdict
 
 
+def _kind(bundle_dir: Path) -> Any:
+    """bundle.json's `kind` ("arena": a community arena match), None when it has none or doesn't read."""
+    try:
+        env = _loads((bundle_dir / bundle.ENVELOPE).read_bytes())
+    except (OSError, ValueError, UnicodeDecodeError):
+        return None
+    return env.get("kind") if isinstance(env, dict) else None
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m bg3bench.submission.validate", description="Validate a bundle.")
     ap.add_argument("bundle_dir", type=Path)
@@ -963,6 +972,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("--reference", type=Path, help="X07's reference file (bg3bench.submission.lookups)")
     ap.add_argument("--near-copy-index", type=Path, help="D02's index of earlier submissions (lookups)")
     a = ap.parse_args(argv)
+    if _kind(a.bundle_dir) == "arena":  # a community arena match's bundle (arena_validate)
+        from bg3bench.submission import arena_validate
+
+        return arena_validate.main_for(a, read_ticket(a.ticket) if a.ticket else None)
     path = a.release or release_default_path()
     try:
         rel = Release.from_json(json.loads(path.read_text(encoding="utf-8")))

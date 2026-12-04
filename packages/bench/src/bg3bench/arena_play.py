@@ -1,0 +1,299 @@
+# pyright: basic
+"""`bg3bench arena --pair X.toml Y.toml`: one pairing of the community arena (bg3bench.community_arena), played here.
+
+A pairing is two matches on one seed with the sides swapped: match 1 has X on side A, match 2 X on side B. Each match
+takes its own ticket from the site (`/api/community-arena/tickets`) before the game starts; match 1's ticket names the
+pairing and the seed the site drew, match 2 asks with that pairing and gets the same seed. Its beats cover facts.jsonl,
+rolls.jsonl and both sides' events logs (ticket_hash.is_arena_stream). A refused ticket starts nothing: there is no
+ticket-less arena match. A match 1 that ended invalid ends the pairing (it can't count) and match 2 isn't played.
+
+Each match is `runner/play.py arena` in a process of its own, as a match on this machine is played anyway (the same
+runner, launcher, recorder and paths a bench run uses, on Windows too): `--arena <pairing dir>/arena/<arena>.json`, the
+released arena file with only the seed changed, `--max-cost` = the release's max_cost_per_match when a side is paid.
+
+Folders, under <runtime>/sessions/: `<out>/` holds pairing.json and the arena file; the matches play in `<out>~m1/` and
+`<out>~m2/` (their ticket.json and ticket.beats.jsonl stay there, never bundled). `bg3bench submit <out>` submits both.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+import time
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from bg3harness import profiles, spend
+
+from bg3bench import matrix, tickets
+from bg3bench.community_arena import SCRIPTED, SCRIPTED_PLAYER, SIDES, CommunityRelease
+from bg3bench.submission import ticket_hash
+
+Json = dict[str, Any]
+
+TICKETS_PREFIX = "/api/community-arena/tickets"
+PAIRING = "pairing.json"
+PAIRING_SCHEMA = "bg3bench.arena_pairing.v1"
+MATCHES = ("m1", "m2")
+REFUSED_EXIT = 2  # play.py arena: refused before the match played
+
+
+class ArenaPlayError(ValueError):
+    pass
+
+
+@dataclass(frozen=True)
+class Seat:
+    """One side's player: its profile as play.py arena takes it (a path, or `scripted`), name and profile digest."""
+
+    profile: str
+    player: str
+    digest: str | None
+    client: str
+
+    @property
+    def paid(self) -> bool:
+        return spend.is_paid(self.client)
+
+
+def seat(ref: str, rel: CommunityRelease, repo: Path, *, plumbing: bool = False) -> Seat:
+    """The side a profile plays in `rel` (ArenaPlayError when the release doesn't allow it). A profile inside the repo is
+    named by its path from the repo, so the match's arena.json names no home folder."""
+    if ref == SCRIPTED:
+        if why := rel.player_problem(SCRIPTED_PLAYER, None, plumbing=plumbing):
+            raise ArenaPlayError(why)
+        return Seat(SCRIPTED, SCRIPTED_PLAYER, None, SCRIPTED)
+    path = Path(ref) if Path(ref).is_file() else repo / ref
+    try:
+        p = profiles.load(path)
+    except (OSError, profiles.ProfileError) as e:
+        raise ArenaPlayError(f"{ref}: {e}") from None
+    digest = profiles.digest(p)
+    player = f"{p.client}/{p.model}"  # bg3bench.arena_matrix.player: what arena_start's sides name
+    if why := rel.player_problem(player, digest, plumbing=plumbing):
+        raise ArenaPlayError(f"{ref}: {why}")
+    resolved = path.resolve()
+    shown = resolved.relative_to(repo.resolve()).as_posix() if resolved.is_relative_to(repo.resolve()) else str(path)
+    return Seat(shown, player, digest, p.client)
+
+
+def match_names(out: str) -> dict[str, str]:
+    return {m: f"{out}~{m}" for m in MATCHES}
+
+
+def budget_refusal(seats: Sequence[Seat], cap: float, runtime: Path) -> str | None:
+    """A paid side needs runtime/budget.json with the match's cap left (bg3harness.arena.live.budget_refusal's rule),
+    checked before any ticket is taken."""
+    if not any(s.paid for s in seats):
+        return None
+    try:
+        budget = spend.read_budget(runtime / "budget.json")
+    except spend.BudgetError as e:
+        return str(e)
+    if budget is None:
+        return f'a paid side needs a global budget: {runtime / "budget.json"} with {{"cap": USD, "spent": 0}}'
+    left = round(budget["cap"] - budget["spent"], 6)
+    if left < cap:
+        return f"the global budget has ${max(left, 0):.2f} left, less than a match's cap ${cap:g}"
+    return None
+
+
+Run = Callable[..., Any]
+
+
+@dataclass
+class MatchRun:
+    """run_one for tickets.Ticketed: one match through `runner/play.py arena`, on the seed in its ticket.json."""
+
+    rel: CommunityRelease
+    repo: Path
+    runtime: Path
+    pairing_dir: Path
+    run: Run = subprocess.run
+    python: str = sys.executable
+    environ: Mapping[str, str] | None = None
+
+    def run_dir(self, job: Mapping[str, Any]) -> Path:
+        return self.runtime / "sessions" / job["name"]
+
+    def arena_file(self, seed: int) -> Path:
+        """The released arena file with only its seed changed, named as the arena (bg3bench.arena.load wants that)."""
+        self.rel.arena()  # its file is the released one (sha256)
+        doc = json.loads(self.rel.arena_path().read_text(encoding="utf-8"))
+        path = self.pairing_dir / "arena" / f"{self.rel.arena_name}.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({**doc, "seed": seed}, indent=1) + "\n", encoding="utf-8")
+        return path
+
+    def command(self, job: Mapping[str, Any], arena_file: Path) -> list[str]:
+        a, b = job["A"], job["B"]
+        cmd = [self.python, str(self.repo / "runner" / "play.py"), "arena", "--arena", str(arena_file)]
+        cmd += ["--a", a.profile, "--b", b.profile, "--out", job["name"]]
+        if a.paid or b.paid:
+            cmd += ["--max-cost", f"{self.rel.max_cost_per_match:g}"]
+        return cmd
+
+    def __call__(self, job: dict[str, Any]) -> matrix.RunResult:
+        d = self.run_dir(job)
+        ticket = json.loads((d / tickets.TICKET_FILE).read_text(encoding="utf-8"))
+        env = {**(os.environ if self.environ is None else self.environ), "BG3AI_RUNTIME": str(self.runtime)}
+        rc = self.run(self.command(job, self.arena_file(ticket["seed"])), cwd=self.repo, env=env, check=False)
+        return result_of(getattr(rc, "returncode", rc), d)
+
+
+def result_of(returncode: int, run_dir: Path) -> matrix.RunResult:
+    """A match's RunResult from play.py arena's exit code and its arena.json."""
+    if returncode == REFUSED_EXIT:
+        return matrix.RunResult(None, False, False, 0.0, "refused: play.py arena refused the match", True, refused=True)
+    try:
+        doc = json.loads((run_dir / "arena.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return matrix.RunResult(
+            run_dir.name, False, False, None, "harness_failure: the match wrote no arena.json", True
+        )
+    cost = round(sum(v or 0.0 for v in (doc.get("costs") or {}).values()), 6)
+    invalid = doc.get("invalid")
+    if invalid is None and doc.get("end") is None:
+        invalid = "harness_failure: the match has no end"
+    return matrix.RunResult(run_dir.name, invalid is None, None, cost, None if invalid is None else str(invalid), True)
+
+
+# arena.json `invalid`'s first word -> the arena ticket's end reason (the site's list: the run reasons without
+# off_route, unseeded and foreign_save, plus client_fault and over_budget)
+ARENA_REASONS = {
+    "client_fault": "client_fault",
+    "over_budget": "over_budget",
+    "fault": "harness_failure",
+    "harness_failure": "harness_failure",
+    "abort": "operator",
+}
+
+
+def arena_reason(result: matrix.RunResult) -> str | None:
+    """A match's end reason (None: valid). Only the first word of arena.json's `invalid` is read."""
+    if result.valid:
+        return None
+    if result.refused:
+        return "refused"
+    word = (result.invalid_reason or "").split(":")[0].split()[0] if (result.invalid_reason or "").strip() else ""
+    return ARENA_REASONS.get(word, "error")
+
+
+class ArenaTicketed(tickets.Ticketed):
+    """A match's ticket from the community arena's routes: the request names the release, the match and both sides;
+    the answer is a run ticket's fields plus the pairing and the seed."""
+
+    streams = staticmethod(ticket_hash.is_arena_stream)
+    reason = staticmethod(arena_reason)
+
+    def __init__(self, run_one: MatchRun, site: tickets.Site, **kw: Any) -> None:
+        super().__init__(run_one, site, suite_tag=run_one.rel.name, optional=False, **kw)
+        self.rel = run_one.rel
+
+    def cell(self, job: Mapping[str, Any]) -> Json:
+        a, b = job["A"], job["B"]
+        req: Json = {
+            "kind": "arena",
+            "release": self.rel.name,
+            "arena": self.rel.arena_name,
+            "match": job["match"],
+            "side_a": a.player,
+            "side_b": b.player,
+            "digests": {"A": a.digest, "B": b.digest},
+        }
+        return req | ({"pairing": job["pairing"]} if job.get("pairing") else {})
+
+    def accept(self, body: Json, cell: Json) -> Json | str:
+        ticket = super().accept(body, cell)
+        if isinstance(ticket, str):
+            return ticket
+        pairing, seed = body.get("pairing"), body.get("seed")
+        if not tickets.UUID.fullmatch(str(pairing)) or type(seed) is not int or seed not in self.rel.seeds():
+            return "the site's answer names no pairing or no seed of this release"
+        if cell.get("pairing") and pairing != cell["pairing"]:
+            return "the site's answer names another pairing"
+        return ticket | {"pairing": pairing, "seed": seed}
+
+
+def play_pairing(
+    ticketed: ArenaTicketed,
+    x: Seat,
+    y: Seat,
+    out: str,
+    *,
+    say: Callable[[str], None],
+    now: Callable[[], float] = time.time,
+) -> int:
+    """Play the pairing: 0 both matches valid, 1 a match ended invalid, 2 refused before a match played."""
+    runner: MatchRun = ticketed.run_one  # type: ignore[assignment]
+    pdir = runner.pairing_dir
+    if (pdir / PAIRING).exists():
+        raise ArenaPlayError(f"{pdir} holds a pairing already: pass another --out")
+    if why := budget_refusal((x, y), runner.rel.max_cost_per_match, runner.runtime):
+        raise ArenaPlayError(why)
+    names = match_names(out)
+    pairing: str | None = None
+    for i, m in enumerate(MATCHES, 1):
+        a, b = (x, y) if i == 1 else (y, x)
+        job = {"id": f"{out} {m}", "name": names[m], "match": i, "A": a, "B": b, "pairing": pairing}
+        say(f"{m}: A {a.player} vs B {b.player}")
+        result = ticketed(job)
+        ticket = _read_json(runner.run_dir(job) / tickets.TICKET_FILE)
+        if i == 1 and ticket is not None and "pairing" in ticket:
+            pairing = ticket["pairing"]
+            pdir.mkdir(parents=True, exist_ok=True)
+            doc = {
+                "schema": PAIRING_SCHEMA,
+                "release": runner.rel.name,
+                "pairing": pairing,
+                "seed": ticket["seed"],
+                "players": {"X": x.player, "Y": y.player},
+                "matches": names,
+                "created": round(now(), 3),
+            }
+            (pdir / PAIRING).write_text(json.dumps(doc, indent=1) + "\n", encoding="utf-8")
+        if result.refused:
+            say(f"{m}: refused, nothing played: {result.invalid_reason}")
+            return 2
+        if not result.valid:
+            say(
+                f"{m}: ended invalid ({result.invalid_reason}), so this pairing can't count"
+                + (" and match 2 isn't played" if i == 1 else "")
+                + ". Submit what was ticketed anyway: bg3bench submit "
+                + f"{pdir}: a ticketed match left unsubmitted keeps you out of the community ratings."
+            )
+            return 1
+        say(f"{m}: valid, ${result.cost_usd or 0:.4f}")
+    say(f"Pairing {pairing} played. Next: bg3bench submit {pdir}")
+    return 0
+
+
+def _read_json(path: Path) -> Json | None:
+    try:
+        doc = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return doc if isinstance(doc, dict) else None
+
+
+def read_pairing(pairing_dir: Path) -> Json:
+    """A pairing dir's pairing.json; ArenaPlayError when it has none."""
+    try:
+        doc = json.loads((pairing_dir / PAIRING).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        raise ArenaPlayError(f"{pairing_dir} is not a pairing dir ({PAIRING}: {e})") from None
+    if not isinstance(doc, dict) or doc.get("schema") != PAIRING_SCHEMA:
+        raise ArenaPlayError(f"{pairing_dir}/{PAIRING} is not a {PAIRING_SCHEMA} file")
+    return doc
+
+
+def is_match_dir(d: Path) -> bool:
+    return (d / "arena.json").is_file() or ((d / "facts.jsonl").is_file() and (d / "A.events.jsonl").is_file())
+
+
+def sides_of(arena_doc: Mapping[str, Any]) -> dict[str, str]:
+    return {s: (arena_doc.get("sides") or {}).get(s, {}).get("player") for s in SIDES}

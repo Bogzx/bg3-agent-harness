@@ -1,0 +1,102 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "https://bg3bench/schema/arena-bundle.v1.schema.json",
+ "title": "A community arena match's bundle.json (bg3bench.submission.arena_pack)",
+ "type": "object",
+ "required": ["schema", "kind", "bundle_id", "release", "arena", "arena_sha256", "pairing", "match", "seed", "players",
+  "ticket_id", "ticket_hash", "ticket", "video_code", "video", "video_url", "cost_usd", "cost_kind", "result",
+  "versions", "plumbing", "run_hash", "files", "scrub", "packed"],
+ "additionalProperties": false,
+ "$defs": {
+  "hex64": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+  "uuid": {"type": "string", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},
+  "player": {"type": "string", "pattern": "^[a-z0-9_.-]{1,40}/[A-Za-z0-9_.:/-]{1,120}$"},
+  "usd": {"type": ["number", "null"], "minimum": 0}
+ },
+ "properties": {
+  "schema": {"const": "bg3bench.arena_bundle.v1"},
+  "kind": {"const": "arena"},
+  "bundle_id": {"$ref": "#/$defs/uuid"},
+  "release": {"type": "string", "pattern": "^community-arena-v[0-9]+$"},
+  "arena": {"type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,47}(\\.[0-9]+)?$"},
+  "arena_sha256": {"$ref": "#/$defs/hex64"},
+  "pairing": {"$ref": "#/$defs/uuid"},
+  "match": {"enum": [1, 2]},
+  "seed": {"type": "integer", "minimum": 0},
+  "players": {
+   "type": "object", "required": ["A", "B"], "additionalProperties": false,
+   "properties": {"A": {"$ref": "#/$defs/player"}, "B": {"$ref": "#/$defs/player"}}
+  },
+  "ticket_id": {"$ref": "#/$defs/uuid"},
+  "ticket_hash": {"$ref": "#/$defs/hex64"},
+  "ticket": {
+   "type": "object", "required": ["id", "nonce", "root", "lines"], "additionalProperties": false,
+   "properties": {
+    "id": {"$ref": "#/$defs/uuid"},
+    "nonce": {"$ref": "#/$defs/hex64"},
+    "root": {"$ref": "#/$defs/hex64"},
+    "lines": {
+     "type": "object",
+     "propertyNames": {"enum": ["facts.jsonl", "rolls.jsonl", "A.events.jsonl", "B.events.jsonl"]},
+     "additionalProperties": {"type": "integer", "minimum": 0}
+    }
+   }
+  },
+  "video_code": {"type": "string", "pattern": "^T-[a-z2-7]{8}$"},
+  "video": {
+   "oneOf": [
+    {"type": "null"},
+    {
+     "type": "object", "required": ["youtube_id", "duration_s", "mp4_sha256"], "additionalProperties": false,
+     "properties": {
+      "youtube_id": {"type": "string", "pattern": "^[A-Za-z0-9_-]{11}$"},
+      "duration_s": {"type": "number", "minimum": 0},
+      "mp4_sha256": {"$ref": "#/$defs/hex64"}
+     }
+    }
+   ]
+  },
+  "video_url": {"type": ["string", "null"], "pattern": "^https://www\\.youtube\\.com/watch\\?v=[A-Za-z0-9_-]{11}$"},
+  "cost_usd": {
+   "type": "object", "required": ["A", "B"], "additionalProperties": false,
+   "properties": {"A": {"$ref": "#/$defs/usd"}, "B": {"$ref": "#/$defs/usd"}}
+  },
+  "cost_kind": {"enum": ["billed", "estimated"]},
+  "result": {
+   "type": "object", "required": ["valid", "winner", "reason", "rounds"], "additionalProperties": false,
+   "properties": {
+    "valid": {"type": "boolean"},
+    "winner": {"enum": ["A", "B", "draw", null]},
+    "reason": {"type": ["string", "null"]},
+    "rounds": {"type": ["integer", "null"]}
+   }
+  },
+  "versions": {
+   "type": "object", "required": ["bench", "panel", "code_sha1", "mod_sha1"], "additionalProperties": false,
+   "properties": {
+    "bench": {"type": "string"},
+    "panel": {"type": ["string", "null"]},
+    "code_sha1": {"type": ["string", "null"]},
+    "mod_sha1": {"type": ["string", "null"]}
+   }
+  },
+  "plumbing": {"type": "boolean"},
+  "run_hash": {"$ref": "#/$defs/hex64"},
+  "files": {
+   "type": "array", "maxItems": 32,
+   "items": {
+    "type": "object", "required": ["name", "sha256", "bytes"], "additionalProperties": false,
+    "properties": {
+     "name": {"enum": ["arena.json", "facts.jsonl", "rolls.jsonl", "A.events.jsonl", "B.events.jsonl", "grade.json", "render.json"]},
+     "sha256": {"$ref": "#/$defs/hex64"},
+     "bytes": {"type": "integer", "minimum": 0}
+    }
+   }
+  },
+  "scrub": {
+   "type": "object", "required": ["version", "replacements"], "additionalProperties": false,
+   "properties": {"version": {"type": "integer"}, "replacements": {"type": "integer", "minimum": 0}}
+  },
+  "packed": {"type": "number"}
+ }
+}

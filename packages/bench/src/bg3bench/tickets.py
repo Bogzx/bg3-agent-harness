@@ -147,6 +147,7 @@ class Site:
     base: str
     urlopen: Open = open_url
     headers: Mapping[str, str] = field(default_factory=dict[str, str])
+    prefix: str = "/api/tickets"  # the routes' root (a community arena match: /api/community-arena/tickets)
 
     def _send(self, req: urlrequest.Request) -> tuple[int, bytes]:
         try:
@@ -192,22 +193,24 @@ class Site:
         return status, cast(Json, body) if isinstance(body, dict) else {}
 
     def issue(self, token: str, cell: Mapping[str, str]) -> tuple[int, Json]:
-        return self._post(token, "/api/tickets", cell)
+        return self._post(token, self.prefix, cell)
 
     def beat(self, token: str, ticket_id: str, doc: Mapping[str, Any]) -> int:
-        return self._post(token, f"/api/tickets/{ticket_id}/beat", doc)[0]
+        return self._post(token, f"{self.prefix}/{ticket_id}/beat", doc)[0]
 
     def end(self, token: str, ticket_id: str, doc: Mapping[str, Any]) -> int:
-        return self._post(token, f"/api/tickets/{ticket_id}/end", doc)[0]
+        return self._post(token, f"{self.prefix}/{ticket_id}/end", doc)[0]
 
 
 class Tail:
     """A run dir's record streams as they grow: complete new lines, scrubbed and fed to one running hash per stream. A
     stream's file may appear at any time, a partial last line waits, and a line the scrub can't read (not JSON) holds
-    its stream there, because pack couldn't read it either."""
+    its stream there, because pack couldn't read it either. `streams`: which file names are record streams."""
 
-    def __init__(self, run_dir: Path, nonce: str, values: Sequence[str]) -> None:
-        self.run_dir, self.nonce = run_dir, nonce
+    def __init__(
+        self, run_dir: Path, nonce: str, values: Sequence[str], streams: Callable[[str], bool] = ticket_hash.is_stream
+    ) -> None:
+        self.run_dir, self.nonce, self.streams = run_dir, nonce, streams
         self.scrubber = scrub.Scrubber(values)
         self.hashes: dict[str, ticket_hash.RunningHash] = {}
         self.offsets: dict[str, int] = {}
@@ -215,7 +218,7 @@ class Tail:
     def read(self) -> tuple[dict[str, int], str]:
         """Read what is new: ({stream: complete lines}, the root over them)."""
         for p in sorted(self.run_dir.iterdir()):
-            if ticket_hash.is_stream(p.name) and p.is_file():
+            if self.streams(p.name) and p.is_file():
                 self._feed(p)
         entries = [(n, h.lines, h.hexdigest()) for n, h in self.hashes.items()]
         return {n: h.lines for n, h in self.hashes.items()}, ticket_hash.root(entries)
@@ -287,10 +290,11 @@ class Beats:
         token: str,
         values: Sequence[str],
         now: Callable[[], float],
+        streams: Callable[[str], bool] = ticket_hash.is_stream,
     ) -> None:
         self.run_dir, self.site, self.token, self.now = run_dir, site, token, now
         self.ticket: Json = ticket
-        self.tail = Tail(run_dir, ticket["nonce"], values)
+        self.tail = Tail(run_dir, ticket["nonce"], values, streams)
         self.seq = 0
         self.stopped = False
         self.lock = threading.Lock()  # one beat at a time; held while one is out, for the end to see
@@ -380,6 +384,7 @@ def deliver_end(
     now: Callable[[], float] = time.time,
     *,
     close: bool = False,
+    streams: Callable[[str], bool] = ticket_hash.is_stream,
 ) -> bool | None:
     """Try again to tell the site how a run ended, from its ticket.json: the end kept there. With `close` (a matrix
     restart, whose queue shows that the attempt never ended) a run with no end kept sends an `interrupted` one over the
@@ -399,7 +404,7 @@ def deliver_end(
         return False
     else:
         try:
-            lines, root = Tail(run_dir, ticket["nonce"], values).read()
+            lines, root = Tail(run_dir, ticket["nonce"], values, streams).read()
         except Exception as e:  # noqa: BLE001 - the files can't be read: the ticket stays "no result"
             _log(run_dir, now(), {"kind": "end", "error": type(e).__name__})
             return False
@@ -423,7 +428,11 @@ class Inner(Protocol):
 
 
 class Ticketed:
-    """run_one with a ticket per attempt. Keeps run_dir, which the matrix's loop reads for its start record."""
+    """run_one with a ticket per attempt. Keeps run_dir, which the matrix's loop reads for its start record. `streams`:
+    the record streams its beats cover (a subclass's, bg3bench.arena_play's for an arena match)."""
+
+    streams: Callable[[str], bool] = staticmethod(ticket_hash.is_stream)
+    reason: Callable[[matrix.RunResult], str | None] = staticmethod(reason_of)  # the end's reason
 
     def __init__(
         self,
@@ -452,15 +461,31 @@ class Ticketed:
             return self.run_one(job)
         return matrix.RunResult(None, False, False, 0.0, f"ticket refused: {why}", True, refused=True)
 
-    def _issue(self, job: Mapping[str, Any], token: str) -> Json | str:
-        """A usable ticket from the site, or why there is none."""
-        cell = {
+    def cell(self, job: Mapping[str, Any]) -> Json:
+        """What the ticket is asked for: the run's cell."""
+        return {
             "suite": self.suite,
             "scenario": job["scenario"],
             "model_slug": job["model"],
             "client": job["client"],
             "condition": job["condition"],
         }
+
+    def accept(self, body: Json, cell: Json) -> Json | str:
+        """The ticket to keep from the site's 201 answer, or why it isn't one."""
+        fields = ("issued_at", "expires_at", "beat_s")
+        if (
+            not UUID.fullmatch(str(body.get("id")))
+            or not HEX64.fullmatch(str(body.get("nonce")))
+            or not all(type(body.get(k)) is int for k in fields)
+            or body["beat_s"] < 1
+        ):
+            return "the site's answer isn't a ticket"
+        return {k: body[k] for k in ("id", "nonce", *fields)} | {"site": self.site.base, "cell": cell}
+
+    def _issue(self, job: Mapping[str, Any], token: str) -> Json | str:
+        """A usable ticket from the site, or why there is none."""
+        cell = self.cell(job)
         try:
             status, body = self.site.issue(token, cell)
         except Exception as e:  # noqa: BLE001 - offline or the site down: resume when fixed
@@ -476,15 +501,7 @@ class Ticketed:
                     " then start a new run; a run without a ticket can't be submitted as ticketed"
                 )
             return f"the site answered HTTP {status}{f' ({code})' if code else ''}"
-        fields = ("issued_at", "expires_at", "beat_s")
-        if (
-            not UUID.fullmatch(str(body.get("id")))
-            or not HEX64.fullmatch(str(body.get("nonce")))
-            or not all(type(body.get(k)) is int for k in fields)
-            or body["beat_s"] < 1
-        ):
-            return "the site's answer isn't a ticket"
-        return {k: body[k] for k in ("id", "nonce", *fields)} | {"site": self.site.base, "cell": cell}
+        return self.accept(body, cell)
 
     def _not_played(self, ticket: Json, token: str, why: str, job: dict[str, Any]) -> matrix.RunResult:
         """The ticket exists and nothing will play under it: it ends not_played and counts as no attempt."""
@@ -516,7 +533,7 @@ class Ticketed:
             values = self.values(token)
         except OSError as e:
             return self._not_played(ticket, token, f"can't write {TICKET_FILE}: {type(e).__name__}", job)
-        beats = Beats(run_dir, ticket, self.site, token, values, self.now)
+        beats = Beats(run_dir, ticket, self.site, token, values, self.now, self.streams)
         halt = self.start_beats(beats.tick, ticket["beat_s"])
         try:
             result = self.run_one(job)
@@ -528,7 +545,7 @@ class Ticketed:
             halt()
             raise
         halt()
-        beats.finish(outcome_of(result), reason_of(result))
+        beats.finish(outcome_of(result), self.reason(result))
         return result
 
     def close_interrupted(self, jobs: Mapping[str, Mapping[str, Any]]) -> None:
@@ -537,7 +554,9 @@ class Ticketed:
             run_dir = st["attempts"][-1]["run_dir"] if st["status"] == "interrupted" else None
             if run_dir:
                 token = self.token()
-                deliver_end(Path(run_dir), self.site, token, self.values(token), self.now, close=True)
+                deliver_end(
+                    Path(run_dir), self.site, token, self.values(token), self.now, close=True, streams=self.streams
+                )
 
 
 def view(run_dir: Path) -> Json | None:

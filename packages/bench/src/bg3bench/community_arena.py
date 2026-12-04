@@ -1,0 +1,228 @@
+# pyright: basic
+"""The community arena's release (releases/arena/community-arena-v1.json, kind bg3bench.arena_release, `community`).
+
+A community arena match is played and submitted by someone else, both sides on their own keys, and rated only
+against other community matches (never in our arena tables). The release fixes what such a match must cite:
+
+- `arena`: the arena definition (packages/bench/arenas/<name>.json) by sha256, with its start save. A match plays it
+  on a seed the site draws with the match-1 ticket, `seeds.base + k` for k in 0..seeds.count-1; only `seed` differs
+  from the released file (`arena_for_seed`).
+- `pins`: bench-v0.12's release pins (game build, bg3le, mod tree, code digest), exact: no suite.json exception lists.
+- `players`: the client profiles a side may play, by player name ("<client>/<model slug>", bg3bench.arena_matrix.player)
+  and profile digest (bg3harness.profiles.digest, which leaves out the status). `verified` false marks a profile the
+  arena allows without it being a verified bench profile. Each side's tool list and prompt hash, as the side's
+  bg3 server serves them (`side_served`: bg3harness.arena.live.side_env + client_setup.run_files, what the match's
+  arena.json records per side): the prompt hash doesn't depend on the seed (run_manifest.manifest_fields keeps the
+  seed apart from it).
+- `max_cost_per_match` (both sides together: `play.py arena --max-cost`, where a match over it ends invalid,
+  over_budget) and `expected_cost_per_side` (the split it was sized for; not enforced).
+- `save_zip`: the start save's published zip, which `bg3bench saves install` accepts for the arena (`saves_index`).
+- `bench_commit`: the commit whose bg3bench validates these bundles (the site's job), filled when it is tagged.
+
+    python -m bg3bench.community_arena digests [--release FILE]   # each player's sides as this checkout serves them
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import sys
+import tempfile
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from bg3bench import arena as barena
+from bg3bench import saves, suite
+
+Json = dict[str, Any]
+
+KIND = "bg3bench.arena_release"
+RELEASE_DIR = suite.PACKAGE_ROOT / "releases" / "arena"
+DEFAULT = "community-arena-v1"
+SIDES = ("A", "B")
+SCRIPTED = "scripted"  # the harness's no-model client (play.py arena --a scripted): plumbing tests only
+SCRIPTED_PLAYER = "scripted/none"
+
+
+class ArenaReleaseError(ValueError):
+    pass
+
+
+def release_path(name: str = DEFAULT) -> Path:
+    return RELEASE_DIR / f"{name}.json"
+
+
+@dataclass(frozen=True)
+class CommunityRelease:
+    doc: Json
+
+    @property
+    def name(self) -> str:
+        return self.doc["release"]
+
+    @property
+    def arena_name(self) -> str:
+        return self.doc["arena"]
+
+    @property
+    def arena_entry(self) -> Json:
+        return self.doc["arenas"][self.arena_name]
+
+    @property
+    def pins(self) -> Json:
+        return self.doc["pins"]
+
+    @property
+    def players(self) -> dict[str, Json]:
+        return self.doc["players"]
+
+    @property
+    def max_cost_per_match(self) -> float:
+        return float(self.doc["max_cost_per_match"])
+
+    def seeds(self) -> range:
+        s = self.doc["seeds"]
+        return range(s["base"], s["base"] + s["count"])
+
+    def arena_path(self, root: Path = barena.ARENA_DIR) -> Path:
+        return root / f"{self.arena_name}.json"
+
+    def arena(self, root: Path = barena.ARENA_DIR) -> Json:
+        """The released arena definition, its file checked against the release's sha256."""
+        path = self.arena_path(root)
+        data = path.read_bytes()
+        if hashlib.sha256(data).hexdigest() != self.arena_entry["sha256"]:
+            raise ArenaReleaseError(f"{path} is not the arena {self.name} released (sha256 differs)")
+        return barena.load(path)
+
+    def arena_for_seed(self, seed: int, root: Path = barena.ARENA_DIR) -> Json:
+        """The arena a match on `seed` plays: the released one with only its seed changed."""
+        if seed not in self.seeds():
+            raise ArenaReleaseError(f"seed {seed} is not one of {self.name}'s ({self.seeds().start}..)")
+        return {**self.arena(root), "seed": seed}
+
+    def player_problem(self, player: str, digest: str | None, *, plumbing: bool = False) -> str | None:
+        """Why a side's player can't play or be submitted in this release, else None."""
+        if player == SCRIPTED_PLAYER:
+            return None if plumbing else "a scripted side is a plumbing test (--plumbing), never a community match"
+        entry = self.players.get(player)
+        if entry is None:
+            return f"{player} is not a player of {self.name} (it allows {', '.join(sorted(self.players))})"
+        if digest != entry["digest"]:
+            return f"{player}: the profile isn't the one {self.name} allows (profile digest differs)"
+        return None
+
+
+def load(path: Path | None = None) -> CommunityRelease:
+    """A community arena release file; ArenaReleaseError when it isn't one."""
+    path = path or release_path()
+    try:
+        doc = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        raise ArenaReleaseError(f"{path}: {e}") from None
+    if errs := errors(doc):
+        raise ArenaReleaseError(f"{path}: " + "; ".join(errs))
+    return CommunityRelease(doc)
+
+
+def errors(doc: Any) -> list[str]:
+    """What keeps `doc` from being a community arena release; [] = it is one."""
+    if not isinstance(doc, dict):
+        return ["not a JSON object"]
+    out = []
+    if doc.get("kind") != KIND or doc.get("community") is not True:
+        out.append(f"kind must be {KIND} with community true")
+    for key in ("release", "arena", "pins", "arenas", "seeds", "players", "max_cost_per_match", "save_zip"):
+        if key not in doc:
+            out.append(f"no {key}")
+    if out:
+        return out
+    if doc["arena"] not in doc["arenas"]:
+        out.append(f"arenas has no {doc['arena']}")
+    for k in ("game_build", "bg3le_sha256", "mod_sha1", "code_sha1"):
+        if not isinstance(doc["pins"].get(k), str):
+            out.append(f"pins.{k} missing")
+    s = doc["seeds"]
+    if not (isinstance(s.get("base"), int) and isinstance(s.get("count"), int) and s["count"] > 0):
+        out.append("seeds needs an int base and count > 0")
+    for p, e in doc["players"].items():
+        if not isinstance(e.get("digest"), str) or set(e.get("sides") or {}) != set(SIDES):
+            out.append(f"players.{p} needs a digest and sides A and B")
+    if not (isinstance(doc["max_cost_per_match"], int | float) and doc["max_cost_per_match"] > 0):
+        out.append("max_cost_per_match must be > 0")
+    return out
+
+
+def saves_index(rel: CommunityRelease) -> dict[str, saves.Save]:
+    """The arena's start save as `bg3bench saves install` checks it ({save name: Save})."""
+    z = rel.doc["save_zip"]
+    s = saves.Save(z["name"], (), z["save_sha1"], z["zip"], z["key"], z.get("bytes"), z.get("sha256"), None)
+    return {s.name: s}
+
+
+# ------------------------------------------------------------------------------------------------ side digests
+
+
+Dump = Callable[[Path, Path, Path, Path], None]
+
+
+def side_served(
+    arena: Mapping[str, Any], side: str, profile_path: Path, repo: Path, environ: Mapping[str, str], dump: Dump | None
+) -> Json:
+    """What a side's bg3 server serves a pi profile in this arena: {"prompt_sha256", "tools": {allowlist_sha256,
+    count}}, worked out as bg3harness.arena.live.side_client does for a match (its env: side_env over `environ`)."""
+    from bg3harness import client_setup, profiles
+    from bg3harness.arena.live import side_env
+    from bg3harness.arena.spec import ArenaSpec
+
+    spec = ArenaSpec.from_dict(arena)
+    prof = profiles.load(profile_path)
+    with tempfile.TemporaryDirectory(prefix="bg3bench-arena-") as tmp:
+        env = {**environ, **side_env(spec, side, prof, Path(tmp))}
+        files = client_setup.run_files(
+            Path(tmp) / side, "pi", spec.seed, "turn_based", repo, lambda _m: None, dump=dump,
+            version=lambda _c: None, environ=env,
+        )  # fmt: skip
+    man = files["manifest"]
+    if "error" in man:
+        raise ArenaReleaseError(f"{profile_path} side {side}: {man['error']}")
+    return {"prompt_sha256": man["prompt"]["sha256"], "tools": man["tools"]}
+
+
+def digests(rel: CommunityRelease, repo: Path, environ: Mapping[str, str], dump: Dump | None = None) -> dict[str, Json]:
+    """{player: {"digest", "sides": {A, B}}} as this checkout serves each of the release's players."""
+    from bg3harness import profiles
+
+    base = {k: v for k, v in environ.items() if not k.startswith("BG3AI_")}
+    arena = rel.arena()
+    out = {}
+    for player, entry in sorted(rel.players.items()):
+        path = repo / entry["profile"]
+        out[player] = {
+            "digest": profiles.digest(profiles.load(path)),
+            "sides": {s: side_served(arena, s, path, repo, base, dump) for s in SIDES},
+        }
+    return out
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(prog="python -m bg3bench.community_arena")
+    ap.add_argument("what", choices=("digests",))
+    ap.add_argument("--release", type=Path, default=release_path())
+    ap.add_argument("--repo", type=Path, default=suite.PACKAGE_ROOT.parents[1])
+    a = ap.parse_args(argv)
+    try:
+        rel = load(a.release)
+        print(json.dumps(digests(rel, a.repo, os.environ), indent=1, sort_keys=True))
+    except ArenaReleaseError as e:
+        print(e, file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":  # pragma: no cover
+    sys.exit(main())

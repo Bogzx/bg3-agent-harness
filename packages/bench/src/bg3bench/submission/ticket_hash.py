@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
-from collections.abc import Collection, Iterable, Mapping
+from collections.abc import Callable, Collection, Iterable, Mapping
 
 from bg3bench.submission import bundle
 
@@ -32,8 +32,16 @@ FACTS = "facts.jsonl"
 ROLLS = "rolls.jsonl"
 
 
+ARENA_EVENTS = ("A.events.jsonl", "B.events.jsonl")  # a community arena match's sides (bg3harness.arena.agents)
+
+
 def is_stream(name: str) -> bool:
     return name in (FACTS, ROLLS) or bundle.EVENTS.fullmatch(name) is not None
+
+
+def is_arena_stream(name: str) -> bool:
+    """An arena match's record streams: facts, rolls and each side's events log (its ticket's beats cover these)."""
+    return name in (FACTS, ROLLS, *ARENA_EVENTS)
 
 
 class RunningHash:
@@ -83,9 +91,9 @@ def root_at(nonce: str, files: Mapping[str, bytes], lines: Mapping[str, int]) ->
     return root((n, c, digests_at(nonce, n, files.get(n, b""), {c})[c]) for n, c in lines.items())
 
 
-def counts(files: Mapping[str, bytes]) -> dict[str, int]:
-    """Every stream among files with its number of complete lines."""
-    return {n: len(complete_lines(d)) for n, d in sorted(files.items()) if is_stream(n)}
+def counts(files: Mapping[str, bytes], streams: Callable[[str], bool] = is_stream) -> dict[str, int]:
+    """Every stream among files with its number of complete lines (`streams`: which names are streams)."""
+    return {n: len(complete_lines(d)) for n, d in sorted(files.items()) if streams(n)}
 
 
 def ticket_video_code(nonce: str) -> str:

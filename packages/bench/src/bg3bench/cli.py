@@ -32,14 +32,14 @@ import subprocess
 import sys
 import time
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, TextIO
 from urllib.parse import quote
 
 from bg3harness import steam_paths
 
-from bg3bench import __version__, accepted, saves, suite, tickets
+from bg3bench import __version__, accepted, arena_play, arena_submit, community_arena, saves, suite, tickets
 from bg3bench.adapters import legacy_cli
 from bg3bench.serve import panel, security, settings, submit, video
 from bg3bench.serve.panel import PanelError
@@ -87,6 +87,9 @@ class Deps:
 
     render: Callable[[video.Job], None] = render_process
     site: Callable[[str], submit.Site] = submit.HttpSite
+    arena_site: Callable[[str, str], submit.Site] = lambda base, ticket_id: arena_submit.ArenaSite(
+        base, ticket_id=ticket_id
+    )
     ticket_site: Callable[[str, Mapping[str, str]], tickets.Site] = tickets.http_site
     getpass: Callable[[str], str] = read_secret
     now: Callable[[], float] = time.time
@@ -232,6 +235,11 @@ def _run_dir(p: Path) -> Path:
 
 
 def submit_cmd(a: argparse.Namespace, deps: Deps, out: TextIO) -> int:
+    if arena_submit.is_arena(a.run_dir.resolve()):  # a community arena pairing or match (arena_submit)
+        return arena_submit.submit_cmd(a, deps, out)
+    if a.video and len(a.video) > 1:
+        raise Refused("a run takes one --video", "pass the run's one YouTube URL")
+    a.video = a.video[0] if a.video else None
     run_dir = _run_dir(a.run_dir)
     runtime = a.runtime or (run_dir.parent.parent if run_dir.parent.name == "sessions" else None)
     if runtime is None:
@@ -609,6 +617,37 @@ def _status(s: Submitting) -> int:
     return 0
 
 
+# ------------------------------------------------------------------------------------------------------- arena
+
+
+def arena_cmd(a: argparse.Namespace, deps: Deps, out: TextIO) -> int:
+    """bg3bench arena --pair X Y: one pairing of the community arena, each match ticketed (arena_play)."""
+    repo = Path(a.repo)
+    runtime = Path(a.runtime or repo / "runtime")
+    try:
+        rel = community_arena.load(a.arena_release)
+        x, y = (arena_play.seat(ref, rel, repo, plumbing=a.plumbing) for ref in a.pair)
+    except (community_arena.ArenaReleaseError, arena_play.ArenaPlayError) as e:
+        raise Refused(str(e), "play two of the release's players (docs/SUBMIT-ARENA.md)") from None
+    base = _site(a.site, deps.environ)
+    if not base:
+        raise Refused(
+            "no site URL: a community arena match needs a ticket from the site", f"run `bg3bench login`{GIVE_SITE}"
+        )
+    token_path = a.token_file or tickets.config_dir(deps.environ) / tickets.SITE_TOKEN
+    out_name = a.out or f"arena-{rel.name}-{time.strftime('%Y%m%d-%H%M%S', time.localtime(deps.now()))}"
+    run = arena_play.MatchRun(rel, repo, runtime, runtime / "sessions" / out_name, environ=deps.environ)
+    site = replace(deps.ticket_site(base, deps.environ), prefix=arena_play.TICKETS_PREFIX)
+    ticketed = arena_play.ArenaTicketed(
+        run, site, token=lambda: tickets.read_token(token_path), values=lambda t: tickets.literals(repo / ".env", t),
+        now=deps.now,
+    )  # fmt: skip
+    try:
+        return arena_play.play_pairing(ticketed, x, y, out_name, say=lambda m: print(m, file=out), now=deps.now)
+    except arena_play.ArenaPlayError as e:
+        raise Refused(str(e), "fix it, then run bg3bench arena again") from None
+
+
 # ------------------------------------------------------------------------------------------------------- saves
 
 
@@ -635,7 +674,8 @@ def saves_install(a: argparse.Namespace, deps: Deps, out: TextIO) -> int:
         raise Refused("no .zip files given", "pass the start-save zips you downloaded, or the folder holding them")
     tag = suite.suite_version()
     story = steam_paths.saves_dir(deps.environ)
-    index = saves.load().get(tag, {})
+    # the community arena's start save too (community_arena.saves_index: the release's save_zip)
+    index = {**saves.load().get(tag, {}), **community_arena.saves_index(community_arena.load())}
     s = saves.Saves(index, saves.DirStory(story), saves.FileRecord(tickets.config_dir(deps.environ) / INSTALLED_SAVES))
     print(f"Story save folder: {story}", file=out)
     failed = []
@@ -643,7 +683,7 @@ def saves_install(a: argparse.Namespace, deps: Deps, out: TextIO) -> int:
         name = z.name.removesuffix(".zip")
         try:
             if name not in index:
-                raise saves.SavesError(f"{z.name} is not a published start save of {tag}")
+                raise saves.SavesError(f"{z.name} is not a published start save of {tag} or the community arena")
             if not z.is_file():
                 raise saves.SavesError(f"{z} is not a file")
             s.install(name, ZipFiles({index[name].key: z}))
@@ -668,12 +708,16 @@ def saves_install(a: argparse.Namespace, deps: Deps, out: TextIO) -> int:
 def parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="bg3bench", description="Submit a bench run to the site (docs/SUBMIT.md).")
     # the site's job commands (reference, near-copy) stay out of the help: a submitter never runs them
-    sub = ap.add_subparsers(dest="cmd", required=True, metavar="{login,submit,ticket-code,saves}")
+    sub = ap.add_subparsers(dest="cmd", required=True, metavar="{login,arena,submit,ticket-code,saves}")
     lg = sub.add_parser("login", help="save the site token (pasted once) and the site's URL")
     lg.add_argument("--site", help=f"the site's URL (default ${tickets.SITE_ENV}, else the one saved)")
     sm = sub.add_parser("submit", help="pack, validate, render, and with --video upload a run")
     sm.add_argument("run_dir", type=Path, help="the run's folder, runtime/sessions/<run id>")
-    sm.add_argument("--video", help="the evidence video's YouTube URL (after uploading it)")
+    sm.add_argument(
+        "--video",
+        action="append",
+        help="the evidence video's YouTube URL (after uploading it); an arena pairing: m1=<URL> and m2=<URL>",
+    )
     sm.add_argument("--site", help="the site's URL (default: the one bg3bench login saved)")
     sm.add_argument("--token-file", type=Path, help="the site token's file (default: the one bg3bench login saved)")
     sm.add_argument("--dry-run", action="store_true", help="validate and list what would leave; upload nothing")
@@ -692,6 +736,17 @@ def parser() -> argparse.ArgumentParser:
         default=suite.PACKAGE_ROOT / "releases" / f"{suite.suite_version()}.json",
         help="the suite's release file (default: the installed suite's)",
     )
+    sm.add_argument("--plumbing", action="store_true", help="an arena plumbing test with a scripted side (staging)")
+    sm.add_argument("--arena-release", type=Path, help="the community arena's release file (default: the shipped one)")
+    ar = sub.add_parser("arena", help="play one pairing of the community arena (docs/SUBMIT-ARENA.md)")
+    ar.add_argument("--pair", nargs=2, required=True, metavar=("X", "Y"), help="two client profiles (profiles/*.toml)")
+    ar.add_argument("--out", help="the pairing's name under runtime/sessions/ (default arena-<release>-<time>)")
+    ar.add_argument("--site", help="the site's URL (default: the one bg3bench login saved)")
+    ar.add_argument("--token-file", type=Path, help="the site token's file (default: the one bg3bench login saved)")
+    ar.add_argument("--repo", type=Path, default=legacy_cli.REPO, help="the checkout that plays (runner/play.py)")
+    ar.add_argument("--runtime", type=Path, help="the dir holding sessions/ (default: <repo>/runtime)")
+    ar.add_argument("--arena-release", type=Path, help="the community arena's release file (default: the shipped one)")
+    ar.add_argument("--plumbing", action="store_true", help="allow `scripted` sides: a plumbing test, never rated")
     tc = sub.add_parser("ticket-code", help="the run's ticket video code")
     tc.add_argument("run_dir", type=Path)
     sv = sub.add_parser("saves", help="install the suite's start saves")
@@ -723,6 +778,8 @@ def main(argv: Sequence[str] | None = None, *, deps: Deps | None = None, out: Te
             return ticket_code(a, stream)
         if a.cmd == "submit":
             return submit_cmd(a, deps, stream)
+        if a.cmd == "arena":
+            return arena_cmd(a, deps, stream)
         if a.cmd == "saves":
             return saves_install(a, deps, stream)
         if a.cmd == "reference":
