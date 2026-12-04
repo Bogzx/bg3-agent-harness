@@ -327,7 +327,7 @@ def start_problem(client: str, env: Mapping[str, str], run: Callable[..., Any] =
     if client != "pi":
         return None
     program = pi_client.pi_program(env)
-    fix = "in tools/pi run npm ci --ignore-scripts, then uv run python tools/doctor.py"
+    fix = "in tools/pi run npm ci --ignore-scripts, then uv run python -m bg3harness.doctor"
     try:
         cmd = client_argv([*program, "--version"], dict(env))
         p = run(cmd, env=dict(env), stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8",

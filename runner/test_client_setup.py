@@ -412,7 +412,7 @@ class StartProblem(unittest.TestCase):
         self.assertEqual(
             why,
             "pi can't start (/r/tools/pi/node_modules/.bin/pi): [Errno 8] Exec format error; in tools/pi run npm ci "
-            "--ignore-scripts, then uv run python tools/doctor.py",
+            "--ignore-scripts, then uv run python -m bg3harness.doctor",
         )
         why = cs.start_problem("pi", {}, self.runner(raises=subprocess.TimeoutExpired(["pi"], 60))) or ""
         self.assertIn("pi can't start", why)
