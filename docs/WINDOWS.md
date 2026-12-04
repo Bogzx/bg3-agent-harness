@@ -30,8 +30,7 @@ Checked on that machine:
     over ssh and talked to it through ssh's stdin and stdout. The unmodified start save was loaded from the main menu.
 - A question box answered No with the game's own Escape key: the "Reset Tutorials" box got "Don't Reset" in 3 of 3
   tries, with no mouse input.
-- Screenshots of the game window (DXGI Desktop Duplication), recording with ffmpeg (h264_amf and libx264), and
-  packing and validating a bench bundle, with the same result as on Linux.
+- Screenshots of the game window (DXGI Desktop Duplication) and recording with ffmpeg (h264_amf and libx264).
 
 Does not work yet: screenshots and clicks from an ssh session (a shell outside the desktop). The launcher starts
 and stops the game from there, but clicks and the recorder answer that they need the desktop session, a bridge
@@ -39,8 +38,9 @@ started there warns about it at its start (on stderr, which an MCP client may no
 fail with the capture error (sections 5 and 6). Use a terminal on the desktop.
 
 Not yet tested on Windows: a whole bench run through the run host with its recording and bundle (rehearsed as far as
-the agent's start, section 6), playthrough runs, Claude Code running on the Windows machine itself and NVIDIA's
-`h264_nvenc`.
+the agent's start, section 6); packing a Windows run into a bench bundle and validating it, because no Windows run
+has been packed yet and the ready matrix's runs (section 6) are pilot runs, which the packer refuses; playthrough
+runs; Claude Code running on the Windows machine itself; and NVIDIA's `h264_nvenc`.
 
 ## 1. Prerequisites
 
@@ -78,8 +78,9 @@ the agent's start, section 6), playthrough runs, Claude Code running on the Wind
   irm https://claude.ai/install.ps1 | iex
   ```
 
-  Then run `claude` once in the checkout's `play` folder (the harness starts it there), log in, and accept the
-  dialog that asks whether you trust the folder. Until you do, Claude Code ignores the permissions in
+  Then log in with `claude auth login` (with `CLAUDE_CONFIG_DIR` set the way you run the harness, if you use it),
+  and run `claude` once in the checkout's `play` folder (the harness starts it there) to accept the dialog that asks
+  whether you trust the folder. Until you do, Claude Code ignores the permissions in
   `play\.claude\settings.json` and says so. The doctor's `--claude-probe` checks the result (section 4). The runner
   refuses an npm install's `claude.cmd`: Windows runs a `.cmd` file through cmd.exe, which cuts the agent's
   multi-line prompt at its first line break. Git for Windows is not needed for the agent: the play settings deny the
@@ -152,7 +153,8 @@ setting, the mod pak and its modsettings entry, whether this shell is on the des
 running game (it must not be black). Its ffmpeg check (on both systems) also tests `ddagrab` on Windows. Fix every
 FAIL first. On the test machine it reported READY with no FAIL; on an AMD card its VRAM row warns that it wasn't
 checked, and its bg3se row warns about a missing `"DisableUpdates": true` until you add it after the first start
-(section 2).
+(section 2). Two rows still read like Linux: the `build` row names `tools/dev/first_launch.sh` (the file that holds
+the pinned build), and the Steam-offline marker it reads is under `%USERPROFILE%\.config\bg3ai`.
 
 Before an agent run, check that Claude Code starts and reaches the bridge:
 
@@ -199,9 +201,13 @@ The launcher starts `bin\bg3.exe` (Vulkan, the same renderer as the Linux runs) 
 checking everything above. Run it from a terminal on the desktop, where it starts the exe directly:
 
 ```powershell
-uv run python -m bg3harness.game.winlaunch          # start the game to the main menu
-uv run python -m bg3harness.game.winlaunch stop     # close it cleanly
+uv run python -m bg3harness.game.winlaunch          # start the game; this terminal stays busy until it exits
+uv run python -m bg3harness.game.winlaunch stop     # from a second terminal: close it cleanly
 ```
+
+The first command stays in the foreground until the game exits (Ctrl-C there also closes the game cleanly), so run
+`stop` from a second terminal. The game opens at its title screen ("Press any key to continue"): press a key to
+reach the main menu.
 
 From an ssh session (or session 0) it starts the game through a one-shot interactive scheduled task instead, so that
 the game shows on the logged-in desktop, and `stop` closes it through such a task too. Both worked from an ssh session
@@ -217,24 +223,32 @@ test machine (section 4).
 ## 6. Run an agent
 
 The bench run host is started the same way as on Linux, from a terminal on the desktop, with the game closed (it
-launches the game and records the run). It needs the scenario's start saves, which are not published yet:
+launches the game and records the run). `packages/bench/matrices/try-claude-code.toml` is one ready run for a
+Claude Code login (the grove-gate fight). It needs the scenario's start save, which is not published yet,
+`runtime\budget.json` (`{"cap": 0, "spent": 0}` is enough: a Claude Code run uses your subscription and is never
+charged) and Claude Code logged in. Its runs are labelled pilot (Claude Code plays the rules with coaching), so they
+can't be published or packed into a bundle.
 
 ```powershell
-uv run --locked python runner/play.py bench run --matrix <your matrix>.toml
+uv run --locked python runner/play.py bench run --matrix packages/bench/matrices/try-claude-code.toml
 ```
 
-On Windows it has been rehearsed once (2026-12-04, `fight_act1_grove_gate`): it started the game, got past the splash
-screen, loaded the start save from the main menu with the cutscene skipper running, applied the game settings and
-started the agent, which stopped there because Claude Code was not logged in. A whole run, its recording and its
-bundle have not been done on Windows yet, so treat them as untested. The run host refuses a start save that has a
-byte-identical copy in another save folder (the game exited loading a save with such a copy beside it). If Steam
-Cloud holds such a copy, the game puts it back each time it starts.
+With Claude Code logged out, the run refuses at once, before it touches the game: "ClientNotLoggedIn: Claude Code is
+not logged in (<its config folder>): run `claude auth login` with that CLAUDE_CONFIG_DIR".
+
+On Windows the run host has been rehearsed once (2026-12-04, `fight_act1_grove_gate`, before that login check
+existed): it started the game, got past the splash screen, loaded the start save from the main menu with the
+cutscene skipper running, applied the game settings and started the agent, which stopped there because Claude Code
+was not logged in. A whole run, its recording and its bundle have not been done on Windows yet, so treat them as
+untested. The run host refuses a start save that has a byte-identical copy in another save folder (the game exited
+loading a save with such a copy beside it). If Steam Cloud holds such a copy, the game puts it back each time it
+starts.
 
 With your own MCP client ([MCP-SERVER.md](MCP-SERVER.md)) you can play a save of your own:
 
 1. Start the game from a terminal on the desktop: `uv run python -m bg3harness.game.winlaunch`.
-2. Load your save from the main menu's Load page. The first time, the game's "Mod Verification" box asks about BG3AI:
-   Start Game keeps it on.
+2. Press a key at the title screen, then load your save from the main menu's Load page. The first time, the game's
+   "Mod Verification" box asks about BG3AI: Start Game keeps it on.
 3. Point your client at the bridge, run from the checkout's `play` folder: `uv run --project ..\bridge bg3ai-mcp`
    (stdio). `play\.mcp.json` is that config for Claude Code.
 
@@ -268,9 +282,12 @@ would need one of them). The playthrough runner is not tested on Windows yet.
   Yes, Escape for No).
 - There is no sandbox yet. On Linux the agent can run in a container; on Windows it runs as your user, with your
   files.
-- A crash can disable mods for the next start. If the game is killed or closed uncleanly, it leaves a
-  `ModCrashSanityCheck` folder in `%LOCALAPPDATA%\Larian Studios\Baldur's Gate 3`, and the next start loads no mods.
-  The launcher deletes it before each start; if you start the game another way, delete it yourself.
+- A stop can disable mods for the next start. The game creates a `ModCrashSanityCheck` folder in
+  `%LOCALAPPDATA%\Larian Studios\Baldur's Gate 3` when it starts, and while that folder exists the next start loads no
+  mods. On the test machine every game started with plain `winlaunch` left it behind, even after a clean stop (4 of
+  4); games started by the acceptance tool's `--launch` or by a bench run did not (5 of 5). The launcher deletes it
+  before each start, so starting through the launcher again is fine; before you start the game from Steam or any
+  other way, delete that folder yourself.
 - Steam Cloud syncs your account's saves into the save folder, so the Load page lists them
   next to the scenario saves. The harness finds its save by name; leave the others where they are.
 - Windows runs don't count on the leaderboard yet. A release needs Windows pins (the game build,
