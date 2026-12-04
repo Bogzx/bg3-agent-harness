@@ -346,6 +346,8 @@ def check_claude(ctx: Ctx) -> list[tuple[str, str, str]]:
 
 
 def check_docker(ctx: Ctx) -> list[tuple[str, str, str]]:
+    if ctx.platform == "win32":  # QA Q1-06 review: a WARN there sent players to install Docker Desktop for nothing
+        return [(PASS, "docker", "not used on Windows: the container recipe (non-Claude clients) runs on Linux only")]
     path = ctx.which("docker")
     if not path:
         return [(WARN, "docker", "no docker: needed only for non-Claude clients (tools/container/)")]
