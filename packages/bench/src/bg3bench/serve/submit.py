@@ -162,6 +162,7 @@ def site_url(url: str | None) -> str:
 
 
 Open = Callable[..., Any]
+NO_ANSWER = "the site didn't answer"  # a PanelError's start when no HTTP status came back at all
 
 
 @dataclass(frozen=True)
@@ -180,7 +181,7 @@ class HttpSite:
         except urlerror.HTTPError as e:
             status, raw, retry = e.code, e.read(), e.headers.get("Retry-After")
         except (urlerror.URLError, OSError) as e:
-            raise PanelError(f"the site didn't answer: {getattr(e, 'reason', e)}") from None
+            raise PanelError(f"{NO_ANSWER}: {getattr(e, 'reason', e)}") from None
         try:
             body: Any = json.loads(raw) if raw else {}
         except ValueError:
@@ -296,7 +297,7 @@ def prepare(
     return view
 
 
-def _site_error(status: int, body: Mapping[str, Any]) -> str:
+def site_error(status: int, body: Mapping[str, Any]) -> str:
     raw = body.get("error")
     err: dict[str, Any] = raw if isinstance(raw, dict) else {}
     msg = f"the site refused it (HTTP {status}): {err.get('message') or err.get('code') or 'no reason given'}"
@@ -451,7 +452,7 @@ def upload(
         raise PanelError(f"{run}: {archive} is missing: validate again")
     status, body = site.post_submission(token, archive.read_bytes())
     if status != 202 or not isinstance(body.get("id"), str):
-        raise PanelError(_site_error(status, body))
+        raise PanelError(site_error(status, body))
     doc = {
         "id": body["id"],
         "status": body.get("status", "queued"),
@@ -473,8 +474,9 @@ def poll(root: Path, run: str, *, token: str | None, site: Site) -> dict[str, An
         raise PanelError("no site token: save it in Settings")
     status, body = site.get_submission(token, doc["id"])
     if status != 200:
-        raise PanelError(_site_error(status, body))
-    keep = ("status", "flags", "checks", "run_url", "updated", "retry_after")
+        raise PanelError(site_error(status, body))
+    # what the status page shows besides the status: the admin's reason and the next steps (bg3bench submit says them)
+    keep = ("status", "flags", "checks", "run_url", "updated", "retry_after", "status_reason", "next", "review")
     doc = {**doc, **{k: body[k] for k in keep if k in body}}
     _write_json(base / SUBMISSION, doc)
     return doc

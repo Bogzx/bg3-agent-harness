@@ -3,8 +3,9 @@
 
     bg3bench login [--site URL]                  save the site token (pasted once, never shown) and the site's URL
     bg3bench submit RUN_DIR                      pack, validate, render the evidence video; print its YouTube text
-    bg3bench submit RUN_DIR --video URL [--dry-run] [--model-name N] [--base-model M] [--model-link URL]
+    bg3bench submit RUN_DIR --video URL [--dry-run] [--model-name N] [--base-model M] [--model-link URL] [--yes]
                                                  name the video, validate, show what leaves the machine, upload
+    bg3bench submit RUN_DIR --repack             pack and render the run again (its prepared bundle was changed)
     bg3bench ticket-code RUN_DIR                 the run's ticket video code (shown on the video's id line)
     bg3bench reference build RESULTS_JSON [-o F] X07's reference file from a release's results.json (the site's job)
     bg3bench near-copy entry BUNDLE --id ID [--index F]   D02's index entry of a bundle (the site's job)
@@ -83,6 +84,11 @@ class Deps:
 # ------------------------------------------------------------------------------------------------------- login
 
 
+# The submission id login asks the site for: a token the site knows gets 404 (no such submission on the account), one
+# it doesn't 401. The site has no token route that names the account yet.
+LOGIN_PROBE = "login-check"
+
+
 def login(a: argparse.Namespace, deps: Deps, out: TextIO) -> int:
     base = _base(a.site or tickets.site_url(deps.environ), "bg3bench login --site https://<the site>")
     cfg = tickets.config_dir(deps.environ)
@@ -91,11 +97,35 @@ def login(a: argparse.Namespace, deps: Deps, out: TextIO) -> int:
         token = settings.check_secret(deps.getpass("site token: ").strip())
     except settings.SettingsError as e:
         raise Refused(f"that isn't a token: {e}", "copy the whole token from the site's Account page and try again")
+    _check_token(deps.site(base), base, token)
+    print("The site accepts this token.", file=out)
     security.write_private(cfg / tickets.SITE_TOKEN, token + "\n")
     security.write_private(cfg / tickets.SITE_FILE, base + "\n")
     print(f"Saved: the token in {cfg / tickets.SITE_TOKEN} (only you can read it), the site {base}.", file=out)
     print("Runs of a suite that takes tickets now take one automatically.", file=out)
     return 0
+
+
+def _check_token(site: submit.Site, base: str, token: str) -> None:
+    try:
+        status, body = site.get_submission(token, LOGIN_PROBE)
+    except PanelError as e:
+        raise _unreachable(
+            e, base, "check your network and the site's address, then run bg3bench login again"
+        ) from None
+    if status == 401:
+        raise Refused(
+            "the site doesn't know this token (HTTP 401)",
+            f"create a new token on {base}/account and run bg3bench login again",
+        )
+    if status != 404:
+        raise Refused(submit.site_error(status, body), "try bg3bench login again later")
+
+
+def _unreachable(e: PanelError, base: str | None, next_step: str) -> Refused:
+    """The site didn't answer at all (no HTTP status): say so in plain words instead of the socket's error text."""
+    why = str(e).removeprefix(submit.NO_ANSWER).strip(": ")
+    return Refused(f"couldn't reach {base or 'the site'} ({why})", next_step)
 
 
 def _base(url: str | None, how: str) -> str:
@@ -180,10 +210,16 @@ def submit_cmd(a: argparse.Namespace, deps: Deps, out: TextIO) -> int:
     )
     st = submit.state(s.root, s.run)
     if st["submission"]:
+        if ignored := [f for f, given in _changing_flags(a) if given]:
+            s.say(
+                f"This run is submitted already, so {_and(ignored)} change{'s' if len(ignored) == 1 else ''} nothing: "
+                "a submitted run can't be changed or sent again (its status page can withdraw it)."
+            )
         return _status(s)
     _refuse_untick_suite(a.release)
     prepared = st["prepared"]
-    if not (isinstance(prepared, dict) and prepared.get("final") and "added" in (prepared.get("render") or {})):
+    final = isinstance(prepared, dict) and prepared.get("final") and "added" in (prepared.get("render") or {})
+    if a.repack or not final:
         prepared = _pack_and_render(s)
     declared = {k: v for k, v in (("name", a.model_name), ("base_model", a.base_model), ("link", a.model_link)) if v}
     if declared:
@@ -199,9 +235,15 @@ def submit_cmd(a: argparse.Namespace, deps: Deps, out: TextIO) -> int:
     _show(s, prepared)
     if not prepared["verdict"].get("accepted"):
         raise Refused("the local validation rejects this bundle; the site would too", _fix_hint(prepared["verdict"]))
+    stop = None if a.yes else _model_stop(prepared)
     if a.dry_run:
+        if stop:
+            s.say(f"Without --yes the upload stops here: {stop}.")
         s.say("Dry run: nothing was uploaded. Run the same command without --dry-run to send it.")
         return 0
+    if stop:
+        s.say("Nothing was sent.")
+        raise Refused(stop, _model_stop_next(prepared))
     if not s.token:
         raise Refused(f"no site token in {token_path}", "run `bg3bench login` once, then submit again")
     if not s.base:
@@ -216,9 +258,29 @@ def submit_cmd(a: argparse.Namespace, deps: Deps, out: TextIO) -> int:
             resend_end=s.resend_end,
         )
     except PanelError as e:
+        if str(e).startswith(submit.NO_ANSWER):
+            again = "check your network and the site's address, then run the same command again (nothing is lost)"
+            raise _unreachable(e, s.base, again) from None
         raise Refused(str(e), "fix what the site names, or try again later (the bundle stays prepared)") from None
-    s.say(f"Uploaded: submission {doc['id']}, {doc['status']}.")
+    s.say(f"Uploaded: submission {doc['id']}.")
     return _status(s)
+
+
+def _changing_flags(a: argparse.Namespace) -> list[tuple[str, bool]]:
+    """The submit flags that change what is sent, and whether each was given."""
+    return [
+        ("--video", bool(a.video)),
+        ("--model-name", bool(a.model_name)),
+        ("--base-model", bool(a.base_model)),
+        ("--model-link", bool(a.model_link)),
+        ("--repack", a.repack),
+        ("--dry-run", a.dry_run),
+        ("--yes", a.yes),
+    ]
+
+
+def _and(words: Sequence[str]) -> str:
+    return words[0] if len(words) == 1 else f"{', '.join(words[:-1])} and {words[-1]}"
 
 
 def _refuse_untick_suite(release: Path) -> None:
@@ -316,7 +378,10 @@ def _show(s: Submitting, prepared: Json) -> None:
     s.say(f"Local validation: {'accepted' if v.get('accepted') else 'REJECTED'}{flags}")
     for c in v.get("checks") or []:
         if c.get("ok") is False:
-            s.say(f"  {c['code']} failed: {c.get('detail')}", f"    next: {codes.NEXT.get(c['code'], _fix_hint(v))}")
+            step = codes.NEXT.get(c["code"], _fix_hint(v))
+            if c["code"] == "M01" and not _declared_base(prepared):
+                step = "Submit the run as it was logged: its model can't be changed after it played."
+            s.say(f"  {c['code']} failed: {c.get('detail')}", f"    next: {step}")
     unrun = [c["code"] for c in v.get("checks") or [] if c.get("ok") is None]
     if unrun:
         s.say(f"  not checked here (the site runs them, or the run lacks their data): {', '.join(unrun)}")
@@ -330,6 +395,9 @@ def _show(s: Submitting, prepared: Json) -> None:
         s.say(f"Model, from the client's log ({mi.get('source')}): {ids}")
     if env.get("declared"):
         s.say(f"Model, declared by you: {json.dumps(env['declared'], sort_keys=True)}")
+    if not v.get("accepted"):
+        s.say("Nothing was sent.")
+        return
     files = prepared["files"]
     archive = bdir.parent / submit.ARCHIVE
     s.say(f"These {len(files)} files leave this machine, as {archive.name} ({_size(archive)}):")
@@ -338,32 +406,110 @@ def _show(s: Submitting, prepared: Json) -> None:
     s.say("with your site token (your GitHub account) to " + (f"{s.base}/api/submissions" if s.base else "the site"))
 
 
+def _model_stop(prepared: Json) -> str | None:
+    """Why the upload stops when the local check flags M01 (QA Q2-28: once sent, the run can't be changed), or None."""
+    if not any(c.get("code") == "M01" and c.get("ok") is False for c in prepared["verdict"].get("checks") or []):
+        return None
+    names = "this submission names" if _declared_base(prepared) else "its manifest names"
+    return f"the run's log doesn't show the model {names} (M01): the site would hold it for review, and a submitted run can't be changed"
+
+
+def _model_stop_next(prepared: Json) -> str:
+    if _declared_base(prepared):
+        return "correct --base-model (or leave it out) and run the same command again, or add --yes to send it as it is"
+    return "add --yes to send it for review as it is"
+
+
+def _declared_base(prepared: Json) -> bool:
+    """Whether the submitter declared a base model (--base-model) in the prepared bundle."""
+    env = json.loads((Path(prepared["bundle_dir"]) / submit.ENVELOPE).read_text(encoding="utf-8"))
+    declared = env.get("declared")
+    return isinstance(declared, dict) and bool(declared.get("base_model"))
+
+
 def _size(p: Path) -> str:
     return f"{p.stat().st_size:,} bytes" if p.is_file() else "not written yet"
 
 
 def _fix_hint(verdict: Mapping[str, Any]) -> str:
+    """The failed checks' next step when they share one (codes.NEXT), else a pointer to each check's own: one line that
+    never contradicts the lines above it."""
     failed = [c["code"] for c in verdict.get("checks") or [] if c.get("ok") is False]
-    if any(c.startswith("S") for c in failed):
-        return "a personal value is in the run's files: remove it from the files or add it to .env, then submit again"
-    if any(c.startswith(("P", "C")) for c in failed):
-        return "play the run again with an unmodified checkout of the released suite (git status clean)"
-    return "this run's files don't hold together; play it again (a re-pack can't fix the record)"
+    steps = {codes.NEXT.get(c) for c in failed}
+    if len(steps) == 1 and None not in steps:
+        return steps.pop() or ""
+    return "do what each failed check's next line above says, then run bg3bench submit again"
+
+
+# The site's status page in words (site public/js/status.js statusView and nextSteps): the CLI says what the page says.
+PENDING = frozenset({"received", "queued", "validating", "error"})
+NOTHING_TO_DO = "Nothing to do"
+
+
+def status_view(doc: Mapping[str, Any]) -> tuple[str, str]:
+    """(the status page's title, its line) for a submission's status from the API."""
+    status, reason = doc.get("status"), doc.get("status_reason")
+    raw = doc.get("flags")
+    flags: list[Any] = raw if isinstance(raw, list) else []
+    if status in PENDING:
+        return (
+            "Pending",
+            "We are checking the run. That usually takes a few minutes: run this command again to see the result.",
+        )
+    if status == "accepted" and "quarantined" in flags:
+        return (
+            "In review",
+            f"{f'{reason} ' if reason else ''}The run stays off the board until the admin has looked at it.",
+        )
+    if status == "accepted" and "evidence_missing" in flags:
+        return "Off the board", (
+            "Its evidence video is gone or private on YouTube, so the run is off the board. Make the video public or "
+            "unlisted again, with embedding allowed: it is checked about once a week, and the run is back once it is."
+        )
+    if status == "accepted":
+        return "On the board", "The run is on the board, marked community, not verified."
+    if status == "rejected":
+        return "Rejected", reason or "A check failed: see the status page."
+    if status == "withdrawn":
+        return "Withdrawn", "You took this run back."
+    if status == "removed":
+        return "Removed", "The admin took this run off the board." + (f" Reason: {reason}" if reason else "")
+    return "Pending", f"Status: {status}."
+
+
+def next_steps(doc: Mapping[str, Any]) -> list[str]:
+    """What to do next, one line per step: a review's steps that ask something of the submitter (codes sharing a step
+    on one line), else the API's one `next` line. None while pending or on the board."""
+    title = status_view(doc)[0]
+    if title not in ("In review", "Rejected"):
+        return []
+    steps: dict[str, list[str]] = {}
+    for r in doc.get("review") or [] if title == "In review" else []:
+        if (
+            isinstance(r, dict)
+            and isinstance(r.get("next"), str)
+            and r["next"]
+            and not r["next"].startswith(NOTHING_TO_DO)
+        ):
+            steps.setdefault(r["next"], []).append(str(r.get("code")))
+    if steps:
+        return [f"{', '.join(cs)}: {step}" for step, cs in steps.items()]
+    return [doc["next"]] if isinstance(doc.get("next"), str) and doc["next"] else []
 
 
 def _status(s: Submitting) -> int:
     if not s.token or not s.base:
         doc = submit.state(s.root, s.run)["submission"] or {}
-        s.say(f"Submitted already: {doc.get('id')}, last seen {doc.get('status')}.")
+        s.say(f"Submitted already: {doc.get('id')}, last seen: {status_view(doc)[0]}.")
         return 0
     try:
         doc = submit.poll(s.root, s.run, token=s.token, site=s.deps.site(s.base))
     except PanelError as e:
+        if str(e).startswith(submit.NO_ANSWER):
+            raise _unreachable(e, s.base, "check your network, then run the same command again") from None
         raise Refused(str(e), "try again later: bg3bench submit <run_dir> shows the status") from None
-    s.say(
-        f"Status of {doc['id']}: {doc.get('status')}"
-        + (f", flags {', '.join(doc['flags'])}" if doc.get("flags") else "")
-    )
+    title, line = status_view(doc)
+    s.say(f"Status of {doc['id']}: {title}", f"  {line}", *(f"  next: {step}" for step in next_steps(doc)))
     if doc.get("run_url"):
         s.say(f"Run page: {doc['run_url']}")
     # the site's status page for this submission: pending, in review, accepted or rejected, with the checks
@@ -376,18 +522,23 @@ def _status(s: Submitting) -> int:
 
 def parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="bg3bench", description="Submit a bench run to the site (docs/SUBMIT.md).")
-    sub = ap.add_subparsers(dest="cmd", required=True)
+    # the site's job commands (reference, near-copy) stay out of the help: a submitter never runs them
+    sub = ap.add_subparsers(dest="cmd", required=True, metavar="{login,submit,ticket-code}")
     lg = sub.add_parser("login", help="save the site token (pasted once) and the site's URL")
     lg.add_argument("--site", help=f"the site's URL (default ${tickets.SITE_ENV}, else the one saved)")
     sm = sub.add_parser("submit", help="pack, validate, render, and with --video upload a run")
-    sm.add_argument("run_dir", type=Path)
+    sm.add_argument("run_dir", type=Path, help="the run's folder, runtime/sessions/<run id>")
     sm.add_argument("--video", help="the evidence video's YouTube URL (after uploading it)")
     sm.add_argument("--site", help="the site's URL (default: the one bg3bench login saved)")
     sm.add_argument("--token-file", type=Path, help="the site token's file (default: the one bg3bench login saved)")
     sm.add_argument("--dry-run", action="store_true", help="validate and list what would leave; upload nothing")
     sm.add_argument("--model-name", help="declared by you: the model's name as you call it")
-    sm.add_argument("--base-model", help="declared by you: the base model it was made from (M01 compares the log)")
+    sm.add_argument("--base-model", help="declared by you: the base model it was made from (checked against the log)")
     sm.add_argument("--model-link", help="declared by you: an https:// page about the model")
+    sm.add_argument("--repack", action="store_true", help="pack the run and render its video again")
+    sm.add_argument(
+        "--yes", action="store_true", help="upload even when the run's log doesn't show the model you declared"
+    )
     sm.add_argument("--runtime", type=Path, help="the dir holding sessions/ (default: the run dir's grandparent)")
     sm.add_argument("--repo", type=Path, default=legacy_cli.REPO, help="the checkout whose .env values are scrubbed")
     sm.add_argument(
@@ -398,12 +549,12 @@ def parser() -> argparse.ArgumentParser:
     )
     tc = sub.add_parser("ticket-code", help="the run's ticket video code")
     tc.add_argument("run_dir", type=Path)
-    ref = sub.add_parser("reference", help="X07's reference file (the site's validation job)")
+    ref = sub.add_parser("reference")  # X07's reference file (the site's validation job)
     ref_sub = ref.add_subparsers(dest="what", required=True)
     rb = ref_sub.add_parser("build", help="from a release's results.json")
     rb.add_argument("results", type=Path)
     rb.add_argument("-o", "--out", type=Path)
-    nc = sub.add_parser("near-copy", help="D02's index (the site's validation job)")
+    nc = sub.add_parser("near-copy")  # D02's index (the site's validation job)
     nc_sub = nc.add_subparsers(dest="what", required=True)
     ne = nc_sub.add_parser("entry", help="a bundle's index entry")
     ne.add_argument("bundle_dir", type=Path)

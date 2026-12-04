@@ -11,7 +11,7 @@
       "flag": null,
       "weekly": false,
       "summary": "the files are exactly those bundle.json lists, sizes match, within the size caps",
-      "next": "Submit the bundle bg3bench packed, unchanged: run bg3bench submit again to re-pack it."
+      "next": "Submit the bundle bg3bench packed, unchanged: run `bg3bench submit <run_dir> --repack` to pack it again."
     },
     {
       "code": "F02",
@@ -23,7 +23,7 @@
       "flag": null,
       "weekly": false,
       "summary": "every file's sha256 equals bundle.json files[]; canonical bundle.json; run_hash recomputes",
-      "next": "Submit the bundle bg3bench packed, unchanged: run bg3bench submit again to re-pack it."
+      "next": "Submit the bundle bg3bench packed, unchanged: run `bg3bench submit <run_dir> --repack` to pack it again."
     },
     {
       "code": "F03",
@@ -71,7 +71,7 @@
       "flag": null,
       "weekly": false,
       "summary": "game build, bg3le sha256, mod sha1 and (if pinned) the code's sha1 equal the suite's pins; repo not dirty",
-      "next": "Play the run again with an unmodified checkout of the released suite (git status clean), then submit that run."
+      "next": "Play the run again on the suite's pins: the game build, bg3le and mod its release names (docs/SETUP.md), with an unmodified checkout (git status clean); then submit that run."
     },
     {
       "code": "C01",
@@ -143,7 +143,7 @@
       "flag": null,
       "weekly": false,
       "summary": "bundle.json's model_identity names, as requested, the models the events' init rows name",
-      "next": "Submit the bundle bg3bench packed, unchanged: run bg3bench submit again to re-pack it."
+      "next": "Submit the bundle bg3bench packed, unchanged: run `bg3bench submit <run_dir> --repack` to pack it again."
     },
     {
       "code": "D01",
