@@ -4,7 +4,7 @@ An AI agent playing Baldur's Gate 3, plus the tools to run it, measure it and wa
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/python-%E2%89%A53.14-3776AB.svg?logo=python&logoColor=white)](packages/harness/pyproject.toml)
-[![Platform: Linux | Windows (new)](https://img.shields.io/badge/platform-Linux%20%7C%20Windows%20(new)-FCC624.svg)](docs/SETUP.md)
+[![Platform: Linux | Windows (experimental)](https://img.shields.io/badge/platform-Linux%20%7C%20Windows%20(experimental)-FCC624.svg)](docs/SETUP.md)
 [![Status: work in progress](https://img.shields.io/badge/status-work%20in%20progress-orange.svg)](#limits)
 
 ![The playthrough app replaying a recorded session: the game on the left, the agent's tool calls on the right](docs/img/cover.jpg)
@@ -23,9 +23,9 @@ game's own UI, engine actions, and mouse and keyboard input. The mod runs throug
 [bg3le](https://github.com/lenonk/bg3le), a Linux port of Norbyte's Script Extender, on the native Linux build of the
 game.
 
-This is a research project and a work in progress. It has finished the game once. Setup needs Linux or Windows (new
-and only partly tested, see [docs/WINDOWS.md](docs/WINDOWS.md)), a Steam copy of the game and some patience, and
-things break when the game updates.
+This is a research project and a work in progress. It has finished the game once. Setup needs Linux or Windows
+(experimental: agent runs through the runner don't work there yet, see [docs/WINDOWS.md](docs/WINDOWS.md)), a Steam
+copy of the game and some patience, and things break when the game updates.
 
 ## See it play
 
@@ -241,19 +241,19 @@ with no game installed. `--supervise` adds the Launcher (start, stop, resume) an
 ## Getting started
 
 1. Set up the machine, build bg3le and do the first supervised launch: [docs/SETUP.md](docs/SETUP.md). On Windows,
-   follow [docs/WINDOWS.md](docs/WINDOWS.md) instead (new, partly tested).
-2. Run the read-only doctor. It checks the game build, Steam, bg3le, the mod, the screenshot layer, the input shim,
-   the display, ffmpeg, RAM, VRAM, disk, uv and Node, and prints PASS, WARN or FAIL per line with the fix for each
-   failure. Fix every FAIL first.
+   follow [docs/WINDOWS.md](docs/WINDOWS.md) instead (experimental).
+2. Run the doctor. It checks the game build, Steam, bg3le, the mod, the screenshot layer, the input shim, the
+   display, ffmpeg, RAM, VRAM, disk, uv and Node, and prints PASS, WARN or FAIL per line with the fix for each
+   failure. Fix every FAIL first. It only reads, except that it saves the recording encoder it picked.
 
    ```bash
-   python3 tools/doctor.py
+   uv run python tools/doctor.py
    ```
 
 3. Create a memory for a playthrough, then play it:
 
    ```bash
-   python3 tools/memory/new_playthrough.py my-run
+   uv run python tools/memory/new_playthrough.py my-run
    uv run python runner/play.py run --playthrough my-run
    ```
 
@@ -263,6 +263,10 @@ with no game installed. `--supervise` adds the Launcher (start, stop, resume) an
 the app. [runner/README.md](runner/README.md) has the runner's options.
 
 ## Requirements
+
+This list is for Linux. On Windows (experimental) you need the Windows build from Steam, Norbyte's Script Extender
+(bg3se) instead of bg3le, a logged-in desktop session, uv, and ffmpeg to record, but no Docker or Mesa layer: see
+[docs/WINDOWS.md](docs/WINDOWS.md).
 
 - Baldur's Gate 3 bought on Steam and installed through it: the native Linux build, not the Windows build under
   Proton. Built and tested on Steam buildid 25605617 (Patch 8 Hotfix 10); other builds may need bg3le's addresses
