@@ -46,7 +46,8 @@ the site takes a run without a ticket into review, without the ticketed badge.
 - plan: a dry run. The jobs as a table, the reserve, the budget left, the skipped scenarios and what a session run
   (conditions.session_gaps, per client) lacks for each condition (with `--runner legacy`: what play.py and the
   legacy runner lack instead), each refusal with the key or file that fixes it, and what this machine still lacks
-  for the jobs (setup_needs: the start save, the API key, pi, the site login), each with its fix; writes nothing. run refuses with every fix at once (run_refusals), not one per attempt.
+  for the jobs (setup_needs: the start save, the API key, pi, the site login), each with its fix; writes nothing.
+  run refuses with every fix at once (run_refusals), not one per attempt.
 - run: writes the plan (or keeps the same one) and runs it until done or a stop. `--runner session` (the default):
   each job is one run_session (adapters/session_run.py; the v2 scenario goes to the RunHost the caller passes in as
   `main(host=...)`: the harness has none to offer yet, so the CLI alone refuses it); a job whose condition the session
@@ -67,6 +68,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import shutil
 import sys
 import time
 import tomllib
@@ -74,7 +76,8 @@ from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import TextIO, cast
 
-from bg3harness import client_setup, diskguard, profiles, steam_paths
+from bg3ai import hostos
+from bg3harness import client_setup, diskguard, pi_client, profiles, steam_paths
 
 from bg3bench import conditions, matrix, saves, scenario, suite, tickets
 from bg3bench.adapters import legacy_cli, play_flags, session_run
@@ -88,7 +91,7 @@ GROUP_KEYS = ("models", "scenarios", "conditions", "repeats")
 ORDERS = ("repeat", "cell")
 TICKET_REQUIRED = "required"
 START_STATES = "start-states"
-PI_BIN = Path("tools/pi/node_modules/.bin/pi")  # the pinned pi a pi client plays through (pi_client, the doctor)
+PI_DIR = Path("tools/pi")  # the pinned pi a pi client plays through (pi_client.pi_program)
 
 
 class MatrixFileError(ValueError):
@@ -345,14 +348,30 @@ def setup_needs(m: dict, repo: Path, environ: Mapping[str, str]) -> list[str]:
             key = prof.endpoint.api_key_env if prof.endpoint else "the key"  # a refusal means an endpoint
             out.append(f"{e}: the run's start fails; put {key}=<your key> in {dotenv}")
     pi_profiles = sorted({Path(j["profile"]).name for j in m["jobs"] if j["client"] == "pi" and j["profile"]})
-    if pi_profiles and not (repo / PI_BIN).exists():
+    if pi_profiles and (why := pi_problem(repo, environ)) is not None:
         from bg3harness.doctor import NODE
 
         out.append(
-            f"pi ({repo / PI_BIN}), which {', '.join(pi_profiles)} plays through: the run's start fails; in tools/pi "
-            f"run npm ci --ignore-scripts (Node.js {NODE} or newer)"
+            f"pi doesn't start ({why}), which {', '.join(pi_profiles)} plays through: the run's start fails; in "
+            f"tools/pi run npm ci --ignore-scripts (Node.js {NODE} or newer)"
         )
     return out
+
+
+def pi_problem(repo: Path, environ: Mapping[str, str]) -> str | None:
+    """Why a run couldn't start pi the way it does (pi_client.pi_program: on Windows node with the package's bin
+    script, else npm's .bin/pi, which runs node too): no node on the environment's PATH, pi not installed, or a
+    partial install. None: it can. Nothing is run."""
+    path = environ.get("PATH")
+    if not path or shutil.which("node", path=path) is None:
+        return "no node on PATH"
+    pi_dir = repo / PI_DIR
+    argv = pi_client.pi_program(environ, pi_dir=pi_dir)
+    if argv[0] == "node":
+        return None if Path(argv[1]).is_file() else f"no {argv[1]}: a partial install"
+    if hostos.WINDOWS:  # pi_program's .bin/pi: the package's package.json isn't there
+        return f"no {pi_dir / 'node_modules' / pi_client.PI_PACKAGE / 'package.json'}: not installed"
+    return None if Path(argv[0]).is_file() else f"no {argv[0]}"
 
 
 def login_problem(environ: Mapping[str, str]) -> str | None:

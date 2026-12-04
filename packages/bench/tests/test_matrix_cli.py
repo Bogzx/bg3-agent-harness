@@ -68,8 +68,22 @@ class Clock:
 
 
 def no_setup(repo: Path) -> dict[str, str]:
-    """An environment with nothing of this machine's: an empty Story folder path and bg3bench config dir in the repo."""
-    return {"BG3AI_SAVE_DIR": str(repo / "Story"), tickets.CONFIG_ENV: str(repo / "bg3bench-config")}
+    """An environment with nothing of this machine's: an empty Story folder path, bg3bench config dir and PATH in the
+    repo."""
+    return {
+        "BG3AI_SAVE_DIR": str(repo / "Story"),
+        tickets.CONFIG_ENV: str(repo / "bg3bench-config"),
+        "PATH": str(repo / "bin"),
+    }
+
+
+def fake_node(environ: dict[str, str]) -> None:
+    """A `node` on environ's PATH (node.exe too, for a Windows host's PATHEXT)."""
+    bin_dir = Path(environ["PATH"])
+    bin_dir.mkdir(parents=True, exist_ok=True)
+    for name in ("node", "node.exe"):
+        (bin_dir / name).write_text("")
+        (bin_dir / name).chmod(0o755)
 
 
 def cli(repo, *argv, run_one=None, host=None, environ=None):
@@ -527,10 +541,12 @@ def community_repo(tmp_path: Path) -> tuple[Path, Path, str]:
     return repo, path, sc["start"]["save"]
 
 
-def test_plan_names_everything_a_community_run_still_needs_with_its_fix(tmp_path):
+def test_plan_names_everything_a_community_run_still_needs_with_its_fix(tmp_path, monkeypatch):
     """QA Q7-04: on a new Windows machine the plan named only the budget file. It also names the start save that
     isn't in the Story folder the run uses, the profile's API key that is neither in the environment nor in the
-    repo's .env, pi not installed, and no site login (no ticket: the site takes the run into review)."""
+    repo's .env, pi that can't start (no node, not installed), and no site login (no ticket: the site takes the run
+    into review)."""
+    monkeypatch.setattr(hostos, "WINDOWS", False)  # npm's .bin/pi (Windows: the test below)
     repo, path, save = community_repo(tmp_path)
     environ = no_setup(repo)
     story, cfg = Path(environ["BG3AI_SAVE_DIR"]), Path(environ[tickets.CONFIG_ENV])
@@ -548,8 +564,8 @@ def test_plan_names_everything_a_community_run_still_needs_with_its_fix(tmp_path
             f"{repo / '.env'}: the run's start fails; put DEEPSEEK_API_KEY=<your key> in {repo / '.env'}"
         ),
         (
-            f"missing: pi ({pi}), which deepseek-flash.toml plays through: the run's start fails; in tools/pi run "
-            "npm ci --ignore-scripts (Node.js 22.19 or newer)"
+            "missing: pi doesn't start (no node on PATH), which deepseek-flash.toml plays through: the run's start "
+            "fails; in tools/pi run npm ci --ignore-scripts (Node.js 22.19 or newer)"
         ),
         (
             f"not logged in to the site (no site URL (--site or ${tickets.SITE_ENV})): the run plays without a "
@@ -559,6 +575,9 @@ def test_plan_names_everything_a_community_run_still_needs_with_its_fix(tmp_path
     # each made ready in turn: its line goes
     (story / save).mkdir()
     (repo / ".env").write_text("DEEPSEEK_API_KEY=sk-not-a-real-key\n")
+    fake_node(environ)
+    code, out = cli(repo, "plan", "--matrix", str(path), environ=environ)
+    assert f"missing: pi doesn't start (no {pi}), which deepseek-flash.toml" in out
     pi.parent.mkdir(parents=True)
     pi.write_text("")
     cfg.mkdir()
@@ -572,6 +591,28 @@ def test_plan_names_everything_a_community_run_still_needs_with_its_fix(tmp_path
     (repo / ".env").unlink()  # the key from the environment does as well
     code, out = cli(repo, "plan", "--matrix", str(path), environ={**environ, "DEEPSEEK_API_KEY": "k"})
     assert code == 0 and "missing" not in out
+
+
+def test_plan_checks_pi_as_a_windows_run_starts_it(tmp_path, monkeypatch):
+    """Windows starts node with the package's bin script (pi_client.pi_program, QA Q7-17): the plan names a missing
+    package and a partial install, not npm's .bin/pi, which Windows can't run anyway."""
+    monkeypatch.setattr(hostos, "WINDOWS", True)
+    repo, path, _save = community_repo(tmp_path)
+    environ = no_setup(repo)
+    fake_node(environ)
+    (repo / "tools" / "pi" / "node_modules" / ".bin").mkdir(parents=True)
+    (repo / "tools" / "pi" / "node_modules" / ".bin" / "pi").write_text("#!/bin/sh")  # npm's shim: not enough
+    pkg = repo / "tools" / "pi" / "node_modules" / "@earendil-works" / "pi-coding-agent"
+    code, out = cli(repo, "plan", "--matrix", str(path), environ=environ)
+    assert code == 0 and f"missing: pi doesn't start (no {pkg / 'package.json'}: not installed)" in out
+    pkg.mkdir(parents=True)
+    (pkg / "package.json").write_text(json.dumps({"bin": {"pi": "dist/bundle/cli.js"}}))
+    code, out = cli(repo, "plan", "--matrix", str(path), environ=environ)
+    assert f"missing: pi doesn't start (no {pkg / 'dist' / 'bundle' / 'cli.js'}: a partial install)" in out
+    (pkg / "dist" / "bundle").mkdir(parents=True)
+    (pkg / "dist" / "bundle" / "cli.js").write_text("")
+    code, out = cli(repo, "plan", "--matrix", str(path), environ=environ)
+    assert code == 0 and "pi doesn't start" not in out
 
 
 def test_plan_finds_the_story_folder_where_the_runner_does_on_windows_and_linux(tmp_path, monkeypatch):
