@@ -6,7 +6,8 @@ upload, poll, its state in <runtime>/submissions/<match dir name>/): pack and va
 render the evidence video, print the YouTube title and description, and with the video's URL validate again and upload
 the bundle to `POST /api/community-arena/submissions` with the header `X-Arena-Ticket: <ticket id>` (the site links the
 ticket to the upload at once). A pairing dir's matches take `--video m1=URL --video m2=URL`; a match dir takes
-`--video URL`. Run it again after any step: it goes on from where each match is.
+`--video URL`. Run it again after any step: it goes on from where each match is. A crashed match (no arena.json,
+its ticket ended invalid: D-y) is packed as a minimal invalid bundle and uploaded with no video.
 """
 
 from __future__ import annotations
@@ -213,6 +214,10 @@ def submit_match(s: ArenaSubmitting, d: Path, url: str | None, *, dry_run: bool,
             show(s, name, prepared)
             raise Refused(f"{name}: the local validation rejects this match", "see the failed checks above")
         bdir = Path(prepared["bundle_dir"])
+        if json.loads((bdir / submit.ENVELOPE).read_text(encoding="utf-8")).get("crashed") is True:
+            show(s, name, prepared)
+            s.say(f"{name}: the match crashed (no arena.json): it goes as invalid, harness_failure, with no video.")
+            return send(s, d, name, prepared, dry_run=dry_run, video=False)
         job = render_job(d, bdir, s.base, s.rel)
         s.say(f"{name}: rendering the evidence video (a few minutes per hour of match)...")
         try:
@@ -246,6 +251,13 @@ def submit_match(s: ArenaSubmitting, d: Path, url: str | None, *, dry_run: bool,
     show(s, name, prepared)
     if not prepared["verdict"].get("accepted"):
         raise Refused(f"{name}: the local validation rejects this match", "see the failed checks above")
+    return send(s, d, name, prepared, dry_run=dry_run, video=True)
+
+
+def send(s: ArenaSubmitting, d: Path, name: str, prepared: Json, *, dry_run: bool, video: bool) -> str:
+    """Upload a match's accepted bundle with its ticket's id (dry_run: say so and stop)."""
+    from bg3bench.cli import Refused
+
     if dry_run:
         s.say(f"{name}: dry run, nothing was uploaded.")
         return "dry-run"
@@ -255,7 +267,7 @@ def submit_match(s: ArenaSubmitting, d: Path, url: str | None, *, dry_run: bool,
     try:
         doc = submit.upload(
             s.root, name, bundle_sha256=prepared["bundle_sha256"], token=s.token, site=s.site(s.base, ticket["id"]),
-            resend_end=lambda _run: s.resend_end(d),
+            resend_end=lambda _run: s.resend_end(d), video=video,
         )  # fmt: skip
     except (PanelError, KeyError) as e:
         raise Refused(str(e), "fix what the site names, or try again later (the bundle stays prepared)") from None

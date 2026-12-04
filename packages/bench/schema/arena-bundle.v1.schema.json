@@ -81,6 +81,7 @@
    }
   },
   "plumbing": {"type": "boolean"},
+  "crashed": {"const": true, "description": "a crashed ticketed match: no arena.json, no grade.json, no video (D-y)"},
   "run_hash": {"$ref": "#/$defs/hex64"},
   "files": {
    "type": "array", "maxItems": 32,

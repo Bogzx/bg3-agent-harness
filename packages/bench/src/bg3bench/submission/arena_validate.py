@@ -29,6 +29,12 @@ accepted, and the site counts no pairing with it and shows why from grade.json. 
                     over it and is accepted invalid); the cost is the larger of arena.json's `costs` and the sum of the
                     events logs' usage cost_usd (the ticket's root covers the logs, not arena.json)
 
+A crashed match's bundle (bundle.json `crashed: true`, D-y: no arena.json, no grade.json, no video) is checked the same
+way where it can be: R01 allows only the record streams and bundle.json, R04 checks bundle.json alone, R06 its players
+by name, R09/R10 its streams against the ticket and the server's beats (the end's root is the bundle's), R13 the logs'
+cost with no exemption; R05, R07 and R11 report ok null (no pins, nothing to grade, no video) and R08 flags it
+invalid (harness_failure).
+
     python -m bg3bench.submission.validate BUNDLE_DIR --release RELEASE --where job --ticket TICKET.json
         [--video-duration-s S]    # dispatches here on bundle.json kind "arena"
 """
@@ -99,18 +105,27 @@ def _jsonl(data: bytes) -> list[Json]:
     return [json.loads(ln) for ln in data.decode().splitlines() if ln.strip()]
 
 
+def crashed(env: Json) -> bool:
+    return env.get("crashed") is True
+
+
 def r01_files(d: Path, raw: dict[str, bytes], env: Json) -> Outcome:
+    allowed, required = (
+        (arena_pack.CRASHED_ALLOWED, ())
+        if crashed(env)
+        else (arena_pack.ALLOWED, (*arena_pack.REQUIRED, arena_pack.GRADE))
+    )
     if dirs := sorted(p.name for p in d.iterdir() if not p.is_file() or p.is_symlink()):
         return False, f"not plain files: {', '.join(dirs[:3])}"
-    if bad := sorted(set(raw) - arena_pack.ALLOWED):
-        return False, f"not an arena bundle's file: {', '.join(bad[:5])}"
+    if bad := sorted(set(raw) - allowed):
+        return False, f"not {'a crashed' if crashed(env) else 'an'} arena bundle's file: {', '.join(bad[:5])}"
     listed = {f["name"]: f for f in env.get("files") or []}
     if set(listed) != set(raw) - {bundle.ENVELOPE}:
         return False, "the files differ from bundle.json's list"
     for n, f in listed.items():
         if f.get("bytes") != len(raw[n]) or f.get("sha256") != bundle.sha256_bytes(raw[n]):
             return False, f"{n}: size or sha256 differs from bundle.json"
-    if missing := [n for n in arena_pack.REQUIRED + (arena_pack.GRADE,) if n not in raw]:
+    if missing := [n for n in required if n not in raw]:
         return False, f"missing {', '.join(missing)}"
     if problems := pack.size_problems(raw):
         return False, "; ".join(problems)
@@ -125,6 +140,8 @@ def r02_envelope(raw: dict[str, bytes], env: Json) -> Outcome:
         return False, f"bundle.json: {errs[0]}"[:300]
     if env["run_hash"] != arena_pack.run_hash(raw):
         return False, "run_hash doesn't recompute from the record files"
+    if crashed(env) and (env["result"], env["video"]) != (arena_pack.CRASHED_RESULT, None):
+        return False, "a crashed match's bundle.json must say invalid, harness_failure, and name no video"
     return True, ""
 
 
@@ -133,14 +150,14 @@ def r03_scrub(raw: dict[str, bytes], literals: Sequence[str]) -> Outcome:
     return (False, f"{len(hits)} unscrubbed values, first in {hits[0].split(':')[0]}") if hits else (True, "")
 
 
-def r04_release(env: Json, doc: Json, rel: CommunityRelease) -> Outcome:
+def r04_release(env: Json, doc: Json | None, rel: CommunityRelease) -> Outcome:
     if env["release"] != rel.name or env["arena"] != rel.arena_name:
         return False, f"{env['release']}/{env['arena']} is not {rel.name}/{rel.arena_name}"
     if env["arena_sha256"] != rel.arena_entry["sha256"]:
         return False, "arena_sha256 is not the release's"
     if env["seed"] not in rel.seeds():
         return False, f"seed {env['seed']} is not one of the release's"
-    if doc.get("arena") != env["arena"] or doc.get("seed") != env["seed"]:
+    if doc is not None and (doc.get("arena"), doc.get("seed")) != (env["arena"], env["seed"]):
         return False, "arena.json's arena or seed differs from bundle.json's"
     return True, ""
 
@@ -155,7 +172,19 @@ def r05_pins(env: Json, doc: Json, rel: CommunityRelease) -> Outcome:
     return True, ""
 
 
-def r06_players(env: Json, doc: Json, rel: CommunityRelease) -> Outcome:
+def r06_players(env: Json, doc: Json | None, rel: CommunityRelease) -> Outcome:
+    if doc is None:  # crashed: no manifests; the pack checked the ticket's profile digests, the site the ticket's
+        p = env["players"]
+        why = [
+            f"side {s}: {w}"
+            for s in SIDES
+            if (
+                w := rel.player_problem(
+                    p[s], (rel.players.get(p[s]) or {}).get("digest"), plumbing=bool(env["plumbing"])
+                )
+            )
+        ]
+        return (False, "; ".join(why)) if why else (True, "")
     played = {s: ((doc.get("sides") or {}).get(s) or {}).get("player") for s in SIDES}
     if played != env["players"]:
         return False, "arena.json's players differ from bundle.json's"
@@ -178,7 +207,7 @@ def match_cost(raw: dict[str, bytes], doc: Json) -> float:
 
 def r13_cost(raw: dict[str, bytes], env: Json, doc: Json, rel: CommunityRelease) -> Outcome:
     cost, cap = match_cost(raw, doc), rel.max_cost_per_match
-    if cost <= cap or regrade(raw, env, rel).get("reason") == "over_budget":
+    if cost <= cap or not crashed(env) and regrade(raw, env, rel).get("reason") == "over_budget":
         return True, ""
     return (
         False,
@@ -314,18 +343,27 @@ def validate(
     add("R02", _guarded(r02_envelope, raw, env))
     if not v.accepted:  # the rest reads files and fields these vouch for
         return v
-    doc = json.loads(raw[arena_pack.ARENA])
+    doc = None if crashed(env) else json.loads(raw[arena_pack.ARENA])
     add("R03", _guarded(r03_scrub, raw, literals))
     add("R04", _guarded(r04_release, env, doc, rel))
-    add("R05", _guarded(r05_pins, env, doc, rel))
-    add("R06", _guarded(r06_players, env, doc, rel))
-    add("R07", _guarded(r07_grade, raw, env, rel))
-    add("R08", _guarded(r08_valid, raw, env, rel))
+    if doc is None:
+        add("R05", (None, "a crashed match: no arena.json, so no pins"))
+        add("R06", _guarded(r06_players, env, doc, rel))
+        add("R07", (None, "a crashed match: nothing to grade (the job grades it harness_failure)"))
+        add("R08", (False, "the match crashed: harness_failure"))
+    else:
+        add("R05", _guarded(r05_pins, env, doc, rel))
+        add("R06", _guarded(r06_players, env, doc, rel))
+        add("R07", _guarded(r07_grade, raw, env, rel))
+        add("R08", _guarded(r08_valid, raw, env, rel))
     add("R09", _guarded(r09_ticket, raw, env))
     add("R10", _guarded(r10_beats, raw, env, ticket) if where == "job" else (None, "no server data"))
-    add("R11", _guarded(r11_video, raw, env, duration_s) if submission else (None, "not rendered"))
+    if doc is None:
+        add("R11", (None, "a crashed match has no video"))
+    else:
+        add("R11", _guarded(r11_video, raw, env, duration_s) if submission else (None, "not rendered"))
     add("R12", (False, "plumbing test") if env.get("plumbing") else (True, ""))
-    add("R13", _guarded(r13_cost, raw, env, doc, rel))
+    add("R13", _guarded(r13_cost, raw, env, doc or {}, rel))
     return v
 
 
