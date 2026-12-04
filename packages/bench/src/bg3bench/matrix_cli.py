@@ -469,6 +469,29 @@ def print_status(mx: matrix.Matrix, out: TextIO) -> None:
     _table(rows, out)
 
 
+# what a person does after a stop of this kind (the stop's text names what to fix)
+NEXT = {
+    matrix.REFUSED: "fix what it names on this machine, then run the same command again: the job resumes (a refused "
+    "start is not an attempt)",
+    matrix.SETUP: "fix what it names on this machine, then run the same command again: the job resumes with its next "
+    "attempt",
+}
+
+
+def print_stop(mx: matrix.Matrix, stop: str, out: TextIO) -> None:
+    """The stop, after the cause of each unfinished job's invalid last attempt (result.json's invalid_cause), and for
+    a stop a person must fix a `next:` line (QA Q7-18: the console said only `gave_up 3 invalid: harness_failure`;
+    the cause, WinError 193, was only in result.json and the events log)."""
+    for jid, st in mx.state().items():
+        last = st["attempts"][-1]["result"] if st["attempts"] else None
+        if last is not None and not last["valid"] and st["status"] != "done":
+            for c in last.get("invalid_cause") or ():
+                print(f"{jid}: {c['kind']}: {c['detail']}", file=out)
+    print(f"\nstopped: {stop}", file=out)
+    if (step := NEXT.get(stop.split(":", 1)[0])) is not None:
+        print(f"next: {step}", file=out)
+
+
 def _no_run(job: dict) -> matrix.RunResult:  # pragma: no cover - status never runs a job
     raise AssertionError("status runs nothing")
 
@@ -578,5 +601,5 @@ def main(
         ticketed.close_interrupted(mx.state())
     stop = mx.run()
     print_status(mx, out)
-    print(f"\nstopped: {stop}", file=out)
+    print_stop(mx, stop, out)
     return 0 if stop == matrix.FINISHED else 1
