@@ -5,9 +5,10 @@ import re
 from pathlib import Path
 
 import pytest
+from bg3ai import hostos
 from bg3harness import diskguard
 
-from bg3bench import conditions, matrix, matrix_cli, saves, scenario, suite
+from bg3bench import conditions, matrix, matrix_cli, saves, scenario, suite, tickets
 from bg3bench.matrix import RunResult
 
 REPO = Path(__file__).resolve().parents[3]
@@ -66,9 +67,17 @@ class Clock:
         self.t += s
 
 
-def cli(repo, *argv, run_one=None, host=None):
+def no_setup(repo: Path) -> dict[str, str]:
+    """An environment with nothing of this machine's: an empty Story folder path and bg3bench config dir in the repo."""
+    return {"BG3AI_SAVE_DIR": str(repo / "Story"), tickets.CONFIG_ENV: str(repo / "bg3bench-config")}
+
+
+def cli(repo, *argv, run_one=None, host=None, environ=None):
     out, clock = io.StringIO(), Clock()
-    code = matrix_cli.main(list(argv), repo=repo, run_one=run_one, host=host, now=clock.now, sleep=clock.sleep, out=out)
+    environ = no_setup(repo) if environ is None else environ
+    code = matrix_cli.main(
+        list(argv), repo=repo, run_one=run_one, host=host, now=clock.now, sleep=clock.sleep, out=out, environ=environ
+    )
     return code, out.getvalue()
 
 
@@ -504,6 +513,100 @@ def test_the_community_v012_matrix_plans_one_countable_submittable_run(tmp_path)
     published = saves.load()["bench-v0.12"][sc["start"]["save"]]
     assert published.sha256 and job["scenario"] in published.scenarios
     assert sc["start"]["save"] in path.read_text()  # the comment names the save to install
+
+
+def community_repo(tmp_path: Path) -> tuple[Path, Path, str]:
+    """A repo of this checkout's packages and profiles, a budget for community-v012.toml; (repo, matrix, start save)."""
+    repo = tmp_path / "repo"
+    (repo / "runtime").mkdir(parents=True)
+    for d in ("packages", "profiles"):
+        (repo / d).symlink_to(REPO / d)
+    (repo / "runtime" / "budget.json").write_text(json.dumps({"cap": 1, "spent": 0}))
+    path = REPO / "packages" / "bench" / "matrices" / "community-v012.toml"
+    sc = scenario.load(REPO / "packages" / "bench" / "scenarios" / "fight_act1_windmill.json")
+    return repo, path, sc["start"]["save"]
+
+
+def test_plan_names_everything_a_community_run_still_needs_with_its_fix(tmp_path):
+    """QA Q7-04: on a new Windows machine the plan named only the budget file. It also names the start save that
+    isn't in the Story folder the run uses, the profile's API key that is neither in the environment nor in the
+    repo's .env, pi not installed, and no site login (no ticket: the site takes the run into review)."""
+    repo, path, save = community_repo(tmp_path)
+    environ = no_setup(repo)
+    story, cfg = Path(environ["BG3AI_SAVE_DIR"]), Path(environ[tickets.CONFIG_ENV])
+    story.mkdir()
+    code, out = cli(repo, "plan", "--matrix", str(path), environ=environ)
+    pi = repo / "tools" / "pi" / "node_modules" / ".bin" / "pi"
+    assert code == 0 and [ln for ln in out.splitlines() if ln.startswith(("missing: ", "not logged in"))] == [
+        (
+            f"missing: start save {save} (scenario fight_act1_windmill) is not in the Story save folder {story}: "
+            f"the run's start fails; download {save}.zip from the site's Submit page, then run bg3bench saves "
+            "install <the zip>"
+        ),
+        (
+            "missing: DEEPSEEK_API_KEY (the profile's api_key_env) is set neither in the env nor in "
+            f"{repo / '.env'}: the run's start fails; put DEEPSEEK_API_KEY=<your key> in {repo / '.env'}"
+        ),
+        (
+            f"missing: pi ({pi}), which deepseek-flash.toml plays through: the run's start fails; in tools/pi run "
+            "npm ci --ignore-scripts (Node.js 22.19 or newer)"
+        ),
+        (
+            f"not logged in to the site (no site URL (--site or ${tickets.SITE_ENV})): the run plays without a "
+            "ticket and the site takes it into review; run bg3bench login --site <the site's URL>"
+        ),
+    ]
+    # each made ready in turn: its line goes
+    (story / save).mkdir()
+    (repo / ".env").write_text("DEEPSEEK_API_KEY=sk-not-a-real-key\n")
+    pi.parent.mkdir(parents=True)
+    pi.write_text("")
+    cfg.mkdir()
+    (cfg / tickets.SITE_FILE).write_text("https://site.test\n")
+    code, out = cli(repo, "plan", "--matrix", str(path), environ=environ)
+    assert code == 0 and "not logged in to the site (no site token in " + str(cfg / tickets.SITE_TOKEN) + ")" in out
+    (cfg / tickets.SITE_TOKEN).write_text("token\n")
+    code, out = cli(repo, "plan", "--matrix", str(path), environ=environ)
+    assert code == 0 and "missing" not in out and "not logged in" not in out
+    assert "sk-not-a-real-key" not in out and "token" not in out.replace("site token", "")
+    (repo / ".env").unlink()  # the key from the environment does as well
+    code, out = cli(repo, "plan", "--matrix", str(path), environ={**environ, "DEEPSEEK_API_KEY": "k"})
+    assert code == 0 and "missing" not in out
+
+
+def test_plan_finds_the_story_folder_where_the_runner_does_on_windows_and_linux(tmp_path, monkeypatch):
+    repo, path, save = community_repo(tmp_path)
+    environ = {tickets.CONFIG_ENV: str(tmp_path / "cfg"), "LOCALAPPDATA": str(tmp_path / "Local")}
+    monkeypatch.setattr(hostos, "WINDOWS", True)
+    code, out = cli(repo, "plan", "--matrix", str(path), environ=environ)
+    windows = tmp_path / "Local" / "Larian Studios" / "Baldur's Gate 3" / "PlayerProfiles" / "Public" / "Savegames"
+    want = (
+        f"missing: no Story save folder at {windows / 'Story'} (start save {save}): the run's start fails; set "
+        "BG3AI_SAVE_DIR to your game's Story save folder"
+    )
+    assert code == 0 and want in out
+    monkeypatch.setattr(hostos, "WINDOWS", False)
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: tmp_path / "home"))
+    linux = tmp_path / "home" / ".local" / "share" / "Larian Studios" / "Baldur's Gate 3" / "PlayerProfiles"
+    (linux / "Public" / "Savegames" / "Story").mkdir(parents=True)
+    code, out = cli(repo, "plan", "--matrix", str(path), environ=environ)
+    assert code == 0 and f"is not in the Story save folder {linux / 'Public' / 'Savegames' / 'Story'}:" in out
+
+
+def test_plan_names_a_missing_login_as_a_refusal_when_the_matrix_requires_tickets(tmp_path):
+    repo, path, _save = community_repo(tmp_path)
+    required = matrix_file(tmp_path, path.read_text().replace("repeats = 1", 'repeats = 1\nticket = "required"'))
+    code, out = cli(repo, "plan", "--matrix", str(required))
+    assert code == 0 and "not logged in to the site (no site URL" in out and "run refuses to start" in out
+    code, out = cli(repo, "plan", "--matrix", str(path), "--runner", "legacy")  # takes no tickets: no login to name
+    assert code == 0 and "not logged in" not in out
+
+
+def test_plan_names_no_save_key_or_pi_a_matrix_does_not_use(tmp_path):
+    repo = fake_repo(tmp_path)
+    body = "name = 'm'\nscenarios = ['nautiloid']\nmodels = ['profiles/claude.toml']\nconditions = ['rules']"
+    code, out = cli(repo, "plan", "--matrix", str(matrix_file(tmp_path, body)))
+    assert code == 0 and "missing" not in out  # a new game, a subscription client
 
 
 def test_the_variance_pilot_plan(tmp_path):
