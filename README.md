@@ -244,7 +244,8 @@ with no game installed. `--supervise` adds the Launcher (start, stop, resume) an
    follow [docs/WINDOWS.md](docs/WINDOWS.md) instead (experimental).
 2. Run the doctor. It checks the game build, Steam, bg3le, the mod, the screenshot layer, the input shim, the
    display, ffmpeg, RAM, VRAM, disk, uv and Node, and prints PASS, WARN or FAIL per line with the fix for each
-   failure. Fix every FAIL first. It only reads, except that it saves the recording encoder it picked.
+   failure. Fix every FAIL first. It changes one thing: the first time, it saves the video encoder that works for
+   bench recordings to `~/.config/bg3ai/record-encoder` (on Windows `%LOCALAPPDATA%\bg3ai\record-encoder`).
 
    ```bash
    uv run python tools/doctor.py
