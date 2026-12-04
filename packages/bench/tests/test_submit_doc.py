@@ -183,7 +183,7 @@ def test_the_guide_says_where_the_start_saves_go_as_the_harness_finds_them(monke
     text = _before_you_start()
     linux = steam_paths.saves_dir({}, Path("~")).as_posix()
     monkeypatch.setattr(hostos, "WINDOWS", True)
-    windows = steam_paths.saves_dir({"LOCALAPPDATA": "%LOCALAPPDATA%"}, Path("C:/Users/x")).as_posix()
+    windows = steam_paths.saves_dir({"LOCALAPPDATA": "%LOCALAPPDATA%"}, Path("~")).as_posix()
     assert f"Linux: `{linux}`" in text
     assert "Windows: `" + windows.replace("/", "\\") + "`" in text
     windows_doc = _flat((suite.PACKAGE_ROOT.parents[1] / "docs" / "WINDOWS.md").read_text(encoding="utf-8"))
