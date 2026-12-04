@@ -176,7 +176,9 @@ jobs:
     # named subset of the offline tests passes. The subset grows as modules are ported (bg3ai.hostos).
     name: Windows (imports + portable tests)
     runs-on: windows-latest
-    timeout-minutes: 20
+    # 2026-12-04 (#152): the job took 19m07s of a 20-min cap, pytest 1088 s of it (slowest Windows files:
+    # test_arena_ratings 125 s, test_arena_results 103 s); two earlier runs were cut at 20 min at 98%
+    timeout-minutes: 30
     env:
       PYTHONUTF8: "1" # tests read UTF-8 fixtures with read_text(); Windows' default would be cp1252
     steps:
