@@ -1,8 +1,10 @@
-"""Every text read and write in the code a Windows run takes names its encoding.
+"""Every text read and write in the code a Windows run takes names its encoding, subprocess pipes included.
 
 Windows' default is cp1252, so a `read_text()`, `write_text(s)` or text-mode `open()` without `encoding=` reads and
 writes other bytes there than on Linux, and fails on text cp1252 lacks (bridge/tests/test_text_encoding.py shows it
-under a non-UTF-8 locale). ruff's PLW1514 is a preview rule and misses `(dir / "x").read_text()`, hence this scan.
+under a non-UTF-8 locale); a `text=True` pipe decodes a child's output (claude's, pi's UTF-8) with it too, and
+fails on bytes cp1252 leaves undefined. ruff's PLW1514 is a preview rule and misses `(dir / "x").read_text()`, hence
+this scan.
 Linux-only modules (they read /proc or drive Linux tools) are left out.
 """
 
@@ -29,6 +31,7 @@ LINUX_ONLY = {
     "packages/harness/src/bg3harness/ramwatch.py",
     "packages/harness/src/bg3harness/sandbox.py",
 }
+SUBPROCESS = {"run", "Popen", "check_output", "check_call", "call"}  # also an injected `run=subprocess.run`
 NOT_FILES = {"os", "io", "gzip", "tarfile", "zipfile", "webbrowser", "socket"}  # their .open isn't a text file's
 
 
@@ -42,6 +45,11 @@ def _mode(call: ast.Call, pos: int) -> object:
     return "r"
 
 
+def _true(v: ast.expr) -> bool:
+    """text=True, or a value that may be true (text=bool_var): only a literal False is safe."""
+    return not (isinstance(v, ast.Constant) and not v.value)
+
+
 def unencoded(src: str) -> list[int]:
     """Lines with a text read/write that names no encoding."""
     out: list[int] = []
@@ -49,7 +57,10 @@ def unencoded(src: str) -> list[int]:
         if not isinstance(n, ast.Call) or any(k.arg == "encoding" for k in n.keywords):
             continue
         f = n.func
-        if (isinstance(f, ast.Attribute) and f.attr == "read_text" and not n.args) or (
+        name = f.id if isinstance(f, ast.Name) else f.attr if isinstance(f, ast.Attribute) else ""
+        if name in SUBPROCESS and any(k.arg in ("text", "universal_newlines") and _true(k.value) for k in n.keywords):
+            out.append(n.lineno)  # a subprocess pipe decoded with the locale's code page
+        elif (isinstance(f, ast.Attribute) and f.attr == "read_text" and not n.args) or (
             isinstance(f, ast.Attribute) and f.attr == "write_text" and len(n.args) == 1
         ):
             out.append(n.lineno)
@@ -65,8 +76,10 @@ def unencoded(src: str) -> list[int]:
 def test_the_scan_finds_each_form() -> None:
     src = (
         'p.read_text()\n(d / "x").write_text(s)\nopen(p, "a")\np.open()\nopen(p, "rb")\np.read_text(encoding="utf-8")\n'
+        'subprocess.run(c, text=True)\nPopen(c, universal_newlines=True)\nrun(c, text=True, encoding="utf-8")\n'
+        'run(c, text=False)\nrun(c, capture_output=True)\nEvent("x", text=msg)\n'
     )
-    assert unencoded(src) == [1, 2, 3, 4]
+    assert unencoded(src) == [1, 2, 3, 4, 7, 8]
 
 
 def test_windows_path_code_names_the_encoding_of_every_text_file() -> None:

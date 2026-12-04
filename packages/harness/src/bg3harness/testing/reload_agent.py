@@ -59,6 +59,7 @@ class Mcp:
             stderr=subprocess.DEVNULL,
             env=env,
             text=True,
+            encoding="utf-8",
         )
         self.next_id = 0
 

@@ -483,7 +483,9 @@ class CommandClient(Protocol):
 def run_command(client: CommandClient, prompt: str, timeout: float, run: Run = subprocess.run) -> tuple[str, Meta]:
     """Run a command client's command with the prompt on stdin in an empty temp dir; (answer text, meta)."""
     with tempfile.TemporaryDirectory(prefix="bg3ai-judge-") as cwd:
-        p = run(client.command(), input=prompt, capture_output=True, text=True, timeout=timeout, cwd=cwd)
+        p = run(
+            client.command(), input=prompt, capture_output=True, text=True, encoding="utf-8", timeout=timeout, cwd=cwd
+        )
     if p.returncode != 0:
         raise RuntimeError(f"exit {p.returncode}: {_clip(p.stderr or p.stdout, 300)}")
     return client.parse(p.stdout)

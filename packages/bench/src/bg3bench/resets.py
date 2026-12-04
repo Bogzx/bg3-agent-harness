@@ -119,7 +119,13 @@ def start_host(save_lsv: Path, run: Callable[..., subprocess.CompletedProcess] =
     """The start save's host character uuid, from the mod's save inspector (tools/saves/inspect.py, run as a
     subprocess: its name shadows the stdlib inspect module, so it can't be imported). Raises when the report has no
     valid `host_uuid`."""
-    p = run([sys.executable, str(INSPECT), str(save_lsv), "--shallow"], capture_output=True, text=True, timeout=120)
+    p = run(
+        [sys.executable, str(INSPECT), str(save_lsv), "--shallow"],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        timeout=120,
+    )
     if p.returncode != 0:
         raise NavIsolationError(f"inspect.py {save_lsv} failed (rc {p.returncode}): {p.stderr.strip()[:300]}")
     try:
