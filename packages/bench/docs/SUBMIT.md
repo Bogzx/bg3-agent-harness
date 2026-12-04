@@ -18,7 +18,18 @@ submitter doesn't need to do anything for it: the admin decides which runs to ch
 - The site's address, which the commands below write as `https://<the site>`. The site isn't public yet; its
   address goes here when it is.
 - The start saves. The scenarios start from saves this repo doesn't ship. Download them from the site's /submit page.
-- A GitHub account, to sign in to the site.
+  Each zip holds one folder named after the save, `<Name>-<n>__SCN-<scenario>`. `bg3bench saves install <zips or
+  their folder>` puts them in the game's Story save folder: it checks each zip's size and sha256 against
+  `packages/bench/saves.json` and never overwrites a folder that is already there. To do it by hand, unzip each zip
+  so that its folder sits directly in the Story folder:
+  - Linux: `~/.local/share/Larian Studios/Baldur's Gate 3/PlayerProfiles/Public/Savegames/Story`
+  - Windows: `%LOCALAPPDATA%\Larian Studios\Baldur's Gate 3\PlayerProfiles\Public\Savegames\Story`
+
+  `BG3AI_SAVE_DIR` names another folder. Keep one copy of each save: on Windows the run refuses a start save that has
+  an identical copy in another save folder, and if Steam Cloud holds such a copy, the game puts it back each time it
+  starts. One bench-v0.12 scenario, `fight_act2_house_of_healing`, has no start save yet, so it can't be played.
+- A GitHub account at least 30 days old, to sign in to the site. The site's /submit page shows the minimum age it
+  asks for.
 - Linux or Windows. We have not played a whole bench run on Windows ourselves, and no parity test against Linux has
   been run, so a Windows run carries the `parity_unchecked` flag ("parity not checked",
   [docs/WINDOWS.md](../../../docs/WINDOWS.md)).
@@ -33,12 +44,20 @@ You do four things by hand. The rest is automatic.
 1. Log in once. Run `bg3bench login --site https://<the site>`. It tells you to open the site's Account page,
    sign in with GitHub and create a token. Paste the token when it asks. You won't see it as you paste, and the
    command never prints it. The command checks the token with the site before it saves it: if the site doesn't accept
-   it, nothing is saved and the error says why and what to do. The token goes into `~/.config/bg3bench/site-token` (only
-   your user can read that file), next to the site's URL. The panel's Settings use the same file.
-2. Run the bench as usual: from the panel with Record ticked, or with
-   `uv run python runner/play.py bench run --matrix packages/bench/matrices/<file>.toml`, which records unless
-   `BG3AI_BENCH_RECORD=0` is set. Once you are logged in, a run of a suite that uses tickets gets one from the site
-   on its own (see "Tickets" below). If the site can't be reached, the run plays anyway.
+   it, nothing is saved and the error says why and what to do. Before it asks for the token, it tells you that while
+   this computer is logged in, every run of a suite that uses tickets reports to the site, also a run you never
+   submit (see "What leaves your machine"). The token goes into `~/.config/bg3bench/site-token` (only your user can
+   read that file), next to the site's URL. The panel's Settings use the same file.
+2. Run the bench: from the panel with Record ticked, or with
+   `uv run python runner/play.py bench run --matrix packages/bench/matrices/community-v012.toml`, which records
+   unless `BG3AI_BENCH_RECORD=0` is set. That matrix plays one run you can submit: DeepSeek V4.1 Flash through pi on
+   `fight_act1_windmill`, under the rules condition. Its comments say what it needs and how to play another model.
+   A run that can't play its condition exactly (Claude Code plays its own prompt file, so its matrix needs
+   `allow_gaps`) is labelled pilot, and `submit` refuses a pilot run. Before you play, know the rule the site's terms
+   (/terms) set: you submit every valid run of a cell (one scenario, one model, one condition) or none of them.
+   Picking the best of several attempts is a false submission. Once you are logged in, a run of a suite that uses
+   tickets gets one from the site on its own (see "Tickets" below). If the site can't be reached, the run plays
+   anyway.
 3. Upload the evidence video to YouTube. `bg3bench submit runtime/sessions/<run>` packs and checks the run,
    renders its evidence video, and prints the file's path along with the exact title and description to use. Upload
    it to your own channel as unlisted or public, and leave embedding on, because the run's page on the site plays it.

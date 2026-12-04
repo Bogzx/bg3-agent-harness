@@ -166,3 +166,69 @@ def test_what_leaves_the_machine_names_the_machine_id_hash_the_manifest_carries(
     host = platform_pin.host_id("Linux", lambda _osn: "abc")
     assert host is not None and len(host) == 16
     assert host == hashlib.sha256(platform_pin.HOST_SALT + b"abc").hexdigest()[:16]
+
+
+def _before_you_start() -> str:
+    return _flat(DOC.read_text(encoding="utf-8").split("## Before you start", 1)[1].split("## The four steps", 1)[0])
+
+
+def test_the_guide_says_where_the_start_saves_go_as_the_harness_finds_them(monkeypatch: pytest.MonkeyPatch):
+    """QA Q6-04: the guide said where to download the saves, not where they go. The two Story folders it names are
+    the ones steam_paths.saves_dir gives on Linux and on Windows, and the command it names is the installer's."""
+    from pathlib import Path
+
+    from bg3ai import hostos
+    from bg3harness import steam_paths
+
+    text = _before_you_start()
+    linux = steam_paths.saves_dir({}, Path("~")).as_posix()
+    monkeypatch.setattr(hostos, "WINDOWS", True)
+    windows = steam_paths.saves_dir({"LOCALAPPDATA": "%LOCALAPPDATA%"}, Path("C:/Users/x")).as_posix()
+    assert f"Linux: `{linux}`" in text
+    assert "Windows: `" + windows.replace("/", "\\") + "`" in text
+    windows_doc = _flat((suite.PACKAGE_ROOT.parents[1] / "docs" / "WINDOWS.md").read_text(encoding="utf-8"))
+    assert "`" + windows.replace("/", "\\") + "`" in windows_doc and "bg3bench saves install" in windows_doc
+    assert "`bg3bench saves install <zips or their folder>` puts them in the game's Story save folder" in text
+    assert "folder sits directly in the Story folder" in text and "Steam Cloud" in text
+    assert "`fight_act2_house_of_healing`, has no start save yet, so it can't be played" in text  # QA Q6-17
+
+
+def test_the_guide_names_the_account_age_the_site_asks_for():
+    # QA Q6-21: the site's /api/config min_account_age_days (30, CONTRACT/F-launch default for open submissions)
+    assert "A GitHub account at least 30 days old, to sign in to the site." in _before_you_start()
+
+
+def _step(n: int) -> str:
+    return _flat(DOC.read_text(encoding="utf-8").split(f"\n{n}. ", 1)[1].split(f"\n{n + 1}. ", 1)[0])
+
+
+def test_step_2_names_a_matrix_whose_run_can_be_submitted_and_the_all_or_none_rule():
+    """QA Q6-05: step 2 named `<file>.toml` and the README the pilot matrix, whose runs can't be submitted. QA Q6-06:
+    /terms' all-or-none rule came nowhere in the steps; it comes before the run is played."""
+    step2 = _step(2)
+    assert "--matrix packages/bench/matrices/community-v012.toml" in step2 and "<file>.toml" not in step2
+    assert (suite.PACKAGE_ROOT / "matrices" / "community-v012.toml").is_file()
+    assert (
+        "Before you play, know the rule the site's terms (/terms) set: you submit every valid run of a cell (one"
+        " scenario, one model, one condition) or none of them. Picking the best of several attempts is a false"
+        " submission." in step2
+    )
+    readme = (suite.PACKAGE_ROOT / "README.md").read_text(encoding="utf-8")
+    assert "`matrices/community-v012.toml` is an example" in readme and "pilot-2026-10-22.toml" not in readme
+
+
+def test_step_1_says_login_tells_about_ticket_reports_before_the_token():
+    # QA Q6-14: cli.login prints the notice before it asks (test_cli.py checks the order)
+    assert "Before it asks for the token, it tells you that while this computer is logged in" in _step(1)
+
+
+def test_the_quickstart_status_is_current():
+    """QA Q6-16: QUICKSTART's status named bench-v0.11 only, and said the panel's Validate and Render video wait for
+    bg3bench.submission, which the bench has (serve/submit.py imports it)."""
+    import importlib
+
+    quick = _flat((suite.PACKAGE_ROOT.parents[1] / "docs" / "QUICKSTART.md").read_text(encoding="utf-8"))
+    status = quick.split("Status on ", 1)[1].split("## ", 1)[0]
+    assert "bench-v0.12 (`packages/bench/releases/bench-v0.12.json`)" in status and "community runs" in status
+    importlib.import_module("bg3bench.submission.pack")
+    assert "until the bench has that module" not in quick

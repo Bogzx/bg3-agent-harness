@@ -108,7 +108,9 @@ anecdotes removed (`packages/harness/prompts/`), but no live run has used the sp
 - bench-v0.12 (bg3bench 0.12.0): bench-v0.11's suite files (the bench-v0.11.1 grading; suite.json `shared`), scenarios
   and start saves, with a newer harness: the Windows port and harness fixes (CHANGELOG.md). Its release
   (`packages/bench/releases/bench-v0.12.json`) is the first with `tickets` (a run needs one from the site) and with
-  `platform_pins.windows`, parity "unchecked". `releases/bench-v0.11.json` is frozen.
+  `platform_pins.windows`, parity "unchecked". `releases/bench-v0.11.json` is frozen. Of its 24 non-holdout
+  scenarios, `fight_act2_house_of_healing` has no start save yet (`needs_save` in its scenario file), so nobody can
+  play it, and `nautiloid` starts from a new game; the other 22 start from the 21 published saves.
 
 ### Game Over and the run's own saves (2026-10-25, bench B3)
 

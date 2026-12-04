@@ -82,8 +82,10 @@ A bench run has no playthrough memory (the memory tools are off and the server's
 `memory/`), no wiki and no `load_game` unless its condition says `+wiki` or `+reloads:N`. Its kickoff starts with the
 scenario's `task` and `scored_by`, and it ends once graded (an `until` milestone, or a goal scenario's live verdict)
 or at its time cap (docs/BENCHMARK.md §2).
-The format of a matrix file is in `matrix_cli.py`'s docstring; `matrices/pilot-2026-10-22.toml` is an example.
-`matrices/try-claude-code.toml` is one ready run for a Claude Code login (its comments list what it needs).
+The format of a matrix file is in `matrix_cli.py`'s docstring; `matrices/community-v012.toml` is an example: one
+bench-v0.12 run you can submit ([docs/SUBMIT.md](docs/SUBMIT.md)), DeepSeek V4.1 Flash through pi on
+`fight_act1_windmill`, its comments listing what it needs. `matrices/try-claude-code.toml` is one ready run for a
+Claude Code login (its comments list what it needs); its runs are pilot, so they can't be submitted.
 
 The choice scenarios' result has the picks (`choices`), and the leaderboard adds a table of who picked what at each
 scene. The fit score needs a judge: `bg3harness.judge` takes any client profile (Claude through `claude -p`, or a pi

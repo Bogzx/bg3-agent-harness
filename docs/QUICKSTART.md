@@ -7,6 +7,10 @@ first: [SETUP.md](SETUP.md) (Linux, a Steam copy of BG3 on the pinned build, bg3
 
 Status on 2026-12-04: bench-v0.11 is released (`packages/bench/releases/bench-v0.11.json`: 24 non-holdout scenarios,
 7 of them played in the published results); its runs were played through pi by Claude, GPT and DeepSeek models.
+bench-v0.12 (`packages/bench/releases/bench-v0.12.json`) has the same scenarios and grading, played with a newer
+harness, so its results are not directly comparable with bench-v0.11's. It is the suite the BG3 Bench site takes
+community runs of ([packages/bench/docs/SUBMIT.md](../packages/bench/docs/SUBMIT.md)); we have not played it
+ourselves.
 
 ## Test your own model
 
@@ -175,8 +179,8 @@ Every request must name `127.0.0.1` or `localhost` as its host, and every write 
 its page (also saved to `~/.config/bg3bench/panel-token`). The panel sends no CORS headers.
 
 Not wired yet: Saves can't download, install or remove a save, and it checks that the save's folder is there, not its
-hash. There is no live view of a run. Validate and Render video call `bg3bench.submission` to pack and check a run; until the bench has that module, they
-say so.
+hash (`bg3bench saves install` on the command line installs downloaded saves with their hashes checked:
+[SUBMIT.md](../packages/bench/docs/SUBMIT.md)). There is no live view of a run.
 
 ## Bring your own MCP client
 

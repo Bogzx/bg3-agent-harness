@@ -8,8 +8,12 @@ The Windows port is experimental. Everything below was checked on one machine on
 doctor's output are welcome.
 
 The bench scenarios start from saves this repo doesn't ship: download bench-v0.12's from the bench site's /submit page
-([packages/bench/docs/SUBMIT.md](../packages/bench/docs/SUBMIT.md)). You can also play a save of your own, with your
-own MCP client (section 6).
+([packages/bench/docs/SUBMIT.md](../packages/bench/docs/SUBMIT.md)). Each zip holds one save folder; it goes directly
+into `%LOCALAPPDATA%\Larian Studios\Baldur's Gate 3\PlayerProfiles\Public\Savegames\Story`, the folder the
+harness reads (`uv run python tools/steam_paths.py saves` prints it).
+`uv run bg3bench saves install <zips or their folder>` checks each zip against `packages/bench/saves.json` and unzips
+it there; that command has been tested offline on Linux only. You can also play a save of your own, with your own MCP
+client (section 6).
 
 ## What works so far
 
