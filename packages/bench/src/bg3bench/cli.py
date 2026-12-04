@@ -68,6 +68,14 @@ def render_process(job: video.Job) -> None:
         raise PanelError(f"the render failed (exit {rc}): see {job.out / video.LOG}")
 
 
+def read_secret(prompt: str) -> str:
+    """A pasted secret, unseen: getpass on a terminal; a line from stdin when stdin isn't one (a pipe). Windows'
+    getpass reads the console, not stdin, so a piped token waited there for a key press that never came."""
+    if not sys.stdin.isatty():
+        return sys.stdin.readline()
+    return getpass_mod.getpass(prompt)
+
+
 @dataclass
 class Deps:
     """What the commands reach outside this process; tests swap them."""
@@ -75,7 +83,7 @@ class Deps:
     render: Callable[[video.Job], None] = render_process
     site: Callable[[str], submit.Site] = submit.HttpSite
     ticket_site: Callable[[str, Mapping[str, str]], tickets.Site] = tickets.http_site
-    getpass: Callable[[str], str] = getpass_mod.getpass
+    getpass: Callable[[str], str] = read_secret
     now: Callable[[], float] = time.time
     environ: Mapping[str, str] = field(default_factory=lambda: dict(os.environ))
 

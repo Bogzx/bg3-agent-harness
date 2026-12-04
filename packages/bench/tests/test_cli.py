@@ -252,6 +252,23 @@ def test_login_saves_the_token_unseen_and_the_site(tmp_path):
     assert tickets.read_token(token_file) == TOKEN
 
 
+def test_login_reads_a_piped_token_from_stdin_without_getpass(monkeypatch):
+    # Windows' getpass reads the console, not stdin: a token piped into `bg3bench login` hung there
+    monkeypatch.setattr(cli.sys, "stdin", io.StringIO(f"{TOKEN}\nmore\n"))
+    monkeypatch.setattr(cli.getpass_mod, "getpass", lambda p: pytest.fail("getpass on a pipe"))
+    assert cli.Deps().getpass("site token: ") == f"{TOKEN}\n"
+
+
+def test_login_asks_getpass_on_a_terminal(monkeypatch):
+    class Tty(io.StringIO):
+        def isatty(self) -> bool:
+            return True
+
+    monkeypatch.setattr(cli.sys, "stdin", Tty("not read\n"))
+    monkeypatch.setattr(cli.getpass_mod, "getpass", lambda p: f"typed after {p}")
+    assert cli.Deps().getpass("site token: ") == "typed after site token: "
+
+
 @pytest.mark.parametrize(
     ("site", "pasted", "why"), [(None, TOKEN, "no site URL"), ("https://b.example", "a b", "isn't a token")]
 )
