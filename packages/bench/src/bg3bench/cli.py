@@ -482,7 +482,11 @@ def status_view(doc: Mapping[str, Any], run_dir: object = "<run_dir>") -> tuple[
             "unlisted again, with embedding allowed: it is checked about once a week, and the run is back once it is."
         )
     if status == "accepted":
-        return "On the board", "The run is on the board, marked community, not verified."
+        verified = (doc.get("run") or {}).get("tier") == "verified"  # `run` is null before the bundle is read
+        return (
+            "On the board",
+            f"The run is on the board, marked {'verified' if verified else 'community, not verified'}.",
+        )
     if status == "rejected":
         return "Rejected", reason or "A check failed: see the status page."
     if status == "withdrawn":

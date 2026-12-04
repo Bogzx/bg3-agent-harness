@@ -476,7 +476,7 @@ def poll(root: Path, run: str, *, token: str | None, site: Site) -> dict[str, An
     if status != 200:
         raise PanelError(site_error(status, body))
     # what the status page shows besides the status: the admin's reason and the next steps (bg3bench submit says them)
-    keep = ("status", "flags", "checks", "run_url", "updated", "retry_after", "status_reason", "next", "review")
+    keep = ("status", "flags", "checks", "run_url", "updated", "retry_after", "status_reason", "next", "review", "run")
     doc = {**doc, **{k: body[k] for k in keep if k in body}}
     _write_json(base / SUBMISSION, doc)
     return doc

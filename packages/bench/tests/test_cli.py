@@ -710,3 +710,21 @@ def test_checking_a_pending_run_again_with_its_own_video_url_warns_of_nothing(tm
             assert f"run bg3bench submit {env.run_dir} again to see the result" in out
         code, out = env.submit("--video", "https://youtu.be/aaaaaaaaaaa")  # another video is a change
         assert code == 0 and "This run is submitted already, so --video changes nothing" in out
+
+
+@pytest.mark.parametrize(
+    ("run", "line"),
+    [
+        ({"tier": "verified"}, "The run is on the board, marked verified."),
+        ({"tier": "community"}, "The run is on the board, marked community, not verified."),
+        (None, "The run is on the board, marked community, not verified."),
+    ],
+)
+def test_a_run_on_the_board_says_its_tier_as_the_status_page_does(tmp_path, capsys, run, line):
+    """The site's status page (status.js, site/community-qa1 2ec6857) says "marked verified" for a run whose status
+    API `run.tier` is verified; `run` is null before the bundle is read."""
+    with Site(get_body={"status": "accepted", "flags": [], "checks": [], "run": run}) as site:
+        env = Env(tmp_path, site.url)
+        assert env.submit()[0] == 0 and env.submit("--video", VIDEO_URL)[0] == 0, capsys.readouterr().err
+        code, out = env.submit()
+    assert code == 0 and f"Status of sub1: On the board\n  {line}\n" in out
