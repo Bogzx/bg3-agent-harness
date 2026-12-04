@@ -468,15 +468,24 @@ def ours(ops: WinOps, rec: Mapping[str, object]) -> Proc | None:
 def close_via_task(ops: WinOps, pid: int, env: Mapping[str, str]) -> int:
     """WM_CLOSE from the desktop session: a one-shot /IT task running `taskkill /PID <pid>` (no /F). From ssh the
     windows of the desktop are out of reach (EnumWindows sees only the caller's desktop, and a plain taskkill there is
-    refused: live 2026-12-03). 1 when the task ran, 0 when it couldn't."""
+    refused: live 2026-12-03). 1 when the task ran. A task that can't be made or run is a LaunchError with schtasks'
+    own error: a TerminateProcess from here would skip the game's clean exit and leave bg3se's ModCrashSanityCheck
+    behind, so the next start loads no mods (QA Q1-29)."""
     name = f"bg3ai-stop-{pid}"
     user = task_user(env, ops.account())
     create = ["schtasks", "/Create", "/F", "/TN", name, "/TR", f"taskkill /PID {pid}", "/SC", "ONCE", "/ST", "00:00",
               "/IT"] + (["/RU", user] if user else [])  # fmt: skip
-    if ops.run(create).returncode != 0:
-        return 0
+    r = ops.run(create)
     try:
-        return 1 if ops.run(["schtasks", "/Run", "/TN", name]).returncode == 0 else 0
+        if r.returncode == 0:
+            r = ops.run(["schtasks", "/Run", "/TN", name])
+        if r.returncode != 0:
+            raise LaunchError(
+                f"can't close the game from this session (not the desktop): schtasks failed ({r.returncode}): "
+                f"{(r.stderr or r.stdout).strip()}; run `python -m bg3harness.game.winlaunch stop` from a terminal on "
+                "the desktop"
+            )
+        return 1
     finally:
         ops.run(["schtasks", "/Delete", "/TN", name, "/F"])
 
