@@ -16,6 +16,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 REPO = Path(__file__).resolve().parents[2]
 PILOT = REPO / "packages" / "bench" / "matrices" / "pilot-2026-10-22.toml"
@@ -23,7 +24,7 @@ DEEPSEEK_USD = 1.5  # the pilot's DeepSeek spend, all paid jobs together (user, 
 
 try:
     from bg3bench import matrix, matrix_cli
-    from bg3harness import pi_client, profiles
+    from bg3harness import diskguard, pi_client, profiles
     from bg3harness.runner import run_host
 
     UV_ENV = True
@@ -83,9 +84,11 @@ class Pilot(unittest.TestCase):
 
     def run_matrix(self, run_one=None, host=None) -> tuple[int, str]:
         out = io.StringIO()
-        rc = matrix_cli.main(
-            ["run", "--matrix", str(PILOT)], repo=self.repo, run_one=run_one, host=host, now=lambda: 0.0, out=out
-        )
+        # the disk guard would read the free space of the temp dir's filesystem (a small /tmp stops the run first)
+        with mock.patch.object(diskguard, "free_mb", return_value=1 << 30):
+            rc = matrix_cli.main(
+                ["run", "--matrix", str(PILOT)], repo=self.repo, run_one=run_one, host=host, now=lambda: 0.0, out=out
+            )
         return rc, out.getvalue()
 
     def test_the_run_stops_before_its_first_job_without_a_budget_file(self):

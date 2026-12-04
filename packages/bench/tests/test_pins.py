@@ -41,7 +41,7 @@ class Pins(TmpDir):
         for args in (
             ["init", "-q"],
             ["add", ".gitignore", "tools/pi/package.json"],
-            ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", "x"],
+            ["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "x"],
         ):
             subprocess.run(["git", *args], cwd=repo, check=True)
         elsewhere = self.tmp / "other-checkout-node_modules"

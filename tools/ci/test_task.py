@@ -24,7 +24,7 @@ CI_ONLY = {
     "lua": {"docker pull -q nickblah/lua:5.3", "docker pull -q nickblah/lua:5.4"},
 }
 # Commands the runner has before ci.yml does (appended to that job's commands); drop an entry once ci.yml runs it.
-AHEAD_OF_CI = {"lint": ("uv run python tools/ci/scrub.py --no-local-terms",)}
+AHEAD_OF_CI: dict[str, tuple[str, ...]] = {}
 # Flags CI adds only for GitHub's output.
 CI_FLAGS = (" --output-format github",)
 

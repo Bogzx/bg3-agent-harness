@@ -45,6 +45,9 @@ jobs:
         run: uv run python tools/ci/test_boundaries.py
       - name: 1000-line cap
         run: uv run python tools/ci/line_cap.py
+      # without $USER and the hostname: on GitHub's runner they are "runner" and a random name, not the owner's
+      - name: Scrub (personal paths, addresses, keys)
+        run: uv run python tools/ci/scrub.py --no-local-terms
 
   test:
     name: pytest (offline)
