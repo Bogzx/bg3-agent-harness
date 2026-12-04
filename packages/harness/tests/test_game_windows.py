@@ -128,6 +128,33 @@ class Kill(Base):
         self.assertEqual((groups, kills), ([], []))  # closed: nothing signalled
         self.assertIsNone(self.host.state["game"])
 
+    def test_a_stop_with_no_game_running_runs_no_winlaunch_stop(self) -> None:
+        # QA round 2 Q1r2-07: after a launcher refusal, "killing the game" then winlaunch stop's "not stopping pid
+        # 18912: not the game this launcher started" (a stale game.pid from an earlier run)
+        self.host.state["game"] = {"pid": 18912}
+        runs: list[list[str]] = []
+        refused = FakePopen()
+        refused.code = 3  # the launcher exited without a game
+        self.ctl.proc = refused  # pyright: ignore[reportAttributeAccessIssue]
+        with (
+            mock.patch.object(C.subprocess, "run", lambda argv, **kw: runs.append(argv)),
+            mock.patch.object(G, "pids_of_game", lambda: []),
+            mock.patch.object(G, "crash_reporter_pids", lambda: []),
+            mock.patch.object(G, "foreign_bg3_pids", lambda: []),
+            mock.patch.object(G, "port_open", lambda *a, **k: False),
+            mock.patch.object(C.hostos, "signal_group", lambda pg, sig: self.fail("signalled a group")),
+        ):
+            self.ctl.kill()
+        self.assertEqual(runs, [])
+        self.assertIn("no game is running: nothing to stop", self.host.logs)
+        self.assertNotIn("killing the game", self.host.logs)
+        self.assertIsNone(self.host.state["game"])
+
+    def test_a_clean_stop_is_logged_as_closing_the_game(self) -> None:
+        self.kill(survives=False)
+        self.assertIn("closing the game", self.host.logs)
+        self.assertNotIn("killing the game", self.host.logs)
+
     def test_a_game_that_survives_the_stop_is_killed(self) -> None:
         runs, groups, kills = self.kill(survives=True)
         self.assertEqual(len(runs), 1)
