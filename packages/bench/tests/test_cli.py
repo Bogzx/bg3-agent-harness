@@ -277,9 +277,20 @@ def test_login_refuses_a_token_the_site_does_not_know_and_saves_nothing(tmp_path
     with Site(paths={PROBE: UNKNOWN_TOKEN}) as site:
         assert cli.main(["login", "--site", site.url], deps=deps, out=io.StringIO()) == 1
     err = capsys.readouterr().err
-    assert "the site doesn't know this token" in err
+    assert "the site doesn't accept this token: the site refused it (HTTP 401): log in or send a panel token" in err
     assert f"next: create a new token on {site.url}/account and run bg3bench login again" in err
     assert not (cfg / tickets.SITE_TOKEN).exists() and not (cfg / tickets.SITE_FILE).exists()
+
+
+def test_login_with_a_banned_account_says_why_and_not_to_try_later(tmp_path, capsys):
+    """vrev-154 N2: a 403 got "try bg3bench login again later", which can't help."""
+    cfg = tmp_path / "config"
+    deps = cli.Deps(environ={tickets.CONFIG_ENV: str(cfg)}, getpass=lambda p: TOKEN)
+    with Site(paths={PROBE: (403, {"error": {"code": "banned", "message": "this account can't submit"}})}) as site:
+        assert cli.main(["login", "--site", site.url], deps=deps, out=io.StringIO()) == 1
+    err = capsys.readouterr().err
+    assert "(HTTP 403): this account can't submit" in err and "later" not in err
+    assert not (cfg / tickets.SITE_TOKEN).exists()
 
 
 def test_login_with_a_site_that_does_not_answer_saves_nothing(tmp_path, capsys):
@@ -544,7 +555,7 @@ RAW_WORDS = ("accepted", "quarantined", "duplicate_suspect", "check_review", "qu
         ({**IN_REVIEW, "flags": ["duplicate_suspect"]}, "On the board",
          "The run is on the board, marked community, not verified.", []),
         ({"status": "rejected", "flags": ["quarantined"], "checks": [],
-          "status_reason": "The run was rejected: The video shows another scenario, not this run.",
+          "status_reason": "The run was rejected: The video shows another scenario, not this run.\nE01: no id line",
           "next": "If you think this is wrong, open an issue with the submission id."},
          "Rejected", "The video shows another scenario, not this run.",
          ["next: If you think this is wrong, open an issue with the submission id."]),
@@ -564,6 +575,8 @@ def test_status_says_the_status_pages_word_and_what_to_do_never_the_raw_flags(
         code, out = env.submit()
     assert code == 0, capsys.readouterr().err
     assert f"Status of sub1: {title}\n" in out and line in out
+    if doc.get("status_reason"):  # vrev-154 N3: every line of a two-line reason stays under the title
+        assert "\n  E01: no id line\n" in out
     for step in steps:
         assert f"  {step}\n" in out
     if not steps:
@@ -596,6 +609,7 @@ def test_a_model_the_log_does_not_show_stops_before_the_upload_unless_yes(tmp_pa
         assert "the run's log doesn't show the model this submission names" in err
         assert "next: correct --base-model (or leave it out) and run the same command again, or add --yes" in err
         assert "Nothing was sent." in out
+        assert "files would leave this machine" in out and "files leave this machine" not in out  # vrev-154 N1
         code, out = env.submit("--video", VIDEO_URL, "--base-model", "claude-sonnet-5-5", "--yes")
         assert code == 0 and len(site.posts("/api/submissions")) == 1, capsys.readouterr().err
 
@@ -607,7 +621,8 @@ def test_flags_given_for_a_run_submitted_already_are_named_as_ignored(tmp_path, 
         assert env.submit()[0] == 0 and env.submit("--video", VIDEO_URL)[0] == 0
         code, out = env.submit("--base-model", "gpt-6-luna", "--video", VIDEO_URL)
     assert code == 0 and len(site.posts("/api/submissions")) == 1
-    assert "This run is submitted already, so --video and --base-model change nothing" in out
+    # the submitted video again is no change (vrev-154 S1); the other flag is named
+    assert "This run is submitted already, so --base-model changes nothing" in out
     assert "a submitted run can't be changed or sent again" in out
 
 
@@ -681,3 +696,17 @@ def test_without_a_declared_base_model_m01_gives_no_base_model_advice(tmp_path, 
     assert code == 1 and site.posts("/api/submissions") == []
     assert "--base-model" not in out + err
     assert "the run's log doesn't show the model its manifest names" in err and "add --yes" in err
+
+
+def test_checking_a_pending_run_again_with_its_own_video_url_warns_of_nothing(tmp_path, capsys):
+    """vrev-154 S1: the Pending line said "run this command again"; re-running `submit RUN --video URL` then printed
+    "--video changes nothing" on every check. The line names the command, and the submitted video isn't a change."""
+    with Site() as site:
+        env = Env(tmp_path, site.url)
+        assert env.submit()[0] == 0 and env.submit("--video", VIDEO_URL)[0] == 0
+        for flags in (("--video", VIDEO_URL), ("--video", "dQw4w9WgXcQ", "--dry-run"), ()):
+            code, out = env.submit(*flags)
+            assert code == 0 and "submitted already" not in out, (flags, out)
+            assert f"run bg3bench submit {env.run_dir} again to see the result" in out
+        code, out = env.submit("--video", "https://youtu.be/aaaaaaaaaaa")  # another video is a change
+        assert code == 0 and "This run is submitted already, so --video changes nothing" in out
