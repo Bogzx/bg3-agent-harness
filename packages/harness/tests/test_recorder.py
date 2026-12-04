@@ -98,13 +98,26 @@ def test_windows_run_recording_locates_through_screen_win(tmp_path: Path, monkey
     monkeypatch.setattr(screen_win, "output_locator", locator)
     monkeypatch.setattr(recorder.hostos, "WINDOWS", True)
     monkeypatch.setattr(recorder.hostos, "windows_processes", lambda: [(5120, 5003)])
-    rr = recorder.run_recording(tmp_path / "rec", {}, tmp_path / "runtime", encoder="libx264")
+    rr = recorder.run_recording(tmp_path / "rec", {}, tmp_path / "runtime", encoder="libx264", session_id=lambda: 1)
     assert rr.rec.probe() == Capture("1:2", grab="ddagrab") and seen == [tmp_path / "runtime"]
     # ddagrab only: gdigrab of BG3's Vulkan window is black (live 2026-12-03), so there is no switch to it
-    rr = recorder.run_recording(tmp_path / "rec", {"BG3AI_RECORD_GRAB": "gdigrab"}, tmp_path / "rt", encoder="libx264")
+    rr = recorder.run_recording(tmp_path / "rec", {"BG3AI_RECORD_GRAB": "gdigrab"}, tmp_path / "rt", encoder="libx264",
+                                session_id=lambda: 1)  # fmt: skip
     assert rr.rec.probe() == Capture("1:2", grab="ddagrab")
     monkeypatch.setattr(recorder.hostos, "windows_processes", lambda: [])
     assert rr.rec.probe() is None
+
+
+def test_windows_run_recording_in_session_0_says_it_needs_the_desktop(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """QA Q1-14: from ssh (session 0) the recorder row showed a raw DXGI COMError; it now names the cause."""
+    from bg3ai import screen_win
+
+    monkeypatch.setattr(screen_win, "output_locator", lambda runtime=None: lambda: (0, 0))
+    monkeypatch.setattr(recorder.hostos, "WINDOWS", True)
+    with pytest.raises(recorder.RecordingError, match=r"screen capture needs the desktop session: .*session 0"):
+        recorder.run_recording(tmp_path / "rec", {}, tmp_path / "rt", encoder="libx264", session_id=lambda: 0)
+    monkeypatch.setattr(recorder.hostos, "WINDOWS", False)  # Linux: no session check
+    recorder.run_recording(tmp_path / "rec", {"DISPLAY": ":9"}, tmp_path / "rt", "libx264", session_id=lambda: 0)
 
 
 class PipeProc:

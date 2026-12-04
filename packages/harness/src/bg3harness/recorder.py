@@ -841,11 +841,17 @@ def run_recording(
     runtime: Path,
     encoder: str = "h264_nvenc",
     warn: Callable[[str], None] = lambda _msg: None,
+    session_id: Callable[[], int | None] | None = None,
 ) -> RunRecording:
     """A bench run's recording into out_dir: the game's window on env's DISPLAY at RUN_W x RUN_H, no live view, the
     resource guard on runtime/thermal.log and out_dir's free space (low RAM, heat or under 1 GB free stops it until it
     clears: the run's video then has a gap with its reason in index.json's events, which the evidence video shows as
-    a pause card; bg3harness.video.timeline.cuts). warn: the runner log (Recorder.warn)."""
+    a pause card; bg3harness.video.timeline.cuts). warn: the runner log (Recorder.warn). Windows session 0 (ssh, a
+    service) raises RecordingError: DXGI capture there fails with a COM error that names no cause (QA Q1-14).
+    session_id: hostos.off_desktop's."""
+    if hostos.WINDOWS and hostos.off_desktop(session_id):
+        raise RecordingError("screen capture needs the desktop session: this process runs in Windows session 0 (ssh "
+                             "or a service); run it from a terminal on the desktop")  # fmt: skip
     spec = RecordSpec(out_dir, RUN_W, RUN_H, encoder=encoder, live=False)
     probe = windows_probe(runtime=runtime) if hostos.WINDOWS else game_probe(env.get("DISPLAY") or ":1")
     guard = resource_guard(runtime / "thermal.log", disk=out_dir)

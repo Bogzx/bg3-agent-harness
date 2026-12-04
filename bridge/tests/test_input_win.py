@@ -200,6 +200,46 @@ class Client(Base):
         with self.assertRaisesRegex(InputError, "unknown key"):
             c.key("Hyper")
 
+    def test_session_0_refuses_every_command_with_the_cause(self) -> None:
+        """QA Q1-27: a bridge started over ssh (session 0) said "the shim has not seen the game window yet"."""
+        from unittest import mock
+
+        from bg3ai import hostos
+
+        with mock.patch.object(W, "Win32Injector", lambda runtime=None: self.f), \
+                mock.patch.object(hostos, "off_desktop", lambda session_id=None: True):  # fmt: skip
+            c = InputClient(backend=W.default_backend())
+        for call in (c.window_size, c.status, lambda: c.click(10, 20), lambda: c.key("ESCAPE")):
+            with self.assertRaisesRegex(InputError, "^clicks need the desktop session: .*session 0"):
+                call()
+        self.assertEqual(self.f.sent, [])
+
+    def test_a_tool_without_input_names_session_0(self) -> None:
+        """QA Q1-27 live: the tools' opener swallows the refusal, so their error text asks input.unavailable."""
+        from unittest import mock
+
+        from bg3ai import hostos
+        from bg3ai.input import unavailable
+
+        with mock.patch.object(hostos, "WINDOWS", True):
+            with mock.patch.object(hostos, "off_desktop", lambda session_id=None: True):
+                self.assertEqual(unavailable(" for the clicks"), W.OFF_DESKTOP)
+            with mock.patch.object(hostos, "off_desktop", lambda session_id=None: False):
+                self.assertEqual(unavailable(" for the clicks"), "input shim not available for the clicks")
+        with mock.patch.object(hostos, "WINDOWS", False):
+            self.assertEqual(unavailable(), "input shim not available")
+
+    def test_the_bridge_warns_at_start_in_session_0(self) -> None:
+        from unittest import mock
+
+        from bg3ai import hostos, server
+
+        with mock.patch.object(hostos, "WINDOWS", True):
+            self.assertIn("need the desktop session", server.desktop_warning(lambda: 0) or "")
+            self.assertIsNone(server.desktop_warning(lambda: 1))
+        with mock.patch.object(hostos, "WINDOWS", False):
+            self.assertIsNone(server.desktop_warning(lambda: 0))
+
     @unittest.skipIf(sys.platform == "win32", "the Linux default (on Windows it is the SendInput backend)")
     def test_linux_default_stays_the_socket(self) -> None:
         self.assertIsNone(InputClient().backend)

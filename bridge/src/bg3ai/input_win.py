@@ -136,11 +136,19 @@ class RefusedError(Exception):
     pass
 
 
-class WinInput:
-    """The shim protocol over SendInput: `handle(line)` -> the reply line (`ok ...` / `err ...`)."""
+OFF_DESKTOP = ("clicks need the desktop session: this bridge runs in Windows session 0 (ssh or a service); start it "
+               "from a terminal on the desktop")  # fmt: skip
 
-    def __init__(self, inj: Injector, frame_s: float | None = None, hold: int | None = None):
+
+class WinInput:
+    """The shim protocol over SendInput: `handle(line)` -> the reply line (`ok ...` / `err ...`). off_desktop: this
+    process is in session 0, which sees neither the game window nor the desktop's input: every command, status too,
+    answers `err OFF_DESKTOP` (QA Q1-27: "the shim has not seen the game window yet" read as "wait")."""
+
+    def __init__(self, inj: Injector, frame_s: float | None = None, hold: int | None = None,
+                 off_desktop: bool = False):  # fmt: skip
         self.inj = inj
+        self.off_desktop = off_desktop
         self.frame_s = FRAME_S if frame_s is None else frame_s
         self.hold = HOLD_FRAMES if hold is None else hold
         self.agent = False
@@ -203,6 +211,8 @@ class WinInput:
         tok = line.split()
         if not tok:
             return "err empty command"
+        if self.off_desktop:
+            return f"err {OFF_DESKTOP}"
         c = cmd.lower()
         try:
             return self._dispatch(c, tok, rest)
@@ -388,4 +398,6 @@ class Win32Injector:
 
 
 def default_backend() -> WinInput:
-    return WinInput(Win32Injector(os.environ.get("BG3AI_RUNTIME")))
+    from . import hostos
+
+    return WinInput(Win32Injector(os.environ.get("BG3AI_RUNTIME")), off_desktop=hostos.off_desktop())

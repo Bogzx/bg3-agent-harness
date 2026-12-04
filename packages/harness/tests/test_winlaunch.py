@@ -41,6 +41,7 @@ class FakeOps:
         self.terminated: list[int] = []
         self.started_at: float | None = None
         self.next_pid = 5000
+        self.acct: str | None = None  # the token's account (None: the env's names are used)
 
     def _start_game(self) -> None:
         pid = self.next_pid
@@ -86,6 +87,9 @@ class FakeOps:
 
     def session_id(self) -> int | None:
         return self.sid
+
+    def account(self) -> str | None:
+        return self.acct
 
     def now(self) -> float:
         return self.t
@@ -383,6 +387,26 @@ class Stopping(Base):
         self.assertEqual(self.run_launch("stop"), 0)
         self.assertEqual(self.ops.closed, [5000])
 
+    def test_a_ctrl_c_exit_is_named_not_a_bare_number(self) -> None:
+        # QA Q1-18: "game exited (status 3221225786)" after a clean stop read as a crash code
+        self.ops.procs[5000] = W.Proc(5000, "bg3.exe", 50.0)
+        (self.runtime / "game-current.json").write_text(json.dumps(self.rec()))
+
+        def close_windows(pid: int) -> int:
+            self.ops.closed.append(pid)
+            self.ops.exited[pid] = 0xC000013A
+            return 1
+
+        self.ops.close_windows = close_windows  # type: ignore[method-assign]
+        self.assertEqual(self.run_launch("stop"), 0)
+        self.assertTrue(self.said("game exited (status 0xC000013A, STATUS_CONTROL_C_EXIT: closed by a Ctrl-C or close "
+                                  "event, not a crash)"), self.out)  # fmt: skip
+        self.assertFalse(self.said("3221225786"))
+        self.assertEqual(W.exit_status(0), "status 0")
+        self.assertEqual(W.exit_status(1), "status 1")
+        self.assertEqual(W.exit_status(-1073741819), "status 0xC0000005, STATUS_ACCESS_VIOLATION: a crash")  # signed
+        self.assertEqual(W.exit_status(0xC0000142), "status 0xC0000142")  # unnamed: hex only
+
     def test_stop_from_ssh_closes_through_an_interactive_task(self) -> None:
         self.ops.procs[5000] = W.Proc(5000, "bg3.exe", 50.0)
         (self.runtime / "game-current.json").write_text(json.dumps(self.rec()))
@@ -403,17 +427,35 @@ class Stopping(Base):
         self.assertEqual((run_[:2], delete[:2]), (["schtasks", "/Run"], ["schtasks", "/Delete"]))
         self.assertEqual((self.ops.closed, self.ops.terminated), ([], []))
 
-    def test_stop_task_failing_falls_to_terminate(self) -> None:
+    def test_the_tasks_run_as_the_tokens_account_not_ssh_s_workgroup(self) -> None:
+        # QA Q1-11: from OpenSSH %USERDOMAIN% is WORKGROUP; schtasks /RU WORKGROUP\admin fails ("No mapping between
+        # account names and security IDs was done"). The token says MY-GAMING-PC\admin.
+        self.ops.acct = "MY-GAMING-PC\\admin"
+        env = {"USERDOMAIN": "WORKGROUP", "USERNAME": "admin"}
+        self.assertEqual(W.task_user(env, self.ops.account()), "MY-GAMING-PC\\admin")
+        self.assertEqual(W.task_user(env), "WORKGROUP\\admin")  # no token name: the env's, as before
         self.ops.procs[5000] = W.Proc(5000, "bg3.exe", 50.0)
+        W.close_via_task(self.ops, 5000, env)
+        create = self.ops.calls[0]
+        self.assertEqual(create[create.index("/RU") + 1], "MY-GAMING-PC\\admin")
+
+    def test_a_stop_task_that_fails_refuses_with_schtasks_error_and_never_terminates(self) -> None:
+        # QA Q1-29: from ssh the task failed (WORKGROUP\\admin), the stop fell to TerminateProcess and left
+        # ModCrashSanityCheck behind (the next start loaded no mods)
+        self.ops.procs[5000] = W.Proc(5000, "bg3.exe", 50.0)
+        (self.runtime / "game-current.json").write_text(json.dumps(self.rec()))
 
         def failing(argv: Sequence[str]) -> subprocess.CompletedProcess[str]:
             self.ops.calls.append(list(argv))
-            return subprocess.CompletedProcess(list(argv), 1, "", "ERROR")
+            err = "ERROR: No mapping between account names and security IDs was done."
+            return subprocess.CompletedProcess(list(argv), 1, "", err)
 
         self.ops.run = failing  # type: ignore[method-assign]
-        close = W.closer(self.ops, {}, remote=True)
-        self.assertEqual(W.stop_game(self.ops, self.rec(), 20, self.out.append, close), 1)
-        self.assertEqual(self.ops.terminated, [5000])
+        self.assertEqual(self.run_launch("stop", SSH_CONNECTION="10.0.0.2 1 10.0.0.1 22"), W.EXIT_ERROR)
+        self.assertEqual(self.ops.terminated, [])
+        self.assertTrue(self.said("schtasks failed (1): ERROR: No mapping between account names"), self.out)
+        self.assertTrue(self.said("run `python -m bg3harness.game.winlaunch stop` from a terminal on the desktop"))
+        self.assertEqual(self.ops.calls[-1][:2], ["schtasks", "/Delete"])
 
     def test_stop_without_record_is_a_no_op(self) -> None:
         self.assertEqual(self.run_launch("stop"), 0)

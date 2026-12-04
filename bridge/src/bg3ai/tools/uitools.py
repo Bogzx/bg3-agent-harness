@@ -10,6 +10,7 @@ from typing import Any
 
 from .. import hotbar, render, turn
 from ..game import GameError
+from ..input import unavailable
 from . import core, plumbing, reporting, world_tools
 
 
@@ -268,7 +269,7 @@ def click(x: float, y: float, button: str = "left") -> str:
         raise GameError(f"unknown button {button!r}: use left, right, or none (= hover, no click)")
     inp = world_tools._inp()
     if inp is None:
-        raise GameError("input shim not available")
+        raise GameError(unavailable())
     w, h = inp.window_size()
     px, py = int(x * w), int(y * h)
     if not kind:

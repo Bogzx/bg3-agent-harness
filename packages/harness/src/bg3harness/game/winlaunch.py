@@ -116,6 +116,7 @@ class WinOps(Protocol):
     def spawn(self, argv: Sequence[str], cwd: Path, env: Mapping[str, str]) -> int: ...
     def port_open(self, port: int) -> bool: ...
     def session_id(self) -> int | None: ...
+    def account(self) -> str | None: ...
     def now(self) -> float: ...
     def sleep(self, s: float) -> None: ...
 
@@ -334,7 +335,12 @@ def wrapper_cmd(bin_dir: Path, exe: str, args: Sequence[str], env: Mapping[str, 
     return "\r\n".join(lines) + "\r\n"
 
 
-def task_user(env: Mapping[str, str]) -> str:
+def task_user(env: Mapping[str, str], account: str | None = None) -> str:
+    """The /RU account of the desktop task: this process's own account from its token (`account`, "PC\\user" on a
+    workgroup machine), else %USERDOMAIN%\\%USERNAME%. From ssh %USERDOMAIN% is WORKGROUP, which schtasks can't map to
+    an account (QA Q1-11: "No mapping between account names and security IDs was done")."""
+    if account:
+        return account
     user = env.get("USERNAME") or ""
     dom = env.get("USERDOMAIN") or ""
     return f"{dom}\\{user}" if dom and user else user
@@ -399,7 +405,7 @@ def start(lc: Launch, ops: WinOps, host_env: Mapping[str, str], log: Callable[[s
     t0 = ops.now()
     if lc.task:
         lc.cmd_file.write_text(wrapper_cmd(lc.bin_dir, lc.exe, lc.args, lc.env), encoding="utf-8")
-        create = schtasks_create(lc.task_name, lc.cmd_file, task_user(host_env))
+        create = schtasks_create(lc.task_name, lc.cmd_file, task_user(host_env, ops.account()))
         r = ops.run(create)
         if r.returncode != 0:
             raise LaunchError(
@@ -462,14 +468,24 @@ def ours(ops: WinOps, rec: Mapping[str, object]) -> Proc | None:
 def close_via_task(ops: WinOps, pid: int, env: Mapping[str, str]) -> int:
     """WM_CLOSE from the desktop session: a one-shot /IT task running `taskkill /PID <pid>` (no /F). From ssh the
     windows of the desktop are out of reach (EnumWindows sees only the caller's desktop, and a plain taskkill there is
-    refused: live 2026-12-03). 1 when the task ran, 0 when it couldn't."""
+    refused: live 2026-12-03). 1 when the task ran. A task that can't be made or run is a LaunchError with schtasks'
+    own error: a TerminateProcess from here would skip the game's clean exit and leave bg3se's ModCrashSanityCheck
+    behind, so the next start loads no mods (QA Q1-29)."""
     name = f"bg3ai-stop-{pid}"
+    user = task_user(env, ops.account())
     create = ["schtasks", "/Create", "/F", "/TN", name, "/TR", f"taskkill /PID {pid}", "/SC", "ONCE", "/ST", "00:00",
-              "/IT"] + (["/RU", task_user(env)] if task_user(env) else [])  # fmt: skip
-    if ops.run(create).returncode != 0:
-        return 0
+              "/IT"] + (["/RU", user] if user else [])  # fmt: skip
+    r = ops.run(create)
     try:
-        return 1 if ops.run(["schtasks", "/Run", "/TN", name]).returncode == 0 else 0
+        if r.returncode == 0:
+            r = ops.run(["schtasks", "/Run", "/TN", name])
+        if r.returncode != 0:
+            raise LaunchError(
+                f"can't close the game from this session (not the desktop): schtasks failed ({r.returncode}): "
+                f"{(r.stderr or r.stdout).strip()}; run `python -m bg3harness.game.winlaunch stop` from a terminal on "
+                "the desktop"
+            )
+        return 1
     finally:
         ops.run(["schtasks", "/Delete", "/TN", name, "/F"])
 
@@ -592,7 +608,7 @@ def run(argv: Sequence[str], env: Mapping[str, str], ops: WinOps, build: BuildCh
         if a.dry_run:
             log(f"via: {'scheduled task (interactive session)' if lc.task else 'direct'}")
             if lc.task:
-                print(" ".join(schtasks_create(lc.task_name, lc.cmd_file, task_user(env))))
+                print(" ".join(schtasks_create(lc.task_name, lc.cmd_file, task_user(env, ops.account()))))
                 print(wrapper_cmd(lc.bin_dir, lc.exe, lc.args, lc.env), end="")
             else:
                 print(f"cd {lc.bin_dir}")
@@ -629,6 +645,24 @@ def stops_ignored() -> Generator[None]:
             signal.signal(s, h)
 
 
+# Windows exit codes that are NTSTATUS values (>= 0x80000000), named (ntstatus.h)
+NTSTATUS = {
+    0xC000013A: "STATUS_CONTROL_C_EXIT: closed by a Ctrl-C or close event, not a crash",
+    0xC0000005: "STATUS_ACCESS_VIOLATION: a crash",
+    0xC0000409: "STATUS_STACK_BUFFER_OVERRUN: a crash (fail-fast)",
+}
+
+
+def exit_status(rc: int) -> str:
+    """'status N' for an ordinary exit code; an NTSTATUS in hex with its name when known (QA Q1-18: a clean stop read
+    'status 3221225786', which looks like a crash code)."""
+    u = rc & 0xFFFFFFFF
+    if u < 0x80000000:
+        return f"status {rc}"
+    name = NTSTATUS.get(u)
+    return f"status 0x{u:08X}" + (f", {name}" if name else "")
+
+
 def supervise(lc: Launch, proc: Proc, ops: WinOps, log: Callable[[str], None],
               close: Callable[[int], int] | None = None) -> int:  # fmt: skip
     """Wait for the port, then for the game's exit; a stop request (Ctrl-C/Ctrl-Break/SIGTERM) closes it."""
@@ -642,7 +676,7 @@ def supervise(lc: Launch, proc: Proc, ops: WinOps, log: Callable[[str], None],
         with stops_ignored():  # a second Ctrl-C during the grace would leave a game that ignores WM_CLOSE running
             rc = stop_game(ops, rec, STOP_GRACE_S, log, close)
         rc = 1 if rc is None else rc
-    log(f"game exited (status {rc})")
+    log(f"game exited ({exit_status(rc)})")
     return rc
 
 
@@ -673,7 +707,7 @@ def cmd_stop(argv: Sequence[str], env: Mapping[str, str], ops: WinOps, log: Call
         return 0
     rc = stop_game(ops, rec, a.grace, log, closer(ops, env, want_task("auto", env, ops)))
     if rc is not None:
-        log(f"game exited (status {rc})")
+        log(f"game exited ({exit_status(rc)})")
     return 0
 
 
@@ -718,6 +752,9 @@ class Win32Ops:
 
     def session_id(self) -> int | None:
         return self.w.session_id()
+
+    def account(self) -> str | None:
+        return self.w.account_name()
 
     def now(self) -> float:
         return time.time()
