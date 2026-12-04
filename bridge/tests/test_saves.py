@@ -143,6 +143,22 @@ class SavesTest(unittest.TestCase):
             self.assertNotIn("copies", saves.load_args(root, "Claude-8__AutoSave_0"))   # 1 s apart: another save
             self.assertNotIn("copies", saves.load_args(root, "Claude-9__nometa"))       # same mtime, no meta: unknown
 
+    def test_load_args_a_same_meta_save_with_other_bytes_is_no_copy(self):
+        # W003 (2026-12-03 23:46, Windows) loaded and won a start save with three same-meta folders beside it (LSLib
+        # copies with BG3AI in the module list, an LZ4-block rewrite); only a byte-identical copy made the game exit.
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            m = meta_lsf("Tav", at(2026, 12, 3, 19, 44), "sess-1")
+            make_save(root, "Tav-1__SCN-grove", at(2026, 12, 3, 19, 44), m)
+            changed = make_save(root, "Tav-1__SCNM-grove", at(2026, 12, 3, 20, 33), m)
+            lsv = saves.save_file(changed)
+            lsv.write_bytes(lspk.build([("StorySave.bin", b"\1" * 4096, "none"), ("meta.lsf", m, "none")]))
+            self.assertEqual(saves.read_meta(lsv), saves.read_meta(saves.save_file(root / "Tav-1__SCN-grove")))
+            self.assertNotIn("copies", saves.load_args(root, "Tav-1__SCN-grove"))
+            self.assertNotIn("copies", saves.load_args(root, "Tav-1__SCNM-grove"))
+            make_save(root, "Tav-1__SCN-grove_dup", at(2026, 12, 4, 2, 2), m)   # byte-identical: still a copy
+            self.assertEqual(saves.load_args(root, "Tav-1__SCN-grove")["copies"], ["Tav-1__SCN-grove_dup"])
+
     def test_load_args_mixes_meta_and_fallback(self):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
