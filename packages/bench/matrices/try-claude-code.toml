@@ -4,7 +4,7 @@
 # - the scenario's start save, Tav-1522126493__SCN-fight_act1_grove_gate, in the game's save folder;
 # - runtime/budget.json: {"cap": 0, "spent": 0} is enough, since a Claude Code run uses the subscription and is
 #   never charged;
-# - Claude Code logged in (`claude` once, then /login).
+# - Claude Code logged in: run `claude auth login` with the harness's CLAUDE_CONFIG_DIR.
 # allow_gaps: Claude Code plays play/CLAUDE.md (the rules with coaching), not the rules-only prompt, so the run is
 # labelled pilot and publish refuses it.
 # For Sonnet instead: models = ["profiles/sonnet-5.5-claude-code.toml"] and allow_unverified = true (that profile

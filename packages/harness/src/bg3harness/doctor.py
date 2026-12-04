@@ -431,7 +431,7 @@ def judge_probe(client: clients.ClaudeClient, out: str, err: str, rc: int, secs:
     if (failed and "login" in failed.text.lower()) or (mcp is None and "not logged in" in err.lower()):
         return fail(
             f"claude isn't logged in{said}",
-            "log in: run `claude` once and /login (CLAUDE_CONFIG_DIR picks the account), then rerun",
+            "log in: run `claude auth login` with the harness's CLAUDE_CONFIG_DIR (it picks the account), then rerun",
         )
     if mcp is None and not failed:
         return fail(
