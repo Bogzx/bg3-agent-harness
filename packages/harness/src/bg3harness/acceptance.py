@@ -312,12 +312,12 @@ def stop_row(ctl: gamectl.GameController) -> Row:
 
 
 def safe_stdio() -> None:
-    """A character the console's encoding lacks prints as "?" (live 2026-12-03: Windows cp1252 stdout redirected to a
-    log crashed on a result's "⚠", before the recorder and stop rows and summary.json)."""
+    """The output is UTF-8, a character it can't encode a "?" (live 2026-12-03: Windows cp1252 stdout redirected to a
+    log crashed on a result's "⚠", before the recorder and stop rows and summary.json; QA Q7-14: a region's dash)."""
     for stream in (sys.stdout, sys.stderr):
         reconfigure = getattr(stream, "reconfigure", None)
         if reconfigure is not None:
-            reconfigure(errors="replace")
+            reconfigure(encoding="utf-8", errors="replace")
 
 
 def show(row: Row) -> None:
