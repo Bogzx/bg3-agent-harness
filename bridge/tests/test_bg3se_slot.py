@@ -13,7 +13,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from bg3ai import game as game_mod
-from bg3ai.game import BG3SE_HOLD_S, BG3SE_IDLE_S, Game, NotReady
+from bg3ai.game import BG3SE_HOLD_S, BG3SE_IDLE_S, Game
 from bg3ai.luadebug import LuaDebugClient
 from fake_bg3le import FakeBg3le
 
@@ -124,7 +124,7 @@ class EvalRaw(unittest.TestCase):
 
     def test_the_wait_ends_at_the_timeout(self):
         self.hook(release_after=None)
-        with self.assertRaises(NotReady):
+        with self.assertRaises(TimeoutError):  # an OSError, as a connection of its own raised
             self.g.eval_raw("return 1", timeout=0.5)
         self.assertEqual(self.attempts, 3)  # at 0, 0.2 and 0.4 s; at 0.6 the 0.5 s are over
 
@@ -137,7 +137,7 @@ class EvalRaw(unittest.TestCase):
         attempts = []
         orig = g._new_client
         g._new_client = lambda: attempts.append(1) or orig()
-        with self.assertRaises(NotReady):
+        with self.assertRaises(ConnectionRefusedError):
             g.eval_raw("return 1", timeout=8)
         self.assertEqual(len(attempts), 1)
 
