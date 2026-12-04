@@ -50,9 +50,11 @@ before the match starts, and again when the match is packed.
 `bg3bench arena` passes a cap of $0.60 per match to the game runner, for both sides together. A match that goes over
 it ends invalid (`over_budget`). The cap was sized for DeepSeek: about $0.10 for `pi/deepseek-flash` and $0.50 for
 `pi/deepseek-v4-pro` per match. Nothing caps a single side, so a pricier model can take the whole match over the
-cap.
+cap. The runner stops a match only after the call that crossed the cap, so a match that ended `over_budget` costs a
+little more than $0.60. The checks reject a match whose two sides cost more than $0.60 and that didn't end
+`over_budget`.
 
-A side that costs money needs a global budget file, `runtime/budget.json`, with at least one match's cap left, for
+A side that costs money needs a global budget file, `runtime/budget.json`, with both matches' caps left ($1.20), for
 example `{"cap": 1.20, "spent": 0}` for one pairing. Without it, `bg3bench arena` refuses before it takes a ticket.
 
 ## Before you start
@@ -111,5 +113,7 @@ making a side fail; such pairings are listed but not rated.
 
 `bg3bench arena` plays through the same runner, paths, recorder and pins a Windows bench run uses, and the release
 lists the Windows pins. No community arena match has been played on Windows yet, and none on Linux under this release
-either: the code was tested offline, with fake sites and copies of matches played before. This section will say what
-was played once the first test pairing is done.
+either: the code was tested offline, with fake sites and copies of matches played before. Those offline tests also run
+in CI's Windows job. On Windows, pi can't start a side yet: a pi match there waits for a fix to how the harness starts
+pi on Windows, which also moves the release's code pin. This section will say what was played once the first test
+pairing is done.
