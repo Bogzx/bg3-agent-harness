@@ -758,6 +758,22 @@ class WatcherParty(unittest.TestCase):
         self.party(surface="Fire")  # back in
         self.assertEqual(self.w.check("move_to", None, ui=False)[0], "surface")
 
+    def test_a_step_cancelled_from_outside_is_named_by_its_own_watcher(self):
+        # #152 Windows CI: travel_to's queue saw the fire first and cancelled the leg's job; the leg's run read the
+        # cancel as "failed" before its own monitor (every 0.3 s) polled, so strict mode never stepped out
+        self.party()
+        self.w.baseline()
+
+        def call_tool(step, who):
+            self.party(surface="Fire")  # stepped into it; the outer queue cancels the job at once
+            return "move_to: INTERRUPTED — cancelled", "interrupted", None
+
+        ex = actq.Executor(call_tool, self.w, lambda ctx, jid: None, who=P1)
+        it = iter([actq.Step("move_to", {"x": 1.0, "y": 0.0, "z": 0.0})])
+        rep = ex.run(lambda: next(it, None), lambda: None)
+        self.assertEqual(rep.stop_kind, "surface", rep.stopped)
+        self.assertIn("Fire", rep.stopped or "")
+
     TRAP = "11111111-2222-3333-4444-555555555555"
 
     def walk(self, *xs):

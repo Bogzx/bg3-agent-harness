@@ -618,6 +618,11 @@ class Executor:
                         elif after_climb and nxt is not None:
                             self.settle_climb()
                     continue
+                if not self.interrupt and status == "interrupted":
+                    # cancelled from outside (the queue running this macro saw the same fire first and cancelled the
+                    # job): this run's own watcher names the cause, so the outcome doesn't depend on which monitor
+                    # polled first (#152 Windows CI: a strict travel_to leg read "failed" and never stepped out)
+                    self.interrupt = self.watcher.check(step.tool, None, ui=False)
                 if not self.interrupt:
                     why = stopped_reason(text) if status == "interrupted" else ""
                     self.interrupt = ("failed", f"step {i} {step.short()}" + (f": {why}" if why else f" {status}"))
