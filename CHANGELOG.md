@@ -618,8 +618,17 @@ game unless it says so.
     (`tasklist`, `taskkill`, `schtasks`) are read with errors replaced.
   - A Windows run pins the executable its renderer launches (`BG3AI_RENDERER`: vulkan `bin/bg3.exe`, dx11
     `bin/bg3_dx11.exe`); `BG3AI_GAME_EXE`, which nothing set, is gone.
-- Windows, parts 1-5: the harness code and the mod changed, so `releases/bench-v0.11.json` pins the new code_sha1
-  (0507f874) and mod_sha1 (60b7e883). No published run cites the pins they replace, so suite.json doesn't change; the suite
+- Windows, part 6 (the bridge's client ops on bg3se), on 0.19.0. Linux and bg3le are unchanged.
+  - On bg3se a client-context op (a tool's UI read or press, a batched read) runs inside the mod's `Ext.UI.Defer`:
+    the bridge sends it as `BG3AI.rpc_defer(function() ... end)` and polls `BG3AI.rpc_take`. The op reads the UI at
+    the UI's update, where bg3se allows it, instead of from the debugger eval, and a press answers with its real
+    result instead of "queued". An op the UI doesn't run within its timeout (a load, a minimized window) is dropped,
+    so it can't act later, and the call is not ready. Cost: the wait for the UI's next update (one tick on the
+    offline fake; not measured on the game yet).
+  - `tools/dev/soak_ui_defer.py`: a UI-heavy loop of client ops for a set time, failing when the game stops
+    answering.
+- Windows, parts 1-6: the harness code and the mod changed, so `releases/bench-v0.11.json` pins the new code_sha1
+  (cc2cf242) and mod_sha1 (0887d784). No published run cites the pins they replace, so suite.json doesn't change; the suite
   digest and bg3bench 0.11.0 are unchanged.
 
 ### Benchmark (`packages/bench`)
