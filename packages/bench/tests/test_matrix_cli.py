@@ -343,7 +343,51 @@ def test_plan_with_an_unreadable_budget(tmp_path):
     repo = fake_repo(tmp_path)
     (repo / "runtime" / "budget.json").unlink()
     code, out = cli(repo, "plan", "--matrix", str(matrix_file(tmp_path)))
-    assert code == 0 and "unreadable" in out and "stops before its first job" in out
+    assert code == 0 and "unreadable" in out and "run refuses to start" in out
+    assert 'write {"cap": USD, "spent": 0} to it' in out
+
+
+def test_plan_and_run_name_every_fix_at_once(tmp_path, capsys):
+    """QA Q1-16: a Claude Code matrix took three attempts, one refusal each (an offline profile, the session gap, no
+    budget file), and the budget's said nothing about what to write. plan shows them all with their fixes and run
+    refuses with all of them."""
+    from test_session_run import Host
+
+    repo = fake_repo(tmp_path)
+    (repo / "profiles" / "claude.toml").write_text(CLAUDE.replace("verified", "offline"))
+    (repo / "runtime" / "budget.json").unlink()
+    path = matrix_file(tmp_path, "name = 'm'\nscenarios = ['nautiloid']\nmodels = ['profiles/claude.toml']\n"
+                       "conditions = ['rules']")  # fmt: skip
+    code, out = cli(repo, "plan", "--matrix", str(path))
+    err = capsys.readouterr().err
+    assert code == 2 and "claude.toml: profile status 'offline' (allow_unverified = true runs it)" in err
+    assert "1 jobs (0 paid)" in out  # the table and every note, not only the first refusal
+    assert "condition rules through claude: refused by run; a session run lacks" in out
+    assert "(allow_gaps = true runs it as a pilot)" in out
+    assert 'no budget file): run refuses to start; write {"cap": USD, "spent": 0} to it' in out
+    code, _ = cli(repo, "run", "--matrix", str(path), host=Host([]))
+    lines = capsys.readouterr().err.splitlines()
+    assert code == 2 and lines[0] == "refusing: this matrix can't run yet; each line names its fix:"
+    assert len(lines) == 4 and "allow_unverified = true runs it" in lines[1]
+    assert "can't play rules exactly" in lines[2] and "set allow_gaps = true" in lines[2]
+    assert "budget.json: no budget file): write {" in lines[3] and "a cap of 0 runs it" in lines[3]
+    assert not (repo / "runtime" / "matrix" / "m").exists()  # refused before the queue
+
+
+def test_a_subscription_matrix_runs_on_a_zero_cap_budget(tmp_path):
+    """The fix the budget refusal names: a claude run is never charged, so {"cap": 0, "spent": 0} runs it."""
+    repo = fake_repo(tmp_path)
+    (repo / "runtime" / "budget.json").write_text(json.dumps({"cap": 0, "spent": 0}))
+    path = matrix_file(tmp_path, "name = 'm'\nscenarios = ['nautiloid']\nmodels = ['profiles/claude.toml']\n"
+                       "conditions = ['rules']\nallow_gaps = true")  # fmt: skip
+    calls = []
+
+    def run_one(job):
+        calls.append(job)
+        return RunResult(f"{job['id']}#1", True, True, 0.4, None, True)
+
+    code, out = cli(repo, "run", "--matrix", str(path), run_one=run_one)
+    assert code == 0 and out.rstrip().endswith(f"stopped: {matrix.FINISHED}") and len(calls) == 1
 
 
 GROUPS = """
@@ -399,6 +443,26 @@ def test_the_pilot_matrix_loads_in_this_repo():
     paid = [j for j in m["jobs"] if j["client"] in matrix.PAID_CLIENTS]
     assert len(paid) == 6 and sum(j["max_cost"] for j in paid) <= 1.5  # the DeepSeek budget
     assert [j["client"] for j in m["jobs"]].count("claude") == 2  # both conditions, like DeepSeek (pi r14)
+
+
+def test_the_try_claude_code_matrix_plans_with_nothing_to_fix(tmp_path):
+    """QA Q1-03: one ready matrix for a Claude Code login. With the budget its comment names, plan has one unpaid
+    job, no refusal and no skipped scenario, and run would refuse nothing."""
+    real = Path(__file__).resolve().parents[3]
+    repo = tmp_path / "repo"
+    (repo / "runtime").mkdir(parents=True)
+    for d in ("packages", "profiles"):
+        (repo / d).symlink_to(real / d)
+    (repo / "runtime" / "budget.json").write_text(json.dumps({"cap": 0, "spent": 0}))
+    path = real / "packages" / "bench" / "matrices" / "try-claude-code.toml"
+    code, out = cli(repo, "plan", "--matrix", str(path))
+    assert code == 0 and "1 jobs (0 paid), reserve $0.00" in out
+    (row,) = [ln.split() for ln in out.splitlines()[1:2]]
+    assert row[1:6] == ["claude", "medium", "opus-5.5-claude-code.toml", "fight_act1_grove_gate", "rules"]
+    assert "skipped" not in out and "refused by run;" not in out and "unreadable" not in out
+    unverified: list[str] = []
+    m = matrix_cli.load(path, repo, unverified)
+    assert unverified == [] and matrix_cli.run_refusals(m, unverified, "session") == []
 
 
 def test_the_variance_pilot_plan(tmp_path):

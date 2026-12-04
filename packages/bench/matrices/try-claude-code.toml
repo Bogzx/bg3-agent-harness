@@ -1,0 +1,17 @@
+# One run to try the bench with a Claude Code login: Opus 5.5 through Claude Code (a verified profile) on the grove
+# gate fight (a 30-minute cap), under the main track's rules. `bench plan` with this file names anything still missing.
+# It needs:
+# - the scenario's start save, Tav-1522126493__SCN-fight_act1_grove_gate, in the game's save folder;
+# - runtime/budget.json: {"cap": 0, "spent": 0} is enough, since a Claude Code run uses the subscription and is
+#   never charged;
+# - Claude Code logged in (`claude` once, then /login).
+# allow_gaps: Claude Code plays play/CLAUDE.md (the rules with coaching), not the rules-only prompt, so the run is
+# labelled pilot and publish refuses it.
+# For Sonnet instead: models = ["profiles/sonnet-5.5-claude-code.toml"] and allow_unverified = true (that profile
+# has not played live through the runner yet).
+name = "try-claude-code"
+models = ["profiles/opus-5.5-claude-code.toml"]
+scenarios = ["fight_act1_grove_gate"]
+conditions = ["rules"]
+repeats = 1
+allow_gaps = true
