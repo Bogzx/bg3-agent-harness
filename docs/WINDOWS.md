@@ -36,9 +36,10 @@ Checked on that machine:
 Does not work yet:
 
 - Bench runs and playthrough runs (`runner/play.py`): see section 6.
-- From an ssh session (a shell outside the desktop): the launcher could not start the game on the test machine,
-  `winlaunch stop` killed the game instead of closing it, and a bridge started there can't take screenshots or click
-  (sections 5 and 6). Use a terminal on the desktop.
+- Screenshots and clicks from an ssh session (a shell outside the desktop). The launcher starts and stops the game
+  from there, but clicks and the recorder answer that they need the desktop session, a bridge started there warns
+  about it at its start (on stderr, which an MCP client may not show the agent), and screenshots fail with the
+  capture error (sections 5 and 6). Use a terminal on the desktop.
 
 Not yet tested on Windows: Claude Code running on the Windows machine itself and NVIDIA's `h264_nvenc`.
 
@@ -150,9 +151,9 @@ uv run python -m bg3harness.doctor
 On Windows the doctor adds its own section: the game executable and build, bg3se's updater, pin and debugger
 setting, the mod pak and its modsettings entry, whether this shell is on the desktop, and a screenshot of the
 running game (it must not be black). Its ffmpeg check (on both systems) also tests `ddagrab` on Windows. Fix every
-FAIL first. On the test machine it reported READY with no FAIL. Some of its WARN rows still give Linux advice (Docker,
-which Windows doesn't use, and `nvidia-smi` for the VRAM on an AMD card), and its bg3se row warns about a missing
-`"DisableUpdates": true` until you add it after the first start (section 2).
+FAIL first. On the test machine it reported READY with no FAIL; on an AMD card its VRAM row warns that it wasn't
+checked, and its bg3se row warns about a missing `"DisableUpdates": true` until you add it after the first start
+(section 2).
 
 Before an agent run, check that Claude Code starts and reaches the bridge:
 
@@ -204,10 +205,8 @@ uv run python -m bg3harness.game.winlaunch stop     # close it cleanly
 ```
 
 From an ssh session (or session 0) it starts the game through a one-shot interactive scheduled task instead, so that
-the game shows on the logged-in desktop. On the test machine, a PC in a workgroup, that failed: schtasks answered
-"No mapping between account names and security IDs was done" and the game never started. Run `stop` from the desktop
-too: from an ssh session it found no game window to close, so it killed the game, which leaves the
-`ModCrashSanityCheck` folder behind (see Known limits).
+the game shows on the logged-in desktop, and `stop` closes it through such a task too. Both worked from an ssh session
+on the test machine (2026-12-04). Screenshots and clicks still need a terminal on the desktop (section 6).
 
 Load saves from the main menu's Load page, never with the game's `-loadSaveGame` option: on Windows that option
 drops BG3AI from the loaded game, because the save's own mod list replaces the load order and bg3se only starts mods
@@ -240,14 +239,13 @@ The agent can also run on another machine. The second and third won sessions abo
 config starts the bridge on the Windows machine over ssh, with Windows' OpenSSH server and its default cmd.exe
 shell, for example command `ssh` with the arguments `-T`, `<user>@<windows-pc>` and
 `cd /d C:\path\to\checkout\play && uv run --project ..\bridge bg3ai-mcp`. A bridge started over ssh runs outside
-the desktop session: the game must already be up with your save loaded (steps 1 and 2, on the desktop), screenshots
-fail, and the tools that click through Windows' SendInput fail too (level-up spell picks failed that way). The
-engine tools worked in those sessions: reads, moving, dialogue and the fight.
+the desktop session: the game must already be up with your save loaded (steps 1 and 2, on the desktop),
+screenshots fail, and the tools that click through Windows' SendInput (level-up spell picks among them) answer that
+clicks need the desktop session. The engine tools worked in those sessions: reads, moving, dialogue and the fight.
 
 `uv run python tools/memory/new_playthrough.py <name>` makes a playthrough's memory folder and points `play\memory`
 at it. On Windows that is a directory junction, which needs neither Developer Mode nor admin rights (a symbolic link
-would need one of them). When its output doesn't go to a console window (redirected, or over ssh), it then fails
-printing an arrow character; the junction is made all the same.
+would need one of them).
 
 ## Known limits
 
