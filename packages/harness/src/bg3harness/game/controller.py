@@ -434,6 +434,21 @@ class GameController:
         h.status(alert={"t": time.time(), "kind": "game_build_refused", "msg": msg[:600]})
         raise game.GameBuildRefused(msg)
 
+    def launcher_refusal(self) -> str | None:
+        """Windows: winlaunch's own reason when it exited before the game started (no "started (pid" line in
+        runtime/launch-<stamp>.out, the last "error:" / "REFUSING TO LAUNCH:" line); None when the game ran (the
+        exit status is then the game's) or the output says nothing."""
+        out = self.host.runtime / f"launch-{(self.host.state['game'] or {}).get('stamp')}.out"
+        try:
+            lines = out.read_text(encoding="utf-8", errors="replace").splitlines()
+        except OSError:
+            return None
+        if any(ln.startswith("winlaunch: started (pid") for ln in lines):
+            return None
+        why = [ln.split(": ", 2)[2] for ln in lines
+               if ln.startswith(("winlaunch: error: ", "winlaunch: REFUSING TO LAUNCH: "))]  # fmt: skip
+        return why[-1] if why else None
+
     def wait_for(self, what: str, pred: Callable[[], bool], timeout: float, interval: float = 2.0) -> bool:
         h = self.host
         start = time.time()
@@ -442,6 +457,10 @@ class GameController:
         while time.time() < end:
             report.tick()
             if self.proc is not None and self.proc.poll() is not None:
+                if hostos.WINDOWS and (refused := self.launcher_refusal()):
+                    h.log(f"the launcher refused to start the game: {refused}")
+                    h.event("launch_refused", why=refused[:300])
+                    raise game.LauncherRefused(refused)
                 launched = (h.state["game"] or {}).get("launched") or 0
                 if self.proc.returncode == h.stale_exit and time.time() - launched < STALE_EXIT_WITHIN_S:
                     # launch_game.sh's own stale-build refusal (the backstop of the check in launch)
