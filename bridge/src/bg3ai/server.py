@@ -98,8 +98,20 @@ def keeper_server(task: str, sandbox: memtools.KeeperSandbox) -> MCPServer:
     return srv
 
 
+def desktop_warning(session_id=None) -> str | None:
+    """The start-up line for a bridge in Windows session 0 (ssh, a service): screenshots and clicks can't work there
+    (QA Q1-27). None anywhere else. session_id: hostos.off_desktop's."""
+    from . import hostos
+
+    if not (hostos.WINDOWS and hostos.off_desktop(session_id)):
+        return None
+    return ("bg3ai-mcp: this bridge runs in Windows session 0 (ssh or a service): screenshots and clicks need the "
+            "desktop session; start it from a terminal on the desktop")  # fmt: skip
+
+
 def main(argv: list[str] | None = None) -> None:
     import argparse
+    import sys
     import threading
 
     ap = argparse.ArgumentParser(prog="bg3ai-mcp", description="bg3 MCP server")
@@ -124,6 +136,8 @@ def main(argv: list[str] | None = None) -> None:
         else:
             srv.run("stdio")
         return
+    if warning := desktop_warning():
+        print(warning, file=sys.stderr, flush=True)  # stdio: stdout is the MCP stream
     # Serving a client: without the runner the first tool call opens the memory session (never on a plain import).
     core.LIFE.auto = os.environ.get("BG3AI_AUTO_SESSION", "1") != "0"
     stop = threading.Event()
