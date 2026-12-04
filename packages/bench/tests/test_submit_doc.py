@@ -68,3 +68,7 @@ def test_the_guide_says_the_site_has_no_public_address_yet():
     before = _flat(DOC.read_text(encoding="utf-8").split("## The four steps", 1)[0])
     assert "The site isn't public yet; its address goes here when it is." in before
     assert "`https://<the site>`" in before  # the placeholder the commands use, explained before step 1
+
+
+def test_the_bench_readme_links_the_guide():
+    assert "[docs/SUBMIT.md](docs/SUBMIT.md)" in (suite.PACKAGE_ROOT / "README.md").read_text(encoding="utf-8")
