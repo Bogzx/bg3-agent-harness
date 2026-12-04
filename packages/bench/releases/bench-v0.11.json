@@ -10,8 +10,8 @@
  "pins": {
   "game_build": "25605617",
   "bg3le_sha256": "d21546c06f5f307e6c8bd1f68ca3bf70bf95fb23ca54b809405ce4e8d1c16de9",
-  "mod_sha1": "e0b67be66ea9113a0be6dd3f8f5853e889385423",
-  "code_sha1": "65163c0a80b45e9234964d3b9e0abc2694dcb9f9"
+  "mod_sha1": "2c638770316b4d4e2d4bf723a47de9564f589750",
+  "code_sha1": "f2d02608d597d7377e9bbce972d18365eb440b8b"
  },
  "scenarios": {
   "act1_goblin_camp_no_fight": {
