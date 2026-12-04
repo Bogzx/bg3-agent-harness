@@ -254,7 +254,7 @@ def test_windows_step_7_says_which_invalid_runs_are_played_again():
 
     text = _flat((suite.PACKAGE_ROOT.parents[1] / "docs" / "WINDOWS.md").read_text(encoding="utf-8"))
     assert matrix.MAX_RERUNS == 2 and matrix.SETUP == "setup failed"
-    assert "run that ends invalid because the game crashed or hung, or the runner failed, is played again, at most" \
-        " twice" in text  # fmt: skip
+    assert "run that ends invalid (for example the game crashed or hung, or the agent stopped answering) is played" \
+        " again, at most twice" in text  # fmt: skip
     assert "A run whose agent's client (pi) can't start is not played again: the matrix stops until you fix it" in text
     assert "for example a harness failure" not in text
