@@ -18,9 +18,9 @@ MCP client (section 6).
 ## Windows: from zero to a listed run
 
 These are the steps from a Windows PC with Baldur's Gate 3 to a run on the bench site,
-https://benchmark.bogdantruta.com, in order. Sections 1 to 6 below explain each part. Type the commands in a Command
-Prompt (cmd) on the desktop, in the checkout's folder unless a step says otherwise: cmd is the shell they were checked
-in. Each step says what it prints when it worked.
+https://benchmark.bogdantruta.com, in order. Sections 1 to 6 below explain each part. The commands are written for a
+Command Prompt (cmd) on the desktop, in the checkout's folder unless a step says otherwise. Each step says what it
+prints when it worked.
 
 You need: the game on Steam at build 25605617, Git, ffmpeg 6.1 or newer (section 1), Node.js 22.19 or newer, a
 DeepSeek API key with a little credit (the run costs at most $0.70), a GitHub account at least 30 days old and a
@@ -62,7 +62,8 @@ not needed: this run plays DeepSeek V4.1 Flash through pi.
    npm ends with an `added ... packages` line.
 6. Check the setup (section 4): `uv run python -m bg3harness.doctor`. Its last line is `READY: 0 FAIL, <n> WARN`. Fix
    every FAIL. Expected WARN rows: Steam online, VRAM not checked (AMD cards), no `"DisableUpdates": true` yet
-   (section 2), and capture not tried while the game is closed. For this run the `node` and `pi` rows must say PASS.
+   (section 2), capture not tried while the game is closed, and, without Claude Code, `claude` (needed only for Claude
+   Code profiles). For this run the `node` and `pi` rows must say PASS.
    The `pi` row starts pi the way a run does and then reads `pi <version> starts: ...`; a WARN there says why pi
    doesn't start and that it is "needed for pi profiles such as community-v012".
 7. Give the run its key and its budget (the space before `>` matters: cmd reads a digit right before it as part of
@@ -71,11 +72,15 @@ not needed: this run plays DeepSeek V4.1 Flash through pi.
    ```bat
    echo DEEPSEEK_API_KEY=<your key> >> .env
    mkdir runtime
-   echo {"cap": 1, "spent": 0} > runtime\budget.json
+   echo {"cap": 1.4, "spent": 0} > runtime\budget.json
    ```
 
    `.env` is ignored by git, and the runner reads the key from it. The budget file is the runner's spending limit in
-   USD: the runner refuses to start without it, and holds the run's cap ($0.70) back from it while the run plays.
+   USD: the runner refuses to start without it, and holds the run's cap ($0.70) back from it while the run plays. A
+   run that ends invalid (for example a harness failure) is played again, at most twice, and each rerun needs $0.70
+   free again. A cap of 1.4 leaves room for one rerun even after a first run that spent its whole $0.70. With a
+   cap of 1, a rerun starts only if the first run spent $0.30 or less; otherwise the run ends with `stopped: budget`.
+   Three attempts cost at most three caps, $2.10.
 8. Log in to the site: `uv run bg3bench login --site https://benchmark.bogdantruta.com`. It tells you that while this
    computer is logged in every bench-v0.12 run reports to the site, and asks you to open the site's Account page, sign
    in with GitHub, create a token and paste it (you won't see it). Then it prints `The site accepts this token.` and
@@ -95,7 +100,7 @@ not needed: this run plays DeepSeek V4.1 Flash through pi.
     ```
 
     When everything is in place it prints one job (`deepseek-flash~fight_act1_windmill~rules~r1`, client `pi`),
-    `1 jobs (1 paid), reserve $0.70` and `budget ...\runtime\budget.json: $0.00 of $1.00 spent`, and nothing else.
+    `1 jobs (1 paid), reserve $0.70` and `budget ...\runtime\budget.json: $0.00 of $1.40 spent`, and nothing else.
     Anything still missing gets a line of its own that ends with its fix: `budget ...: unreadable` (step 7's file),
     `missing: start save ...` (step 9), `missing: DEEPSEEK_API_KEY ...` (step 7), `missing: pi ...` (step 5), and
     `not logged in to the site ...` (step 8: without it the run plays without a ticket, and the site takes it into
@@ -114,7 +119,7 @@ not needed: this run plays DeepSeek V4.1 Flash through pi.
     condition) or none of them. Then play the run, with the game closed:
 
     ```bat
-    uv run --locked python runner/play.py bench run --matrix packages/bench/matrices/community-v012.toml
+    uv run python runner/play.py bench run --matrix packages/bench/matrices/community-v012.toml
     ```
 
     It starts the game, loads the save, lets the agent play for up to an hour and records the game window. Don't use
@@ -129,12 +134,31 @@ not needed: this run plays DeepSeek V4.1 Flash through pi.
     site's checks pass, the run is listed as "community, not verified" and "parity not checked" (Known limits,
     below).
 
-On 2026-12-04 the test machine, which already had uv, the Script Extender, ffmpeg and Node.js, ran steps 1 to 11 as
-written, except that the login went to the site's staging copy and the DeepSeek key was given in the environment, not
-in `.env`. A whole run (step 12) and its submission (step 13) have not been done on Windows yet. If pi can't start,
-the run stops before it launches the game and prints `stopped: refused: start refused: ClientCannotStart: pi can't
-start (...)` with the fix, then a `next:` line. That stop is not an attempt: once you have fixed it, the same command
-plays the job.
+What has been checked on Windows: on 2026-12-04 a test machine that already had uv, the Script Extender, ffmpeg and
+Node.js ran steps 1 to 5, 8, 9 and 11 with that day's code (the login went to the site's staging copy). Steps 6, 7 and
+10 ran in another form: the doctor from an ssh session and with its older pi row, the key and the budget file given
+another way, and the older plan output. The doctor's `pi` and `claude` rows, step 10's lines and the pi check below come
+from the fixes for the failures that machine found, and so far only the offline tests check them. A whole run (step 12)
+and its submission (step 13) have not been done on Windows yet.
+
+If pi can't start, the run stops before it launches the game. The stop is not an attempt, and once you have fixed
+it the same command plays the job. Its last lines are:
+
+```text
+stopped: refused: start refused: ClientCannotStart: pi can't start (<the pi command>): <the error>; in tools/pi run npm ci --ignore-scripts, then uv run python -m bg3harness.doctor
+next: fix what it names on this machine, then run the same command again: the job resumes (a refused start is not an attempt)
+```
+
+A pi that starts but exits with an error at `--version` reads `pi --version exited <n> (<the pi command>): run it to
+see why; ...` instead. If pi passes that check but still fails when the run starts the agent, after the game has
+launched, that run counts as one invalid attempt and the matrix stops instead of trying again. Its last lines name
+the cause first (one line per cause the run recorded):
+
+```text
+<job>: setup_failed: OSError: <the error>
+stopped: setup failed: the agent's client didn't start: OSError: <the error>
+next: fix what it names on this machine, then run the same command again: the job resumes with its next attempt
+```
 
 ## What works so far
 
@@ -371,7 +395,7 @@ logged in. Its runs are labelled pilot (Claude Code plays the rules with coachin
 packed into a bundle.
 
 ```powershell
-uv run --locked python runner/play.py bench run --matrix packages/bench/matrices/try-claude-code.toml
+uv run python runner/play.py bench run --matrix packages/bench/matrices/try-claude-code.toml
 ```
 
 With Claude Code logged out, the run refuses at once, before it touches the game: "ClientNotLoggedIn: Claude Code is
