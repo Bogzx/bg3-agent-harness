@@ -142,15 +142,20 @@ def grade(files: Mapping[str, bytes], rel: CommunityRelease, seed: int) -> Json:
 
 
 def side_costs(files: Mapping[str, bytes]) -> dict[str, float | None]:
-    """Each side's cost from its events log (None: no usage cost in it). A usage event's cost_usd is its session's
-    running total (bg3harness.spend.ProcessCost, consistency.process_costs), so each session's largest figure, added
-    over the side's sessions."""
+    """Each side's cost from its events log (None: no usage cost in it). A usage event's cost_usd is its play process's
+    running total (bg3harness.spend.ProcessCost, consistency.process_costs), and a resumed side is a new process in the
+    same conversation (session_id) whose total starts at 0 again, after its own session_start line: so the largest
+    figure per (process, session_id), added up."""
     out: dict[str, float | None] = {}
     for s in SIDES:
         top: dict[Any, float] = {}
+        proc = 0  # a resume is a new process in the same conversation (session_id): its running total starts at 0
         for e in _jsonl(files.get(f"{s}.events.jsonl", b"")):
-            if e.get("kind") == "usage" and e.get("cost_usd") is not None:
-                top[e.get("session_id")] = max(top.get(e.get("session_id"), 0.0), float(e["cost_usd"]))
+            if e.get("kind") == "session_start":
+                proc += 1
+            elif e.get("kind") == "usage" and e.get("cost_usd") is not None:
+                k = (proc, e.get("session_id"))
+                top[k] = max(top.get(k, 0.0), float(e["cost_usd"]))
         out[s] = round(sum(top.values()), 6) if top else None
     return out
 
