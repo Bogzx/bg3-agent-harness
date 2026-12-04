@@ -38,7 +38,7 @@ CostReader = Callable[[Path], float | None]  # session base path (<dir>/Sxxx) ->
 
 def run_git(repo: Path, args: list[str]) -> str:
     return subprocess.run(
-        ["git", "-C", str(repo), *args], capture_output=True, text=True, check=True, timeout=10
+        ["git", "-C", str(repo), *args], capture_output=True, text=True, encoding="utf-8", check=True, timeout=10
     ).stdout
 
 

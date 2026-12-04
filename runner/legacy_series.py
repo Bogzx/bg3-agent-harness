@@ -313,7 +313,7 @@ def _save_record_path(pt: str) -> Path:
 
 def _git_lines(mem: Path, *args: str) -> list[str]:
     try:
-        r = subprocess.run(["git", "--no-optional-locks", "-C", str(mem), *args], capture_output=True, text=True,
+        r = subprocess.run(["git", "--no-optional-locks", "-C", str(mem), *args], capture_output=True, text=True, encoding="utf-8",
                            timeout=20)
     except (OSError, subprocess.TimeoutExpired):
         return []

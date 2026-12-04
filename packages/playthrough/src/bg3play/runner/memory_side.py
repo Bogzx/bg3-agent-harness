@@ -54,6 +54,7 @@ class MemorySide:
             [sys.executable, str(SESSION_PY), *args, "--memory-dir", str(self.mem)],
             capture_output=True,
             text=True,
+            encoding="utf-8",
             cwd=renv.PLAY_DIR,
             stdin=subprocess.DEVNULL,
         )
@@ -71,6 +72,7 @@ class MemorySide:
             [sys.executable, str(SESSION_PY), *args, "--memory-dir", str(self.mem)],
             capture_output=True,
             text=True,
+            encoding="utf-8",
             cwd=renv.PLAY_DIR,
             env=env,
             stdin=subprocess.DEVNULL,

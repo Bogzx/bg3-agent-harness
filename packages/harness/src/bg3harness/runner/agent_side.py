@@ -212,7 +212,7 @@ class AgentSide:
             self.facts_before_agent(sid + tag)
         try:
             proc = subprocess.Popen(client_argv(cmd, env), cwd=renv.PLAY_DIR, env=env, stdout=subprocess.PIPE,
-                                    stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, text=True, bufsize=1,
+                                    stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, text=True, encoding="utf-8", bufsize=1,
                                     **hostos.group_popen_kwargs(suspended=True))
             try:  # Windows: its job (the MCP server it starts outlives a client that exited, and holds bg3se's slot)
                 hostos.contain(proc.pid, resume=True)

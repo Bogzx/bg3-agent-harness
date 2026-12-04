@@ -223,6 +223,7 @@ def _git_filter_overrides(mem: Path) -> list[str]:
         ],
         capture_output=True,
         text=True,
+        encoding="utf-8",
         env=dict(os.environ, **GIT_SAFE_ENV),
     )
     out: list[str] = []
@@ -251,7 +252,12 @@ def git_argv(mem: Path, *args: str) -> list[str]:
 
 def git(mem: Path, *args: str, check: bool = True) -> subprocess.CompletedProcess[Any]:
     return subprocess.run(
-        git_argv(mem, *args), check=check, capture_output=True, text=True, env=dict(os.environ, **GIT_SAFE_ENV)
+        git_argv(mem, *args),
+        check=check,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        env=dict(os.environ, **GIT_SAFE_ENV),
     )
 
 
