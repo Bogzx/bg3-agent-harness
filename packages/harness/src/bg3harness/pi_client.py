@@ -29,14 +29,18 @@ from __future__ import annotations
 import json
 import re
 import subprocess
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, cast
+
+from bg3ai import hostos
 
 from . import clients, deepseek_bill
 from .profiles import Profile, ProfileError, models_json, tool_env
 
 Json = dict[str, Any]
 PI_DIR = clients.REPO / "tools" / "pi"
+PI_PACKAGE = "@earendil-works/pi-coding-agent"  # tools/pi/package.json's pinned pi
 EXTENSION = PI_DIR / "bg3.ts"
 PI_EFFORTS = {e: e for e in ("low", "medium", "high", "xhigh", "max")}  # --thinking; pi clamps per model
 # compaction off: no summary replaces the history (it also stops the compact-and-retry on overflow); cache warming
@@ -341,6 +345,26 @@ class PiParser:
         return []
 
 
+def pi_program(env: Mapping[str, str], *, pi_dir: Path | None = None) -> list[str]:
+    """The argv that starts the pinned pi in pi_dir (default tools/pi), before pi's own arguments. POSIX: npm's
+    node_modules/.bin/pi. Windows (QA Q7-17): node and the package's own bin script (its package.json "bin"), since
+    .bin/pi is npm's /bin/sh shim (WinError 193) and pi.cmd would run through cmd.exe, which cuts a multi-line prompt
+    at its first line break (agent_side.client_argv); the caller's client_argv finds node on env's PATH (env, the
+    process's environment, doesn't change the argv itself). Without the
+    package the POSIX path, so a missing install fails where every start error does: at the spawn, as an OSError."""
+    pi_dir = pi_dir or PI_DIR
+    fallback = [str(pi_dir / "node_modules" / ".bin" / "pi")]
+    if not hostos.WINDOWS:
+        return fallback
+    pkg = pi_dir / "node_modules" / PI_PACKAGE
+    try:
+        bin_field = json.loads((pkg / "package.json").read_text(encoding="utf-8"))["bin"]
+        script = bin_field if isinstance(bin_field, str) else bin_field["pi"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return fallback
+    return ["node", str(pkg / script)]
+
+
 class PiClient:
     """`pi --mode json` with bg3.ts as its only extension (research/arch/pi-client.md §3.4)."""
 
@@ -368,7 +392,7 @@ class PiClient:
         self.p, self.system_file = profile, Path(system_file)
         self.server = server if server is not None else clients.bg3_server()
         self.cwd, self.settings = cwd, settings if settings is not None else PI_SETTINGS
-        self.binary = Path(binary) if binary else PI_DIR / "node_modules" / ".bin" / "pi"
+        self.binary = Path(binary) if binary else None  # given: the container's pi; else pi_program's
         self.extension = Path(extension) if extension else EXTENSION  # the container sandbox: the image's copy
         self.parser = self.new_parser()
 
@@ -421,7 +445,7 @@ class PiClient:
             raise ValueError(f"the request's model {req.model!r} is not the profile's {self.p.model!r}")
         self.parser = self.new_parser()
         cmd = [
-            str(self.binary),
+            *([str(self.binary)] if self.binary else pi_program(req.env)),
             "--mode",
             "json",
             "-ne",

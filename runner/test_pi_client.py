@@ -16,6 +16,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import testenv  # noqa: F401  (first: the game's profile folders are a temp dir before play)
@@ -413,6 +414,42 @@ class Client(unittest.TestCase):
             self.client.command(self.req)
         with self.assertRaisesRegex(pr.ProfileError, "needs a pi profile"):
             pc.PiClient(pr.parse({"client": "codex", "model": "m"}), self.tmp / "s.txt", server=self.server)
+
+    def fake_install(self, bin_field) -> Path:
+        """A tools/pi with the pinned package's package.json (its "bin": a name map or one path)."""
+        pkg = self.tmp / "pi" / "node_modules" / pc.PI_PACKAGE
+        pkg.mkdir(parents=True)
+        (pkg / "package.json").write_text(json.dumps({"name": pc.PI_PACKAGE, "bin": bin_field}), encoding="utf-8")
+        return pkg
+
+    def test_pi_program_is_npms_bin_on_posix_and_node_with_the_cli_js_on_windows(self):
+        """QA Q7-17: on Windows node_modules/.bin/pi is npm's /bin/sh shim (WinError 193), and pi.cmd would go
+        through cmd.exe, which cuts a multi-line prompt at its first line break: Windows starts node with the
+        package's own bin script instead."""
+        pi_dir = self.tmp / "pi"
+        pkg = self.fake_install({"pi": "dist/bundle/cli.js"})
+        with mock.patch.object(pc.hostos, "WINDOWS", False):
+            self.assertEqual(pc.pi_program({}, pi_dir=pi_dir), [str(pi_dir / "node_modules" / ".bin" / "pi")])
+        with mock.patch.object(pc.hostos, "WINDOWS", True):
+            self.assertEqual(pc.pi_program({}, pi_dir=pi_dir), ["node", str(pkg / "dist" / "bundle" / "cli.js")])
+            (pkg / "package.json").write_text(json.dumps({"bin": "cli.mjs"}), encoding="utf-8")
+            self.assertEqual(pc.pi_program({}, pi_dir=pi_dir), ["node", str(pkg / "cli.mjs")])
+
+    def test_pi_program_without_the_package_on_windows_is_the_bin_path_that_fails_to_start(self):
+        """Not installed: the same argv as POSIX, so the start fails as an OSError where every spawn error is handled
+        (agent_side's setup_failed), not earlier while the command is built."""
+        pi_dir = self.tmp / "pi"
+        with mock.patch.object(pc.hostos, "WINDOWS", True):
+            self.assertEqual(pc.pi_program({}, pi_dir=pi_dir), [str(pi_dir / "node_modules" / ".bin" / "pi")])
+
+    def test_the_command_starts_pi_as_pi_program_says_unless_a_binary_is_given(self):
+        pkg = self.fake_install({"pi": "dist/bundle/cli.js"})
+        c = pc.PiClient(PROFILE, self.tmp / "system.txt", server=self.server, cwd=self.tmp / "play")
+        with mock.patch.object(pc, "PI_DIR", self.tmp / "pi"), mock.patch.object(pc.hostos, "WINDOWS", True):
+            cmd = c.command(self.req)
+            self.assertEqual(cmd[:3], ["node", str(pkg / "dist" / "bundle" / "cli.js"), "--mode"])
+            self.assertEqual(cmd[-1], "go")
+            self.assertEqual(self.client.command(self.req)[0], str(Path("/opt/pi")))  # the container's binary
 
     def test_deepseek_rates_only_for_deepseeks_api(self):
         self.assertIsNone(self.client.new_parser().deepseek_prices)  # OpenRouter bills usage.cost itself
