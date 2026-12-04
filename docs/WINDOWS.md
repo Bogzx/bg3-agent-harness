@@ -7,8 +7,9 @@ The Windows port is experimental. Everything below was checked on one machine on
 (Windows, an AMD RX 6900 XT, three monitors, BG3 Steam build 25605617) or by the offline tests. Bug reports with the
 doctor's output are welcome.
 
-Start saves are not published yet. The bench scenarios start from saves this repo doesn't ship, so for now you can
-only play a save of your own, with your own MCP client (section 6).
+The bench scenarios start from saves this repo doesn't ship: download bench-v0.12's from the bench site's /submit page
+([packages/bench/docs/SUBMIT.md](../packages/bench/docs/SUBMIT.md)). You can also play a save of your own, with your
+own MCP client (section 6).
 
 ## What works so far
 
@@ -224,7 +225,7 @@ test machine (section 4).
 
 The bench run host is started the same way as on Linux, from a terminal on the desktop, with the game closed (it
 launches the game and records the run). `packages/bench/matrices/try-claude-code.toml` is one ready run for a
-Claude Code login (the grove-gate fight). It needs the scenario's start save, which is not published yet,
+Claude Code login (the grove-gate fight). It needs the scenario's start save (from the bench site's /submit page),
 `runtime\budget.json` (`{"cap": 0, "spent": 0}` is enough: a Claude Code run uses your subscription and is never
 charged) and Claude Code logged in. Its runs are labelled pilot (Claude Code plays the rules with coaching), so they
 can't be published or packed into a bundle.
@@ -290,6 +291,7 @@ would need one of them). The playthrough runner is not tested on Windows yet.
   the game from Steam or any other way, delete that folder yourself.
 - Steam Cloud syncs your account's saves into the save folder, so the Load page lists them
   next to the scenario saves. The harness finds its save by name; leave the others where they are.
-- Windows runs don't count on the leaderboard yet. A release needs Windows pins (the game build,
-  bg3se's digest, the executable and the mod) and a passed parity test against Linux first; until then the bench
-  validator refuses a Windows run as "not a counted run".
+- Windows runs don't count like Linux runs yet. bench-v0.12's release has Windows pins (the game build, bg3se's
+  digest, the executable, the mod and the code), but no parity test against Linux has been run, so the bench
+  validator gives a Windows run of bench-v0.12 the `parity_unchecked` flag ("parity not checked").
+  Earlier suites have no Windows pins, and the validator refuses their Windows runs as "not a counted run".

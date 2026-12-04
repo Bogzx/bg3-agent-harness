@@ -6,8 +6,8 @@ version:
 | Package | Version lives in | Now |
 |---|---|---|
 | harness (mod, bg3 MCP server, runner, clients) | `packages/harness/pyproject.toml` (`bg3-agent-harness`; `bg3harness.__version__`) | 0.19.0 |
-| benchmark | `packages/bench/pyproject.toml` (`bg3bench`; `bg3bench.__version__`) | 0.11.0 |
-| benchmark suite | derived: `bench-vX.Y` of bg3bench `X.Y.Z` (`bg3bench.suite`), its files pinned in `packages/bench/suite.json` | bench-v0.11 |
+| benchmark | `packages/bench/pyproject.toml` (`bg3bench`; `bg3bench.__version__`) | 0.12.0 |
+| benchmark suite | derived: `bench-vX.Y` of bg3bench `X.Y.Z` (`bg3bench.suite`), its files pinned in `packages/bench/suite.json` | bench-v0.12 |
 | playthrough app | `packages/playthrough/pyproject.toml` (`bg3play`) | 0.1.0 |
 
 The pyproject is the only place a version is written; `__version__` reads it (from the source tree, else from the
@@ -934,6 +934,16 @@ game unless it says so.
   No suite file changed, so no digest moved and bg3bench stays 0.11.0. A platform tag in `results.json` waits for the
   next suite version, because `results.py` is a suite file. bench-v0.11.json has no Windows pins, so no Windows run
   counts on bench-v0.11.
+- bench-v0.12 (bg3bench 0.12.0, 2026-12-04), the first suite that takes community runs: the same scenarios, start
+  saves, conditions and grading as bench-v0.11 (the bench-v0.11.1 rules), played with a newer harness (the Windows
+  port and the harness fixes above). suite.json pins bench-v0.11's last digest for it under `shared`, since no suite
+  file changed. Its release, `releases/bench-v0.12.json`, is the first with `tickets` (each run needs one from the
+  site) and with `platform_pins.windows`: the game build, bg3se's digest and the game executable measured on the
+  Windows test machine, this release's mod and code pins, and parity `unchecked`, so a Windows run gets the
+  `parity_unchecked` flag. The start saves are bench-v0.11's zips (same sha256) under `saves/bench-v0.12/`. We have
+  played no bench-v0.12 runs, so it has no reference runs and no ranking. The release builder takes the Windows pins
+  from `python -m bg3harness.windows_pins` output (`--windows-pins`). The harness stays 0.19.0, and the platform tag
+  in `results.json` still waits for a suite file change. `releases/bench-v0.11.json` is frozen.
 
 ### Playthrough app (`packages/playthrough`)
 

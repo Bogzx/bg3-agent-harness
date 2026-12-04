@@ -1,8 +1,9 @@
 # Submitting a run to the BG3 Bench site
 
-No suite takes submissions yet. The site takes community runs only for suites that use tickets (see "Tickets"
-below), and bench-v0.11 doesn't, so the submit command refuses its runs. The first suite with tickets will be
-bench-v0.12, which is planned but not out yet. The rest of this page describes how submitting works once it is.
+bench-v0.12 is the first suite the site takes community runs of. The site takes runs only of suites that use
+tickets (see "Tickets" below), and bench-v0.11 doesn't, so the submit command refuses its runs. bench-v0.12 has the
+same scenarios and grading as bench-v0.11, played with a newer harness, so its results are not directly comparable
+with bench-v0.11's.
 
 You play a bench run on your own machine and send it to the site. A run that passes shows on the board after the
 site's checks have run, marked "community, not verified". A community run the admin checks by hand is marked verified
@@ -16,7 +17,11 @@ submitter doesn't need to do anything for it: the admin decides which runs to ch
   put `uv run` in front of them, for example `uv run bg3bench login ...`.
 - The site's address, which the commands below write as `https://<the site>`. The site isn't public yet; its
   address goes here when it is.
+- The start saves. The scenarios start from saves this repo doesn't ship. Download them from the site's /submit page.
 - A GitHub account, to sign in to the site.
+- Linux or Windows. We have not played a whole bench run on Windows ourselves, and no parity test against Linux has
+  been run, so a Windows run carries the `parity_unchecked` flag ("parity not checked",
+  [docs/WINDOWS.md](../../../docs/WINDOWS.md)).
 - A YouTube account. The video goes on your own channel. YouTube lets an account upload videos longer than 15
   minutes only after it is verified by phone ([YouTube's help page](https://support.google.com/youtube/answer/71673)).
   Most bench runs are longer than that, so verify the account before your first run.
