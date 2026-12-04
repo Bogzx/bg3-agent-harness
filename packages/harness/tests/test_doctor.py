@@ -117,6 +117,20 @@ class TestDoctor(DoctorFixture):
         self.assertEqual([c.name for c in bad if not c.fix], [])
         self.assertEqual([c.name for c in checks if c.status == PASS and c.fix], [])
 
+    def test_windows_fix_lines_give_windows_advice(self):
+        # QA Q1-06 (2026-12-04, Windows): docker's fix named the docker group and the bg3le build, updates' fix said
+        # `touch ~/.config/...`, vram's fix named nvidia-smi on an AMD box
+        ctx = self.dctx()
+        ctx.platform = "win32"
+        fixes = {n: doctor.PREFLIGHT_FIXES[n](ctx, "") for n in ("docker", "updates", "vram")}
+        self.assertNotIn("bg3le", fixes["docker"])
+        self.assertNotIn("docker group", fixes["docker"])
+        self.assertNotIn("touch", fixes["updates"])
+        self.assertNotIn("~/", fixes["updates"])
+        self.assertNotIn("nvidia-smi", fixes["vram"])
+        ctx.platform = "linux"  # Linux keeps its advice
+        self.assertIn("docker group", doctor.PREFLIGHT_FIXES["docker"](ctx, ""))
+
     def test_screenshot_layer(self):
         (self.layers / doctor.LAYER).unlink()
         c = self.checks()["screenshot"]

@@ -130,7 +130,7 @@ PREFLIGHT_FIXES: dict[str, Callable[[Ctx, str], str]] = {
     "sniper": lambda c, d: "install 'Steam Linux Runtime 3.0 (sniper)' from the Steam library (Tools)",
     "build": _fix_build,
     "updates": lambda c, d: (
-        "Steam > Go Offline before a run or series (touch ~/.config/bg3ai/require-steam-offline "
+        f"Steam > Go Offline before a run or series (an empty file {c.steam.offline_marker(c.home)} "
         "makes the launcher refuse an online Steam)"
     ),
     "steam": lambda c, d: "start Steam (in offline mode) and leave it running: the game's Steam API attaches to it",
@@ -138,11 +138,17 @@ PREFLIGHT_FIXES: dict[str, Callable[[Ctx, str], str]] = {
     "mod": lambda c, d: "check out the repo's mod/ (Mods/BG3AI) or point BG3AI_MOD_PATH at a copy of it",
     "claude": lambda c, d: "install Claude Code (the `claude` CLI) and log in; it plays the Claude sessions",
     "docker": lambda c, d: (
-        "install docker and add your user to the docker group (only the container recipe of the "
+        "install Docker Desktop (only the container recipe of the non-Claude clients needs it)"
+        if c.platform == "win32"  # QA Q1-06: no bg3le build and no docker group on Windows
+        else "install docker and add your user to the docker group (only the container recipe of the "
         "non-Claude clients and the bg3le build need it)"
     ),
     "ram": lambda c, d: "close other programs before a run (the game peaks ~6.3 GB); 16 GB of RAM is the minimum",
-    "vram": lambda c, d: "BG3 needs a 4 GB GPU; only NVIDIA (nvidia-smi) can be checked here",
+    "vram": lambda c, d: (
+        "nothing to do if the card has 4 GB or more (check it in Task Manager > Performance > GPU)"
+        if c.platform == "win32"
+        else "BG3 needs a 4 GB GPU; only NVIDIA (nvidia-smi) can be checked here"
+    ),
 }
 
 
