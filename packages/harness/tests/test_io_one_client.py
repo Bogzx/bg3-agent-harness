@@ -87,12 +87,16 @@ class RunnerChecks(unittest.TestCase):
         with mock.patch.object(skipper, "enabled", return_value=True), mock.patch.object(skipper, "MovieSkipper") as ms:
             ms.side_effect = capture
             skipper.start_background(fake.port, lock_path=None)  # pyright: ignore[reportUnknownMemberType]  # its own signature's bare dict / PathLike
+        self.assertIs(made[0], bgame.shared(fake.port))  # the skipper runs on the process's shared Game
         gio.game_state(8)  # learns bg3se on a connection of its own
-        made[0].rpc("state.status")  # the skipper's poll: connected
+        made[0].rpc("state.status")  # the skipper's poll: the shared Game has seen bg3se too
         for _ in range(3):
             self.assertEqual(gio.game_state(8), "Running")
             made[0].rpc("state.status")
-        self.assertEqual(fake.peak_conns, 1)
+        # Two protocol negotiations (ask 4, dropped, ask 5): lua_eval's first connection and the shared Game's
+        # first. Every later check is on the shared Game, which asks 5 at once; a connection per check would
+        # negotiate each time.
+        self.assertEqual(fake.handshakes.count(4), 2)
 
     def test_bg3le_checks_open_their_own_connection_each_time(self):
         fake = self.fake(4)

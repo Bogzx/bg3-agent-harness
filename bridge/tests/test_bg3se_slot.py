@@ -13,7 +13,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from bg3ai import game as game_mod
-from bg3ai.game import BG3SE_HOLD_S, BG3SE_IDLE_S, Game
+from bg3ai.game import BG3SE_HOLD_S, BG3SE_IDLE_S, Game, NotReady
 from bg3ai.luadebug import LuaDebugClient
 from fake_bg3le import FakeBg3le
 
@@ -84,6 +84,62 @@ class Bg3seSlot(unittest.TestCase):
         self.assertEqual(g.open_connections, 0)
         self.assertEqual(_other_process_answer(self.fake.port), "Running")
         self.assertEqual(self.fake.handshakes, [4, 5, 5])
+
+
+class EvalRaw(unittest.TestCase):
+    """Game.eval_raw (the runner's checks on bg3se): a connect that gets no handshake because another client has the
+    slot is tried again until the check's timeout."""
+
+    def setUp(self):
+        self.fake = _fake(5)
+        self.addCleanup(self.fake.stop)
+        self.holder = LuaDebugClient("127.0.0.1", self.fake.port, protocol_version=5)  # the bridge, mid-burst
+        self.holder.connect()
+        self.addCleanup(self.holder.close)
+        self.g = Game(port=self.fake.port)
+        self.g.now = self.clock = Clock()
+        self.g.connect_timeout = 0.2
+        self.addCleanup(self.g.close)
+        self.attempts = 0
+
+    def hook(self, release_after: int | None) -> None:
+        orig = self.g._new_client
+
+        def counted():
+            self.attempts += 1
+            try:
+                return orig()
+            except OSError:
+                self.clock.t += self.g.connect_timeout  # the wait that attempt took, on the pool's clock
+                if self.attempts == release_after:
+                    self.holder.close()  # the bridge's burst ends
+                raise
+
+        self.g._new_client = counted
+
+    def test_a_busy_slot_is_waited_for(self):
+        self.hook(release_after=1)
+        self.assertEqual(self.g.eval_raw("return tostring(Ext.Utils.GetGameState())", timeout=8), "Running")
+        self.assertEqual(self.attempts, 2)
+
+    def test_the_wait_ends_at_the_timeout(self):
+        self.hook(release_after=None)
+        with self.assertRaises(NotReady):
+            self.g.eval_raw("return 1", timeout=0.5)
+        self.assertEqual(self.attempts, 3)  # at 0, 0.2 and 0.4 s; at 0.6 the 0.5 s are over
+
+    def test_a_refused_connect_is_not_retried(self):
+        port = self.fake.port
+        self.fake.stop()
+        self.holder.close()
+        g = Game(port=port)
+        self.addCleanup(g.close)
+        attempts = []
+        orig = g._new_client
+        g._new_client = lambda: attempts.append(1) or orig()
+        with self.assertRaises(NotReady):
+            g.eval_raw("return 1", timeout=8)
+        self.assertEqual(len(attempts), 1)
 
 
 class ProcessShared(unittest.TestCase):

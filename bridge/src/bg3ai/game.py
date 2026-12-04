@@ -153,6 +153,7 @@ class Game:
         # bg3se a connection is closed when idle or held too long (BG3SE_IDLE_S / BG3SE_HOLD_S, _reap_idle).
         self.protocol: int | None = None
         self.idle_s, self.hold_s = BG3SE_IDLE_S, BG3SE_HOLD_S
+        self.connect_timeout = 3.0  # a connect's wait for the handshake (bg3se: while another client has the slot)
         self._born: dict[int, float] = {}  # id(client) -> when it connected (bg3se's hold cap)
         self._last_use = 0.0  # when an eval last released a bg3se connection (monotonic)
         self._reap_wake = threading.Event()
@@ -189,7 +190,7 @@ class Game:
     # ---- connection pool ----
 
     def _new_client(self) -> LuaDebugClient:
-        client = LuaDebugClient(self.host, self.port, connect_timeout=3.0,
+        client = LuaDebugClient(self.host, self.port, connect_timeout=self.connect_timeout,
                                 protocol_version=self.protocol or BG3LE_PROTOCOL_VERSION)
         try:
             version = client.connect()
