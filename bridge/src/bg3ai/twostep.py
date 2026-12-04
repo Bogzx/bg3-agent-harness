@@ -39,7 +39,7 @@ from typing import Any
 from . import clicker, hotbar
 from .game import Game, GameError
 from .hotbar import HotbarCastResult
-from .input import InputClient
+from .input import InputClient, unavailable
 
 BUDGET_S = 3.0                 # cell + 2 clicks, a player's pace (reported; over_budget when exceeded)
 HARD_CAP_S = 12.0              # past this the cast is cancelled
@@ -367,7 +367,7 @@ def twostep_cast(game: Game, inp: InputClient | None, caster: str, spell: str, f
     body, toward the caster). Every failure after the cell click cancels, so no spell stays in hand."""
     if inp is None:
         return HotbarCastResult(False, reason="no_input", stage="slot", budget_s=BUDGET_S,
-                                detail={"why": "input shim not available for the clicks"})
+                                detail={"why": unavailable(" for the clicks")})
     run = _Run(game, inp, caster, spell, first, landing, should_stop)
     fail, st = hotbar.arm(game, inp, caster, spell, run.res, select, should_stop)
     if fail:

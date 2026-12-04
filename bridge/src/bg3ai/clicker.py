@@ -28,7 +28,7 @@ from typing import Any
 
 from .click_use import WALK_EPS_M, SeenNotices, before_click, plain_use_text
 from .game import Game, GameError, JobResult
-from .input import InputClient
+from .input import InputClient, unavailable
 
 # ui.state "screen" values that count as success for each expectation.
 EXPECT_SCREENS: dict[str, set[str]] = {
@@ -845,7 +845,7 @@ def run_click_action(game: Game, inp: InputClient | None, op: str, args: dict, w
     if jr.status != "done" or not isinstance(jr.result, dict) or not jr.result.get("needs_click"):
         return jr
     if inp is None:
-        jr.status, jr.error = "failed", "input shim not available for the click"
+        jr.status, jr.error = "failed", unavailable(" for the click")
         return jr
     before = before_click(game, args.get("char")) if op == "act.lockpick" else {}
     merged = finish_needs_click(game, inp, jr.result)
