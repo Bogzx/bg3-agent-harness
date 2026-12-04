@@ -292,3 +292,54 @@ class MenuKey(Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LauncherRefusal(Base):
+    """QA Q1-11/Q1-12: a launcher that refused (schtasks, a precheck) exits before the game runs; its own reason is
+    the error, and nothing retries it (the same launch is refused again)."""
+
+    SCHTASKS = ("winlaunch: error: schtasks /Create failed (1): ERROR: No mapping between account names and security "
+                "IDs was done.")  # fmt: skip
+
+    def exited(self, *lines: str, code: int = 5) -> None:
+        self.host.state["game"] = {"stamp": "S1", "launched": 0}
+        (self.host.runtime / "launch-S1.out").write_text("".join(f"{ln}\n" for ln in lines), encoding="utf-8")
+        proc = FakePopen()
+        proc.code = proc.returncode = code  # pyright: ignore[reportAttributeAccessIssue]
+        self.ctl.proc = proc  # pyright: ignore[reportAttributeAccessIssue]  # a Popen stand-in
+
+    def test_the_launchers_reason_is_the_error_and_no_game_died(self) -> None:
+        self.exited("winlaunch: warning: x", self.SCHTASKS)
+        with self.assertRaises(G.LauncherRefused) as e:
+            self.ctl.wait_for("debug port", lambda: False, 5, 0)
+        self.assertEqual(str(e.exception), "schtasks /Create failed (1): ERROR: No mapping between account names and "
+                         "security IDs was done.")  # fmt: skip
+        self.assertIsInstance(e.exception, G.LaunchBlocked)  # not a GameDied: launch_and_load doesn't retry it
+
+    def test_a_game_that_ran_and_exited_is_still_a_game_death(self) -> None:
+        self.exited("winlaunch: started (pid 12, bg3.exe); record r", "winlaunch: game exited (status 5)")
+        with self.assertRaisesRegex(G.GameDied, r"game exited \(status 5\)"):
+            self.ctl.wait_for("debug port", lambda: False, 5, 0)
+
+    def test_launch_and_load_launches_once(self) -> None:
+        launched: list[Any] = []
+
+        def launch(folder: str | None) -> None:
+            launched.append(folder)
+            self.exited("winlaunch: REFUSING TO LAUNCH: bg3se is not the pinned build", code=4)
+
+        save = G.Save("Claude-1__S001-start", "Claude", "S001-start", 100.0)
+        with (
+            mock.patch.object(self.ctl, "launch", launch),
+            mock.patch.object(C.bsaves, "load_args", lambda d, f: {}),
+            mock.patch.object(G, "port_open", lambda *a, **k: False),
+            self.assertRaisesRegex(G.LauncherRefused, "^bg3se is not the pinned build$"),
+        ):
+            self.ctl.launch_and_load(save)
+        self.assertEqual(launched, [None])
+        self.assertFalse(any(k == "launch_failed" for k, _ in self.host.events))
+
+    def test_linux_keeps_its_exit_handling(self) -> None:
+        self.exited(self.SCHTASKS)
+        with mock.patch.object(C.hostos, "WINDOWS", False), self.assertRaises(G.GameDied):
+            self.ctl.wait_for("debug port", lambda: False, 5, 0)
