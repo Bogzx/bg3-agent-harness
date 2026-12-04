@@ -443,8 +443,7 @@ def _show(s: Submitting, prepared: Json, *, sending: bool = True) -> None:
     s.say(f"Local validation: {'accepted' if v.get('accepted') else 'REJECTED'}{flags}")
     for c in v.get("checks") or []:
         if c.get("ok") is False:
-            step = _model_stop_next(prepared) if c["code"] == "M01" else codes.NEXT.get(c["code"], _fix_hint(v))
-            s.say(f"  {c['code']} failed: {c.get('detail')}", f"    next: {step}")
+            s.say(*_check_lines(prepared, c))
     unrun = [c["code"] for c in v.get("checks") or [] if c.get("ok") is None]
     if unrun:
         s.say(f"  not checked here (the site runs them, or the run lacks their data): {', '.join(unrun)}")
@@ -498,6 +497,17 @@ def _declared_base(prepared: Json) -> bool:
 
 def _size(p: Path) -> str:
     return f"{p.stat().st_size:,} bytes" if p.is_file() else "not written yet"
+
+
+def _check_lines(prepared: Json, c: Json) -> tuple[str, ...]:
+    """A check that didn't pass: '<code> failed' and its next step, or for a flag check, which doesn't stop the run,
+    '<code> (flag)' and what follows from it, no step to fix (QA Q7-27). M01 is a flag that stops the upload until
+    --yes, so it reads as failed with the stop's own step."""
+    code, v = c["code"], prepared["verdict"]
+    if c.get("severity") == "flag" and code != "M01":
+        return f"  {code} (flag): {c.get('detail')}", *([f"    {codes.NEXT[code]}"] if code in codes.NEXT else [])
+    step = _model_stop_next(prepared) if code == "M01" else codes.NEXT.get(code, _fix_hint(v))
+    return f"  {code} failed: {c.get('detail')}", f"    next: {step}"
 
 
 def _fix_hint(verdict: Mapping[str, Any]) -> str:
