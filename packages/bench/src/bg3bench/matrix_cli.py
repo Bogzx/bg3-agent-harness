@@ -44,8 +44,8 @@ can't get (site down, a refusal) plays without, with a warning on stderr. Otherw
 the site takes a run without a ticket into review, without the ticketed badge.
 
 - plan: a dry run. The jobs as a table, the reserve, the budget left, the skipped scenarios and what a session run
-  (conditions.session_gaps, per client) and play.py lack for each condition, each refusal with the key or file that
-  fixes it; writes nothing. run refuses with every fix at once (run_refusals), not one per attempt.
+  (conditions.session_gaps, per client) lacks for each condition (with `--runner legacy`: what play.py and the
+  legacy runner lack instead), each refusal with the key or file that fixes it; writes nothing. run refuses with every fix at once (run_refusals), not one per attempt.
 - run: writes the plan (or keeps the same one) and runs it until done or a stop. `--runner session` (the default):
   each job is one run_session (adapters/session_run.py; the v2 scenario goes to the RunHost the caller passes in as
   `main(host=...)`: the harness has none to offer yet, so the CLI alone refuses it); a job whose condition the session
@@ -314,7 +314,9 @@ def run_refusals(m: dict, unverified: Sequence[str], runner: str) -> list[str]:
     return out
 
 
-def print_plan(m: dict, out: TextIO) -> None:
+def print_plan(m: dict, out: TextIO, runner: str = "session") -> None:
+    """The plan of `runner`'s run: the legacy runner's own refusals (play.py's gaps, a goal it can't stop at) only
+    under it (QA Q7-05: under the default runner they read as this run's refusals)."""
     jobs = m["jobs"]
     paid = [j for j in jobs if j["client"] in matrix.PAID_CLIENTS]
     # max_cost: a paid run's cap; reserve: what the budget holds back for it. A subscription run is never charged and
@@ -351,6 +353,8 @@ def print_plan(m: dict, out: TextIO) -> None:
         if gaps := conditions.session_gaps(c, client):
             how = "a pilot (allow_gaps)" if m["allow_gaps"] else "refused by run"
             print(f"condition {c} through {client}: {how}; a session run lacks " + "; ".join(gaps) + fix, file=out)
+    if runner != "legacy":
+        return
     for c in m["conditions"]:
         gaps = play_flags.entry(c).gaps
         if gaps:
@@ -428,7 +432,7 @@ def main(
         print(f"refusing: {e}", file=sys.stderr)
         return 2
     if args.command == "plan":
-        print_plan(m, out)
+        print_plan(m, out, args.runner)
         for why in unverified:
             print(f"refusing: {why}", file=sys.stderr)
         return 2 if unverified else 0

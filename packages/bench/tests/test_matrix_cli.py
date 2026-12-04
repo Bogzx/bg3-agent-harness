@@ -116,7 +116,10 @@ def test_plan_is_a_dry_run_table(tmp_path):
     assert claude[1:] == ["claude", "high", "claude.toml", "grove", "rules", "-", "-"]
     assert "8 jobs (4 paid), reserve $13.00" in out
     assert "spent: $1.50 of $20.00" not in out and "$1.50 of $20.00 spent" in out
-    assert "condition rules: a pilot (allow_gaps); play.py lacks a rules-only prompt" in out
+    # QA Q7-05: play.py's gaps are the legacy runner's: the default (session) runner's plan leaves them out
+    assert "play.py lacks" not in out
+    code, out = cli(repo, "plan", "--matrix", str(matrix_file(tmp_path)), "--runner", "legacy")
+    assert code == 0 and "condition rules: a pilot (allow_gaps); play.py lacks a rules-only prompt" in out
     assert not (repo / "runtime" / "matrix").exists()  # nothing written
 
 
@@ -207,9 +210,11 @@ def test_run_refuses_a_condition_play_py_lacks(tmp_path, capsys):
     code, out = cli(repo, "run", "--matrix", str(matrix_file(tmp_path, body)), "--runner", "legacy")
     assert code == 2 and "play.py can't play 'rules' yet" in capsys.readouterr().err
     code, out = cli(repo, "plan", "--matrix", str(matrix_file(tmp_path, body)))
-    assert code == 0 and "condition rules: refused by run --runner legacy" in out
+    assert code == 0 and "--runner legacy" not in out  # QA Q7-05: not the default runner's refusal
     assert "condition rules through claude: refused by run; a session run lacks claude reads" in out
     assert "through pi" not in out  # pi plays rules exactly
+    code, out = cli(repo, "plan", "--matrix", str(matrix_file(tmp_path, body)), "--runner", "legacy")
+    assert code == 0 and "condition rules: refused by run --runner legacy" in out
 
 
 def test_run_without_run_one_plays_run_session_on_the_host(tmp_path, capsys):
@@ -269,7 +274,9 @@ def test_a_scenario_the_legacy_runner_cant_stop_is_refused(tmp_path, capsys):
     (repo / "packages" / "bench" / "scenarios" / "gold.json").write_text(json.dumps(sc))
     body = "name = 'm'\nscenarios = ['gold']\nmodels = ['profiles/claude.toml']\nconditions = ['rules']"
     code, out = cli(repo, "plan", "--matrix", str(matrix_file(tmp_path, body)))
-    assert code == 0 and "scenario gold: refused by run --runner legacy" in out  # run_session plays any goal
+    assert code == 0 and "scenario gold" not in out  # run_session plays any goal
+    code, out = cli(repo, "plan", "--matrix", str(matrix_file(tmp_path, body)), "--runner", "legacy")
+    assert code == 0 and "scenario gold: refused by run --runner legacy" in out
     gaps = matrix_file(tmp_path, body + "\nallow_gaps = true")
     code, _ = cli(repo, "run", "--matrix", str(gaps), "--runner", "legacy")
     assert code == 2 and "gold: goal" in capsys.readouterr().err
@@ -478,8 +485,8 @@ def test_the_community_v012_matrix_plans_one_countable_submittable_run(tmp_path)
     path = real / "packages" / "bench" / "matrices" / "community-v012.toml"
     code, out = cli(repo, "plan", "--matrix", str(path))
     assert code == 0 and "1 jobs (1 paid), reserve $0.70" in out
-    # the session runner (play.py bench run's) refuses nothing; only the legacy runner's lines say "refused"
-    assert "skipped" not in out and "refused by run;" not in out and "unreadable" not in out
+    # the session runner (play.py bench run's) refuses nothing, and the legacy runner's lines are left out (QA Q7-05)
+    assert "skipped" not in out and "refused" not in out and "unreadable" not in out
     assert "a pilot (allow_gaps)" not in out
     unverified: list[str] = []
     m = matrix_cli.load(path, repo, unverified)
@@ -527,7 +534,7 @@ def test_the_variance_pilot_plan(tmp_path):
         and "budget " in out
         and "$2.00 of $20.00 spent" in out
     )
-    assert "condition rules: a pilot (allow_gaps); play.py lacks a rules-only prompt" in out
+    assert "play.py lacks" not in out  # the legacy runner's (QA Q7-05)
     m = matrix_cli.load(real / "packages" / "bench" / "matrices" / "variance-pilot.toml", real)
     fams = sorted(sc["family"] for sc in m["scenarios"].values())
     assert fams == ["choice"] * 2 + ["exploration"] * 2 + ["fight"] * 4 + ["sandbox"] * 2
