@@ -651,7 +651,7 @@ game unless it says so.
   - A Windows run pins the executable its renderer launches (`BG3AI_RENDERER`: vulkan `bin/bg3.exe`, dx11
     `bin/bg3_dx11.exe`); `BG3AI_GAME_EXE`, which nothing set, is gone.
 - Windows, parts 1-5: the harness code and the mod changed, so `releases/bench-v0.11.json` pins the new code_sha1
-  (f2d02608) and mod_sha1 (2c638770). No published run cites the pins they replace, so suite.json doesn't change; the suite
+  (5d797d89) and mod_sha1 (2c638770). No published run cites the pins they replace, so suite.json doesn't change; the suite
   digest and bg3bench 0.11.0 are unchanged.
 
 ### Benchmark (`packages/bench`)
