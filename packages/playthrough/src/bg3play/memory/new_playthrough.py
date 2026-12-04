@@ -87,6 +87,14 @@ def link_play_memory(
     return previous
 
 
+def shown(target: str) -> str:
+    """A link target as a person types it: Windows' readlink of a junction gives the extended-length form
+    (\\\\?\\C:\\...; QA round 2 Q1r2-10), so the prefix goes."""
+    if target.startswith("\\\\?\\UNC\\"):
+        return "\\\\" + target[8:]
+    return target.removeprefix("\\\\?\\")
+
+
 def main(argv: list[str] | None = None) -> int:
     # Output is ASCII: Windows' cp1252 stdout (redirected, or over ssh) can't print an arrow, and the traceback came
     # after the memory was made (QA Q1-23).
@@ -108,14 +116,14 @@ def main(argv: list[str] | None = None) -> int:
         if not args.no_link:
             prev = link_play_memory(root / "play", dest)
             if prev:
-                print(f"replaced play/memory symlink (was -> {prev})")
-            print(f"play/memory -> {os.readlink(root / 'play' / 'memory')}")
+                print(f"replaced play/memory symlink (was -> {shown(prev)})")
+            print(f"play/memory -> {shown(os.readlink(root / 'play' / 'memory'))}")
     except SetupError as e:
         print(f"error: {e}", file=sys.stderr)
         return 1
     print(
-        "next: runner/play.py run --playthrough <name> (it opens session S001); manually, any MCP client on the "
-        "bg3 server in play/ (its first tool call or session_start opens S001)"
+        "next: uv run python runner/play.py run --playthrough <name> (it opens session S001); manually, any MCP client "
+        "on the bg3 server in play/ (its first tool call or session_start opens S001)"
     )
     return 0
 
