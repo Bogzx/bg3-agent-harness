@@ -146,6 +146,10 @@ class SplashMenu(unittest.TestCase):
         self.saved = {n: getattr(home(n), n) for n in self.NAMES}
         renv.RUNTIME = self.tmp / "runtime"
         C.MENU_POLL, C.SPLASH_LOADMENU_S, renv.LOAD_START_TIMEOUT = 0.01, 0.2, 1
+        # the game here is a fake: no bg3 process (no pgrep/tasklist, whichever OS the test patches in)
+        pids = mock.patch.object(G, "all_bg3_pids", list)
+        pids.start()
+        self.addCleanup(pids.stop)
 
     def tearDown(self):
         for n, v in self.saved.items():
@@ -376,6 +380,10 @@ class RestartDrift(unittest.TestCase):
         self.addCleanup(lambda: [setattr(home(n), n, v) for n, v in self.saved.items()])
         renv.RUNTIME = self.tmp / "runtime"
         C.MENU_POLL, C.SPLASH_LOADMENU_S, renv.LOAD_START_TIMEOUT = 0.01, 0.2, 1
+        # the game here is a fake: no bg3 process (no pgrep/tasklist, whichever OS the test patches in)
+        pids = mock.patch.object(G, "all_bg3_pids", list)
+        pids.start()
+        self.addCleanup(pids.stop)
 
     def run_restart(
         self,
