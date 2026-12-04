@@ -141,7 +141,7 @@ def run_pins(
 ) -> dict[str, Any]:
     """The BG3 Steam buildid, bg3le, the mod (version + tree sha1) and the repo; no versions (the bench adds them:
     bg3bench.pins.version_pins). With the game dir, also the platform (bg3harness.platform_pin.describe: OS, extender,
-    game executable, host id)."""
+    game executable; host is null)."""
     try:
         ver = mod_version(mod_meta.read_text(encoding="utf-8", errors="replace"))
     except OSError:
