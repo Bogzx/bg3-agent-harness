@@ -153,8 +153,7 @@ setting, the mod pak and its modsettings entry, whether this shell is on the des
 running game (it must not be black). Its ffmpeg check (on both systems) also tests `ddagrab` on Windows. Fix every
 FAIL first. On the test machine it reported READY with no FAIL; on an AMD card its VRAM row warns that it wasn't
 checked, and its bg3se row warns about a missing `"DisableUpdates": true` until you add it after the first start
-(section 2). Two rows still read like Linux: the `build` row names `tools/dev/first_launch.sh` (the file that holds
-the pinned build), and the Steam-offline marker it reads is under `%USERPROFILE%\.config\bg3ai`.
+(section 2).
 
 Before an agent run, check that Claude Code starts and reaches the bridge:
 
