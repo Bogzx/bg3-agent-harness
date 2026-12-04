@@ -262,6 +262,9 @@ def check_updates(ctx: Ctx) -> list[tuple[str, str, str]]:
         f"AutoUpdateBehavior {behavior} ({meaning}); loginusers.vdf WantsOfflineMode "
         + {True: "1", False: "0", None: "unknown"}[wants]
     )
+    marker, place = ctx.steam.marker_in_use(ctx.home), ctx.steam.offline_marker(ctx.home)
+    if marker is not None and marker != place:  # a Windows machine set up before QA Q1-06 moved the marker
+        setting += f"; the Steam-offline marker is at the old place {marker}: move it to {place}"
     if offline:
         return [
             (

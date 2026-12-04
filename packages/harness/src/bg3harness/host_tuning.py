@@ -30,7 +30,8 @@ NVIDIA_MIN_CLOCK = 210
 
 
 def marker(home: Path | None = None) -> Path:
-    """The same config dir as tools/steam_paths.py's require-steam-offline marker."""
+    """$BG3AI_CONFIG_DIR, else $XDG_CONFIG_HOME/bg3ai or ~/.config/bg3ai: the Steam-offline marker's dir on Linux (on
+    Windows that marker is in %LOCALAPPDATA%\\bg3ai, this file is not)."""
     base = os.environ.get("BG3AI_CONFIG_DIR")
     if base:
         return Path(base) / "host-tuning"
