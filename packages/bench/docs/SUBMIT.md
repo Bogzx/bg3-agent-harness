@@ -55,7 +55,8 @@ You do four things by hand. The rest is automatic.
    That matrix plays one run you can submit: DeepSeek V4.1 Flash through pi on `fight_act1_windmill`, under the
    rules condition. It needs the scenario's start save, pi (with Node.js 22.19 or newer: from the repo's folder run
    `cd tools/pi`, then `npm ci --ignore-scripts`, then `cd ../..` to go back; the same in bash, cmd and PowerShell,
-   except that Windows PowerShell needs `npm.cmd` for `npm`, since its default policy refuses to run `npm.ps1`),
+   except that in Windows PowerShell you type `npm.cmd` instead of `npm`, since its default policy refuses to run
+   `npm.ps1`),
    a DeepSeek API key as `DEEPSEEK_API_KEY=<your key>` in the repo's `.env` (or in the environment),
    and a budget file, `runtime/budget.json`, for example `{"cap": 1.5, "spent": 0}`. The run's cap is $0.70, which
    the budget holds back while it plays; the run stops once its cost reaches the cap, so it can end a little over.
