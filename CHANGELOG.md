@@ -574,8 +574,6 @@ game unless it says so.
   - CI: a portability lint (pyright as Windows against pyright as Linux, shrink-only allowlist) in the lint job, and
     a `windows-latest` job that installs the workspace, imports the MCP server, the run host, the bench and the app,
     and runs a named subset of the offline tests. `tools/ci/task.py` runs both.
-  - The harness code changed, so `releases/bench-v0.11.json` pins its new code_sha1 (65163c0a). The suite digest and
-    bg3bench 0.11.0 are unchanged.
 - Windows, part 3 (the mod on bg3se), on 0.19.0. bg3le keeps its paths; one thing the agent sees on Linux changes:
   a `load_game` that ends without loading (failed or the mod's job timed out) closes the Load page it left open
   (only the retry path did).
@@ -652,6 +650,9 @@ game unless it says so.
     (`tasklist`, `taskkill`, `schtasks`) are read with errors replaced.
   - A Windows run pins the executable its renderer launches (`BG3AI_RENDERER`: vulkan `bin/bg3.exe`, dx11
     `bin/bg3_dx11.exe`); `BG3AI_GAME_EXE`, which nothing set, is gone.
+- Windows, parts 1-5: the harness code and the mod changed, so `releases/bench-v0.11.json` pins the new code_sha1
+  (a915a38f) and mod_sha1 (2c638770). No published run cites the pins they replace, so suite.json doesn't change; the suite
+  digest and bg3bench 0.11.0 are unchanged.
 
 ### Benchmark (`packages/bench`)
 
