@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from . import busywait, jobpush, rpc_record, sideview
-from .luadebug import BG3SE_PROTOCOL_VERSION, LuaDebugClient, LuaDebugError
+from .luadebug import BG3SE_PROTOCOL_VERSION, SERVER_UNLOADED, LuaDebugClient, LuaDebugError
 
 RPC_EXPR = "return Mods.BG3AI.BG3AI.rpc([{eq}[{payload}]{eq}])"
 
@@ -35,6 +35,12 @@ class NotReady(GameError):
 class EngineLoading(NotReady):
     """bg3se refused the eval with EVAL_ENGINE_NOT_READY: the game is loading (a new game, a save). A started job's
     poll waits it out until the job's own deadline."""
+
+
+class ServerUnloaded(NotReady):
+    """bg3se has no server Lua state (the splash, the menu, a load between levels): a server eval is refused at once
+    (luadebug.SERVER_UNLOADED) instead of waiting out its timeout. A started job's poll waits it out like EngineLoading
+    (before, a 12 s eval could span a short reload and be answered)."""
 
 
 def _long_bracket(payload: str, fn: str | None = None) -> str:
@@ -254,6 +260,9 @@ class Game:
                 msg = str(e)
                 if RECORD:
                     RECORD.record(code, context, t0, RECORD.now(), error=msg)
+                if msg == SERVER_UNLOADED:
+                    raise ServerUnloaded("the game is still loading, or at the main menu: no server state yet (the mod "
+                                         "answers once a save is loaded)") from e
                 if msg == "EVAL_ENGINE_NOT_READY":  # bg3se (Windows) during a load: no Lua text, a status code
                     raise EngineLoading("the game is loading (it refused the call: EVAL_ENGINE_NOT_READY); a job "
                                         "already started goes on") from e
@@ -650,7 +659,8 @@ class Game:
         polled_at = time.monotonic()
         try:
             view = self.rpc("job.poll", {"id": job_id}, context)
-        except EngineLoading:  # the job's own load (new_game: 22:23 on Windows, FAILED after 15 s while it loaded)
+        except (EngineLoading, ServerUnloaded):  # the job's own load (new_game: 22:23 on Windows, FAILED after 15 s
+            # while it loaded)
             if time.monotonic() > deadline:
                 return JobResult("still_running", {"job": job_id}), polled_at
             return None, polled_at
