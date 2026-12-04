@@ -77,17 +77,17 @@ winget install --id OpenJS.NodeJS.LTS -e
    doesn't start and that it is "needed for pi profiles such as community-v012".
 7. Give the run its key and its budget. These two commands let Python write the files, so they are the same in cmd
    and PowerShell and the files come out as UTF-8 (PowerShell's `echo` and `>>` would write UTF-16, which the runner
-   can't read, and PowerShell doesn't pass `{...}` on as text). The first asks for the key and doesn't show it as you
-   paste it, so the key stays out of the shell's history; the second writes `{"cap": 1.5, "spent": 0}` to
-   `runtime\budget.json`:
+   can't read, and PowerShell doesn't pass `{...}` on as text). The first writes `{"cap": 1.5, "spent": 0}` to
+   `runtime\budget.json`; the second asks for the key and doesn't show it as you paste it, so the key stays out of
+   the shell's history. Keep the key command last: a line pasted after it would be read as the key.
 
    ```bat
-   uv run python -c "import getpass; k = getpass.getpass('DeepSeek API key: ').strip(); open('.env', 'a', encoding='utf-8').write(chr(10) + 'DEEPSEEK_API_KEY=' + k + chr(10))"
    uv run python -c "import json, os; os.makedirs('runtime', exist_ok=True); open('runtime/budget.json', 'w', encoding='utf-8').write(json.dumps({'cap': 1.5, 'spent': 0}))"
+   uv run python -c "import getpass; k = getpass.getpass('DeepSeek API key: ').strip(); open('.env', 'a', encoding='utf-8').write(chr(10) + 'DEEPSEEK_API_KEY=' + k + chr(10))"
    ```
 
-   The first command adds a line to `.env`; the runner uses the last `DEEPSEEK_API_KEY` line, so running it again
-   replaces a wrong key. The second starts the budget over at $0 spent: run it once.
+   The first command starts the budget over at $0 spent: run it once. The second adds a line to `.env`; the runner
+   uses the last `DEEPSEEK_API_KEY` line, so running it again replaces a wrong key.
 
    `.env` is ignored by git, and the runner reads the key from it. The budget file is the runner's spending limit in
    USD: the runner refuses to start without it, and holds the run's cap ($0.70) back from it while the run plays. A
@@ -105,10 +105,11 @@ winget install --id OpenJS.NodeJS.LTS -e
    it is the only one this run needs. Then:
 
    ```bat
-   uv run bg3bench saves install C:\Users\<you>\Downloads\Tav-26221264947__SCN-fight_act1_windmill.zip
+   uv run bg3bench saves install "C:\Users\<you>\Downloads\Tav-26221264947__SCN-fight_act1_windmill.zip"
    ```
 
-   with your Windows user name for `<you>`, or the zip's own path if you saved it somewhere else.
+   with your Windows user name for `<you>`, or the zip's own path if you saved it somewhere else. Keep the double
+   quotes: they hold a path with a space together.
 
    It prints `Story save folder: ...` and `installed: Tav-26221264947__SCN-fight_act1_windmill`.
 10. Check what the run still needs:
