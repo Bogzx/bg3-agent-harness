@@ -2,7 +2,8 @@
 
 Decided 2026-10-21 (user): the repo is reorganised into three packages with one-way dependencies. They live in this
 repo first; each moves to its own repo once its API stops changing (the playthrough app first, the benchmark after
-`bench-v1`). This file is the target; the research for how to get there is in `research/arch/` (in progress).
+`bench-v1`). This file is the target; the research for how to get there is in local notes,
+not in this repo.
 
 ```
             ┌──────────────────────┐      ┌──────────────────────────┐
