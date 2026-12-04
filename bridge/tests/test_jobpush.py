@@ -26,14 +26,20 @@ class FakeClient:
 
 class FakeGame(gamemod.Game):
     """A Game whose rpc() is a scripted mod: jobs finish `dur` s after they start and, with print=True,
-    'print' the finish mark into the listener like RPC.finish_job does."""
+    'print' the finish mark into the listener like RPC.finish_job does: the job is done before its mark, so a
+    poll woken by the mark always sees it done (no second clock that a timer may beat, as Windows' did)."""
 
     def __init__(self, push: jobpush.JobPush | None, dur: float = 0.3, prints: bool = True):
         super().__init__(port=1)
         self.pushed, self.dur, self.prints = push, dur, prints
         self.calls: list[str] = []
         self.next_id = 1
-        self.jobs: dict[int, float] = {}
+        self.done: set[int] = set()
+
+    def _finish(self, jid: int, context: str):
+        self.done.add(jid)  # done first, then the mark (RPC.finish_job sets job.status before its print)
+        if self.prints and self.pushed is not None:
+            self.pushed.feed(f"BG3AI.job {context} {jid} done")
 
     def _push(self):
         return self.pushed if self.pushed is not None and self.pushed.usable else None
@@ -43,13 +49,15 @@ class FakeGame(gamemod.Game):
         if op == "act.cast":
             jid = self.next_id
             self.next_id += 1
-            self.jobs[jid] = time.monotonic() + self.dur
-            if self.prints and self.pushed is not None:
-                threading.Timer(self.dur, self.pushed.feed, (f"BG3AI.job {context} {jid} done",)).start()
+            if self.dur <= 0:
+                self._finish(jid, context)
+            else:
+                timer = threading.Timer(self.dur, self._finish, (jid, context))
+                timer.daemon = True
+                timer.start()
             return {"job": jid}
         if op == "job.poll":
-            jid = int(args["id"])
-            done = time.monotonic() >= self.jobs[jid]
+            done = int(args["id"]) in self.done
             return {"status": "done" if done else "running", "result": {"ok": done}, "elapsed_ms": 1}
         raise AssertionError(op)
 
@@ -128,7 +136,6 @@ class RunJob(unittest.TestCase):
         jp.feed("BG3AI.job server 999 done")
         g = FakeGame(jp, dur=0.0, prints=False)
         jid = g.rpc("act.cast", {})["job"]
-        time.sleep(0.01)
         g.calls.clear()
         t0 = time.monotonic()
         self.assertEqual(g.poll_job(jid, wait_s=5).status, "done")
