@@ -113,3 +113,16 @@ def test_the_guide_says_how_to_pack_a_run_again():
     text = _flat(DOC.read_text(encoding="utf-8"))
     assert "`bg3bench submit runtime/sessions/<run> --repack` packs the run and renders its video again" in text
     assert "bg3bench submit runtime/sessions/<run> --repack" in commands()
+
+
+def test_a_model_the_log_doesnt_show_stops_the_upload_unless_yes():
+    # QA Q2-28: bench/submit-cli-qa1 cli.py _model_stop: a local M01 failure stops submit before the upload (a submitted
+    # run can't be changed); --yes sends it as it is, and the site holds it for review (M01 is a flag).
+    text = _flat(DOC.read_text(encoding="utf-8"))
+    assert "If the base model you declare doesn't match the logged id, the run goes to review." not in text
+    assert (
+        "If the log doesn't show the model the run names, or the base model you declare, `submit` stops before it uploads"
+        " anything, because a submitted run can't be changed. If the base model you declared is wrong, correct"
+        " `--base-model` (or leave it out) and run the same command again. To send the run as it is, add `--yes`; the"
+        " site then puts it in review." in text
+    )

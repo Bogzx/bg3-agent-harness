@@ -66,8 +66,10 @@ withdrawn run can't be sent again.
 - The site also learns which model played, taken from the client's own log: the model id it names for each
   response (the id the provider's API returned where the client records it, otherwise the model it asked for), the
   provider and API host, and the reasoning effort. You don't type it. You can add what you know with
-  `--model-name`, `--base-model` and `--model-link`, which the site shows as "declared by submitter". If the base
-  model you declare doesn't match the logged id, the run goes to review.
+  `--model-name`, `--base-model` and `--model-link`, which the site shows as "declared by submitter". If the log
+  doesn't show the model the run names, or the base model you declare, `submit` stops before it uploads anything,
+  because a submitted run can't be changed. If the base model you declared is wrong, correct `--base-model` (or leave
+  it out) and run the same command again. To send the run as it is, add `--yes`; the site then puts it in review.
 - Your site token goes in the request header. It is never written to the bundle.
 
 ## Tickets
