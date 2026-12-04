@@ -59,7 +59,7 @@ class RunnerChecks(unittest.TestCase):
         fake = self.fake(5)
         g = self.bridge(fake)
         self.clock.t += BG3SE_IDLE_S  # between the agent's tool calls
-        g._reap_due(self.clock())  # the bridge's reaper step
+        g._reap_due(self.clock())  # the bridge's reaper step  # pyright: ignore[reportPrivateUsage]
         for _ in range(3):
             self.assertEqual(gio.game_state(8), "Running")
 
