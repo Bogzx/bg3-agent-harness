@@ -645,6 +645,24 @@ def stops_ignored() -> Generator[None]:
             signal.signal(s, h)
 
 
+# Windows exit codes that are NTSTATUS values (>= 0x80000000), named (ntstatus.h)
+NTSTATUS = {
+    0xC000013A: "STATUS_CONTROL_C_EXIT: closed by a Ctrl-C or close event, not a crash",
+    0xC0000005: "STATUS_ACCESS_VIOLATION: a crash",
+    0xC0000409: "STATUS_STACK_BUFFER_OVERRUN: a crash (fail-fast)",
+}
+
+
+def exit_status(rc: int) -> str:
+    """'status N' for an ordinary exit code; an NTSTATUS in hex with its name when known (QA Q1-18: a clean stop read
+    'status 3221225786', which looks like a crash code)."""
+    u = rc & 0xFFFFFFFF
+    if u < 0x80000000:
+        return f"status {rc}"
+    name = NTSTATUS.get(u)
+    return f"status 0x{u:08X}" + (f", {name}" if name else "")
+
+
 def supervise(lc: Launch, proc: Proc, ops: WinOps, log: Callable[[str], None],
               close: Callable[[int], int] | None = None) -> int:  # fmt: skip
     """Wait for the port, then for the game's exit; a stop request (Ctrl-C/Ctrl-Break/SIGTERM) closes it."""
@@ -658,7 +676,7 @@ def supervise(lc: Launch, proc: Proc, ops: WinOps, log: Callable[[str], None],
         with stops_ignored():  # a second Ctrl-C during the grace would leave a game that ignores WM_CLOSE running
             rc = stop_game(ops, rec, STOP_GRACE_S, log, close)
         rc = 1 if rc is None else rc
-    log(f"game exited (status {rc})")
+    log(f"game exited ({exit_status(rc)})")
     return rc
 
 
@@ -689,7 +707,7 @@ def cmd_stop(argv: Sequence[str], env: Mapping[str, str], ops: WinOps, log: Call
         return 0
     rc = stop_game(ops, rec, a.grace, log, closer(ops, env, want_task("auto", env, ops)))
     if rc is not None:
-        log(f"game exited (status {rc})")
+        log(f"game exited ({exit_status(rc)})")
     return 0
 
 
