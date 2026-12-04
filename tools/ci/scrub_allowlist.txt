@@ -14,6 +14,7 @@ email tools/dev/test_acceptance_memory.py user@1000.service  # a systemd unit na
 email tools/saves/*.py hB@j.rD  # float bytes of a save's Translate vec3 (live6), the save inspector's false positive
 email tools/saves/test_inspect.py xfehB@j.rD  # the same float bytes after an escaped \xfe in the inspector's test input
 email tools/saves/test_inspect.py x@y.org  # made-up address the save inspector's test must find
+email runner/test_client_setup.py someone@example.invalid  # invented account (.invalid TLD) the login refusal test must keep out of its text
 term LICENSE  # the copyright line: the authorship line, like git's author
 term CITATION.cff  # the citation's author entry: the authorship line, like git's author
 term packages/bench/src/bg3bench/authoring.py  # owner decision pending (LAUNCH-GATE.md §4): the forbidden-name list
