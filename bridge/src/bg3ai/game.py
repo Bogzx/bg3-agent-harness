@@ -102,11 +102,14 @@ _SHARED_LOCK = threading.Lock()
 
 def shared(port: int = 9998) -> "Game":
     """This process's one Game for `port` outside the MCP server: the runner's movie skipper (skipper.start_background)
-    and, once a handshake saw bg3se, the harness's lua_eval. bg3se serves one debugger client, so they take turns on
-    one connection, which is released when idle like every bg3se connection (BG3SE_IDLE_S)."""
+    and, once a handshake saw bg3se, the harness's lua_eval. On bg3se it keeps no connection between evals (idle and
+    hold time 0): the runner's skipper polls every 150 ms for the runner's whole life, under the bridge's idle time, so
+    a kept connection would hold bg3se's one slot to the hold cap and every agent tool call would wait ~1 s for it.
+    Closing costs the skipper one connect per poll (~33 ms on the game's side); bg3le keeps its pool."""
     with _SHARED_LOCK:
         if port not in _SHARED:
-            _SHARED[port] = Game(port=port)
+            g = _SHARED[port] = Game(port=port)
+            g.idle_s = g.hold_s = 0.0
         return _SHARED[port]
 
 
