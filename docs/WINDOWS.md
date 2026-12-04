@@ -70,6 +70,8 @@ winget install --id OpenJS.NodeJS.LTS -e
 
    npm ends with an `added ... packages` line. Type `npm.cmd`, not `npm`: in Windows PowerShell, `npm` runs `npm.ps1`,
    which Windows' default execution policy refuses to load (`running scripts is disabled on this system`).
+   npm also reports vulnerabilities and suggests `npm audit fix --force`. Don't run `npm audit fix`: it changes the
+   pi versions in `tools\pi`, and the run is checked against the pinned ones.
 6. Check the setup (section 4): `uv run python -m bg3harness.doctor`. Its last line is `READY: 0 FAIL, <n> WARN`. Fix
    every FAIL. Expected WARN rows: Steam online, VRAM not checked (AMD cards), no `"DisableUpdates": true` yet
    (section 2), capture not tried while the game is closed, and, without Claude Code, `claude` (needed only for Claude
@@ -134,7 +136,8 @@ winget install --id OpenJS.NodeJS.LTS -e
     It starts the game, loads the save from the main menu, runs its checks and closes the game, in about two minutes.
     Its last line is `7 PASS, 0 FAIL, 2 SKIP; summary ...`: the dialogue and combat rows skip (no conversation is
     open, no fight has started). It leaves a new save folder, `Claude-<n>__acc-<time>`, in the Story folder: delete
-    that folder.
+    that folder. Steam Cloud may put it back at the next game start (it did on the test machine on 2026-12-04); if it
+    is back, delete it again.
 12. Before you play, read the site's terms (/terms): you submit every valid run of a cell (one scenario, one model, one
     condition) or none of them. Then play the run, with the game closed:
 
@@ -512,6 +515,8 @@ recorder.
   cursor and need the game focused: don't use the machine while an agent plays. The rest of the tools act through
   the game engine and don't touch the mouse. Question boxes are answered with the game's own key input (Enter for
   Yes, Escape for No).
+- The recording captures the screen, not the game window, so always-on-top widgets and overlays (for example an
+  antivirus desktop widget) end up in the video over the game. Close them before a run.
 - There is no sandbox yet. On Linux the agent can run in a container; on Windows it runs as your user, with your
   files.
 - A stop can disable mods for the next start. The game creates a `ModCrashSanityCheck` folder in
