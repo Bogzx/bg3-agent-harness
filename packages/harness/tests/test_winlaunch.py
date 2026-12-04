@@ -547,6 +547,12 @@ class Quoting(unittest.TestCase):
             self.assertEqual(ops.processes(["bg3.exe", "bg3_dx11.exe"]),
                              [W.Proc(5000, "bg3.exe", 1_800_000_000.0), W.Proc(5001, "bg3_dx11.exe", 0.0)])  # fmt: skip
 
+    def test_win32ops_reads_a_console_tools_code_page_output(self) -> None:
+        ops = W.Win32Ops.__new__(W.Win32Ops)  # no bg3ai.win32 on Linux
+        oem = "import sys; sys.stdout.buffer.write(b'Fehler: Zugriff verweigert \\x8e')"  # cp850's Ä: not UTF-8
+        r = ops.run([sys.executable, "-c", oem])
+        self.assertEqual((r.returncode, r.stdout), (0, "Fehler: Zugriff verweigert \ufffd"))
+
     def test_launch_script_per_platform(self) -> None:
         repo = Path("/r")
         self.assertEqual(W.launch_script(repo, "linux"), repo / "runner" / "launch_game.sh")
