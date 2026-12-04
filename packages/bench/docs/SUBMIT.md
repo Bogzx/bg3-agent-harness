@@ -75,7 +75,8 @@ review instead of onto the board, and it doesn't get the "ticketed" badge.
 
 ## When a run goes to review instead
 
-The site routes a run with missing evidence to review: no ticket, a video title without the run id, or a check that
-couldn't run. An admin then decides. A run whose evidence contradicts itself is rejected: edited files, hashes that
-don't match, a ticket that was reused or belongs to another run, a tool the condition doesn't allow, or a result
-that re-grading doesn't reproduce.
+The site routes a run with missing evidence to review, where an admin decides: no ticket, a video title without the
+run id, or a check the site is set up for that couldn't run. A check the site isn't set up for (for example the video
+length check, which needs a YouTube API key on the site) shows as not checked on the status page and holds nothing
+back. A run whose evidence contradicts itself is rejected: edited files, hashes that don't match, a ticket that was
+reused or belongs to another run, a tool the condition doesn't allow, or a result that re-grading doesn't reproduce.
