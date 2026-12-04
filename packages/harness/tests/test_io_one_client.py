@@ -98,6 +98,14 @@ class RunnerChecks(unittest.TestCase):
         # negotiate each time.
         self.assertEqual(fake.handshakes.count(4), 2)
 
+    def test_a_closed_port_on_bg3se_raises_an_oserror_as_before(self):
+        """REVIEW-idle should-fix 2: game_side's menu load catches OSError to fall back to --load."""
+        fake = self.fake(5)
+        gio.game_state(8)  # this process has seen bg3se on DEBUG_PORT
+        fake.stop()  # the game is gone
+        with self.assertRaises(OSError):
+            gio.rpc("ui.menu", {"action": "load"}, context="client", timeout=30)  # pyright: ignore[reportUnknownMemberType]  # its own signature's bare dict
+
     def test_bg3le_checks_open_their_own_connection_each_time(self):
         fake = self.fake(4)
         for _ in range(3):
