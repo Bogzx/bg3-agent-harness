@@ -377,3 +377,16 @@ class ResolveCommand(unittest.TestCase):
             self.assertEqual(hostos.resolve_command([r"C:\x\pi.exe"], {}, which), [r"C:\x\pi.exe"])  # has a path
         with mock.patch.object(hostos, "WINDOWS", False):  # POSIX (patched: on Windows WINDOWS is True)
             self.assertEqual(hostos.resolve_command(["claude", "-p"], {"PATH": "/x"}, which), ["claude", "-p"])
+
+
+class OffDesktop(unittest.TestCase):
+    """QA Q1-14/Q1-27: session 0 (ssh, a service) can't capture or click the desktop."""
+
+    def test_session_0_is_off_the_desktop(self):
+        self.assertTrue(hostos.off_desktop(lambda: 0))
+        self.assertFalse(hostos.off_desktop(lambda: 1))
+        self.assertFalse(hostos.off_desktop(lambda: None))  # unknown: don't refuse
+
+    def test_posix_is_never_off_the_desktop(self):
+        with mock.patch.object(hostos, "WINDOWS", False):
+            self.assertFalse(hostos.off_desktop())
