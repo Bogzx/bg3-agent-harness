@@ -87,16 +87,18 @@ not needed: this run plays DeepSeek V4.1 Flash through pi.
    ```
 
    It prints `Story save folder: ...` and `installed: Tav-26221264947__SCN-fight_act1_windmill`.
-10. See what the run needs:
+10. Check what the run still needs:
 
     ```bat
     uv run python runner/play.py bench plan --matrix packages/bench/matrices/community-v012.toml
     ```
 
-    It prints one job (`deepseek-flash~fight_act1_windmill~rules~r1`, client `pi`), then
-    `1 jobs (1 paid), reserve $0.70` and `budget ...\runtime\budget.json: $0.00 of $1.00 spent`. A budget line that
-    says `unreadable` means step 7's file is missing or isn't JSON. The two lines that say
-    `refused by run --runner legacy` are about the old runner, which this run doesn't use.
+    When everything is in place it prints one job (`deepseek-flash~fight_act1_windmill~rules~r1`, client `pi`),
+    `1 jobs (1 paid), reserve $0.70` and `budget ...\runtime\budget.json: $0.00 of $1.00 spent`, and nothing else.
+    Anything still missing gets a line of its own that ends with its fix: `budget ...: unreadable` (step 7's file),
+    `missing: start save ...` (step 9), `missing: DEEPSEEK_API_KEY ...` (step 7), `missing: pi ...` (step 5), and
+    `not logged in to the site ...` (step 8: without it the run plays without a ticket, and the site takes it into
+    review). Fix those and run the command again.
 11. Check the whole chain once (section 4), with the game closed:
 
     ```bat
