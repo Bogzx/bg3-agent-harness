@@ -30,7 +30,7 @@ Status of each item is tracked in the local `docs/BACKLOG.md` ("Target architect
 | D4 | Persona/choice judge | decision extraction and a generic "LLM judge over events" go to the harness; the benchmark's choices grader and the app's persona score both call it | both packages need it and neither may import the other |
 | D5 | Benchmark session length | one session per run, no memory keeper, no resume; a context overflow ends the run as a recorded failure | the plan's "crash = invalid rerun" and no compaction |
 | D6 | Wire format for the ranked track | every model, Claude included, through OpenRouter's chat-completions API via pi; Claude through Claude Code is a labelled condition | one routing and caching path for all models |
-| D7 | Time in exploration and sandbox scoring | REVISED 2026-10-21 after live probe L1: the ESC menu does NOT pause BG3 (NPCs walk, buffs tick, GameTime runs 1:1; research/ovh/live1.md §1), and no mod API pauses real time. No think-pause. Score on wall time, report each model's thinking time and latency next to it; exploration and sandbox results are labelled real-time; forced turn-based mode stays a possible later condition | there is no way to stop the world from the mod |
+| D7 | Time in exploration and sandbox scoring | REVISED 2026-10-21 after live probe L1: the ESC menu does NOT pause BG3 (NPCs walk, buffs tick, GameTime runs 1:1), and no mod API pauses real time. No think-pause. Score on wall time, report each model's thinking time and latency next to it; exploration and sandbox results are labelled real-time; forced turn-based mode stays a possible later condition | there is no way to stop the world from the mod |
 | D8 | Goals a do-nothing agent could pass ("no fight", "survive 30 min") | they must be combined with a positive goal | the baseline must fail every scenario |
 | D9 | Dice | Karmic Dice off in every scenario (readable: RollManager.RollModeType); every roll logged out of the agent's sight; a per-run luck number published; and seeded dice: probe L3/L4 showed every load reseeds from the wall clock, and writing the ServerRollStreams component after a load gives the same roll sequence, so each run of a scenario starts from the same seed (same start, not the same run: rolls diverge once the runs do) | common random numbers at the start reduce variance |
 | D10 | Lint on legacy code | ruff and pyright strict on `packages/`; legacy files get a per-file ignore list that only shrinks; no repo-wide reformat commit | a repo-wide reformat would bury every later diff |
@@ -155,7 +155,7 @@ game or a paid API.
 
 Ask before it starts. Every check has exact steps in the research reports.
 - `run_session` live: one 20-minute session and one forced crash recovery.
-- DONE 2026-10-21 (research/ovh/live1.md): menu pause does not freeze the world (D7 revised); Karmic readable; reloads
+- DONE 2026-10-21: menu pause does not freeze the world (D7 revised); Karmic readable; reloads
   reseed, seeds writable (D9); referee event arities captured; x11grab capture works; renames survive loads; map
   X/Y = world x/z.
 - Dice: do reloads reroll; can the mod set the seed; is Karmic Dice readable.

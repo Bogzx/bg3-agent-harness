@@ -279,8 +279,6 @@ default; the legacy runner refuses every goal that isn't one milestone) and need
 
 ## Not live-tested yet
 
-- Every scenario but `nautiloid` in a bench run: 17 start saves are made and registered (research/ovh/live6.md §2),
-  but no run has loaded one yet.
 - A Tactician scenario with an agent: the four listed twins' saves went through a run's start and its settings check
   (`scn.difficulty` read back Tactician) in a no-model start-state capture on 2026-11-05, but no agent has played one.
   The holdout twin's save has not been through it.

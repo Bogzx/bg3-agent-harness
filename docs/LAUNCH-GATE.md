@@ -37,8 +37,8 @@ Known:
 - Saves need the same game build and mods to load, and can break across patches (docs/GAME-UPDATES.md).
 - Fallback if saves are not published: a scripted recipe (new game, fixed build, route to the scenario point;
   `tools/saves/make_start_save.py`, `tools/dev/test_new_game.py`). Slow and fragile on story timing.
-- State: only `nautiloid` starts from a new game; the other scenarios need start saves that are not made yet
-  (docs/BENCHMARK.md, research/ovh/bench.md "Start saves to make").
+- State: `nautiloid` starts from a new game; 22 of bench-v0.11's 24 scenarios start from a save its release pins
+  (packages/bench/releases/bench-v0.11.json).
 
 ## 3. The benchmark's name
 
