@@ -27,7 +27,7 @@ accepted, and the site counts no pairing with it and shows why from grade.json. 
     R13 cost        both sides together cost at most the release's max_cost_per_match, unless the match ended
                     over_budget (play.py stops a match only after the call that crossed the cap, so that end is a little
                     over it and is accepted invalid); the cost is the larger of arena.json's `costs` and the events
-                    logs' (each session's largest usage cost_usd, a running total, added over the sessions; the
+                    logs' (each play process's largest usage cost_usd, a running total, added over the processes; the
                     ticket's root covers the logs, not arena.json)
 
 A crashed match's bundle (bundle.json `crashed: true`, D-y: no arena.json, no grade.json, no video) is checked the same
@@ -196,7 +196,7 @@ def r06_players(env: Json, doc: Json | None, rel: CommunityRelease) -> Outcome:
 
 def match_cost(raw: dict[str, bytes], doc: Json) -> float:
     """Both sides' cost: the larger of arena.json's `costs` and the events logs' (arena_pack.side_costs: a usage
-    event's cost_usd is its session's running total, so never a sum of them)."""
+    event's cost_usd is its play process's running total, so never a sum of them)."""
     told = sum(float(v or 0.0) for v in (doc.get("costs") or {}).values())
     logged = sum(v or 0.0 for v in arena_pack.side_costs(raw).values())
     return round(max(told, logged), 6)
