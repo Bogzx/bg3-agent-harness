@@ -8,7 +8,7 @@ finished render to its bundle (submit.add_render).
 
 Binds 127.0.0.1 only (there is no --host). Every request must name the panel as `127.0.0.1:<port>` or
 `localhost:<port>` in its Host (else 421); every non-GET request needs the write token in X-Panel-Token and a JSON
-body (security.py). The token is new at each start, saved to <config>/panel-token (mode 600) and put into the served
+body (security.py). The token is new at each start, saved to <config>/panel-token (private: security.write_private) and put into the served
 index.html; no response carries CORS headers. Request bodies are never logged.
 
 GET (JSON, Cache-Control: no-store):
