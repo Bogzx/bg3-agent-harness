@@ -388,6 +388,27 @@ def test_a_rejected_run_shows_each_failed_checks_next_step(tmp_path, capsys, mon
         assert "next: " in capsys.readouterr().err and env.renders == []
 
 
+def test_a_flag_check_reads_as_a_flag_not_a_failure_with_a_next_step(tmp_path, capsys, monkeypatch):
+    """QA Q7-27: a Windows run's expected P03 flag printed "P03 failed: ..." and "next: Nothing to do: ...", which
+    reads like a problem to fix. A flag check reads "P03 (flag): ..." with no next step; M01, which stops the upload
+    until --yes, and the failing checks keep "failed" and their next step."""
+    real = submit.BenchSubmission.validate
+    detail = "Windows runs of bench-v0.12 are not parity-checked yet: listed, marked not verified"
+
+    def flagging(self, bundle_dir, *, literals, submission):
+        v = real(self, bundle_dir, literals=literals, submission=submission)
+        p03 = {"code": "P03", "ok": False, "severity": "flag", "detail": detail}
+        return {**v, "checks": [*v["checks"], p03], "flags": [*(v.get("flags") or []), "parity_unchecked"]}
+
+    monkeypatch.setattr(submit.BenchSubmission, "validate", flagging)
+    with Site() as site:
+        env = Env(tmp_path, site.url)
+        assert env.submit()[0] == 0
+        code, out = env.submit("--video", VIDEO_URL, "--dry-run")
+    assert code == 0 and f"  P03 (flag): {detail}\n    {codes.NEXT['P03']}\n" in out, out
+    assert "P03 failed" not in out and "next: Nothing to do" not in out
+
+
 def recorded_job(tmp_path: Path) -> video.Job:
     run_dir = tmp_path / "run"
     (run_dir / video.RECORDING_INDEX).parent.mkdir(parents=True)
