@@ -8,6 +8,8 @@ checks both (`pyproject.toml` at the root).
 Version: `pyproject.toml` (the version table in [CHANGELOG.md](../../CHANGELOG.md) says which). A results release
 is the tag `bench-vX.Y` with this package at `X.Y.0`; `suite.json` pins the files each suite version was made of.
 
+Submitting a run of your own to the BG3 Bench site: [docs/SUBMIT.md](docs/SUBMIT.md).
+
 ## What is here
 
 | Path | What |
