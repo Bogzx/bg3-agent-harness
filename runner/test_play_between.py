@@ -454,7 +454,8 @@ class SelfRestart(unittest.TestCase):
     def test_between_sessions(self):
         f = Path(P.__file__).resolve()
         logs = []
-        with mock.patch.object(renv, "log", logs.append), mock.patch.object(rcode, "tree_hashes", return_value={"a": "1"}):
+        with mock.patch.object(renv, "log", logs.append), mock.patch.object(rcode, "tree_hashes", return_value={"a": "1"}), \
+                mock.patch.object(hostos, "WINDOWS", False):  # the self-restart (Windows: test_windows_keeps_the_loaded_code)
             r = self._runner([])
             r.code_update_check()                             # nothing changed
             with mock.patch.object(rcode, "tree_hashes", return_value={"a": "2", "b": "1"}):
