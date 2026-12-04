@@ -932,7 +932,8 @@ game unless it says so.
   null when the id can't be read. A manifest without `pins.platform` reads as Linux with bg3le, and a series drifts
   when its platform changes (a different `host` is not drift). A release can pin Windows
   (`platform_pins.windows`, parity `unchecked` or `verified`). The validator refuses a Windows bundle without them as
-  not a counted run, checks the bg3se digest and the executable in P02, and accepts a Windows run with unchecked
+  not a counted run, checks the bg3se digest in P02 (and the executable, when a release pins one; bench-v0.12's
+  doesn't), and accepts a Windows run with unchecked
   parity under the new flag check P03 (`parity_unchecked`). This follows the owner's rule for Windows runs: "I want
   on board, but community without being verified yet". P03 runs only for non-Linux bundles, so a Linux verdict is
   unchanged. The Windows game fingerprint is kept under `<buildid>/windows`, and the series report tags Windows rows.

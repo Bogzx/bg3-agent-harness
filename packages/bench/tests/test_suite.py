@@ -75,6 +75,9 @@ def test_suite_json_text_names_runs_by_when_and_where_they_played():
     # QA round 1 Q4-09 (2026-12-04): suite.json ships in the public repo and its exception reasons named a set of runs
     # "the dev1 replays"; the reasons say when and where those runs played instead
     assert "replay" not in suite.PINS.read_text(encoding="utf-8").lower()
+    # review of #158 (2026-12-04): the `about` text names the owner's machine, not its host name
+    about = json.loads(suite.PINS.read_text(encoding="utf-8"))["about"]
+    assert "played on the owner's machine" in about and "dev1" not in about
 
 
 def test_a_version_shares_its_predecessors_digest_only_when_suite_json_pairs_them(copy):
