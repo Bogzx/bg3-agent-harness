@@ -623,7 +623,9 @@ class GameController:
 
     def refuse_copies(self, folder: str, copies: list[str] | None = None) -> None:
         """Windows: SaveHasCopy when folder's save has an identical copy in another folder (bsaves.load_args, as the
-        agent's load_game: bg3se exited loading such a save). Callers check before any launch. Linux: nothing."""
+        agent's load_game: bg3se exited loading such a save). Callers check before any launch. Linux: nothing. The
+        refusal is logged here: one inside the menu load (a copy that appeared after the launch, e.g. Steam Cloud's)
+        surfaced in the runner log only as "killing the game" (PR5 rehearsal 2026-12-04)."""
         if not hostos.WINDOWS:
             return
         if copies is None:
@@ -633,10 +635,13 @@ class GameController:
                 self.host.log(f"copy check of {folder} skipped: the save folder couldn't be read ({e})")
                 return
         if copies:
-            raise game.SaveHasCopy(
+            e = game.SaveHasCopy(
                 f"{folder} and {', '.join(copies)} hold the same save; bg3se exited loading a save with an identical "
                 f"copy beside it, so the runner loads neither: move one of them out of the save folder"
             )
+            self.host.log(f"refusing to load {folder}: {e}")
+            self.host.event("save_has_copy", save=folder, copies=copies)
+            raise e
 
     def give_up_launch(self, e: game.LaunchGaveUp) -> None:
         """The loud stop after LaunchGaveUp: runner log, runner_events (dashboard) and a status alert."""
