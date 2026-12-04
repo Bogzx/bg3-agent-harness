@@ -21,3 +21,8 @@ term packages/harness/tests/test_fixtures_live4.py  # owner decision pending (LA
 email packages/harness/src/bg3harness/video/fonts/DejaVuSans.ttf L%@T.DuW  # glyph bytes of the bundled DejaVu font, not an address
 term packages/harness/src/bg3harness/video/fonts/RobotoMono-Medium.ttf Ob1  # glyph bytes of the bundled Roboto Mono font, not a name
 secret packages/bench/tests/test_cli.py SECRET = "a-value-from-the-env-file"  # made-up .env value the test checks never reaches a bundle
+home_path bridge/tests/test_hostos.py C:\Users\me  # placeholder Windows user in the PATHEXT lookup test
+home_path tools/test_steam_paths.py /Users/me  # placeholder user in a Windows-path test (C:/Users/me)
+home_path packages/harness/tests/test_platform_pin.py /Users/me  # placeholder user in a refused-override test (C:/Users/me)
+home_path packages/harness/tests/test_agent_side_windows.py C:\Users\p  # placeholder Windows user in the client-path tests
+home_path tools/test_install_mod.py /Users/A  # placeholder user in the LOCALAPPDATA test (C:/Users/A)
