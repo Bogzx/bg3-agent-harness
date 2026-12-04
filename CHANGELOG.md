@@ -951,6 +951,12 @@ game unless it says so.
   played no bench-v0.12 runs, so it has no reference runs and no ranking. The release builder takes the Windows pins
   from `python -m bg3harness.windows_pins` output (`--windows-pins`). The harness stays 0.19.0, and the platform tag
   in `results.json` still waits for a suite file change. `releases/bench-v0.11.json` is frozen.
+- bench-v0.12, the Windows new-user fixes (QA Q7): pi starts on Windows, a client that can't start is found before
+  the game launches and not rerun, the doctor's and preflight's pi and claude rows, and the acceptance tool's
+  output encoding changed the harness code, so `releases/bench-v0.12.json` pins the new code_sha1 (d27b20e6) in
+  `pins` and `platform_pins.windows`; mod_sha1 (2c638770) is unchanged. suite.json lists the old pin, d61932f9
+  (main from dce90c49 to da97fc0e), under bench-v0.12's `code`, so runs from those clones still count. No suite
+  file changed: the suite digest and bg3bench 0.12.0 are unchanged.
 
 ### Playthrough app (`packages/playthrough`)
 
