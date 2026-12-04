@@ -686,3 +686,19 @@ def test_a_bench_runs_recording_stops_under_1_gb_free(tmp_path: Path, monkeypatc
     run = recorder.run_recording(tmp_path / "rec", {"DISPLAY": ":9"}, tmp_path, "libx264")
     assert run.rec.guard() == "disk: 900 MB free < 1024"
     assert seen == [tmp_path / "rec"]
+
+
+def test_the_encoder_setting_lives_in_localappdata_on_windows(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    # QA Q1-08: the doctor wrote C:\Users\<user>\.config\bg3ai\record-encoder, a folder no Windows user looks in
+    home = tmp_path / "home"
+    monkeypatch.setattr(recorder.hostos, "WINDOWS", True)
+    local = tmp_path / "AppData" / "Local"
+    assert recorder.encoder_file({"LOCALAPPDATA": str(local)}, home) == local / "bg3ai" / "record-encoder"
+    assert recorder.encoder_file({}, home) == home / "AppData" / "Local" / "bg3ai" / "record-encoder"
+    assert recorder.encoder_file({"BG3AI_CONFIG_DIR": str(tmp_path / "cfg"), "LOCALAPPDATA": str(local)}, home) == (
+        tmp_path / "cfg" / "record-encoder"
+    )  # the override still wins
+    monkeypatch.setattr(recorder.hostos, "WINDOWS", False)  # Linux: unchanged
+    assert recorder.encoder_file({"LOCALAPPDATA": str(local)}, home) == home / ".config" / "bg3ai" / "record-encoder"
+    xdg = {"XDG_CONFIG_HOME": str(tmp_path / "xdg")}
+    assert recorder.encoder_file(xdg, home) == tmp_path / "xdg" / "bg3ai" / "record-encoder"
