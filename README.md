@@ -91,6 +91,8 @@ with time, attempts and cost reported next to it.
   scenarios, a score), caps and a closed-book quiz for contamination checks. bench-v0.12 is the first suite that
   takes community runs ([packages/bench/docs/SUBMIT.md](packages/bench/docs/SUBMIT.md)); its start saves are on the
   bench site's [/submit page](https://benchmark.bogdantruta.com/submit).
+- A community arena takes 4 vs 4 matches other people play and submit, rated only among themselves
+  ([docs/SUBMIT-ARENA.md](docs/SUBMIT-ARENA.md)).
 - The ranked track runs every model through one frozen client, pi, with the rules text only. Claude Code, Codex and
   Gemini CLI are a separate "bring your own agent" condition.
 - Offline, a fake mod and a scripted model play scenarios end to end through the real bridge, and do-nothing and

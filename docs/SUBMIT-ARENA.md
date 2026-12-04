@@ -1,0 +1,115 @@
+# Playing and submitting community arena matches
+
+The community arena is a separate part of the BG3 Bench site: matches played and submitted by other people, rated
+among themselves. Its ratings are separate from ours and not verified. They never go into our arena results, and the
+community arena has no places, no medals and no link from our tables.
+
+A community arena match is the 4 vs 4 fight `builds-l5-4v4-v1`: two parties of the same four level 5 builds, at most
+20 rounds and 60 minutes, 90 seconds per turn. Two models play it against each other through pi, one on each side. You run both sides on your own
+machine and your own API keys, and you pay for both.
+
+The release file is
+[packages/bench/releases/arena/community-arena-v1.json](../packages/bench/releases/arena/community-arena-v1.json). It
+fixes the arena, the code and mod pins (the same as bench-v0.12's), the players, the seeds and the money cap.
+
+## Pairings
+
+You play a pairing: two matches on the same seed with the sides swapped. The first profile you name plays side A in
+match 1 and side B in match 2. The site draws the seed when match 1 takes its ticket (one of 100 seeds, 2026 to
+2125), and match 2 gets the same seed. A pairing of a player with itself is listed but never rated.
+
+A pairing counts only when both of its ticketed matches are submitted and valid; a submitter who leaves a started
+arena ticket unsubmitted after it expires is left out of the community ratings.
+
+So submit every match that took a ticket, also a match that ended invalid. An invalid match (a side faulted, went over
+the money cap, the harness failed) is accepted with its grade, and its pairing is listed but not counted. If match 1
+ends invalid, `bg3bench arena` doesn't play match 2. A rerun is a new pairing with new tickets.
+
+## Players
+
+A player is a client and a model, written `pi/<model>` (the site shows it as `<model> · pi`). The release allows
+these, each with one profile file whose digest it pins:
+
+| player | profile |
+| --- | --- |
+| `pi/claude-haiku-5-5` | `profiles/claude-haiku-5-5.toml` |
+| `pi/claude-opus-5-5` | `profiles/claude-opus-5-5.toml` |
+| `pi/claude-sonnet-5-5` | `profiles/claude-sonnet-5-5.toml` |
+| `pi/deepseek-flash` | `profiles/deepseek-flash.toml` |
+| `pi/deepseek-v4-pro` | `profiles/deepseek-v4-pro.toml` |
+
+The arena allows `pi/deepseek-v4-pro` without it being a verified bench profile: it has never played a bench run.
+Tested with it in the community arena: not yet. This line will say what was tested once the first test pairing is
+played.
+
+An edited profile, another model, or a side served another prompt or other tools than the release names is refused
+before the match starts, and again when the match is packed.
+
+## Money
+
+`bg3bench arena` passes a cap of $0.60 per match to the game runner, for both sides together. A match that goes over
+it ends invalid (`over_budget`). The cap was sized for DeepSeek: about $0.10 for `pi/deepseek-flash` and $0.50 for
+`pi/deepseek-v4-pro` per match. Nothing caps a single side, so a pricier model can take the whole match over the
+cap.
+
+A side that costs money needs a global budget file, `runtime/budget.json`, with at least one match's cap left, for
+example `{"cap": 1.20, "spent": 0}` for one pairing. Without it, `bg3bench arena` refuses before it takes a ticket.
+
+## Before you start
+
+- The game and this repo, set up as [docs/SETUP.md](SETUP.md) describes, with `ffmpeg` on your PATH. Run the commands
+  below from the repo root, with `uv run` in front if the repo's `.venv` isn't active.
+- The API keys for the models you pick, in `.env`, as for a bench run.
+- Log in to the site once with `bg3bench login`, as step 1 of
+  [packages/bench/docs/SUBMIT.md](../packages/bench/docs/SUBMIT.md) describes. A community match can't play without a ticket, so
+  `bg3bench arena` refuses when you aren't logged in or the site refuses the ticket.
+- The arena's start save, `Tav-34221263934__SCN-crash_site_grove.zip`, from the site's community arena page. Install
+  it with `bg3bench saves install <the zip>`, which checks its size and sha256 against the release file and never
+  overwrites a save folder that is already there.
+- A YouTube account, verified by phone if a match runs longer than 15 minutes. Each match gets its own video.
+
+## Playing and submitting a pairing
+
+1. Play it: `bg3bench arena --pair profiles/deepseek-flash.toml profiles/deepseek-v4-pro.toml --out my-pairing`.
+   Each match takes its own ticket before the game starts and reports a heartbeat to the site while it plays, as a
+   ticketed bench run does. The pairing's folder is `runtime/sessions/my-pairing/`; the two matches are
+   `runtime/sessions/my-pairing~m1/` and `runtime/sessions/my-pairing~m2/`.
+2. Render the videos: `bg3bench submit runtime/sessions/my-pairing`. For each match it packs and checks a bundle,
+   renders the evidence video, and prints the video's path with the exact title and description to use. The title
+   carries the match ticket's video code.
+3. Upload each video to your own YouTube channel, unlisted or public, with embedding allowed.
+4. Send both: `bg3bench submit runtime/sessions/my-pairing --video m1=<match 1's YouTube URL> --video m2=<match 2's
+   YouTube URL>`. It checks each bundle again, lists every file that will leave your machine, uploads each match as
+   its own submission and prints its id. `--dry-run` does all of that without uploading. To send one match, pass its
+   own folder and one URL: `bg3bench submit runtime/sessions/my-pairing~m1 --video <URL>`.
+
+Running the same `bg3bench submit` command again shows the submissions' status, or picks up where it stopped.
+`--repack` packs a match and renders its video again.
+
+## What leaves your machine
+
+- When a match starts, the site gets your account, the two players and their profile digests. While it plays, the site
+  gets a heartbeat every minute: line counts and hashes of the match's record files (`facts.jsonl`, `rolls.jsonl`,
+  `A.events.jsonl`, `B.events.jsonl`), no text from them. At the end it gets whether the match was valid and, if not,
+  a reason from a fixed list.
+- When you submit, the site gets one bundle per match, `bundle.tar.gz`, with flat files: `bundle.json`, `arena.json`,
+  `facts.jsonl`, `rolls.jsonl`, `A.events.jsonl`, `B.events.jsonl` (each side's tool calls and replies, without
+  hidden reasoning), `grade.json` and the video's timing file `render.json`. Home folders, e-mail addresses, Steam IDs,
+  things shaped like API keys and every value in your `.env` are replaced before packing. The raw client logs, each
+  side's config folder (it holds the client's auth file), the recording, your saves and the ticket files are never
+  included. The video goes to YouTube, not to the site.
+
+The site grades each match again from its facts and rolls and keeps its own grade, not `grade.json`.
+
+## What the checks can't stop
+
+Both sides are run by the same person, so a side can be made to lose on purpose. The model behind a name is declared,
+and checked only against the model ids in the logs. Several accounts can collude. A submitter can end a match early by
+making a side fail; such pairings are listed but not rated.
+
+## Windows
+
+`bg3bench arena` plays through the same runner, paths, recorder and pins a Windows bench run uses, and the release
+lists the Windows pins. No community arena match has been played on Windows yet, and none on Linux under this release
+either: the code was tested offline, with fake sites and copies of matches played before. This section will say what
+was played once the first test pairing is done.
