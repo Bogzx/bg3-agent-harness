@@ -24,7 +24,8 @@ this adds what a first install misses:
   uv/python  uv on PATH and a Python >= 3.14 it can use (the packages require it)
   windows    on Windows only, instead of screenshot/shim/display: bg3harness.doctor_windows (bg3.exe + build,
              bg3se + pin + debugger, mod pak + modsettings, desktop session, a capture of the game)
-  node/pi    Node.js >= 22.19 and tools/pi's pinned pi (only for the non-Claude clients: WARN, never FAIL)
+  node/pi    Node.js >= 22.19 and tools/pi's pinned pi, started with --version as a run starts it
+             (pi_client.pi_program); needed for pi profiles such as community-v012: WARN, never FAIL
 and, only with --claude-probe (it spends about $0.005 and needs a logged-in claude):
   claude-probe  the real play command (clients.ClaudeClient, same flags and --settings) with haiku in play/, asked
              to call mcp__bg3__session_clock (it answers without the game): FAIL when claude is missing, rejects the
@@ -52,7 +53,7 @@ from typing import Any
 
 from bg3ai import hostos
 
-from bg3harness import bg3le_buildinfo, bg3le_prebuilt, clients, display_env, preflight, steam_paths
+from bg3harness import bg3le_buildinfo, bg3le_prebuilt, clients, display_env, pi_client, preflight, steam_paths
 from bg3harness import recorder as hrec
 from bg3harness.preflight import FAIL, PASS, WARN
 
@@ -326,7 +327,10 @@ def check_python(ctx: Ctx) -> list[Check]:
 
 
 def check_node(ctx: Ctx) -> list[Check]:
-    why = "only for the non-Claude clients (pi) and to build the web apps (the bench panel, the playthrough app)"
+    why = (
+        "needed for pi profiles such as community-v012 (the matrix a run is submitted from) and to build the web "
+        "apps (the bench panel, the playthrough app)"
+    )
     node = ctx.which("node")
     if not node:
         return [Check("node", WARN, f"no node on PATH: {why}", f"install Node.js >= {NODE}")]
@@ -335,13 +339,20 @@ def check_node(ctx: Ctx) -> list[Check]:
     if not ver or ver < MIN_NODE:
         return [Check("node", WARN, f"node {out.strip() or '?'} < {NODE}: {why}", f"install Node.js >= {NODE}")]
     checks = [Check("node", PASS, f"node {out.strip()}")]
-    pi = ctx.repo / "tools/pi/node_modules/.bin/pi"
-    if pi.exists():
-        checks.append(Check("pi", PASS, f"the pinned pi: {pi}"))
+    # started as a run starts it (QA Q7-17: on Windows .bin/pi is a file the OS can't run, and the row said PASS)
+    argv = pi_client.pi_program(ctx.env, pi_dir=ctx.repo / "tools" / "pi")
+
+    def which(name: str, path: str | None = None) -> str | None:  # the ctx's (a test's stub), as client_argv's
+        return ctx.which(name)
+
+    argv = hostos.resolve_command(argv, ctx.env, which=which)
+    rc, out = ctx.run([*argv, "--version"])
+    if rc == 0 and out:
+        checks.append(Check("pi", PASS, f"pi {out.splitlines()[-1]} starts: {' '.join(argv)}"))
     else:
-        checks.append(
-            Check("pi", WARN, f"no {pi}: only for the non-Claude clients", "cd tools/pi && npm ci --ignore-scripts")
-        )
+        why = f"{' '.join(argv)} --version doesn't start pi ({out or f'exit {rc}'})"
+        fix = "cd tools/pi && npm ci --ignore-scripts"
+        checks.append(Check("pi", WARN, f"{why}: needed for pi profiles such as community-v012", fix))
     return checks
 
 
