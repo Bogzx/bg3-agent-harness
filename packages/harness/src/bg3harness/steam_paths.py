@@ -270,25 +270,45 @@ def offline_marker(home: Path | None = None) -> Path:
     return root / "bg3ai" / "require-steam-offline"
 
 
+def old_offline_marker(home: Path | None = None) -> Path | None:
+    """Where the Windows marker was before QA Q1-06 moved it (the Linux place, ~\\.config\\bg3ai, which the doctor's
+    fix line used to name), or None off Windows and with $BG3AI_CONFIG_DIR set."""
+    if not hostos.WINDOWS or os.environ.get("BG3AI_CONFIG_DIR"):
+        return None
+    xdg = os.environ.get("XDG_CONFIG_HOME")
+    root = Path(xdg) if xdg and home is None else (home or Path.home()) / ".config"
+    return root / "bg3ai" / "require-steam-offline"
+
+
+def marker_in_use(home: Path | None = None) -> Path | None:
+    """The marker file that is set: offline_marker(), else old_offline_marker() (a Windows machine set up before the
+    move keeps its guard), else None."""
+    for marker in (offline_marker(home), old_offline_marker(home)):
+        if marker is not None and marker.is_file():
+            return marker
+    return None
+
+
 def offline_required(home: Path | None = None) -> tuple[bool, str]:
     """(must Steam be offline before the game launches?, why). Off by default (RUN-11: a public user's Steam is
     online and that's fine). On for a machine that shares its Steam account with another one that plays (an online
     launch kicks the other player off), set explicitly by, first match wins:
     $BG3AI_REQUIRE_STEAM_OFFLINE=1|0; $BG3AI_ALLOW_STEAM_ONLINE=1 (the older override: off); the marker file
-    offline_marker() (on)."""
+    marker_in_use() (on; the reason names a marker at the old Windows place and where to move it)."""
     env = os.environ.get("BG3AI_REQUIRE_STEAM_OFFLINE")
     if env in ("1", "0"):
         return env == "1", f"BG3AI_REQUIRE_STEAM_OFFLINE={env}"
     if os.environ.get("BG3AI_ALLOW_STEAM_ONLINE") == "1":
         return False, "BG3AI_ALLOW_STEAM_ONLINE=1"
-    marker = offline_marker(home)
-    if marker.is_file():
+    marker = marker_in_use(home)
+    if marker is not None:
         try:
             note = marker.read_text(errors="replace", encoding="utf-8").strip().splitlines()
         except OSError:
             note = []
-        return True, f"{marker}" + (f" ({note[0][:200]})" if note else "")
-    return False, f"not required (no {marker}, no BG3AI_REQUIRE_STEAM_OFFLINE=1)"
+        moved = "" if marker == offline_marker(home) else f" [the old place: move it to {offline_marker(home)}]"
+        return True, f"{marker}{moved}" + (f" ({note[0][:200]})" if note else "")
+    return False, f"not required (no {offline_marker(home)}, no BG3AI_REQUIRE_STEAM_OFFLINE=1)"
 
 
 def steam_running() -> bool:
