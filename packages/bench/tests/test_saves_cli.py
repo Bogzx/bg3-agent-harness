@@ -81,6 +81,20 @@ def test_install_names_a_truncated_download_of_a_save_already_installed(tmp_path
     assert "download a zip again" in capsys.readouterr().err
 
 
+def test_install_names_a_path_that_does_not_exist(tmp_path, monkeypatch, capsys):
+    """QA Q7-10: a mistyped path is not 'not a published start save', and its next: line is its own."""
+    monkeypatch.setattr(cli.saves, "load", lambda: {TAG: {NAME: save(NAME, GOOD, LSV)}})
+    (tmp_path / "Story").mkdir()
+    for missing in (tmp_path / "nope", tmp_path / f"{NAME}.zip"):
+        out = io.StringIO()
+        assert cli.main(["saves", "install", str(missing)], deps=deps(tmp_path), out=out) == 1
+        assert out.getvalue().splitlines()[1:] == [f"not installed: no such file or folder: {missing}"]
+        err = capsys.readouterr().err
+        assert "error: 1 of 1 zips not installed" in err
+        assert "next: check the path: give the downloaded zip, or the folder holding the zips" in err
+        assert "download a zip again" not in err
+
+
 def test_install_refuses_a_zip_the_suite_does_not_publish(tmp_path, capsys):
     """Against the real saves.json of the installed suite: a made-up name is refused, nothing written."""
     (tmp_path / "Story").mkdir()

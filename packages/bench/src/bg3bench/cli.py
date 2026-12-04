@@ -630,7 +630,7 @@ def saves_install(a: argparse.Namespace, deps: Deps, out: TextIO) -> int:
     """Install each zip (a DIR: every .zip in it) with saves.Saves.install: its name, size and sha256 must be the
     suite's (saves.json), its entries plain files in the one save folder, its .lsv the scenario's; a folder already in
     Story is never overwritten (the same .lsv: already installed, no error). QA Q6-04: the installer had no command,
-    and no doc said where a save goes."""
+    and no doc said where a save goes. QA Q7-10: a path that isn't there is named as such, with its own next: line."""
     zips = sorted(z for p in a.zips for z in (p.glob("*.zip") if p.is_dir() else [p]))
     if not zips:
         raise Refused("no .zip files given", "pass the start-save zips you downloaded, or the folder holding them")
@@ -639,9 +639,13 @@ def saves_install(a: argparse.Namespace, deps: Deps, out: TextIO) -> int:
     index = saves.load().get(tag, {})
     s = saves.Saves(index, saves.DirStory(story), saves.FileRecord(tickets.config_dir(deps.environ) / INSTALLED_SAVES))
     print(f"Story save folder: {story}", file=out)
-    failed = []
+    failed, missing = [], []
     for z in zips:
         name = z.name.removesuffix(".zip")
+        if not z.exists():
+            missing.append(z)
+            print(f"not installed: no such file or folder: {z}", file=out)
+            continue
         try:
             if name not in index:
                 raise saves.SavesError(f"{z.name} is not a published start save of {tag}")
@@ -656,13 +660,15 @@ def saves_install(a: argparse.Namespace, deps: Deps, out: TextIO) -> int:
             print(f"already installed: {name} (its .lsv in Story has the published sha1)", file=out)
         else:
             print(f"installed: {name}", file=out)
-    if failed:
-        if not story.is_dir():
-            raise Refused(f"no Story save folder at {story}", f"set {SAVE_DIR_ENV} to your game's Story save folder")
-        raise Refused(
-            f"{len(failed)} of {len(zips)} zips not installed",
-            "download a zip again from the site's Submit page if its sha256 differs; a save already in Story stays",
-        )
+    if failed and not story.is_dir():
+        raise Refused(f"no Story save folder at {story}", f"set {SAVE_DIR_ENV} to your game's Story save folder")
+    if failed or missing:
+        fixes = ["check the path: give the downloaded zip, or the folder holding the zips"] if missing else []
+        if failed:
+            fixes.append(
+                "download a zip again from the site's Submit page if its sha256 differs; a save already in Story stays"
+            )
+        raise Refused(f"{len(failed) + len(missing)} of {len(zips)} zips not installed", "; ".join(fixes))
     return 0
 
 
