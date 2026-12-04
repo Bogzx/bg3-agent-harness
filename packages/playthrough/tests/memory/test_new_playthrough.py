@@ -51,6 +51,18 @@ class NewPlaythroughTest(unittest.TestCase):
             self.assertFalse(os.path.isabs(os.readlink(link)))  # relative, so the repo can move
         self.assertEqual(link.resolve(), mem.resolve())
 
+    def test_its_output_prints_on_a_cp1252_stdout(self):
+        # QA Q1-23: Windows' stdout redirected (or over ssh) is cp1252; "play/memory → ..." raised after the memory
+        # and the junction were made, exit 1
+        self.run_main("run1")
+        for name in ("run2", "run3"):  # run2 replaces run1's link: the "was ..." line too
+            out = io.TextIOWrapper(io.BytesIO(), encoding="cp1252", errors="strict")
+            with redirect_stdout(out), redirect_stderr(io.StringIO()):
+                rc = new_playthrough.main([name, "--repo-root", str(self.root)])
+            out.flush()
+            self.assertEqual(rc, 0)
+            self.assertIn(b"play/memory -> ", out.buffer.getvalue())  # pyright: ignore[reportAttributeAccessIssue]
+
     def test_replaces_existing_symlink(self):
         self.run_main("run1")
         rc, out, _ = self.run_main("run2")
