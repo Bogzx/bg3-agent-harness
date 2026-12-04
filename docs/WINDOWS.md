@@ -282,11 +282,11 @@ would need one of them). The playthrough runner is not tested on Windows yet.
 - There is no sandbox yet. On Linux the agent can run in a container; on Windows it runs as your user, with your
   files.
 - A stop can disable mods for the next start. The game creates a `ModCrashSanityCheck` folder in
-  `%LOCALAPPDATA%\Larian Studios\Baldur's Gate 3` when it starts and removes it once the main menu has loaded the
-  mods (after "Press any key"). While that folder exists, the next start loads no mods. A stop at the title screen
-  leaves it, even a clean one, and on the test machine one stop by the acceptance tool after a loaded save left it
-  too. The launcher deletes it before each start, so starting through the launcher again is fine; before you start
-  the game from Steam or any other way, delete that folder yourself.
+  `%LOCALAPPDATA%\Larian Studios\Baldur's Gate 3` when it starts and usually removes it once the main menu has loaded
+  the mods (after "Press any key"), but not always: on the test machine two stops after a loaded save left it (cause
+  not known), and a stop at the title screen leaves it, even a clean one. While that folder exists, the next start
+  loads no mods. The launcher removes it before each start and after its own stop (`winlaunch stop` or Ctrl-C). If
+  the game crashed or you closed it any other way, delete that folder before you start the game from Steam.
 - Steam Cloud syncs your account's saves into the save folder, so the Load page lists them
   next to the scenario saves. The harness finds its save by name; leave the others where they are.
 - Windows runs don't count on the leaderboard yet. A release needs Windows pins (the game build,
