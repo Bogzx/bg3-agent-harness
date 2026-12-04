@@ -213,7 +213,8 @@ def check_build(ctx: Ctx, series: str | None = None) -> list[tuple[str, str, str
         fp = f"the game's files match the pinned build {want}'s fingerprint (tools/dev/game_fingerprints.json)"
         out = [(PASS, "build", f"{fp}; the appmanifest says {listed or 'nothing'}")]
     else:
-        out = [(PASS, "build", f"buildid {build} = the pinned build (tools/dev/first_launch.sh)")]
+        src = "" if ctx.platform == "win32" else " (tools/dev/first_launch.sh)"  # QA Q1-06: a Linux script on Windows
+        out = [(PASS, "build", f"buildid {build} = the pinned build{src}")]
     if series:
         frozen, where = series_build(ctx, series)
         if frozen is None:
