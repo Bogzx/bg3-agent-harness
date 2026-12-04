@@ -100,6 +100,11 @@ LOGIN_PROBE = "login-check"
 def login(a: argparse.Namespace, deps: Deps, out: TextIO) -> int:
     base = _base(a.site or tickets.site_url(deps.environ), "bg3bench login --site https://<the site>")
     cfg = tickets.config_dir(deps.environ)
+    print(  # before the token is asked for (QA Q6-14)
+        "While this computer is logged in, every run of a suite that takes tickets reports to the site while it plays"
+        " (its start, a heartbeat every minute, its end), also a run you never submit.",
+        file=out,
+    )
     print(f"Open {base}/account, sign in with GitHub, create a token, and paste it here (it isn't shown).", file=out)
     try:
         token = settings.check_secret(deps.getpass("site token: ").strip())
@@ -110,11 +115,6 @@ def login(a: argparse.Namespace, deps: Deps, out: TextIO) -> int:
     security.write_private(cfg / tickets.SITE_TOKEN, token + "\n")
     security.write_private(cfg / tickets.SITE_FILE, base + "\n")
     print(f"Saved: the token in {cfg / tickets.SITE_TOKEN} (only you can read it), the site {base}.", file=out)
-    print(
-        "While this computer is logged in, every run of a suite that takes tickets reports to the site while it plays"
-        " (its start, a heartbeat every minute, its end), also a run you never submit.",
-        file=out,
-    )
     return 0
 
 
