@@ -69,6 +69,10 @@ withdrawn run can't be sent again.
   itself goes to YouTube, not to the site. Home folders, e-mail addresses, Steam IDs, things shaped
   like API keys, and every value in your `.env` are replaced before packing. The check refuses a bundle if any of
   them are still in it. Your saves, the game's logs and the client's raw session files are never included.
+- Every run's manifest carries a machine id hash (`pins.platform.host`): the first 16 hex characters of the SHA-256 of
+  a fixed salt and your computer's machine id (`/etc/machine-id` on Linux, `MachineGuid` on Windows). The id itself
+  never leaves your computer. The hash is published with your run, so anyone can see that two runs with the same hash
+  were played on the same computer.
 - The site also learns which model played, taken from the client's own log: the model id it names for each
   response (the id the provider's API returned where the client records it, otherwise the model it asked for), the
   provider and API host, and the reasoning effort. You don't type it. You can add what you know with

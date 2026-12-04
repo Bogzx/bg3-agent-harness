@@ -147,3 +147,21 @@ def test_the_guide_keeps_to_the_files_width():
     # review b32: a long line in the Markdown source is hard to review; the file wraps at 120 characters
     long = [n for n, line in enumerate(DOC.read_text(encoding="utf-8").splitlines(), 1) if len(line) > 120]
     assert long == []
+
+
+def test_what_leaves_the_machine_names_the_machine_id_hash_the_manifest_carries():
+    """pins.platform.host is published with every submitted run (land-prod-data.md's sentence), and the guide's
+    description of it is what bg3harness.platform_pin.host_id computes: 16 hex of sha256(salt + machine id)."""
+    import hashlib
+
+    from bg3harness import platform_pin
+
+    section = _flat(DOC.read_text(encoding="utf-8").split("## What leaves your machine", 1)[1].split("\n## ", 1)[0])
+    assert (
+        "Every run's manifest carries a machine id hash (`pins.platform.host`): the first 16 hex characters of the"
+        " SHA-256 of a fixed salt and your computer's machine id (`/etc/machine-id` on Linux, `MachineGuid` on"
+        " Windows). The id itself never leaves your computer. The hash is published with your run, so anyone can see"
+        " that two runs with the same hash were played on the same computer."
+    ) in section
+    host = platform_pin.host_id("Linux", lambda _osn: "abc")
+    assert host == hashlib.sha256(platform_pin.HOST_SALT + b"abc").hexdigest()[:16] and len(host) == 16
