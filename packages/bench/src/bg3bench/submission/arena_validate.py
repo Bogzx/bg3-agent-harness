@@ -1,9 +1,11 @@
 # pyright: basic
 """Validate a community arena match bundle (bg3bench.arena_bundle.v1, arena_pack) against its release.
 
-The job's checks are R01-R49 (the site's own are R50-R53: the ticket's owner and fields, a second live submission of a
-ticket, plumbing, the video's oEmbed). Every check here rejects when it fails, except R12, a flag. A check that can't
-run where it runs (no server ticket on the panel, no video duration) reports ok null.
+The release's checks are R01-R39 (the site's job adds R40-R43, the site R50-R53: the ticket's owner and fields, a second
+live submission of a ticket, plumbing, the video's oEmbed). They reject only an integrity fault: a file missing or
+altered, the ticket, the pins, the players. R08 and R12 are flags: an invalid match (its grade's `valid` false) is
+accepted, and the site counts no pairing with it and shows why from grade.json. A check that can't run where it runs
+(no server ticket on the panel, no video duration) reports ok null.
 
     R01 files       exactly the files bundle.json lists (flat, only the arena bundle's names), hashes, size caps
     R02 envelope    bundle.json canonical, its schema (schema/arena-bundle.v1.schema.json)
@@ -14,7 +16,7 @@ run where it runs (no server ticket on the panel, no video duration) reports ok 
                     a scripted side only in a plumbing bundle
     R07 grade       bg3bench.arena.grade of the packed facts and rolls on the release's arena with the bundle's seed
                     equals grade.json, and its sides are the bundle's players
-    R08 valid       the match is valid by that grade (an invalid match is submitted, its pairing doesn't count)
+    R08 valid       flag: the match is invalid by that grade (accepted: its pairing doesn't count)
     R09 ticket      the ticket's lines and root recompute from the packed streams (facts, rolls, A/B events)
     R10 beats       (job) every beat the server stored recomputes from the packed streams under the server's nonce, line
                     counts never fall, an end is stored and its root is the bundle's; the server's ticket names the
@@ -46,7 +48,7 @@ Outcome = tuple[bool | None, str]
 
 SCHEMA_PATH = bundle.SCHEMA_PATH.parent / "arena-bundle.v1.schema.json"
 VIDEO_SLACK_S = 5.0
-FLAGS = {"R12": "plumbing"}
+FLAGS = {"R08": "invalid_match", "R12": "plumbing"}
 SUMMARY = {
     "R01": "the files are exactly bundle.json's, flat, hashes and sizes match, within the caps",
     "R02": "bundle.json is canonical and an arena bundle",
@@ -55,7 +57,7 @@ SUMMARY = {
     "R05": "the release's pins exactly",
     "R06": "the release's players, profiles, prompts and tools",
     "R07": "the grade recomputes from the facts and rolls",
-    "R08": "the match is valid",
+    "R08": "the match is valid (flag)",
     "R09": "the ticket's lines and root recompute from the streams",
     "R10": "the server's beats recompute from the streams",
     "R11": "the evidence video and its render",
