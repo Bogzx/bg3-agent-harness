@@ -1,7 +1,7 @@
 # pyright: basic
 import json
 import shutil
-import stat
+import subprocess
 import sys
 from pathlib import Path
 
@@ -51,9 +51,75 @@ def test_host_ok():
 def test_issue_token_is_private_and_fresh(tmp_path):
     a, b = security.issue_token(tmp_path / "cfg"), security.issue_token(tmp_path / "cfg")
     f = tmp_path / "cfg" / security.TOKEN_FILE
-    assert (
-        a != b and f.read_text() == b + "\n" and (sys.platform == "win32" or stat.S_IMODE(f.stat().st_mode) == 0o600)
-    )  # Windows: no POSIX mode
+    assert a != b and f.read_bytes() == (b + "\n").encode() and security.is_private(f)  # LF on Windows too
+
+
+def test_write_private_on_windows_gives_the_empty_file_a_user_only_acl(tmp_path, monkeypatch):
+    # Windows has no POSIX modes and a file inherits its folder's ACL (other users can read some folders): the empty
+    # file gets an ACL of this user alone, inheritance off, before the text is written
+    calls = []
+
+    def run(cmd):
+        if cmd[0] == "whoami":
+            return '"host\\me","S-1-5-21-7"\r\n'
+        calls.append((cmd, Path(cmd[1]).read_text()))
+        return ""
+
+    monkeypatch.setattr(security.sys, "platform", "win32")
+    monkeypatch.setattr(security, "_run", run)
+    security._whoami.cache_clear()
+    try:
+        security.write_private(tmp_path / "t", "secret\n")
+    finally:
+        security._whoami.cache_clear()
+    assert calls == [(["icacls", str(tmp_path / ".t.tmp"), "/inheritance:r", "/grant:r", "*S-1-5-21-7:F"], "")]
+    assert (tmp_path / "t").read_bytes() == b"secret\n"
+
+
+def test_the_acl_tools_run_checked_and_return_their_output():
+    assert security._run([sys.executable, "-c", "print('icacls output')"]) == "icacls output\n"
+    with pytest.raises(subprocess.CalledProcessError):
+        security._run([sys.executable, "-c", "raise SystemExit(5)"])
+
+
+def test_write_private_on_windows_writes_nothing_when_the_acl_cannot_be_set(tmp_path, monkeypatch):
+    def run(cmd):
+        if cmd[0] == "whoami":
+            return '"host\\me","S-1-5-21-7"\r\n'
+        raise subprocess.CalledProcessError(5, cmd)  # icacls refused
+
+    monkeypatch.setattr(security.sys, "platform", "win32")
+    monkeypatch.setattr(security, "_run", run)
+    security._whoami.cache_clear()
+    try:
+        with pytest.raises(subprocess.CalledProcessError):
+            security.write_private(tmp_path / "t", "secret\n")
+    finally:
+        security._whoami.cache_clear()
+    assert not (tmp_path / "t").exists() and (tmp_path / ".t.tmp").read_bytes() == b""  # the text never went in
+    (tmp_path / ".t.tmp").unlink()  # its handle was closed (Windows can't remove an open file)
+
+
+def test_is_private_on_windows_reads_the_acl_with_icacls(tmp_path, monkeypatch):
+    f = tmp_path / "t"
+    listings = {
+        "user only": f"{f} HOST\\Me:(F)\n\nSuccessfully processed 1 files; Failed processing 0 files\n",
+        "inherited": f"{f} HOST\\Me:(F)\n{' ' * len(str(f))} BUILTIN\\Users:(I)(RX)\n\nSuccessfully processed 1 files\n",
+    }
+
+    def run(cmd):
+        return '"host\\me","S-1-5-21-7"\r\n' if cmd[0] == "whoami" else listings[case]
+
+    monkeypatch.setattr(security.sys, "platform", "win32")
+    monkeypatch.setattr(security, "_run", run)
+    security._whoami.cache_clear()
+    try:
+        case = "user only"
+        assert security.is_private(f)
+        case = "inherited"
+        assert not security.is_private(f)
+    finally:
+        security._whoami.cache_clear()
 
 
 def test_set_dotenv_replaces_one_line_and_keeps_the_rest(tmp_path):

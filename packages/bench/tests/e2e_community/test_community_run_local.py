@@ -12,6 +12,7 @@ import community_fake_site as fs
 import pytest
 import run_local
 
+from bg3bench.serve import security
 from bg3bench.submission import bundle, ticket_hash
 
 pytestmark = pytest.mark.integration
@@ -49,7 +50,7 @@ def test_the_ticketed_happy_path_submits_a_bundle_naming_the_sites_ticket(site, 
     assert ("POST", "/api/submissions", 202) in s.requests
     config = tmp_path / "work" / "config"  # `bg3bench login` saved them; the matrix's ticket and submit read them
     assert (config / "site-token").read_text().strip() == token and (config / "site").read_text().strip() == url
-    assert (config / "site-token").stat().st_mode & 0o077 == 0
+    assert security.is_private(config / "site-token")
 
 
 def test_an_unticketed_copy_and_a_second_try_are_not_duplicates(site, tmp_path):

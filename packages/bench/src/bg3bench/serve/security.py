@@ -12,9 +12,13 @@ The panel holds model API keys and a token that submits in the user's name, so:
 
 from __future__ import annotations
 
+import functools
 import hmac
 import os
 import secrets
+import stat
+import subprocess
+import sys
 from pathlib import Path
 from typing import Protocol
 
@@ -56,18 +60,51 @@ def new_token() -> str:
 
 
 def write_private(path: Path, text: str) -> None:
-    """Write `text` to `path` with mode 600 from the first byte (the file is created 600, then renamed over)."""
+    """Write `text` to `path` so only this user can read it, from the first byte (the file is created private, then
+    renamed over). POSIX: mode 600. Windows has no POSIX modes, and a file inherits its folder's ACL, which outside the
+    user profile (a config dir from $BG3BENCH_CONFIG, the repo's .env) can let other users read it: the empty file's
+    ACL is set to this user alone, inheritance off, before the text goes in."""
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     tmp = path.with_name(f".{path.name}.tmp")
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as f:
+    if sys.platform == "win32":
+        try:
+            _run(["icacls", str(tmp), "/inheritance:r", "/grant:r", f"*{_user_sid()}:F"])
+        except BaseException:
+            os.close(fd)
+            raise
+    with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as f:  # these bytes on every OS (Windows wrote CRLF)
         f.write(text)
     os.chmod(tmp, 0o600)  # an older tmp file keeps its mode through O_TRUNC
     os.replace(tmp, path)
 
 
+def _run(cmd: list[str]) -> str:
+    return subprocess.run(cmd, capture_output=True, text=True, check=True).stdout
+
+
+@functools.cache
+def _whoami() -> list[str]:
+    """This process's Windows user, [name, SID] (whoami /user's CSV: "domain\\name","S-1-5-...")."""
+    return [f.strip('"') for f in _run(["whoami", "/user", "/fo", "csv", "/nh"]).strip().split(",")]
+
+
+def _user_sid() -> str:
+    return _whoami()[-1]
+
+
+def is_private(path: Path) -> bool:
+    """What write_private promises: POSIX, mode 600; Windows, an ACL whose only entries are this user's (read with
+    icacls, the tool that set it: "<path> <name>:(<rights>)", one entry per line, then a blank line and a summary)."""
+    if sys.platform != "win32":
+        return stat.S_IMODE(path.stat().st_mode) == 0o600
+    listing = _run(["icacls", str(path)]).split("\n\n")[0].replace(str(path), "", 1)
+    names = [ace.strip().rsplit(":", 1)[0].lower() for ace in listing.splitlines() if ace.strip()]
+    return bool(names) and set(names) == {_whoami()[0].lower()}
+
+
 def issue_token(config_dir: Path) -> str:
-    """A fresh write token, saved to <config_dir>/panel-token (mode 600) for tools that call the panel."""
+    """A fresh write token, saved to <config_dir>/panel-token (private: write_private) for tools that call the panel."""
     token = new_token()
     write_private(config_dir / TOKEN_FILE, token + "\n")
     return token
