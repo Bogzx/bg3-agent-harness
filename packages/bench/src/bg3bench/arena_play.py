@@ -40,6 +40,9 @@ PAIRING = "pairing.json"
 PAIRING_SCHEMA = "bg3bench.arena_pairing.v1"
 MATCHES = ("m1", "m2")
 REFUSED_EXIT = 2  # play.py arena: refused before the match played
+# The site's grace (website src/arena/releases.ts GRACE_S): a started ticket still unsubmitted this long after it
+# expired leaves its submitter out of the community ratings.
+GRACE_H = 48
 
 
 class ArenaPlayError(ValueError):
@@ -229,6 +232,11 @@ class ArenaTicketed(tickets.Ticketed):
         return ticket | {"pairing": pairing, "seed": seed}
 
 
+def submit_by(expires_at: float) -> str:
+    """The submit deadline of a ticket that expires at `expires_at` (epoch s): GRACE_H later, in UTC."""
+    return time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(expires_at + GRACE_H * 3600))
+
+
 def play_pairing(
     ticketed: ArenaTicketed,
     x: Seat,
@@ -247,12 +255,15 @@ def play_pairing(
         raise ArenaPlayError(why)
     names = match_names(out)
     pairing: str | None = None
+    expires: list[float] = []  # each ticket's expires_at: the first one sets the submit deadline
     for i, m in enumerate(MATCHES, 1):
         a, b = (x, y) if i == 1 else (y, x)
         job = {"id": f"{out} {m}", "name": names[m], "match": i, "A": a, "B": b, "pairing": pairing}
         say(f"{m}: A {a.player} vs B {b.player}")
         result = ticketed(job)
         ticket = _read_json(runner.run_dir(job) / tickets.TICKET_FILE)
+        if ticket is not None and isinstance(ticket.get("expires_at"), (int, float)):
+            expires.append(ticket["expires_at"])
         if i == 1 and ticket is not None and "pairing" in ticket:
             pairing = ticket["pairing"]
             pdir.mkdir(parents=True, exist_ok=True)
@@ -267,19 +278,28 @@ def play_pairing(
             }
             (pdir / PAIRING).write_text(json.dumps(doc, indent=1) + "\n", encoding="utf-8")
         if result.refused:
-            say(f"{m}: refused, nothing played: {result.invalid_reason}")
+            earlier = f". Submit what was ticketed: bg3bench submit {pdir}{_deadline(expires)}" if expires else ""
+            say(f"{m}: refused, nothing played: {result.invalid_reason}{earlier}")
             return 2
         if not result.valid:
             say(
                 f"{m}: ended invalid ({result.invalid_reason}), so this pairing can't count"
                 + (" and match 2 isn't played" if i == 1 else "")
-                + ". Submit what was ticketed anyway: bg3bench submit "
-                + f"{pdir}: a ticketed match left unsubmitted keeps you out of the community ratings."
+                + f". Submit what was ticketed anyway: bg3bench submit {pdir}{_deadline(expires)}"
             )
             return 1
         say(f"{m}: valid, ${result.cost_usd or 0:.4f}")
-    say(f"Pairing {pairing} played. Next: bg3bench submit {pdir}")
+    say(f"Pairing {pairing} played. Next: bg3bench submit {pdir}{_deadline(expires)}")
     return 0
+
+
+def _deadline(expires: Sequence[float]) -> str:
+    """The end message's deadline clause, from the earliest ticket (Q10-04)."""
+    when = f", by {submit_by(min(expires))}" if expires else ""
+    return (
+        f"{when}: a started match's ticket still unsubmitted {GRACE_H} hours after it expired keeps you out of the "
+        "community ratings."
+    )
 
 
 def _read_json(path: Path) -> Json | None:
