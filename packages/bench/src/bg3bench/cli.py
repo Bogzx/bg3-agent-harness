@@ -629,7 +629,8 @@ class ZipFiles:
 def saves_install(a: argparse.Namespace, deps: Deps, out: TextIO) -> int:
     """Install each zip (a DIR: every .zip in it) with saves.Saves.install: its name, size and sha256 must be the
     suite's (saves.json), its entries plain files in the one save folder, its .lsv the scenario's; a folder already in
-    Story is never overwritten. QA Q6-04: the installer had no command, and no doc said where a save goes."""
+    Story is never overwritten (the same .lsv: already installed, no error). QA Q6-04: the installer had no command,
+    and no doc said where a save goes."""
     zips = sorted(z for p in a.zips for z in (p.glob("*.zip") if p.is_dir() else [p]))
     if not zips:
         raise Refused("no .zip files given", "pass the start-save zips you downloaded, or the folder holding them")
@@ -646,12 +647,15 @@ def saves_install(a: argparse.Namespace, deps: Deps, out: TextIO) -> int:
                 raise saves.SavesError(f"{z.name} is not a published start save of {tag}")
             if not z.is_file():
                 raise saves.SavesError(f"{z} is not a file")
-            s.install(name, ZipFiles({index[name].key: z}))
+            done = s.install(name, ZipFiles({index[name].key: z}))
         except (saves.SavesError, OSError) as e:
             failed.append(name)
             print(f"not installed: {e}", file=out)
             continue
-        print(f"installed: {name}", file=out)
+        if done == saves.ALREADY:
+            print(f"already installed: {name} (its .lsv in Story has the published sha1)", file=out)
+        else:
+            print(f"installed: {name}", file=out)
     if failed:
         if not story.is_dir():
             raise Refused(f"no Story save folder at {story}", f"set {SAVE_DIR_ENV} to your game's Story save folder")
