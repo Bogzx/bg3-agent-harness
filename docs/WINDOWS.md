@@ -62,8 +62,9 @@ not needed: this run plays DeepSeek V4.1 Flash through pi.
    npm ends with an `added ... packages` line.
 6. Check the setup (section 4): `uv run python -m bg3harness.doctor`. Its last line is `READY: 0 FAIL, <n> WARN`. Fix
    every FAIL. Expected WARN rows: Steam online, VRAM not checked (AMD cards), no `"DisableUpdates": true` yet
-   (section 2), and capture not tried while the game is closed. For this run the `node` and `pi` rows must say PASS:
-   the `pi` row starts pi to check it.
+   (section 2), and capture not tried while the game is closed. For this run the `node` and `pi` rows must say PASS.
+   The `pi` row starts pi the way a run does and then reads `pi <version> starts: ...`; a WARN there says why pi
+   doesn't start and that it is "needed for pi profiles such as community-v012".
 7. Give the run its key and its budget (the space before `>` matters: cmd reads a digit right before it as part of
    the redirection):
 
@@ -131,7 +132,9 @@ not needed: this run plays DeepSeek V4.1 Flash through pi.
 On 2026-12-04 the test machine, which already had uv, the Script Extender, ffmpeg and Node.js, ran steps 1 to 11 as
 written, except that the login went to the site's staging copy and the DeepSeek key was given in the environment, not
 in `.env`. A whole run (step 12) and its submission (step 13) have not been done on Windows yet. If pi can't start,
-the run stops before it launches the game and prints the cause with a `next:` line.
+the run stops before it launches the game and prints `stopped: refused: start refused: ClientCannotStart: pi can't
+start (...)` with the fix, then a `next:` line. That stop is not an attempt: once you have fixed it, the same command
+plays the job.
 
 ## What works so far
 
@@ -200,8 +203,8 @@ are not); playthrough runs; Claude Code running on the Windows machine itself; a
   CPU's `libx264` both worked; NVIDIA's `h264_nvenc` is not yet tested on Windows.
 - For a run you can submit (`community-v012.toml`, section 6): Node.js 22.19 or newer, pi installed from the
   checkout with `cd tools\pi` then `npm ci --ignore-scripts`, and a DeepSeek API key in the repo's `.env` as
-  `DEEPSEEK_API_KEY=<your key>` (or in the environment). The doctor's `node` and `pi` rows must pass for this run;
-  the `pi` row starts pi to check it.
+  `DEEPSEEK_API_KEY=<your key>` (or in the environment). The doctor's `node` and `pi` rows must pass for this run:
+  the `pi` row starts pi the way a run does.
 - An agent. The harness starts Claude Code for its own runs; any MCP client can use the bridge
   ([MCP-SERVER.md](MCP-SERVER.md)). Claude Code is not needed for `community-v012.toml`, which plays through pi.
   Install Claude Code with its native installer, which needs no admin rights and puts `claude.exe` in
