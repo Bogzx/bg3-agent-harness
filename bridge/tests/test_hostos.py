@@ -390,3 +390,37 @@ class OffDesktop(unittest.TestCase):
     def test_posix_is_never_off_the_desktop(self):
         with mock.patch.object(hostos, "WINDOWS", False):
             self.assertFalse(hostos.off_desktop())
+
+
+class Utf8PythonChildren(unittest.TestCase):
+    CHILD = "print('Za\\u2019krug \\u2192 \\u2713')"  # a curly quote, an arrow, a check mark: the arrow isn't cp1252
+    IMPORT = (  # the stdlib first: shutil and subprocess import Windows-only modules when they see win32
+        "import csv, os, shutil, signal, subprocess, sys, time; sys.platform = sys.argv[1]; from bg3ai import hostos; "
+        "print(os.environ.get('PYTHONUTF8'))"
+    )
+
+    def run_py(self, code, *args, env):
+        return subprocess.run([sys.executable, "-c", code, *args], env=env, capture_output=True, text=True,
+                              encoding="utf-8", check=False)  # fmt: skip
+
+    def test_importing_the_seam_on_windows_puts_children_in_utf8_mode(self):
+        env = {k: v for k, v in os.environ.items() if k not in ("PYTHONUTF8", "PYTHONIOENCODING")}
+        env["PYTHONPATH"] = os.pathsep.join(sys.path)
+        self.assertEqual(self.run_py(self.IMPORT, "win32", env=env).stdout, "1\n")
+        self.assertEqual(self.run_py(self.IMPORT, "linux", env=env).stdout, "None\n")
+
+    def test_a_users_setting_and_linux_are_left_alone(self):
+        env = {"PYTHONUTF8": "0"}
+        hostos.utf8_python_children(env, windows=True)
+        self.assertEqual(env, {"PYTHONUTF8": "0"})
+        env = {}
+        hostos.utf8_python_children(env, windows=False)
+        self.assertEqual(env, {})
+
+    @unittest.skipUnless(sys.platform == "win32", "a child writes cp1252 only on Windows (POSIX: a C locale is UTF-8)")
+    def test_windows_children_write_what_the_utf8_readers_decode(self):
+        env = {k: v for k, v in os.environ.items() if k not in ("PYTHONUTF8", "PYTHONIOENCODING")}
+        self.assertNotEqual(self.run_py(self.CHILD, env=dict(env)).returncode, 0, "cp1252 has no arrow")
+        hostos.utf8_python_children(env, windows=True)
+        r = self.run_py(self.CHILD, env=env)
+        self.assertEqual((r.returncode, r.stdout), (0, "Za\u2019krug \u2192 \u2713\n"), r.stderr)
