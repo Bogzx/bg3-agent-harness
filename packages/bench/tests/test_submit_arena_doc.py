@@ -8,10 +8,12 @@ import re
 import shlex
 
 import pytest
+from bg3harness import profiles
 
 from bg3bench import cli, community_arena, suite
 
-DOC = suite.PACKAGE_ROOT.parents[1] / "docs" / "SUBMIT-ARENA.md"
+REPO = suite.PACKAGE_ROOT.parents[1]
+DOC = REPO / "docs" / "SUBMIT-ARENA.md"
 PLACEHOLDER = re.compile(r"<[^>]+>")
 REL = community_arena.load()
 
@@ -52,6 +54,18 @@ def test_the_players_table_is_the_releases():
     unverified = [p for p, e in REL.players.items() if not e["verified"]]
     assert unverified == ["pi/deepseek-v4-pro"]
     assert "The arena allows `pi/deepseek-v4-pro` without it being a verified bench profile" in text()
+
+
+def test_the_key_table_names_each_players_profile_variable():
+    rows = re.findall(r"^  \| (`pi/[^|]+) \| `([A-Z0-9_]+)` \|$", DOC.read_text(encoding="utf-8"), re.MULTILINE)
+    shown = {p: var for players, var in rows for p in re.findall(r"`(pi/[^`]+)`", players)}
+    assert shown == {p: key_env(e["profile"]) for p, e in REL.players.items()}
+
+
+def key_env(profile: str) -> str:
+    endpoint = profiles.load(REPO / profile).endpoint
+    assert endpoint is not None, profile
+    return endpoint.api_key_env
 
 
 def test_the_numbers_are_the_releases():
