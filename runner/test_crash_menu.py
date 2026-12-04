@@ -262,6 +262,28 @@ class SplashMenu(unittest.TestCase):
         self.assertEqual(str(e.exception), self.COPY_REFUSED)
         launch.assert_not_called()
 
+    def test_a_copy_that_appears_after_the_launch_is_refused_in_the_menu_load_and_logged(self):
+        # PR5 rehearsal 2026-12-04: Steam Cloud re-created a copy ~11 s after the launch; the menu load refused it
+        # and the runner log said only "killing the game"
+        g = FakeMenuGame(splash=False)
+        self.with_copy()
+        copy, aside = self.tmp / "saves" / "PROBE-1__S014-start", self.tmp / "PROBE-1__S014-start"
+        copy.rename(aside)  # not there at the pre-launch check
+
+        def launch(_self, _folder):
+            aside.rename(copy)
+            G.port_open = lambda *a, **k: True
+
+        with mock.patch.object(C.GameController, "launch", launch), mock.patch.object(C.hostos, "WINDOWS", True), \
+                self.assertRaises(G.SaveHasCopy):  # fmt: skip
+            self.run_ensure(g, on_disk=False, port=False)
+        self.assertEqual(g.loads, [])
+        log = (renv.RUNTIME / "runner.log").read_text()
+        self.assertIn(f"refusing to load Claude-1__S014-start: {self.COPY_REFUSED}", log)
+        events = renv.RUNTIME / "sessions" / "splash-test" / "runner_events.jsonl"
+        ev = [json.loads(ln) for ln in events.read_text().splitlines()]
+        self.assertEqual([e["copies"] for e in ev if e["kind"] == "save_has_copy"], [["PROBE-1__S014-start"]])
+
     def test_the_recoverys_launch_and_load_refuses_before_any_launch(self):
         # recover() relaunches through launch_and_load: no launch, no failed attempt, no crash loop, no older save
         self.with_copy()
