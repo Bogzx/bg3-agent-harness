@@ -339,15 +339,19 @@ class SplashMenu(unittest.TestCase):
         gone = FileNotFoundError(2, "No such file or directory", "Story/Claude-1__AutoSave_3")
         lpt.Runner = R
         try:
-            with mock.patch.object(C.bsaves, "load_args", side_effect=gone):
-                r, label, _secs, log = self.run_ensure(g)
+            for windows in (False, True):  # Windows also reads the dir for the copy check first: skipped, logged
+                g, relaunched[:] = FakeMenuGame(splash=False), []
+                with mock.patch.object(C.bsaves, "load_args", side_effect=gone), \
+                        mock.patch.object(C.hostos, "WINDOWS", windows):  # fmt: skip
+                    r, label, _secs, log = self.run_ensure(g)
+                self.assertEqual("copy check of Claude-1__S014-start skipped" in log, windows)
+                self.assertEqual((label, g.loads), ("S014-start", []))
+                self.assertEqual(relaunched, ["kill", "Claude-1__S014-start"])
+                self.assertIn("Claude-1__AutoSave_3", log)
+                ev = [json.loads(ln) for ln in (r.state.dir / "runner_events.jsonl").read_text().splitlines()]
+                self.assertEqual((ev[-1]["kind"], ev[-1]["save"]), ("load_refused", "Claude-1__S014-start"))
         finally:
             lpt.Runner = real_runner
-        self.assertEqual((label, g.loads), ("S014-start", []))
-        self.assertEqual(relaunched, ["kill", "Claude-1__S014-start"])
-        self.assertIn("Claude-1__AutoSave_3", log)
-        ev = [json.loads(ln) for ln in (r.state.dir / "runner_events.jsonl").read_text().splitlines()]
-        self.assertEqual((ev[-1]["kind"], ev[-1]["save"]), ("load_refused", "Claude-1__S014-start"))
 
     def test_a_load_that_never_starts_fails_fast_instead_of_waiting_for_running(self):
         g = FakeMenuGame(load_starts=False)
