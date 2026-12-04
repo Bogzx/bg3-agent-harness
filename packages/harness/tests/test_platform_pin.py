@@ -1,4 +1,4 @@
-"""bg3harness.platform_pin and run_pins' platform: the OS, extender and game executable a run's pins carry."""
+"""bg3harness.platform_pin and run_pins' platform: the OS, extender, game executable and host id a run's pins carry."""
 
 from __future__ import annotations
 
@@ -15,6 +15,10 @@ BG3LE = {"source": "v0.3.6", "local_changes": False, "commit": "abc", "sha256": 
 DIGEST = "10EFD553682357315C002B1F6BDEBA7EC97DAD1D0BDDE8136AEFD5B60F66DF2D"
 
 
+def _mid(osn: str) -> str | None:
+    return {"linux": "0123456789abcdef0123456789abcdef", "windows": "4c4c4544-0000-1000-8000-b4c04f4e3332"}.get(osn)
+
+
 class Describe(unittest.TestCase):
     def setUp(self) -> None:
         self.game = Path(tempfile.mkdtemp(prefix="bg3ai-pp-"))
@@ -22,26 +26,26 @@ class Describe(unittest.TestCase):
 
     def test_linux_is_bg3le_with_its_pin_and_the_elf(self) -> None:
         (self.game / "bin" / "bg3").write_bytes(b"elf")
-        got = PP.describe(self.game, BG3LE, "linux", env={})
+        got = PP.describe(self.game, BG3LE, "linux", env={}, machine_id=_mid)
         self.assertEqual(got["os"], "linux")
         self.assertEqual(got["extender"], {"name": "bg3le", "version": "v0.3.6", "digest": "f" * 64})
         self.assertEqual(got["game_exe"], {"path": "bin/bg3", "sha256": hashlib.sha256(b"elf").hexdigest()})
-        self.assertIsNone(got["host"])  # no machine id leaves the machine (owner's decision pending, 2026-12-04)
+        self.assertEqual(len(got["host"]), 16)
 
     def test_windows_is_bg3se_from_the_updater_config(self) -> None:
         (self.game / "bin" / "bg3.exe").write_bytes(b"MZ")
         cfg = {"UpdateChannel": "Release", "TargetResourceDigest": DIGEST, "TargetVersion": "33.0.0.0"}
         (self.game / PP.SE_UPDATER_CONFIG).write_text("﻿" + json.dumps(cfg), encoding="utf-8")  # a BOM: notepad
-        got = PP.describe(self.game, BG3LE, "win32", env={})
+        got = PP.describe(self.game, BG3LE, "win32", env={}, machine_id=_mid)
         self.assertEqual(got["os"], "windows")
         self.assertEqual(got["extender"], {"name": "bg3se", "version": "33.0.0.0", "digest": DIGEST.lower()})
         self.assertEqual(got["game_exe"], {"path": "bin/bg3.exe", "sha256": hashlib.sha256(b"MZ").hexdigest()})
-        self.assertIsNone(got["host"])
+        self.assertNotEqual(got["host"], PP.describe(self.game, BG3LE, "linux", env={}, machine_id=_mid)["host"])
 
     def test_windows_unpinned_updater_and_another_exe(self) -> None:
         (self.game / "bin" / "bg3_dx11.exe").write_bytes(b"dx")
         (self.game / PP.SE_UPDATER_CONFIG).write_text('{"UpdateChannel": "Release"}')
-        got = PP.describe(self.game, BG3LE, "win32", env={"BG3AI_RENDERER": "dx11"})
+        got = PP.describe(self.game, BG3LE, "win32", env={"BG3AI_RENDERER": "dx11"}, machine_id=_mid)
         self.assertEqual(got["extender"], {"name": "bg3se", "version": None, "digest": None})
         self.assertEqual(got["game_exe"]["path"], "bin/bg3_dx11.exe")
 
@@ -61,11 +65,16 @@ class Describe(unittest.TestCase):
         self.assertIsNone(exe({"BG3AI_GAME_EXE": "C:/Users/me/x.exe", "BG3AI_RENDERER": "metal"}))  # no override
 
     def test_nothing_readable_is_null_never_an_error(self) -> None:
-        got = PP.describe(self.game / "missing", {}, "win32", env={})
+        got = PP.describe(self.game / "missing", {}, "win32", env={}, machine_id=lambda osn: None)
         self.assertEqual(got, {"os": "windows", "extender": {"name": "bg3se", "version": None, "digest": None},
                                "game_exe": None, "host": None})  # fmt: skip
         (self.game / PP.SE_UPDATER_CONFIG).write_text("[1]")
         self.assertIsNone(PP.bg3se_pin(self.game)["digest"])
+
+    def test_host_id_is_a_salted_hash(self) -> None:
+        mid = _mid("linux") or ""
+        self.assertEqual(PP.host_id("linux", _mid), hashlib.sha256(b"bg3bench-host\0" + mid.encode()).hexdigest()[:16])
+        self.assertNotIn(mid[:8], PP.host_id("linux", _mid) or "")
 
 
 class RunPins(unittest.TestCase):

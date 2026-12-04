@@ -187,6 +187,20 @@ def test_scrub_reaches_every_file(tmp_path):
     assert (p.bundle_dir / "facts.jsonl").read_bytes() == (d / "facts.jsonl").read_bytes()
 
 
+def test_the_platform_pin_and_its_host_hash_are_packed_unscrubbed(tmp_path):
+    """The owner's "Turn the hash on" (2026-12-04): pins.platform.host is published with the run, so the scrub keeps
+    it, and the platform pin holds nothing else of the machine (the executable's path is relative to the game dir)."""
+    d = run_dir(tmp_path)
+    platform = {"os": "windows", "extender": {"name": "bg3se", "version": "33.0.0.0", "digest": "d" * 64},
+                "game_exe": {"path": "bin/bg3_dx11.exe", "sha256": "e" * 64}, "host": "0123456789abcdef"}  # fmt: skip
+    pins = json.loads((d / "manifest.json").read_text())["pins"]
+    edit_json(d / "manifest.json", pins={**pins, "platform": platform})
+    p = do_pack(d, tmp_path / "out")
+    assert p.envelope["scrub"]["replacements"] == 0
+    assert json.loads((p.bundle_dir / "manifest.json").read_text())["pins"]["platform"] == platform
+    assert scrub.file_hits("manifest.json", (p.bundle_dir / "manifest.json").read_bytes()) == []
+
+
 def test_scrub_keeps_noreply_and_references():
     s = scrub.Scrubber()
     text = "noreply@github.com x@users.noreply.github.com API_KEY=OPENROUTER_API_KEY http://example.org/a/b"

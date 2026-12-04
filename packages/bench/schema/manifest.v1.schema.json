@@ -114,7 +114,7 @@
                 }
               ]
             },
-            "host": {"oneOf": [{"type": "null"}, {"type": "string", "pattern": "^[0-9a-f]{16}$"}], "description": "always null: no machine id is written (the owner decides whether one may be published)"}
+            "host": {"oneOf": [{"type": "null"}, {"type": "string", "pattern": "^[0-9a-f]{16}$"}], "description": "sha256 of a salt and the OS machine id, first 16 hex: tells machines apart without naming them"}
           }
         }
       }
