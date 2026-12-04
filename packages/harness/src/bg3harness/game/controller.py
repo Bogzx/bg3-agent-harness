@@ -564,6 +564,7 @@ class GameController:
         errors: list[str] = []
         target = save
         for attempt in range(1, LAUNCH_ATTEMPTS + 1):
+            self.refuse_copies(target.folder)  # before the launch: a refusal is no failed launch
             try:
                 if hostos.WINDOWS:
                     self.launch_from_menu(target.folder)
@@ -613,6 +614,8 @@ class GameController:
             raise game.GameDied("the main menu never came up")
         try:
             self.menu_load(folder)
+        except game.LaunchBlocked:
+            raise
         except (game.RpcError, LuaDebugError, OSError, RuntimeError) as e:
             raise game.GameDied(f"the menu load of {folder} failed: {e}") from e
         if not self.wait_for("the load to start", lambda: game.game_state() not in MENU_STATES, LOAD_START_TIMEOUT,
@@ -633,16 +636,24 @@ class GameController:
         # The page's row hint counts the save's playthrough as the game groups it (meta GameSessionID, as the agent's
         # load_game): live N7 counted by folder prefix and missed the PROBE- copies in Vessa's group.
         args = bsaves.load_args(self.host.save_dir, folder)
-        copies = args.pop("copies", None)  # the mod reads no such argument
-        if copies and hostos.WINDOWS:  # as the agent's load_game: bg3se exited loading a save with a copy beside it
-            raise RuntimeError(
-                f"{folder}: not loaded: the save folder also holds an identical copy of it "
-                f"({', '.join(copies)}); with a copy there the game exited while loading the save"
-            )
+        self.refuse_copies(folder, args.pop("copies", None))  # the mod reads no such argument
         if "index" not in args:  # without a row and a date the mod would load row 1 unchecked: setup fails, and the
             # recovery picks a save again
             raise RuntimeError(f"{folder}: not on the Load page (gone or unknown)")
         game.rpc("ui.menu", args, context="client", timeout=30)
+
+    def refuse_copies(self, folder: str, copies: list[str] | None = None) -> None:
+        """Windows: SaveHasCopy when folder's save has an identical copy in another folder (bsaves.load_args, as the
+        agent's load_game: bg3se exited loading such a save). Callers check before any launch. Linux: nothing."""
+        if not hostos.WINDOWS:
+            return
+        if copies is None:
+            copies = bsaves.load_args(self.host.save_dir, folder).get("copies")
+        if copies:
+            raise game.SaveHasCopy(
+                f"{folder} and {', '.join(copies)} hold the same save; bg3se exited loading a save with an identical "
+                f"copy beside it, so the runner loads neither: move one of them out of the save folder"
+            )
 
     def give_up_launch(self, e: game.LaunchGaveUp) -> None:
         """The loud stop after LaunchGaveUp: runner log, runner_events (dashboard) and a status alert."""

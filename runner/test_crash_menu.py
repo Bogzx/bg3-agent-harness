@@ -151,8 +151,10 @@ class SplashMenu(unittest.TestCase):
         for n, v in self.saved.items():
             setattr(home(n), n, v)
 
-    def run_ensure(self, g: FakeMenuGame, saves: list[rpolicy.Save] | None = None, on_disk: bool = True):
-        G.port_open = lambda *a, **k: True
+    def run_ensure(
+        self, g: FakeMenuGame, saves: list[rpolicy.Save] | None = None, on_disk: bool = True, port: bool = True
+    ):
+        G.port_open = lambda *a, **k: port
         G.game_state, G.rpc, G.press_menu_key = g.game_state, g.rpc, g.press
         G.available_ops = lambda ctx: {"ui.state", "ui.menu"}
         G.server_ready = lambda: g.running
@@ -214,26 +216,61 @@ class SplashMenu(unittest.TestCase):
         self.assertEqual((args["name"], args["owner"], args["index"]), ("Claude-2__S003-1908", "Claude", 3))
         self.assertEqual(args["date"], {"y": 2026, "m": 10, "d": 24, "H": 19, "M": 8})
 
-    def test_a_save_with_an_identical_copy_is_refused_on_windows_and_loaded_on_linux(self):
+    COPY_REFUSED = (
+        "Claude-1__S014-start and PROBE-1__S014-start hold the same save; bg3se exited loading a save with an "
+        "identical copy beside it, so the runner loads neither: move one of them out of the save folder"
+    )
+
+    def with_copy(self) -> None:
         # bg3se exited loading a save with a same-meta copy in another folder (live 2026-12-04 02:03/02:11); bg3le
-        # has loaded such saves (the PROBE- copies, live N7). The mod reads no `copies` argument: never sent.
+        # has loaded such saves (the PROBE- copies, live N7).
         t = time.time() - 60
         for folder in ("Claude-1__S014-start", "PROBE-1__S014-start"):
             make_save(self.tmp / "saves", folder, "Claude", t, "test-playthrough")
+
+    def no_launch(self) -> mock.Mock:
+        launch = mock.Mock(side_effect=AssertionError("launched"))
+        patch = mock.patch.object(C.GameController, "launch", launch)
+        patch.start()
+        self.addCleanup(patch.stop)
+        return launch
+
+    def test_in_game_a_save_with_an_identical_copy_is_refused_on_windows_and_loaded_on_linux(self):
+        self.with_copy()
         g = FakeMenuGame(splash=False)
-        with mock.patch.object(C.hostos, "WINDOWS", True), self.assertRaises(RuntimeError) as e:
+        with mock.patch.object(C.hostos, "WINDOWS", True), self.assertRaises(G.SaveHasCopy) as e:
             self.run_ensure(g)
-        self.assertEqual(
-            str(e.exception),
-            "Claude-1__S014-start: not loaded: the save folder also holds an identical "
-            "copy of it (PROBE-1__S014-start); with a copy there the game exited while loading the save",
-        )
+        self.assertEqual(str(e.exception), self.COPY_REFUSED)
+        self.assertIsInstance(e.exception, G.LaunchBlocked)  # the run loop retries it later: no setup failure
         self.assertEqual(g.loads, [])
         with mock.patch.object(C.hostos, "WINDOWS", False):
             _r, label, _secs, _log = self.run_ensure(g)
         self.assertEqual(label, "S014-start")
         (args,) = g.loads
-        self.assertNotIn("copies", args)
+        self.assertNotIn("copies", args)  # the mod reads no such argument
+
+    def test_a_cold_start_with_an_identical_copy_launches_nothing_on_windows(self):
+        self.with_copy()
+        launch = self.no_launch()
+        g = FakeMenuGame(splash=False)
+        with mock.patch.object(C.hostos, "WINDOWS", True), self.assertRaises(G.SaveHasCopy) as e:
+            self.run_ensure(g, port=False)
+        self.assertEqual(str(e.exception), self.COPY_REFUSED)
+        launch.assert_not_called()
+
+    def test_the_recoverys_launch_and_load_refuses_before_any_launch(self):
+        # recover() relaunches through launch_and_load: no launch, no failed attempt, no crash loop, no older save
+        self.with_copy()
+        launch = self.no_launch()
+        renv.SAVE_DIR = self.tmp / "saves"
+        r = lpt.Runner(rstate.Options("splash-test", None, 20, "opus", save_owner="Claude"))
+        t = time.time() - 60
+        save = rpolicy.Save("Claude-1__S014-start", "Claude", "S014-start", t, t)
+        with mock.patch.object(C.hostos, "WINDOWS", True), self.assertRaises(G.SaveHasCopy):
+            r.gamectl.launch_and_load(save)
+        launch.assert_not_called()
+        log = (renv.RUNTIME / "runner.log").read_text() if (renv.RUNTIME / "runner.log").exists() else ""
+        self.assertNotIn("launch 1/", log)
 
     def test_a_save_gone_from_the_save_dir_is_refused_not_loaded_blind(self):
         # listed, then deleted before the load (autosave rotation): load_args has no row or date for it, and the mod

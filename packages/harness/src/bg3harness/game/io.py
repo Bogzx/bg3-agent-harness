@@ -163,6 +163,12 @@ class ClientNotLoggedIn(LaunchBlocked):
     for the agent to exit at once (QA Q1-20). Checked before the launch; logging in fixes it."""
 
 
+class SaveHasCopy(LaunchBlocked):
+    """Windows: the save to load has an identical copy in another save folder (same leader, save time and session),
+    and bg3se exited loading such a save (live 2026-12-04 02:03/02:11). Refused before any launch, never a game
+    death: a person moves one of the folders out of the save folder."""
+
+
 class GameDied(RuntimeError):  # noqa: N818  (play.py's names)
     """The game died while the runner waited on it (crash, crash reporter, bg3 gone, dead debug port, launcher exit)."""
 
