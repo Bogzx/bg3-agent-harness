@@ -1,197 +1,21 @@
-# CI (TARGET-ARCHITECTURE.md "CI pipeline"). No job needs the game, a GPU, Steam or an API key.
-# import-linter and the boundary test fail on a violation: enforce-boundaries = true under [tool.bg3ci] in pyproject.toml
-# (Phase D, OVERHAUL-PLAN.md; tools/ci/import_contracts.py).
+# Diagnostic branch only (never merged): what icacls/whoami print on windows-latest for #152's is_private.
 name: CI
 
 on:
   push:
-  pull_request:
 
 permissions:
   contents: read
 
-# A pull request cancels its older run. A branch push doesn't: the running run finishes and only the newest waiting
-# one starts after it, so busy branches (overhaul) still get complete runs.
-concurrency:
-  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-
-env:
-  UV_PYTHON: "3.14"
-
 jobs:
-  lint:
-    name: Lint and types
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v5
-      - uses: astral-sh/setup-uv@v6
-        with:
-          enable-cache: true
-          cache-dependency-glob: uv.lock
-      - run: uv sync --locked
-      - name: ruff check
-        run: uv run ruff check --output-format github .
-      - name: ruff format
-        run: uv run ruff format --check .
-      - name: Legacy lint lists only shrink
-        run: uv run python tools/ci/legacy_lint.py
-      - name: pyright
-        run: uv run pyright
-      - name: import-linter
-        run: uv run python tools/ci/import_contracts.py
-      - name: Package boundaries
-        run: uv run python tools/ci/test_boundaries.py
-      - name: 1000-line cap
-        run: uv run python tools/ci/line_cap.py
-      - name: Portability lint (pyright as Windows vs as Linux, tools/ci/windows_lint_allowlist.txt)
-        run: uv run python tools/ci/windows_lint.py
-      # without $USER and the hostname: on GitHub's runner they are "runner" and a random name, not the owner's
-      - name: Scrub (personal paths, addresses, keys)
-        run: uv run python tools/ci/scrub.py --no-local-terms
-
-  test:
-    name: pytest (offline)
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          submodules: true # third_party/bg3le: tools/test_bg3le_{patches,static_data,ui_busy}.py skip without it
-      - uses: astral-sh/setup-uv@v6
-        with:
-          enable-cache: true
-          cache-dependency-glob: uv.lock
-      # bench's Inspect export (test_export_inspect.py) and scipy (test_stats.py's cross-check) skip without them
-      - run: uv sync --locked --extra inspect --group crosscheck
-      - name: ffmpeg (test_recorder.py and test_video_render.py encode with it)
-        # Slowest pass in 66 runs: 7.3 min. The rest of this job took up to 20.9 min, so past 8 it can't finish in 30.
-        # A mirror serving 40 kB/s keeps sending bytes, so apt's own stall timeout doesn't end it.
-        timeout-minutes: 8
-        # The sed: in the runs that hit the job limit azure.archive.ubuntu.com served .debs at 40-56 kB/s, while
-        # archive.ubuntu.com gave 1.4-9.5 MB/s on the same runners. Azure stays in the list, last.
-        run: |
-          command -v ffmpeg && exit 0
-          sudo sed -i '/azure\.archive\.ubuntu\.com/s/priority:1/priority:9/' /etc/apt/apt-mirrors.txt
-          sudo apt-get update -q && sudo apt-get install -y --no-install-recommends ffmpeg
-      - name: pytest -m "not live and not e2e"
-        run: uv run pytest -m "not live and not e2e" --cov --cov-report=
-      - name: Coverage per package, with the floors of pyproject [tool.bg3ci.coverage-min]
-        run: uv run python tools/ci/coverage_gate.py
-
-  e2e:
-    name: e2e (web app in Playwright, bench offline pipeline)
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v5
-      - uses: astral-sh/setup-uv@v6
-        with:
-          enable-cache: true
-          cache-dependency-glob: uv.lock
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: |
-            packages/playthrough/web/package-lock.json
-            packages/bench/web/package-lock.json
-            tools/pi/package-lock.json
-      - run: uv sync --locked
-      - name: Build the web app
-        working-directory: packages/playthrough/web
-        run: npm ci --ignore-scripts --no-audit --no-fund && npm run build
-      - name: Build the bench panel's web app
-        working-directory: packages/bench/web
-        run: npm ci --ignore-scripts --no-audit --no-fund && npm run build
-      - name: Install pi (the bench e2e runs it)
-        working-directory: tools/pi
-        run: npm ci --ignore-scripts --no-audit --no-fund
-      - name: Playwright version
-        id: pw
-        run: echo "version=$(uv run python -c 'from importlib.metadata import version; print(version("playwright"))')" >> "$GITHUB_OUTPUT"
-      - name: Cache the Playwright browsers
-        id: pw-cache
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}-chromium
-      - name: Install chromium
-        if: steps.pw-cache.outputs.cache-hit != 'true'
-        run: uv run playwright install chromium
-      - name: Install chromium's system libraries and ffmpeg (the recorder test encodes with libx264)
-        # The test job's ffmpeg limit scaled to this step's 84 MB. Six of 698 runs sat here until the job's 30 min ended.
-        timeout-minutes: 10
-        # The sed: see the test job's ffmpeg step.
-        run: |
-          sudo sed -i '/azure\.archive\.ubuntu\.com/s/priority:1/priority:9/' /etc/apt/apt-mirrors.txt
-          uv run playwright install-deps chromium
-          command -v ffmpeg || sudo apt-get install -y --no-install-recommends ffmpeg
-      - name: pytest -m e2e
-        run: uv run pytest -m "e2e and not live"
-
-  lua:
-    name: Lua lint and suites (Docker)
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v5
-      - name: Pull the Lua images
-        run: docker pull -q nickblah/lua:5.3 && docker pull -q nickblah/lua:5.4
-      - name: Run the suites
-        run: bash tools/ci/lua_suites.sh
-
-  typescript:
-    name: TypeScript
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v5
-      - name: Find TypeScript packages
-        id: find
-        run: |
-          dirs=$( (find packages tools -name package.json -not -path '*/node_modules/*' -printf '%h\n' 2>/dev/null || true) | sort | tr '\n' ' ')
-          echo "dirs=$dirs" >> "$GITHUB_OUTPUT"
-          [ -n "$dirs" ] || echo "no package.json under packages/ or tools/: nothing to check"
-      - uses: actions/setup-node@v4
-        if: steps.find.outputs.dirs != ''
-        with:
-          node-version: 22
-      - name: npm ci, tsc --noEmit, check, lint, vitest
-        if: steps.find.outputs.dirs != ''
-        # --ignore-scripts: no install hooks (tools/pi/README.md); `check` is svelte-check where a package has it
-        run: |
-          fail=0
-          for d in ${{ steps.find.outputs.dirs }}; do
-            echo "::group::$d"
-            if (cd "$d" && npm ci --ignore-scripts --no-audit --no-fund && npx tsc --noEmit \
-                && npm run --if-present check && npm run --if-present lint && npm run --if-present test); then
-              echo "::endgroup::"
-            else
-              echo "::endgroup::"; echo "::error::$d failed"; fail=1
-            fi
-          done
-          exit $fail
-
-  windows:
-    # The Python side on Windows (the game runs there with bg3se): the packages install, every module imports, and a
-    # named subset of the offline tests passes. The subset grows as modules are ported (bg3ai.hostos).
-    name: Windows (imports + portable tests)
+  diag:
+    name: icacls diag (windows-latest)
     runs-on: windows-latest
-    # 2026-12-04 (#152): the job took 19m07s of a 20-min cap, pytest 1088 s of it (slowest Windows files:
-    # test_arena_ratings 125 s, test_arena_results 103 s); two earlier runs were cut at 20 min at 98%
-    timeout-minutes: 30
-    env:
-      PYTHONUTF8: "1" # tests read UTF-8 fixtures with read_text(); Windows' default would be cp1252
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/setup-python@v5
         with:
-          enable-cache: true
-          cache-dependency-glob: uv.lock
-      - run: uv sync --locked
-      - name: The MCP server, the runner host, the bench and the app import
-        run: uv run python -c "import bg3ai.server, bg3harness.runner.run_host, bg3bench.matrix, bg3play.server"
-      - name: pytest (portable subset)
-        run: uv run pytest -m "not live and not e2e" tools/ci/test_portable_imports.py tools/ci/test_windows_lint.py bridge/tests packages/bench/tests packages/harness/prompts/tests runner packages/harness/tests/test_io_one_client.py
+          python-version: "3.14"
+      - name: whoami / icacls
+        run: python .diag/icacls_diag.py
