@@ -12,8 +12,124 @@ The bench scenarios start from saves this repo doesn't ship: download bench-v0.1
 into `%LOCALAPPDATA%\Larian Studios\Baldur's Gate 3\PlayerProfiles\Public\Savegames\Story`, the folder the
 harness reads (`uv run python tools/steam_paths.py saves` prints it).
 `uv run bg3bench saves install <zips or their folder>` checks each zip against `packages/bench/saves.json` and unzips
-it there; that command has been tested offline on Linux only. You can also play a save of your own, with your own MCP
-client (section 6).
+it there; it was used on Windows for the first time on 2026-12-04. You can also play a save of your own, with your own
+MCP client (section 6).
+
+## Windows: from zero to a listed run
+
+These are the steps from a Windows PC with Baldur's Gate 3 to a run on the bench site,
+https://benchmark.bogdantruta.com, in order. Sections 1 to 6 below explain each part. Type the commands in a Command
+Prompt (cmd) on the desktop, in the checkout's folder unless a step says otherwise: cmd is the shell they were checked
+in. Each step says what it prints when it worked.
+
+You need: the game on Steam at build 25605617, Git, ffmpeg 6.1 or newer (section 1), Node.js 22.19 or newer, a
+DeepSeek API key with a little credit (the run costs at most $0.70), a GitHub account at least 30 days old and a
+YouTube account verified by phone ([SUBMIT.md](../packages/bench/docs/SUBMIT.md), "Before you start"). Claude Code is
+not needed: this run plays DeepSeek V4.1 Flash through pi.
+
+1. Install uv, get the repo and its Python:
+
+   ```bat
+   powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+   git clone https://github.com/Bogzx/bg3-agent-harness.git
+   ```
+
+   Open a new Command Prompt, so that `uv` is on the PATH, then:
+
+   ```bat
+   cd bg3-agent-harness
+   uv python install 3.14
+   uv sync --locked
+   ```
+
+   `uv sync` ends without an error.
+2. Check the game: `uv run python tools/steam_paths.py buildid` prints `25605617`, and
+   `uv run python tools/steam_paths.py saves` prints your Story save folder,
+   `C:\Users\<you>\AppData\Local\Larian Studios\Baldur's Gate 3\PlayerProfiles\Public\Savegames\Story`.
+3. Install the Script Extender (section 2): its `DWrite.dll` and two settings files in the game's `bin` folder. Start
+   the game once from Steam, wait for the main menu and close it.
+4. Install the mod (section 3): `uv run python tools/install_mod.py`. It prints `built BG3AI.pak from ...`, a
+   `copying` line, `writing BG3AI.pak.json: mod_sha1 2c638770...` (bench-v0.12's mod pin) and a line saying it added
+   BG3AI to `modsettings.lsx` (or that BG3AI is listed already).
+5. Install pi, the agent client this run uses:
+
+   ```bat
+   cd tools\pi
+   npm ci --ignore-scripts
+   cd ..\..
+   ```
+
+   npm ends with an `added ... packages` line.
+6. Check the setup (section 4): `uv run python -m bg3harness.doctor`. Its last line is `READY: 0 FAIL, <n> WARN`. Fix
+   every FAIL. Expected WARN rows: Steam online, VRAM not checked (AMD cards), no `"DisableUpdates": true` yet
+   (section 2), and capture not tried while the game is closed. For this run the `node` and `pi` rows must say PASS:
+   the `pi` row starts pi to check it.
+7. Give the run its key and its budget (the space before `>` matters: cmd reads a digit right before it as part of
+   the redirection):
+
+   ```bat
+   echo DEEPSEEK_API_KEY=<your key> >> .env
+   mkdir runtime
+   echo {"cap": 1, "spent": 0} > runtime\budget.json
+   ```
+
+   `.env` is ignored by git, and the runner reads the key from it. The budget file is the runner's spending limit in
+   USD: the runner refuses to start without it, and holds the run's cap ($0.70) back from it while the run plays.
+8. Log in to the site: `uv run bg3bench login --site https://benchmark.bogdantruta.com`. It tells you that while this
+   computer is logged in every bench-v0.12 run reports to the site, and asks you to open the site's Account page, sign
+   in with GitHub, create a token and paste it (you won't see it). Then it prints `The site accepts this token.` and
+   `Saved: the token in C:\Users\<you>\.config\bg3bench\site-token (only you can read it), ...`.
+9. Get the start save. On the site's /submit page, download `Tav-26221264947__SCN-fight_act1_windmill.zip` (15 MB):
+   it is the only one this run needs. Then:
+
+   ```bat
+   uv run bg3bench saves install %USERPROFILE%\Downloads\Tav-26221264947__SCN-fight_act1_windmill.zip
+   ```
+
+   It prints `Story save folder: ...` and `installed: Tav-26221264947__SCN-fight_act1_windmill`.
+10. See what the run needs:
+
+    ```bat
+    uv run python runner/play.py bench plan --matrix packages/bench/matrices/community-v012.toml
+    ```
+
+    It prints one job (`deepseek-flash~fight_act1_windmill~rules~r1`, client `pi`), then
+    `1 jobs (1 paid), reserve $0.70` and `budget ...\runtime\budget.json: $0.00 of $1.00 spent`. A budget line that
+    says `unreadable` means step 7's file is missing or isn't JSON. The two lines that say
+    `refused by run --runner legacy` are about the old runner, which this run doesn't use.
+11. Check the whole chain once (section 4), with the game closed:
+
+    ```bat
+    uv run python -m bg3harness.acceptance --launch --save Tav-26221264947__SCN-fight_act1_windmill
+    ```
+
+    It starts the game, loads the save from the main menu, runs its checks and closes the game, in about two minutes.
+    Its last line is `7 PASS, 0 FAIL, 2 SKIP; summary ...`: the dialogue and combat rows skip (no conversation is
+    open, no fight has started). It leaves a new save folder, `Claude-<n>__acc-<time>`, in the Story folder: delete
+    that folder.
+12. Before you play, read the site's terms (/terms): you submit every valid run of a cell (one scenario, one model, one
+    condition) or none of them. Then play the run, with the game closed:
+
+    ```bat
+    uv run --locked python runner/play.py bench run --matrix packages/bench/matrices/community-v012.toml
+    ```
+
+    It starts the game, loads the save, lets the agent play for up to an hour and records the game window. Don't use
+    the PC meanwhile: the game must stay visible, and some tools move the real mouse. At the end it prints a table
+    whose last column reads `pass $<cost> <run id>` (or `fail ...`), then `stopped: finished`. The run's folder,
+    `<run>` below, is `runtime\sessions\community-v012-fight_act1_windmill-deepseek-flash-pi-high-rules` (a second
+    run of it gets `-r2` at the end).
+13. Submit it, as steps 3 and 4 of [SUBMIT.md](../packages/bench/docs/SUBMIT.md) say: `uv run bg3bench submit <run>`
+    packs and checks the run, renders the evidence video and prints the title and description to use. Upload the
+    video to your YouTube channel (unlisted or public, embedding on), then send the run with
+    `uv run bg3bench submit <run> --video <the YouTube URL>`. It prints the run's status page on the site. Once the
+    site's checks pass, the run is listed as "community, not verified" and "parity not checked" (Known limits,
+    below).
+
+On 2026-12-04 the test machine, which already had uv, the Script Extender, ffmpeg and Node.js, ran steps 1 to 11 as
+written, except that the login went to the site's staging copy and the DeepSeek key was given in the environment, not
+in `.env`. A whole run (step 12) and its submission (step 13) have not been done on Windows yet. If pi can't start,
+the run stops before it launches the game and prints the cause with a `next:` line.
 
 ## What works so far
 
@@ -44,8 +160,8 @@ fail with the capture error (sections 5 and 6). Use a terminal on the desktop.
 
 Not yet tested on Windows: a whole bench run through the run host with its recording and bundle (rehearsed as far as
 the agent's start, section 6); packing a Windows run into a bench bundle and validating it, because no Windows run
-has been packed yet and the ready matrix's runs (section 6) are pilot runs, which the packer refuses; playthrough
-runs; Claude Code running on the Windows machine itself; and NVIDIA's `h264_nvenc`.
+has been packed yet (`try-claude-code.toml`'s runs are pilot runs, which the packer refuses; `community-v012.toml`'s
+are not); playthrough runs; Claude Code running on the Windows machine itself; and NVIDIA's `h264_nvenc`.
 
 ## 1. Prerequisites
 
@@ -80,9 +196,14 @@ runs; Claude Code running on the Windows machine itself; and NVIDIA's `h264_nven
 - ffmpeg, if you record (every bench run is recorded): a full build, version 6.1 or newer, because the recorder uses
   its `ddagrab` filter. The gyan.dev 9.1 build was tested (`winget install Gyan.FFmpeg`). AMD's `h264_amf` and the
   CPU's `libx264` both worked; NVIDIA's `h264_nvenc` is not yet tested on Windows.
+- For a run you can submit (`community-v012.toml`, section 6): Node.js 22.19 or newer, pi installed from the
+  checkout with `cd tools\pi` then `npm ci --ignore-scripts`, and a DeepSeek API key in the repo's `.env` as
+  `DEEPSEEK_API_KEY=<your key>` (or in the environment). The doctor's `node` and `pi` rows must pass for this run;
+  the `pi` row starts pi to check it.
 - An agent. The harness starts Claude Code for its own runs; any MCP client can use the bridge
-  ([MCP-SERVER.md](MCP-SERVER.md)). Install Claude Code with its native installer, which needs no admin rights and
-  puts `claude.exe` in `%USERPROFILE%\.local\bin` ([Claude Code setup](https://code.claude.com/docs/en/setup.md)):
+  ([MCP-SERVER.md](MCP-SERVER.md)). Claude Code is not needed for `community-v012.toml`, which plays through pi.
+  Install Claude Code with its native installer, which needs no admin rights and puts `claude.exe` in
+  `%USERPROFILE%\.local\bin` ([Claude Code setup](https://code.claude.com/docs/en/setup.md)):
 
   ```powershell
   irm https://claude.ai/install.ps1 | iex
@@ -200,9 +321,11 @@ moves, and the save/load row leaves the game in its new save `acc-<time>`) and l
 a game the tool didn't start.
 
 Rows that can't run in the current game say SKIP and why (no conversation open, not in combat). The save/load row
-leaves a save named `acc-<time>` in the character's save folder. On the test machine, with the grove-gate scenario's
-start save, it passed 7 rows (launch, attach, read state, move, save/load, recorder, stop) and skipped dialogue and
-combat: the fight in that save starts only when the party walks to the gate.
+leaves a save named `acc-<time>` in a new folder in the Story folder, `<name>-<n>__acc-<time>`
+(`Claude-<n>__acc-<time>` on the test machine, from a `Tav-` start save). The tool doesn't remove it: delete that
+folder when you are done. On the test machine, with the grove-gate scenario's start save, it passed 7 rows (launch,
+attach, read state, move, save/load, recorder, stop) and skipped dialogue and combat: the fight in that save starts
+only when the party walks to the gate.
 
 ## 5. Start the game and load a save
 
@@ -232,11 +355,15 @@ test machine (section 4).
 ## 6. Run an agent
 
 The bench run host is started the same way as on Linux, from a terminal on the desktop, with the game closed (it
-launches the game and records the run). `packages/bench/matrices/try-claude-code.toml` is one ready run for a
-Claude Code login (the grove-gate fight). It needs the scenario's start save (from the bench site's /submit page),
-`runtime\budget.json` (`{"cap": 0, "spent": 0}` is enough: a Claude Code run uses your subscription and is never
-charged) and Claude Code logged in. Its runs are labelled pilot (Claude Code plays the rules with coaching), so they
-can't be published or packed into a bundle.
+launches the game and records the run). `packages/bench/matrices/community-v012.toml` is the run you can submit to
+the bench site: DeepSeek V4.1 Flash through pi on the windmill fight, at most $0.70. The steps at the top of this
+page play it; it needs pi and a DeepSeek key in `.env` (section 1) and `runtime\budget.json` (step 7 at the top).
+
+`packages/bench/matrices/try-claude-code.toml` is one ready run for a Claude Code login (the grove-gate fight). It
+needs the scenario's start save (from the bench site's /submit page), `runtime\budget.json`
+(`{"cap": 0, "spent": 0}` is enough: a Claude Code run uses your subscription and is never charged) and Claude Code
+logged in. Its runs are labelled pilot (Claude Code plays the rules with coaching), so they can't be published or
+packed into a bundle.
 
 ```powershell
 uv run --locked python runner/play.py bench run --matrix packages/bench/matrices/try-claude-code.toml
