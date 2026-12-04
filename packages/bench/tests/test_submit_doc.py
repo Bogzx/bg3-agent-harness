@@ -164,4 +164,5 @@ def test_what_leaves_the_machine_names_the_machine_id_hash_the_manifest_carries(
         " that two runs with the same hash were played on the same computer."
     ) in section
     host = platform_pin.host_id("Linux", lambda _osn: "abc")
-    assert host == hashlib.sha256(platform_pin.HOST_SALT + b"abc").hexdigest()[:16] and len(host) == 16
+    assert host is not None and len(host) == 16
+    assert host == hashlib.sha256(platform_pin.HOST_SALT + b"abc").hexdigest()[:16]
