@@ -9,8 +9,8 @@ the game executable, and a host field that is always null. Read-only, stdlib onl
 - extender: Linux plays on bg3le (version = the source's `git describe`, digest = the built binary's sha256, the
   same values as pins.bg3le). Windows plays on Norbyte's bg3se, pinned through the updater's config in the game's
   bin/ (ScriptExtenderUpdaterConfig.json: TargetVersion, TargetResourceDigest); an unpinned updater gives nulls.
-- game_exe: the executable the launcher starts (Linux bin/bg3; Windows bin/bg3.exe, the Vulkan one the Windows
-  launcher starts, or $BG3AI_GAME_EXE relative to the game dir); None when it isn't there.
+- game_exe: the executable the launcher starts (Linux bin/bg3; Windows the one $BG3AI_RENDERER picks, as the Windows
+  launcher does: vulkan (the default) bin/bg3.exe, dx11 bin/bg3_dx11.exe); None when it isn't there.
 - host: always null. No machine id is written until the owner decides whether one may go into published data
   (2026-12-04); the manifest schema keeps the field, required and nullable.
 A manifest without `pins.platform` was written before 2026-12-03 on Linux: bg3bench.pins.platform_of reads it as
@@ -29,6 +29,8 @@ from typing import Any, cast
 
 OS_NAMES = {"linux": "linux", "win32": "windows"}
 EXES = {"linux": "bin/bg3", "windows": "bin/bg3.exe"}
+# The Windows launcher's renderer -> executable (bg3harness.game.winlaunch EXES; $BG3AI_RENDERER, default vulkan)
+WINDOWS_RENDERER_EXES = {"vulkan": "bin/bg3.exe", "dx11": "bin/bg3_dx11.exe"}
 EXTENDERS = {"linux": "bg3le", "windows": "bg3se"}
 SE_UPDATER_CONFIG = "bin/ScriptExtenderUpdaterConfig.json"
 
@@ -47,7 +49,8 @@ def _sha256_file(path: Path) -> str:
 
 
 def game_exe(game: Path, osn: str, env: Mapping[str, str] = os.environ) -> dict[str, str] | None:
-    rel = env.get("BG3AI_GAME_EXE") or EXES.get(osn)
+    # Windows: an unknown renderer gives None (the launcher refuses it, so nothing ran)
+    rel = WINDOWS_RENDERER_EXES.get(env.get("BG3AI_RENDERER") or "vulkan") if osn == "windows" else EXES.get(osn)
     if not rel:
         return None
     try:
