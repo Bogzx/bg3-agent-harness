@@ -13,7 +13,7 @@ from types import SimpleNamespace
 from typing import Any, cast
 
 import pytest
-from bg3harness.game.io import SteamNotOffline
+from bg3harness.game.io import LaunchGaveUp, SteamNotOffline
 from bg3harness.runner import run_host
 from bg3harness.runs import METRIC_FIELDS
 from bg3harness.session import Recovery
@@ -286,6 +286,47 @@ def test_a_start_the_runner_refused_is_not_an_attempt_and_stops_the_matrix_resum
     (st,) = mx.state().values()
     assert st["status"] == "done" and [a["result"]["valid"] for a in st["attempts"]] == [False] * 4 + [True]
     assert json.loads(budget.read_text())["spent"] == 1.2  # three runs billed, the refusals cost nothing
+
+
+class GivingUpHost(Host):
+    """Its starts numbered in `gave_up` raise the runner's LaunchGaveUp (every launch died)."""
+
+    def __init__(self, scripts, gave_up: set[int]):
+        super().__init__(scripts)
+        self.gave_up, self.starts = gave_up, 0
+
+    def start(self, job: dict, sc: dict, run_dir: Path) -> Start:
+        self.starts += 1
+        if self.starts in self.gave_up:
+            raise LaunchGaveUp("3 launches in a row died before the save played: the main menu never came up")
+        return super().start(job, sc, run_dir)
+
+
+def test_launches_that_all_die_before_any_start_worked_stop_the_matrix_with_one_line(tmp_path):
+    # QA Q1-20: the first job's 3 launches died, then the matrix wrote the next run dir and launched 3 more, job
+    # after job (11+ min each), never ending with one error
+    budget = tmp_path / "budget.json"
+    budget.write_text(json.dumps({"cap": 10.0, "spent": 0.0}))
+    host = GivingUpHost([[("exited", 5)]], gave_up={1})
+    mx = Matrix(tmp_path / "mx", run_one(tmp_path, host), budget, now=lambda: T0, sleep=lambda s: None)
+    mx.create("m", [job()])
+    why = "no launch worked on this host yet: LaunchGaveUp: 3 launches in a row died before the save played: the main menu never came up"
+    assert mx.run() == f"refused: {why}"
+    assert host.starts == 1
+    (st,) = mx.state().values()
+    assert st["status"] == "pending" and st["attempts"][-1]["result"]["refused"]  # not an attempt: resumable
+
+
+def test_launches_that_all_die_after_a_start_worked_are_an_invalid_attempt_rerun(tmp_path):
+    budget = tmp_path / "budget.json"
+    budget.write_text(json.dumps({"cap": 10.0, "spent": 0.0}))
+    host = GivingUpHost([[("hang", 2)], [("exited", 5)]], gave_up={2})
+    mx = Matrix(tmp_path / "mx", run_one(tmp_path, host), budget, now=lambda: T0, sleep=lambda s: None)
+    mx.create("m", [job()])
+    assert mx.run() == matrix.FINISHED
+    (st,) = mx.state().values()
+    assert [a["result"]["valid"] for a in st["attempts"]] == [False, False, True] and host.starts == 3
+    assert not any(a["result"].get("refused") for a in st["attempts"])
 
 
 def test_an_edited_scenario_is_refused_by_its_series(tmp_path):

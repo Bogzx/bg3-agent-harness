@@ -10,6 +10,7 @@ import base64
 import json
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -314,6 +315,49 @@ class RunFiles(unittest.TestCase):
         self.assertNotIn("error", got["manifest"])
         self.assertEqual(got["manifest"]["prompt"], full["manifest"]["prompt"])  # play/CLAUDE.md is served whole
         self.assertIn("prompt rules+coaching sha256 ", logs[0])
+
+
+class LoginProblem(unittest.TestCase):
+    """QA Q1-20: `claude auth status --json` with the run's env, before the game launches."""
+
+    def fake(self, out: str, rc: int = 0, err: str = ""):
+        seen: list = []
+
+        def run(cmd, **kw):
+            seen.append((cmd, kw["env"]))
+            return subprocess.CompletedProcess(cmd, rc, out, err)
+
+        return run, seen
+
+    def test_logged_in_is_no_problem_and_the_runs_env_is_used(self):
+        run, seen = self.fake('{"loggedIn": true, "authMethod": "claude.ai"}')
+        env = {"CLAUDE_CONFIG_DIR": "/cfg2", "PATH": "/bin"}
+        self.assertIsNone(cs.login_problem("claude", env, run))
+        ((cmd, used),) = seen
+        self.assertEqual(cmd[-3:], ["auth", "status", "--json"])
+        self.assertEqual(used["CLAUDE_CONFIG_DIR"], "/cfg2")
+
+    def test_logged_out_names_the_config_dir_and_the_one_step(self):
+        run, _ = self.fake('{"loggedIn": false, "authMethod": "none"}', rc=1)
+        self.assertEqual(
+            cs.login_problem("claude", {"CLAUDE_CONFIG_DIR": "/cfg2"}, run),
+            "Claude Code is not logged in (/cfg2): run `claude auth login` with that CLAUDE_CONFIG_DIR",
+        )
+
+    def test_no_status_says_what_claude_said(self):
+        run, _ = self.fake("", rc=1, err="error: unknown command 'auth'")
+        why = cs.login_problem("claude", {}, run)
+        self.assertEqual(why, "`claude auth status` gave no login status (exit 1): error: unknown command 'auth'")
+
+        def missing(cmd, **kw):
+            raise FileNotFoundError(2, "No such file or directory", "claude")
+
+        self.assertIn("didn't run", cs.login_problem("claude", {}, missing) or "")
+
+    def test_other_clients_are_not_checked(self):
+        run, seen = self.fake("")
+        self.assertIsNone(cs.login_problem("pi", {}, run))
+        self.assertEqual(seen, [])
 
 
 if __name__ == "__main__":

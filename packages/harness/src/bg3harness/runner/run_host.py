@@ -55,7 +55,7 @@ import bg3harness
 from bg3harness import bg3le_buildinfo, client_setup, game_fingerprint, runs, spend, steam_paths
 from bg3harness import pins as hpins
 from bg3harness import recorder as hrec
-from bg3harness.game.io import ForeignGameRunning, NotOurGame, OperatorStop
+from bg3harness.game.io import ClientNotLoggedIn, ForeignGameRunning, NotOurGame, OperatorStop
 from bg3harness.runner import agent_group
 from bg3harness.runner import codewatch as rcode
 from bg3harness.runner import env as renv
@@ -595,7 +595,9 @@ class LiveRunHost:
     and os.environ is never changed (H1). read_pins(env) reads a run's pins at its start, after the mod snapshot
     refresh (machine_pins by default). recording(out_dir) makes a run's recording (recorder.run_recording; None: off):
     it starts once the game is up, into <run_dir>/recording/, and a run whose recorder isn't recording then or at
-    the kickoff fails its start (recorder.RecordingError); record stops it after run_end, before the game stops."""
+    the kickoff fails its start (recorder.RecordingError); record stops it after run_end, before the game stops.
+    login(client, env): why the job's client can't start (client_setup.login_problem; None: no check), asked with
+    the job's env before the game is touched: a refusal (ClientNotLoggedIn), so the matrix stops (QA Q1-20)."""
 
     def __init__(
         self,
@@ -606,8 +608,9 @@ class LiveRunHost:
         clock: Callable[[], float] = time.time,
         read_pins: Callable[[Mapping[str, str]], Json] | None = None,
         recording: Callable[[Path], hrec.RunRecording] | None = None,
+        login: Callable[[str, Mapping[str, str]], str | None] | None = None,
     ):
-        self.make_runner, self.clock = make_runner, clock
+        self.make_runner, self.clock, self.login = make_runner, clock, login
         self.read_pins = read_pins or machine_pins
         self.base = dict(os.environ if env is None else env)
         self.env: dict[str, str] = dict(self.base)  # the current job's (_setup)
@@ -705,6 +708,8 @@ class LiveRunHost:
         try:
             agent_group.reap_leftover(renv.RUNTIME / agent_group.FILE, renv.log)  # live7: it drove the next game
             files, model, effort = self._setup(job, sc, run_dir)
+            if self.login is not None and (why := self.login(job["client"], self.env)) is not None:
+                raise ClientNotLoggedIn(why)
             opt = options_for(dict(job, model=model, effort=effort), sc, run_dir.name, files)
             r = self.make_runner(opt)
             r.run_env = self.env
