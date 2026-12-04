@@ -358,8 +358,10 @@ class TestTools(Fixture):
         self.assertEqual(self.statuses(P.check_claude(self.ctx())), [P.PASS])
         self.cmds["claude"] = (1, "boom")
         self.assertEqual(self.statuses(P.check_claude(self.ctx())), [P.FAIL])
-        self.have.discard("claude")
-        self.assertEqual(self.statuses(P.check_claude(self.ctx())), [P.FAIL])
+        self.have.discard("claude")  # not installed: only Claude Code profiles need it (a pi-only machine is ready)
+        ((status, _, detail),) = P.check_claude(self.ctx())
+        self.assertEqual(status, P.WARN)
+        self.assertIn("needed only for Claude Code profiles", detail)
 
     def test_docker_never_fails(self):
         self.assertEqual(self.statuses(P.check_docker(self.ctx())), [P.PASS])
