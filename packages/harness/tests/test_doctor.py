@@ -444,13 +444,14 @@ class TestClaudeProbe(DoctorFixture):
         self.assertIn("mcp__bg3__*", json.loads(argv[argv.index("--settings") + 1])["permissions"]["allow"])
 
     def test_each_failing_stream_is_a_fail_with_claudes_stderr(self):
+        login = "run `claude auth login` with the harness's CLAUDE_CONFIG_DIR"  # the run's refusal says the same
         cases = {
             "denied": ("Claude Code denied mcp__bg3__session_clock", "must allow mcp__bg3__*"),
             "other-denied": ("Claude Code denied ToolSearch", "must allow mcp__bg3__*"),
             "error": ("session_clock failed: bridge: boom", "see the error"),
             "mcp": ("the bg3 MCP server didn't connect (init: ['bg3:failed'])", "uv sync in bridge/"),
-            "login": ("claude isn't logged in: Not logged in", "/login"),
-            "stderr-login": ("claude isn't logged in", "/login"),
+            "login": ("claude isn't logged in: Not logged in", login),
+            "stderr-login": ("claude isn't logged in", login),
             "crash": ("claude exited 1 without its init event", "too old for the play command, update it"),
             "usage": ("claude ended in an error (success): Claude AI usage limit reached", "usage-limit failure"),
             "apikey": ("claude ended in an error (success): Invalid API key", "usage-limit failure"),
@@ -470,7 +471,7 @@ class TestClaudeProbe(DoctorFixture):
                 self.assertIn(f"(claude's stderr: stderr of {case}", c.fix)
         crash = self.probe("crash")
         self.assertIn("unknown option '--frobnicate'", crash.fix)
-        self.assertNotIn("/login", crash.fix)  # a rejected flag isn't a login problem
+        self.assertNotIn("auth login", crash.fix)  # a rejected flag isn't a login problem
 
     def test_another_tools_error_before_a_good_call_passes(self):
         c = self.probe("toolsearch-ok")
