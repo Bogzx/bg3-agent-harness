@@ -133,9 +133,12 @@ class Kill(Base):
         # 18912: not the game this launcher started" (a stale game.pid from an earlier run)
         self.host.state["game"] = {"pid": 18912}
         runs: list[list[str]] = []
-        refused = FakePopen()
-        refused.code = 3  # the launcher exited without a game
-        self.ctl.proc = refused  # pyright: ignore[reportAttributeAccessIssue]
+
+        class Refused(FakePopen):
+            def poll(self) -> int | None:
+                return 3  # the launcher exited without a game
+
+        self.ctl.proc = Refused()  # pyright: ignore[reportAttributeAccessIssue]
         with (
             mock.patch.object(C.subprocess, "run", lambda argv, **kw: runs.append(argv)),
             mock.patch.object(G, "pids_of_game", lambda: []),
