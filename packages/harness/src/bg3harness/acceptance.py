@@ -260,6 +260,12 @@ def _launch_or_load(ctl: gamectl.GameController, launch: bool, save: str | None)
         ok = ctl.wait_menu()
         return Row("launch", PASS if ok else FAIL, "launch(None); wait_menu()", f"state {game.game_state()}")
     assert save is not None
+    # QA round 2 Q1r2-04: 6 s after winlaunch's "debugger listening" bg3se refused the load's first eval
+    # (EVAL_ENGINE_NOT_READY); --launch waits for the menu, so this waits for the mod's client side the same way
+    if not ctl.wait_for("the game to finish starting (the mod's ui.menu answers)",
+                        lambda: "ui.menu" in game.available_ops("client"), gamectl.MENU_TIMEOUT, 1.0):  # fmt: skip
+        still = "the game is still starting: wait for the title screen and rerun"
+        return Row("launch", FAIL, f"menu_load({save})", still)
     ctl.menu_load(save)
     started = ctl.wait_for("the load to start", lambda: game.game_state() not in gamectl.MENU_STATES,
                            gamectl.LOAD_START_TIMEOUT, 0.5)  # fmt: skip
