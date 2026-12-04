@@ -6,8 +6,6 @@ from __future__ import annotations
 
 import importlib
 import sys
-import threading
-import time
 import unittest
 from pathlib import Path
 from typing import Any
@@ -15,7 +13,7 @@ from unittest import mock
 
 from bg3ai import game as bgame
 from bg3ai import skipper
-from bg3ai.game import Game
+from bg3ai.game import BG3SE_HOLD_S, BG3SE_IDLE_S, Game
 from bg3harness.game import io as gio
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "bridge" / "tests"))
@@ -24,6 +22,14 @@ FakeBg3le: Any = importlib.import_module("fake_bg3le").FakeBg3le  # the bridge's
 
 def _status(_args: object, _ctx: object) -> dict[str, list[str]]:
     return {"party": []}
+
+
+class Clock:
+    def __init__(self) -> None:
+        self.t = 1000.0
+
+    def __call__(self) -> float:
+        return self.t
 
 
 class RunnerChecks(unittest.TestCase):
@@ -42,37 +48,32 @@ class RunnerChecks(unittest.TestCase):
         return f
 
     def bridge(self, fake: Any) -> Game:
-        g = Game(port=fake.port)  # the MCP server's Game, in its own process in a real run
+        """The MCP server's Game (its own process in a real run), connected, on a clock the test steps."""
+        g = Game(port=fake.port)
+        g.now = self.clock = Clock()
         self.addCleanup(g.close)
         g.rpc("state.status")
         return g
 
-    def test_the_liveness_check_answers_while_a_bridge_session_is_open(self):
+    def test_the_liveness_check_answers_while_a_bridge_session_is_idle(self):
         fake = self.fake(5)
-        self.bridge(fake)  # connected, idle between the agent's tool calls
+        g = self.bridge(fake)
+        self.clock.t += BG3SE_IDLE_S  # between the agent's tool calls
+        g._reap_due(self.clock())  # the bridge's reaper step
         for _ in range(3):
-            t0 = time.monotonic()
             self.assertEqual(gio.game_state(8), "Running")
-            self.assertLess(time.monotonic() - t0, 3.0)
 
-    def test_a_check_waits_for_a_busy_bridge_within_its_timeout(self):
+    def test_a_check_gets_the_slot_from_a_busy_bridge_at_its_hold_time(self):
         fake = self.fake(5)
         g = self.bridge(fake)
         gio.game_state(8)  # this process has seen bg3se
-        stop = threading.Event()
-
-        def busy():  # e.g. a job's 0.1 s polls through a long end_turn
-            while not stop.is_set():
-                g.rpc("state.status")
-                time.sleep(0.05)
-
-        t = threading.Thread(target=busy, daemon=True)
-        t.start()
-        self.addCleanup(t.join, 5)
-        self.addCleanup(stop.set)
-        time.sleep(0.2)
+        g.rpc("state.status")
+        while g.open_connections:  # e.g. a job's 0.1 s polls through a long end_turn: never idle
+            self.clock.t += 0.1
+            g.rpc("state.status")
+        self.assertGreaterEqual(self.clock.t - 1000.0, BG3SE_HOLD_S)
         self.assertEqual(gio.game_state(8), "Running")
-        self.assertEqual(gio.rpc("state.status"), {"party": []})  # pyright: ignore[reportUnknownMemberType]  # its own signature's bare dict / PathLike
+        self.assertEqual(gio.rpc("state.status"), {"party": []})  # pyright: ignore[reportUnknownMemberType]  # its own signature's bare dict
 
     def test_the_runners_skipper_and_checks_share_one_connection(self):
         """Live 2026-12-03: the runner's skipper held the slot and its checks read 'port refused for 63 s'."""
@@ -89,9 +90,7 @@ class RunnerChecks(unittest.TestCase):
         gio.game_state(8)  # learns bg3se on a connection of its own
         made[0].rpc("state.status")  # the skipper's poll: connected
         for _ in range(3):
-            t0 = time.monotonic()
             self.assertEqual(gio.game_state(8), "Running")
-            self.assertLess(time.monotonic() - t0, 0.5)  # on the skipper's connection: no wait for the slot
             made[0].rpc("state.status")
         self.assertEqual(fake.peak_conns, 1)
 

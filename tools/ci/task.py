@@ -60,6 +60,7 @@ WINDOWS_SUBSET = (
     "packages/bench/tests",
     "packages/harness/prompts/tests",
     "runner",
+    "packages/harness/tests/test_io_one_client.py",
 )
 
 JOBS: dict[str, tuple[Step, ...]] = {
