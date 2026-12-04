@@ -329,7 +329,7 @@ def test_resource_guard(tmp_path: Path):
 
 def test_resource_guard_never_stops_for_gpu_heat(tmp_path: Path):
     """Owner 2026-11-18: "you can put no limit on gpu temp overall and remove it" (the 82 C guard, tuned for dev2's
-    RTX 3050, stopped dev1's RX 6800 recordings 417 times within its spec). Only the CPU's heat stops a recording."""
+    RTX 3050, stopped dev1's RX 6900 XT recordings 417 times within its spec). Only the CPU's heat stops a recording."""
     mem, therm = tmp_path / "meminfo", tmp_path / "thermal.log"
     mem.write_text("MemAvailable: 4096000 kB\n")
     guard = recorder.resource_guard(therm, recorder.GuardLimits(), Clock(time.time()), mem)
