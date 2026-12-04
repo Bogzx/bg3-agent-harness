@@ -214,6 +214,21 @@ class Client(Base):
                 call()
         self.assertEqual(self.f.sent, [])
 
+    def test_a_tool_without_input_names_session_0(self) -> None:
+        """QA Q1-27 live: the tools' opener swallows the refusal, so their error text asks input.unavailable."""
+        from unittest import mock
+
+        from bg3ai import hostos
+        from bg3ai.input import unavailable
+
+        with mock.patch.object(hostos, "WINDOWS", True):
+            with mock.patch.object(hostos, "off_desktop", lambda session_id=None: True):
+                self.assertEqual(unavailable(" for the clicks"), W.OFF_DESKTOP)
+            with mock.patch.object(hostos, "off_desktop", lambda session_id=None: False):
+                self.assertEqual(unavailable(" for the clicks"), "input shim not available for the clicks")
+        with mock.patch.object(hostos, "WINDOWS", False):
+            self.assertEqual(unavailable(), "input shim not available")
+
     def test_the_bridge_warns_at_start_in_session_0(self) -> None:
         from unittest import mock
 
