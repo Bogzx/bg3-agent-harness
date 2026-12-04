@@ -5,8 +5,8 @@ MCP client into the bg3 server, or start the playthrough app to watch a long run
 first: [SETUP.md](SETUP.md) (Linux, a Steam copy of BG3 on the pinned build, bg3le built), then
 `python3 tools/doctor.py` with no FAIL line.
 
-Status on 2026-12-04: bench-v0.11 is released (24 scenarios, `packages/bench/releases/bench-v0.11.json`); its runs
-were played through pi by Claude, GPT and DeepSeek models.
+Status on 2026-12-04: bench-v0.11 is released (`packages/bench/releases/bench-v0.11.json`: 24 non-holdout scenarios,
+7 of them played in the published results); its runs were played through pi by Claude, GPT and DeepSeek models.
 
 ## Test your own model
 

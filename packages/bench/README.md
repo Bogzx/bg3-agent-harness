@@ -109,6 +109,7 @@ calls from a scripted game):
 
 ## Status (2026-12-04)
 
-bench-v0.11 is released: [releases/bench-v0.11.json](releases/bench-v0.11.json) pins its 24 scenarios, their start
-saves, the game build, the mod and the code. Its runs were played through pi by Claude, GPT and DeepSeek models.
+bench-v0.11 is released: [releases/bench-v0.11.json](releases/bench-v0.11.json) pins the game build, the mod, the code,
+its 24 non-holdout scenarios and the start saves of the 22 that start from one. Its published runs played 7 of
+those scenarios, through pi, with Claude, GPT and DeepSeek models.
 The human baseline protocol is [docs/HUMAN-BASELINE.md](../../docs/HUMAN-BASELINE.md).
