@@ -80,7 +80,9 @@ def write_private(path: Path, text: str) -> None:
 
 
 def _run(cmd: list[str]) -> str:
-    return subprocess.run(cmd, capture_output=True, text=True, check=True).stdout
+    # Windows' console tools (whoami, icacls) write the console code page: decode UTF-8 by name, errors replaced (the
+    # SIDs and ACL lines are ASCII), as the harness reads tasklist and schtasks
+    return subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", check=True).stdout
 
 
 @functools.cache
