@@ -970,6 +970,7 @@ class SaveIdentity(unittest.TestCase):
         with mock.patch.multiple(renv, RUNTIME=tmp, log=lambda m: None), mock.patch.object(rcode, "list_saves", list), \
                 mock.patch.object(rgame, "SAVE_PREFIX", ""), \
                 mock.patch.object(rcode.subprocess, "Popen", popen), \
+                mock.patch.object(G, "all_bg3_pids", list), \
                 mock.patch.dict(renv.os.environ, {"BG3AI_SAVE_GATES": "1", "BG3AI_SAVE_OWNER": "Stale"}):
             r = lpt.Runner(rstate.Options("env-test", None, 60, "opus", save_owner="Claude"))
             r.gates = False
