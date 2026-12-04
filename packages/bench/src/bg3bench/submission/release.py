@@ -12,7 +12,7 @@ them.
 
     python -m bg3bench.submission.release --suite bench-v0.8 --pins-from MANIFEST... [--out FILE]
         [--condition rules ...] [--client pi --client claude] [--game-build B --bg3le-sha256 H --mod-sha1 H]
-        [--tickets]
+        [--tickets] [--windows-pins FILE]
 
 --out defaults to packages/bench/releases/<suite>.json (default_path), where the validator and the panel look for
 it. That file ships with the repo, so a fresh checkout validates against the released suite; the bench's tests fail
@@ -23,6 +23,11 @@ bg3 tools, runner, harness, the agent's text, the pi client, uv.lock): a run mus
 rebuilt whenever that code changes. The build refuses a suite that isn't the installed one, suite files not pinned for it
 (bg3bench.suite.check), saves.json disagreeing with the scenario files, reference runs with different pins, and
 missing pins.
+
+--windows-pins FILE: the release's platform_pins.windows from `python -m bg3harness.windows_pins` (its JSON, measured on
+the Windows machine): that file's game_build, extender_digest and game_exe_sha256, with this release's mod_sha1 and
+code_sha1 (a Windows checkout computes both the same way: mod paths keyed with /, code from git blobs) and parity
+"unchecked" (a person sets "verified" once the parity test passed). A file listing problems is refused.
 """
 
 from __future__ import annotations
@@ -55,6 +60,7 @@ RELEASES = suite.PACKAGE_ROOT / "releases"  # <suite>.json: committed when the s
 CLIENTS = ("pi", "claude")
 NO_MEMORY = "memory"  # the bridge's memory tool group: off in every bench run (bg3harness.runner.run_host)
 PIN_KEYS = ("game_build", "bg3le_sha256", "mod_sha1")
+WINDOWS_GAME_KEYS = ("game_build", "extender_digest", "game_exe_sha256")  # what --windows-pins takes from its file
 # The code a run plays with besides the mod (bg3harness.pins.code_digest of the repo the release is built from).
 # Optional: bench-v0.8 and v0.9's releases predate it, and P02 checks it only when the release has it.
 CODE_PIN = "code_sha1"
@@ -165,11 +171,13 @@ def build(
     served: Mapping[str, Served],
     variants: Mapping[str, Mapping[str, Served]] | None = None,
     tickets: bool = False,
+    platform_pins: Json | None = None,
 ) -> Json:
     """The release document. scenarios: the suite's scenario files by name (holdouts are left out); suite_saves: its
     saves.json entries; served: per condition id what its play processes are served; variants: per condition id,
     what they are served under a profile's tools off (variant_key: the groups off); tickets: this suite's runs need a
-    ticket from the site (the key is left out otherwise, so a suite released without them builds as it did)."""
+    ticket from the site (the key is left out otherwise, so a suite released without them builds as it did);
+    platform_pins: the pins of a platform other than Linux (windows_platform_pins), left out when None."""
     if missing := [k for k in PIN_KEYS if not game_pins.get(k)]:
         raise ReleaseError(f"missing pins: {', '.join(missing)}")
     if bad := saves.disagreements(suite_saves, scenarios):
@@ -195,6 +203,7 @@ def build(
         "suite": tag,
         "versions": {"harness": versions["harness"], "bench": versions["bench"]},
         "pins": {k: game_pins[k] for k in (*PIN_KEYS, CODE_PIN) if k in game_pins},
+        **({"platform_pins": platform_pins} if platform_pins is not None else {}),
         "scenarios": out_sc,
         "saves": [
             {
@@ -241,6 +250,19 @@ def condition_entry(condition: Json, allowlist_sha256: str | None) -> Json:
     return {k: v for k, v in condition.items() if k != "variants"}
 
 
+def windows_platform_pins(measured: Json, game_pins: Json) -> Json:
+    """The release's platform_pins from `python -m bg3harness.windows_pins` output (see the module doc)."""
+    if problems := measured.get("problems"):
+        raise ReleaseError(f"the Windows pins file lists problems: {'; '.join(map(str, problems))}")
+    win = (measured.get("platform_pins") or {}).get("windows")
+    if not isinstance(win, dict):
+        raise ReleaseError("the Windows pins file has no platform_pins.windows")
+    if missing := [k for k in WINDOWS_GAME_KEYS if not win.get(k)]:
+        raise ReleaseError(f"the Windows pins file has no {', '.join(missing)}")
+    mine = {k: game_pins[k] for k in ("mod_sha1", CODE_PIN) if game_pins.get(k)}
+    return {"windows": {k: win[k] for k in WINDOWS_GAME_KEYS} | mine | {"parity": "unchecked"}}
+
+
 def pins_of(manifest: Json) -> Json:
     """The game pins a run's manifest cites, in the release's keys."""
     return results.game_pins(manifest)
@@ -273,6 +295,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("--client", action="append", choices=CLIENTS, help="a client (repeat); default: pi and claude")
     ap.add_argument("--repo", type=Path, default=suite.PACKAGE_ROOT.parents[1], help="the harness repo (bridge/)")
     ap.add_argument("--tickets", action="store_true", help="this suite's runs need a ticket from the site")
+    ap.add_argument("--windows-pins", type=Path, help="python -m bg3harness.windows_pins output: platform_pins.windows")
     a = ap.parse_args(argv)
     try:
         if a.suite != suite.suite_version():
@@ -284,6 +307,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         if not (code := harness_pins.code_digest(a.repo)):
             raise ReleaseError(f"no code digest: {a.repo} is not a git checkout")
         game_pins[CODE_PIN] = code
+        plat = (
+            windows_platform_pins(json.loads(a.windows_pins.read_text(encoding="utf-8")), game_pins)
+            if a.windows_pins
+            else None
+        )
         cids = a.condition or ["rules"]
         clients = a.client or list(CLIENTS)
         served = {cid: serve(cid, clients, a.repo) for cid in cids}
@@ -302,6 +330,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             served,
             variants,
             tickets=a.tickets,
+            platform_pins=plat,
         )
     except (ReleaseError, saves.SavesError, ValueError, OSError) as e:
         print(f"refused: {e}", file=sys.stderr)

@@ -384,3 +384,46 @@ def test_the_shipped_release_is_the_one_this_code_builds():
     )
     for k in built:
         assert shipped[k] == built[k], f"{path.name} {k} differs from what this code builds: rebuild the release"
+
+
+WIN = {"game_build": "2", "extender_digest": "c" * 64, "game_exe_sha256": "d" * 64}
+
+
+def test_cli_writes_windows_pins_from_the_measured_file_with_this_releases_mod_and_code(tmp_path, monkeypatch, served):
+    """--windows-pins takes `python -m bg3harness.windows_pins`'s output: the game values measured on the Windows
+    machine, with this release's mod_sha1 and code_sha1 (computed the same way on Windows: / keys, git blobs), and
+    parity unchecked whatever the file says (a person sets verified after the parity test)."""
+    monkeypatch.setattr(release, "serve", lambda cid, clients, repo, groups_off=(): served)
+    measured = {"windows": WIN | {"mod_sha1": "e" * 40, "code_sha1": "f" * 40, "parity": "verified"}}
+    pins_file = tmp_path / "windows-pins.json"
+    pins_file.write_text(json.dumps({"platform_pins": measured, "problems": []}))
+    out = tmp_path / "release.json"
+    argv = ["--suite", suite.suite_version(), "--out", str(out)]
+    argv += ["--game-build", "1", "--bg3le-sha256", "a" * 64, "--mod-sha1", "b" * 40]
+    assert release.main(argv) == 0
+    assert "platform_pins" not in json.loads(out.read_text())
+    assert release.main([*argv, "--windows-pins", str(pins_file)]) == 0
+    doc = json.loads(out.read_text())
+    code = doc["pins"]["code_sha1"]
+    assert doc["platform_pins"] == {"windows": WIN | {"mod_sha1": "b" * 40, "code_sha1": code, "parity": "unchecked"}}
+    assert not release.errors(doc)
+    assert validate.Release.from_json(doc).platform_pins == doc["platform_pins"]
+
+
+@pytest.mark.parametrize(
+    ("measured", "why"),
+    [
+        ({"platform_pins": {"windows": WIN}, "problems": ["no game_exe_sha256 (bin/bg3.exe)"]}, "problems"),
+        ({"platform_pins": {"windows": {**WIN, "extender_digest": None}}, "problems": []}, "extender_digest"),
+        ({"problems": []}, "no platform_pins.windows"),
+    ],
+)
+def test_cli_refuses_a_windows_pins_file_it_cant_use(tmp_path, monkeypatch, capsys, served, measured, why):
+    monkeypatch.setattr(release, "serve", lambda cid, clients, repo, groups_off=(): served)
+    pins_file = tmp_path / "windows-pins.json"
+    pins_file.write_text(json.dumps(measured))
+    argv = ["--suite", suite.suite_version(), "--out", str(tmp_path / "r.json"), "--windows-pins", str(pins_file)]
+    argv += ["--game-build", "1", "--bg3le-sha256", "a" * 64, "--mod-sha1", "b" * 40]
+    assert release.main(argv) == 1
+    assert why in capsys.readouterr().err
+    assert not (tmp_path / "r.json").exists()
