@@ -108,6 +108,27 @@ def test_the_save_half_waits_for_the_games_folder(monkeypatch: pytest.MonkeyPatc
     assert s.calls[s.calls.index("save_game") :] == ["save_game", "get_status", "get_status"]
 
 
+def test_a_save_load_timeout_says_what_it_waited_on(monkeypatch: pytest.MonkeyPatch) -> None:
+    # QA Q1-25 (2026-12-04): "FAIL save_load 300.0s / no answer in 300 s" said neither which half hung nor what the
+    # game showed
+    monkeypatch.setattr(acc, "SAVE_POLL_S", 0)
+    monkeypatch.setattr(acc, "SAVE_LOAD_TIMEOUT_S", 0.05)
+    rows = {r.name: r for r in run(acc.tool_rows(InGame(), "acc-1", lambda: None))}  # pyright: ignore[reportArgumentType]
+    row = rows["save_load"]
+    assert row.status == acc.FAIL
+    assert "save_game answered (save_game: ok) but no save 'acc-1' appeared in the save folder" in row.excerpt
+    assert "last get_status: get_status: ok" in row.excerpt
+
+    class SaveHangs(InGame):
+        async def call_tool(self, tool: str, args: dict[str, Any]) -> Any:
+            if tool == "save_game":
+                await asyncio.Event().wait()
+            return await super().call_tool(tool, args)
+
+    rows = {r.name: r for r in run(acc.tool_rows(SaveHangs(), "acc-1", lambda: None))}  # pyright: ignore[reportArgumentType]
+    assert rows["save_load"].excerpt.endswith("save_game(label='acc-1') never answered")
+
+
 def test_the_games_folder_names_the_save_owner(tmp_path: Path) -> None:
     # live 2026-12-03 23:21: the start save's folder said Tav, the game filed the new save under Claude
     saves = tmp_path / "saves"
