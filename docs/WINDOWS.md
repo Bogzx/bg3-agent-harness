@@ -28,6 +28,8 @@ Checked on that machine:
     save was a copy of the start save with BG3AI added to its module list (made with LSLib).
   - In the second (7.2 minutes) and the third (9.6 minutes) the bridge ran natively on Windows: the agent started it
     over ssh and talked to it through ssh's stdin and stdout. The unmodified start save was loaded from the main menu.
+- A question box answered No with the game's own Escape key: the "Reset Tutorials" box got "Don't Reset" in 3 of 3
+  tries, with no mouse input.
 - Screenshots of the game window (DXGI Desktop Duplication), recording with ffmpeg (h264_amf and libx264), and
   packing and validating a bench bundle, with the same result as on Linux.
 
@@ -38,8 +40,7 @@ Does not work yet:
   `winlaunch stop` killed the game instead of closing it, and a bridge started there can't take screenshots or click
   (sections 5 and 6). Use a terminal on the desktop.
 
-Not yet tested on Windows: Claude Code running on the Windows machine itself, NVIDIA's `h264_nvenc`, and Escape as
-the No answer to a question box.
+Not yet tested on Windows: Claude Code running on the Windows machine itself and NVIDIA's `h264_nvenc`.
 
 ## 1. Prerequisites
 
@@ -182,9 +183,10 @@ one of your saves, in the folder `uv run python tools/steam_paths.py saves` prin
 uv run python -m bg3harness.acceptance --launch --save <save>
 ```
 
-`--launch` starts the game, loads the save from the main menu and closes the game at the end. To keep the game up
-for an agent, start it with the launcher (section 5) and run the tool without `--launch`: it then loads the save
-into the running game and leaves the game up. `--stop` closes a game the tool didn't start.
+`--launch` starts the game, loads the save from the main menu and closes the game at the end. Without `--launch` it
+checks a game you started with the launcher (section 5): it loads the save into it, runs its rows there (the party
+moves, and the save/load row leaves the game in its new save `acc-<time>`) and leaves the game up. `--stop` closes
+a game the tool didn't start.
 
 Rows that can't run in the current game say SKIP and why (no conversation open, not in combat). The save/load row
 leaves a save named `acc-<time>` in the character's save folder. On the test machine, with the grove-gate scenario's
@@ -225,13 +227,14 @@ What does work is the acceptance tool from a terminal on the desktop (section 4)
 ([MCP-SERVER.md](MCP-SERVER.md)) playing a save of your own:
 
 1. Start the game from a terminal on the desktop: `uv run python -m bg3harness.game.winlaunch`.
-2. Load your save into it: `uv run python -m bg3harness.acceptance --save <save>` (without `--launch`, it leaves the
-   game up).
+2. Load your save from the main menu's Load page. The first time, the game's "Mod Verification" box asks about BG3AI:
+   Start Game keeps it on.
 3. Point your client at the bridge, run from the checkout's `play` folder: `uv run --project ..\bridge bg3ai-mcp`
    (stdio). `play\.mcp.json` is that config for Claude Code.
 
-The server sends your client the rules of play. A bench scenario's kickoff (where to go, what counts as done) comes
-from the runner, so your client doesn't get it.
+Claude Code started in `play\` reads the rules of play from `play\CLAUDE.md`; other clients get them from the
+server. A bench scenario's kickoff (where to go, what counts as done) comes from the runner, so your client doesn't
+get it.
 
 The agent can also run on another machine. The second and third won sessions above ran that way: the client's MCP
 config starts the bridge on the Windows machine over ssh, with Windows' OpenSSH server and its default cmd.exe
@@ -256,7 +259,7 @@ printing an arrow character; the junction is made all the same.
   reaction prompts, the character-creation name field and the raw click and key tools) move the real mouse
   cursor and need the game focused: don't use the machine while an agent plays. The rest of the tools act through
   the game engine and don't touch the mouse. Question boxes are answered with the game's own key input (Enter for
-  Yes; Escape for No, not yet tested on Windows).
+  Yes, Escape for No).
 - There is no sandbox yet. On Linux the agent can run in a container; on Windows it runs as your user, with your
   files.
 - A crash can disable mods for the next start. If the game is killed or closed uncleanly, it leaves a
