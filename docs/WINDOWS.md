@@ -3,9 +3,12 @@
 How to run the harness on Windows with the Windows build of Baldur's Gate 3 and Norbyte's Script Extender (bg3se).
 Linux stays the reference platform ([SETUP.md](SETUP.md)); this page lists what differs on Windows.
 
-The Windows port is new. Everything below was checked on one machine on 2026-12-03 (Windows, an AMD RX 6900 XT, three
-monitors, BG3 Steam build 25605617) or by the offline tests. Steps marked "not yet tested on Windows" have only
-been tested offline with fakes. Bug reports with the doctor's output are welcome.
+The Windows port is experimental. Everything below was checked on one machine on 2026-12-03 and 2026-12-04
+(Windows, an AMD RX 6900 XT, three monitors, BG3 Steam build 25605617) or by the offline tests. Bug reports with the
+doctor's output are welcome.
+
+Start saves are not published yet. The bench scenarios start from saves this repo doesn't ship, so for now you can
+only play a save of your own, with your own MCP client (section 6).
 
 ## What works so far
 
@@ -13,21 +16,31 @@ Checked on that machine:
 
 - bg3se v33, pinned by its updater config, loads the BG3AI mod at the main menu, and the bridge talks to it through
   bg3se's Lua debugger on 127.0.0.1:9998.
-- An unmodified start save loaded from the main menu's Load page keeps BG3AI loaded (the game shows its own "Mod
+- An unmodified save loaded from the main menu's Load page keeps BG3AI loaded (the game shows its own "Mod
   Verification: New Mods Detected: BG3AI" box the first time, and Start Game loads the save with the mod).
-- The agent's reads (status, party, nearby, map), walking, dialogue lines, a full fight and saving all worked. Two
-  agent sessions (Claude Code, Sonnet 5.5) won the `fight_act1_grove_gate` scenario, with the agent itself on a
-  Linux machine both times:
-  - In the first (7.5 minutes) the bridge ran on the Linux machine and reached the game through an ssh tunnel, and
-    the save was a copy of the start save with BG3AI added to its module list (made with LSLib).
-  - In the second (7.2 minutes) the bridge ran natively on Windows, started over ssh with the agent talking to it
-    through ssh's stdin and stdout, and the unmodified start save was loaded from the main menu.
+- `tools/install_mod.py` built and installed the pak (the same mod digest as on Linux) and the doctor reported READY
+  with no FAIL. From a terminal on the desktop the launcher started the game and the acceptance tool passed 7 rows
+  and skipped 2 (section 4).
+- The agent's reads (status, party, nearby, map), walking, dialogue lines, a full fight and saving all worked. Three
+  agent sessions (Claude Code, Sonnet 5.5) won the `fight_act1_grove_gate` scenario, each with the agent on a Linux
+  machine and none through the run host, so none was graded:
+  - In the first (7.5 minutes) the bridge ran on the Linux machine and reached the game through an ssh tunnel. The
+    save was a copy of the start save with BG3AI added to its module list (made with LSLib).
+  - In the second (7.2 minutes) and the third (9.6 minutes) the bridge ran natively on Windows: the agent started it
+    over ssh and talked to it through ssh's stdin and stdout. The unmodified start save was loaded from the main menu.
+- A question box answered No with the game's own Escape key: the "Reset Tutorials" box got "Don't Reset" in 3 of 3
+  tries, with no mouse input.
 - Screenshots of the game window (DXGI Desktop Duplication), recording with ffmpeg (h264_amf and libx264), and
   packing and validating a bench bundle, with the same result as on Linux.
 
-Not yet tested on Windows: an agent running on the Windows machine itself, the launcher's scheduled-task route (used
-from an ssh session; its direct route ran in the acceptance tool and the run host), the run host driving a whole bench
-run, the doctor's Windows section and `tools/install_mod.py`.
+Does not work yet:
+
+- Bench runs and playthrough runs (`runner/play.py`): see section 6.
+- From an ssh session (a shell outside the desktop): the launcher could not start the game on the test machine,
+  `winlaunch stop` killed the game instead of closing it, and a bridge started there can't take screenshots or click
+  (sections 5 and 6). Use a terminal on the desktop.
+
+Not yet tested on Windows: Claude Code running on the Windows machine itself and NVIDIA's `h264_nvenc`.
 
 ## 1. Prerequisites
 
@@ -65,10 +78,12 @@ run, the doctor's Windows section and `tools/install_mod.py`.
   irm https://claude.ai/install.ps1 | iex
   ```
 
-  Then run `claude` once and log in. The runner refuses an npm install's `claude.cmd`: Windows runs a `.cmd` file
-  through cmd.exe, which cuts the agent's multi-line prompt at its first line break. Git for Windows is not needed
-  for the agent: the play settings deny the Bash and PowerShell tools anyway. Claude Code on Windows is not yet
-  tested with the harness.
+  Then run `claude` once in the checkout's `play` folder (the harness starts it there), log in, and accept the
+  dialog that asks whether you trust the folder. Until you do, Claude Code ignores the permissions in
+  `play\.claude\settings.json` and says so. The doctor's `--claude-probe` checks the result (section 4). The runner
+  refuses an npm install's `claude.cmd`: Windows runs a `.cmd` file through cmd.exe, which cuts the agent's
+  multi-line prompt at its first line break. Git for Windows is not needed for the agent: the play settings deny the
+  Bash and PowerShell tools anyway. Claude Code on Windows is not yet tested with the harness.
 
 ## 2. Install the Script Extender (bg3se)
 
@@ -108,14 +123,13 @@ bg3se loads mods as `.pak` files from the profile's `Mods` folder, listed in `mo
 first (it writes `modsettings.lsx` on its first start), close it, then from the checkout:
 
 ```powershell
-uv run tools/install_mod.py --dry-run   # what it would do
-uv run tools/install_mod.py             # builds mod\ into BG3AI.pak, copies it, adds BG3AI to modsettings.lsx
+uv run python tools/install_mod.py --dry-run   # what it would do
+uv run python tools/install_mod.py             # builds mod\ into BG3AI.pak, copies it, adds BG3AI to modsettings.lsx
 ```
 
 It writes `%LOCALAPPDATA%\Larian Studios\Baldur's Gate 3\Mods\BG3AI.pak`, a build record beside it
 (`BG3AI.pak.json`: the digest of the mod files it packed and the pak's sha256), and keeps a copy of the old
-`modsettings.lsx` (`modsettings.lsx.bak-<time>`). The live test placed the pak and the modsettings entry by hand;
-`install_mod.py` itself is not yet tested on Windows. Rebuild and reinstall the pak after every update of the
+`modsettings.lsx` (`modsettings.lsx.bak-<time>`). Rebuild and reinstall the pak after every update of the
 checkout: bg3se loads the pak, not the `mod\` folder. The launcher refuses to start the game (exit 4) when the pak has
 no build record, was changed after it, or was built from other mod files than the run's (a run records the digest of
 its mod files as its mod pin), and when the Mods folder holds more than one `BG3AI*.pak` (bg3se would load one of
@@ -136,7 +150,18 @@ uv run python -m bg3harness.doctor
 On Windows the doctor adds its own section: the game executable and build, bg3se's updater, pin and debugger
 setting, the mod pak and its modsettings entry, whether this shell is on the desktop, and a screenshot of the
 running game (it must not be black). Its ffmpeg check (on both systems) also tests `ddagrab` on Windows. Fix every
-FAIL first. The Windows section has offline tests but is not yet tested on Windows.
+FAIL first. On the test machine it reported READY with no FAIL. Some of its WARN rows still give Linux advice (Docker,
+which Windows doesn't use, and `nvidia-smi` for the VRAM on an AMD card), and its bg3se row warns about a missing
+`"DisableUpdates": true` until you add it after the first start (section 2).
+
+Before an agent run, check that Claude Code starts and reaches the bridge:
+
+```powershell
+uv run python -m bg3harness.doctor --claude-probe
+```
+
+It runs the real play command once in `play\` with a small model (about $0.005) and fails with Claude Code's own
+message, for example "Not logged in", when the agent couldn't start.
 
 To test the screenshot path alone, with the game running and visible:
 
@@ -150,64 +175,91 @@ To check the whole chain before a real run, the acceptance tool goes through the
 launch, attach, read state, move, dialogue, combat turn, save/load, recorder on and off, clean stop. It prints
 PASS, FAIL or SKIP for each, with the call it made and an excerpt of the answer, and writes `summary.json`. It
 launches and loads the save the way the run host does and talks to the game through the bridge, so the same
-command works on Linux. Run it from a terminal on the desktop, with the game closed:
+command works on Linux. Run it from a terminal on the desktop, with the game closed. `<save>` is the folder name of
+one of your saves, in the folder `uv run python tools/steam_paths.py saves` prints
+(`%LOCALAPPDATA%\Larian Studios\Baldur's Gate 3\PlayerProfiles\Public\Savegames\Story`):
 
 ```powershell
-uv run python -m bg3harness.acceptance --launch --save Tav-1522126493__SCN-fight_act1_grove_gate --stop
+uv run python -m bg3harness.acceptance --launch --save <save>
 ```
 
-Without `--launch` it uses the game that is already up. Rows that can't run in the current game say SKIP and why
-(no conversation open, not in combat). The save/load row leaves a save named `acc-<time>` in the character's save
-folder. The tool has offline tests but is not yet tested on Windows.
+`--launch` starts the game, loads the save from the main menu and closes the game at the end. Without `--launch` it
+checks a game you started with the launcher (section 5): it loads the save into it, runs its rows there (the party
+moves, and the save/load row leaves the game in its new save `acc-<time>`) and leaves the game up. `--stop` closes
+a game the tool didn't start.
 
-## 5. Start the game and a scenario
+Rows that can't run in the current game say SKIP and why (no conversation open, not in combat). The save/load row
+leaves a save named `acc-<time>` in the character's save folder. On the test machine, with the grove-gate scenario's
+start save, it passed 7 rows (launch, attach, read state, move, save/load, recorder, stop) and skipped dialogue and
+combat: the fight in that save starts only when the party walks to the gate.
+
+## 5. Start the game and load a save
 
 The launcher starts `bin\bg3.exe` (Vulkan, the same renderer as the Linux runs) without Larian's launcher, after
-checking everything above. From a terminal on the desktop it starts the exe directly; from an ssh session (or session
-0) it starts it through a one-shot interactive scheduled task, so the game shows on the logged-in desktop:
+checking everything above. Run it from a terminal on the desktop, where it starts the exe directly:
 
 ```powershell
 uv run python -m bg3harness.game.winlaunch          # start the game to the main menu
 uv run python -m bg3harness.game.winlaunch stop     # close it cleanly
 ```
 
-The launcher is not yet tested on Windows; the game started the same way (bin\bg3.exe with Steam's `SteamAppId`
-variable set) in the live test.
+From an ssh session (or session 0) it starts the game through a one-shot interactive scheduled task instead, so that
+the game shows on the logged-in desktop. On the test machine, a PC in a workgroup, that failed: schtasks answered
+"No mapping between account names and security IDs was done" and the game never started. Run `stop` from the desktop
+too: from an ssh session it found no game window to close, so it killed the game, which leaves the
+`ModCrashSanityCheck` folder behind (see Known limits).
 
-Load scenario saves from the main menu's Load page, never with the game's `-loadSaveGame` option: on Windows
-that option drops BG3AI from the loaded game, because the save's own mod list replaces the load order and bg3se only
-starts mods in it. A load from the menu keeps the mod. The first time, the game asks about the new mod in a "Mod
-Verification" box; Start Game continues with BG3AI enabled (its checkbox is on by default). The harness's run host
-loads saves from the menu on Windows by itself (not yet tested on Windows).
+Load saves from the main menu's Load page, never with the game's `-loadSaveGame` option: on Windows that option
+drops BG3AI from the loaded game, because the save's own mod list replaces the load order and bg3se only starts mods
+in it. The launcher refuses `--load` for that reason. A load from the menu keeps the mod. The first time, the game
+asks about the new mod in a "Mod Verification" box; Start Game continues with BG3AI enabled (its checkbox is on by
+default). The harness loads saves from the menu on Windows by itself; the acceptance tool's menu load worked on the
+test machine (section 4).
 
 ## 6. Run an agent
 
-The bench run host works the same as on Linux, from a terminal on the desktop, with the game closed (it launches the
-game and records the run):
+Bench runs do not work on Windows yet. The runner (`runner/play.py bench run`, and `runner/play.py run` for a
+playthrough) holds bg3se's one debugger connection with its own cutscene skipper and checks, so its wait for the
+main menu never gets an answer: on the test machine each launch ended with "debug port 9998 has refused" and the
+run was retried. So there is no documented way yet to a recorded and packed run on Windows.
 
-```powershell
-uv run --locked python runner/play.py bench run --matrix <your matrix>.toml
-```
+What does work is the acceptance tool from a terminal on the desktop (section 4), and your own MCP client
+([MCP-SERVER.md](MCP-SERVER.md)) playing a save of your own:
 
-To drive the game with your own MCP client instead, start the game with the mod, load a save and run the bridge
-([MCP-SERVER.md](MCP-SERVER.md)): `uv run --project bridge bg3ai-mcp`.
+1. Start the game from a terminal on the desktop: `uv run python -m bg3harness.game.winlaunch`.
+2. Load your save from the main menu's Load page. The first time, the game's "Mod Verification" box asks about BG3AI:
+   Start Game keeps it on.
+3. Point your client at the bridge, run from the checkout's `play` folder: `uv run --project ..\bridge bg3ai-mcp`
+   (stdio). `play\.mcp.json` is that config for Claude Code.
 
-For a playthrough (`runner/play.py run`), `play\memory` points at the playthrough's memory folder. On Windows it is a
-directory junction, which needs neither Developer Mode nor admin rights (a symbolic link would need one of them).
+Claude Code started in `play\` reads the rules of play from `play\CLAUDE.md`; other clients get them from the
+server. A bench scenario's kickoff (where to go, what counts as done) comes from the runner, so your client doesn't
+get it.
 
-Neither is tested on Windows yet.
+The agent can also run on another machine. The second and third won sessions above ran that way: the client's MCP
+config starts the bridge on the Windows machine over ssh, with Windows' OpenSSH server and its default cmd.exe
+shell, for example command `ssh` with the arguments `-T`, `<user>@<windows-pc>` and
+`cd /d C:\path\to\checkout\play && uv run --project ..\bridge bg3ai-mcp`. A bridge started over ssh runs outside
+the desktop session: the game must already be up with your save loaded (steps 1 and 2, on the desktop), screenshots
+fail, and the tools that click through Windows' SendInput fail too (level-up spell picks failed that way). The
+engine tools worked in those sessions: reads, moving, dialogue and the fight.
+
+`uv run python tools/memory/new_playthrough.py <name>` makes a playthrough's memory folder and points `play\memory`
+at it. On Windows that is a directory junction, which needs neither Developer Mode nor admin rights (a symbolic link
+would need one of them). When its output doesn't go to a console window (redirected, or over ssh), it then fails
+printing an arrow character; the junction is made all the same.
 
 ## Known limits
 
 - bg3se's Lua debugger serves one client connection at a time; a second one hangs at connect until the first
-  closes. The bridge uses one connection at a time and closes it after each call. Don't attach another debugger
-  (for example VS Code's bg3se extension) while the harness runs.
+  closes. A running bridge keeps its connection open after its first call, so while it is up nothing else reaches
+  the game: don't start a second bridge or attach another debugger (for example VS Code's bg3se extension).
 - The game must be in front. Screenshots capture what the desktop shows, so the game window must be visible,
   not minimized and not covered. Tools that click or press keys through Windows' SendInput (level-up spell picks,
   reaction prompts, the character-creation name field and the raw click and key tools) move the real mouse
   cursor and need the game focused: don't use the machine while an agent plays. The rest of the tools act through
   the game engine and don't touch the mouse. Question boxes are answered with the game's own key input (Enter for
-  Yes; Escape for No, not yet tested on Windows).
+  Yes, Escape for No).
 - There is no sandbox yet. On Linux the agent can run in a container; on Windows it runs as your user, with your
   files.
 - A crash can disable mods for the next start. If the game is killed or closed uncleanly, it leaves a
