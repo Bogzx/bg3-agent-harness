@@ -255,8 +255,13 @@ def submit_cmd(a: argparse.Namespace, deps: Deps, out: TextIO) -> int:
         raise Refused("the local validation rejects this bundle; the site would too", _fix_hint(prepared["verdict"]))
     if a.dry_run:
         if stop:
-            s.say(f"Without --yes the upload stops here: {stop}.")
-        s.say("Dry run: nothing was uploaded. Run the same command without --dry-run to send it.")
+            fix = "with --base-model corrected, or with --yes added" if _declared_base(prepared) else "with --yes added"
+            s.say(
+                f"Without --yes the upload stops here: {stop}.",
+                f"Dry run: nothing was uploaded. To send it, run the same command without --dry-run and {fix}.",
+            )
+        else:
+            s.say("Dry run: nothing was uploaded. Run the same command without --dry-run to send it.")
         return 0
     if stop:
         s.say("Nothing was sent.")
@@ -403,9 +408,7 @@ def _show(s: Submitting, prepared: Json, *, sending: bool = True) -> None:
     s.say(f"Local validation: {'accepted' if v.get('accepted') else 'REJECTED'}{flags}")
     for c in v.get("checks") or []:
         if c.get("ok") is False:
-            step = codes.NEXT.get(c["code"], _fix_hint(v))
-            if c["code"] == "M01" and not _declared_base(prepared):
-                step = "Submit the run as it was logged: its model can't be changed after it played."
+            step = _model_stop_next(prepared) if c["code"] == "M01" else codes.NEXT.get(c["code"], _fix_hint(v))
             s.say(f"  {c['code']} failed: {c.get('detail')}", f"    next: {step}")
     unrun = [c["code"] for c in v.get("checks") or [] if c.get("ok") is None]
     if unrun:
@@ -440,10 +443,15 @@ def _model_stop(prepared: Json) -> str | None:
     return f"the run's log doesn't show the model {names} (M01): the site would hold it for review, and a submitted run can't be changed"
 
 
+_M01_NEXT_UNDECLARED = (
+    "Add --yes to send the run as it is (the site holds it for review): its model can't change after it played."
+)
+
+
 def _model_stop_next(prepared: Json) -> str:
-    if _declared_base(prepared):
-        return "correct --base-model and run the same command again, or add --yes to send it as it is"
-    return "add --yes to send it for review as it is"
+    """M01's next step, the same on its row and on the stop (QA Q2r2-01): codes.NEXT's when a base model was declared,
+    else one that doesn't name --base-model (Q2-12)."""
+    return codes.NEXT["M01"] if _declared_base(prepared) else _M01_NEXT_UNDECLARED
 
 
 def _declared_base(prepared: Json) -> bool:

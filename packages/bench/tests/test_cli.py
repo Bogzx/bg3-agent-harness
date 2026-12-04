@@ -7,6 +7,7 @@ from __future__ import annotations
 import argparse
 import io
 import json
+import re
 import shutil
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -636,7 +637,7 @@ def test_a_model_the_log_does_not_show_stops_before_the_upload_unless_yes(tmp_pa
         err = capsys.readouterr().err
         assert code == 1 and site.posts("/api/submissions") == []
         assert "the run's log doesn't show the model this submission names" in err
-        assert "next: correct --base-model and run the same command again, or add --yes" in err
+        assert f"next: {codes.NEXT['M01']}" in err
         assert "Nothing was sent." in out
         assert "files would leave this machine" in out and "files leave this machine" not in out  # vrev-154 N1
         code, out = env.submit("--video", VIDEO_URL, "--base-model", "claude-sonnet-5-5", "--yes")
@@ -724,7 +725,9 @@ def test_without_a_declared_base_model_m01_gives_no_base_model_advice(tmp_path, 
         err = capsys.readouterr().err
     assert code == 1 and site.posts("/api/submissions") == []
     assert "--base-model" not in out + err
-    assert "the run's log doesn't show the model its manifest names" in err and "add --yes" in err
+    assert (
+        "the run's log doesn't show the model its manifest names" in err and f"next: {cli._M01_NEXT_UNDECLARED}" in err
+    )
 
 
 def test_checking_a_pending_run_again_with_its_own_video_url_warns_of_nothing(tmp_path, capsys):
@@ -786,10 +789,53 @@ def test_the_m01_stop_offers_only_a_step_that_works(tmp_path, capsys, monkeypatc
         assert env.submit("--video", VIDEO_URL, "--base-model", "claude-sonnet-5-5")[0] == 1
         first = capsys.readouterr().err
         assert "leave it out" not in first
-        assert "next: correct --base-model and run the same command again, or add --yes" in first
+        assert f"next: {codes.NEXT['M01']}" in first
         code, _ = env.submit("--video", VIDEO_URL)  # the flag left out: the declaration stays, so does the stop
         assert code == 1 and "the model this submission names" in capsys.readouterr().err
         assert site.posts("/api/submissions") == []
+
+
+def m01_steps(out: str, err: str) -> tuple[str, str]:
+    """The M01 row's next step (stdout) and the stop's next step (stderr)."""
+    row = re.search(r"  M01 failed: .*\n    next: (.+)", out)
+    stop = re.search(r"^next: (.+)", err, re.MULTILINE)
+    assert row and stop, (out, err)
+    return row[1], stop[1]
+
+
+@pytest.mark.parametrize("declared", [("--base-model", "claude-sonnet-5-5"), ()])
+def test_the_m01_row_names_the_step_that_works_as_the_stop_does(tmp_path, capsys, monkeypatch, declared):
+    """QA Q2r2-01: the M01 row said "Submit the run as it was logged ...": the same command without --base-model
+    stops again (the prepared bundle keeps the declaration), and without one the same command stops too. The row
+    names the stop's own step, and that step sends the run."""
+    with Site() as site:
+        env = Env(tmp_path, site.url)
+        assert env.submit()[0] == 0
+        m01_flagged(monkeypatch)
+        code, out = env.submit("--video", VIDEO_URL, *declared)
+        row, stop = m01_steps(out, capsys.readouterr().err)
+        assert code == 1 and row == stop and "as it was logged" not in out
+        assert "--yes" in row and ("--base-model" in row) == bool(declared)
+        code, _ = env.submit("--video", VIDEO_URL, *declared, "--yes")  # the step followed
+        assert code == 0 and len(site.posts("/api/submissions")) == 1, capsys.readouterr().err
+
+
+@pytest.mark.parametrize("declared", [("--base-model", "claude-sonnet-5-5"), ()])
+def test_a_dry_run_that_would_stop_at_m01_names_what_sends_it(tmp_path, capsys, monkeypatch, declared):
+    """QA Q2r2-02: a dry run the M01 stop would hold ended "Run the same command without --dry-run to send it.", and
+    that command stopped (exit 1)."""
+    with Site() as site:
+        env = Env(tmp_path, site.url)
+        assert env.submit()[0] == 0
+        m01_flagged(monkeypatch)
+        code, out = env.submit("--video", VIDEO_URL, *declared, "--dry-run")
+        assert code == 0 and "Dry run: nothing was uploaded." in out
+        assert "without --dry-run to send it" not in out
+        fix = "with --base-model corrected, or with --yes added" if declared else "with --yes added"
+        assert f"To send it, run the same command without --dry-run and {fix}." in out
+        assert env.submit("--video", VIDEO_URL, *declared)[0] == 1  # without --dry-run alone: the stop
+        code, _ = env.submit("--video", VIDEO_URL, *declared, "--yes")
+        assert code == 0 and len(site.posts("/api/submissions")) == 1, capsys.readouterr().err
 
 
 # ------------------------------------------------------------------- coverage of #154's lines (CI gate, 2026-12-04)

@@ -217,7 +217,7 @@ NEXT: dict[str, str] = {
     "C02": "Play the run again with an unmodified checkout of the released suite (git status clean), then submit that run.",
     "C03": "Play the scenario with its own caps, seed and difficulty (an unmodified scenario file), then submit that run.",
     "C04": "Run the model the profile names at its declared effort, then submit that run.",
-    "M01": "Submit the run as it was logged, or correct --base-model to the model the log names.",
+    "M01": "Correct --base-model to the model the log names and submit again, or add --yes to send the run as it is (the site holds it for review).",
     "M02": "Submit the bundle bg3bench packed, unchanged: run `bg3bench submit <run_dir> --repack` to pack it again.",
     "D01": "This bundle is on the site already: check your submissions on the Account page.",
     "D02": "Nothing to do: a reviewer compares it with the similar submission.",
