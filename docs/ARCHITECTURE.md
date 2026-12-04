@@ -21,8 +21,8 @@ scenarios. Two hard rules apply throughout:
     playthrough.toml `[game] autoskip = false` turn it off (`BG3AI_AUTOSKIP=0`: the runner's `ui.config` and no
     ESCAPE skipper).
 
-The research behind the game-side decisions is in `research/` (01–06); the overhaul's is in `research/arch/`
-(local). The target layout and the engineering standards are in [TARGET-ARCHITECTURE.md](TARGET-ARCHITECTURE.md),
+The research behind the game-side decisions is in `research/` (01–06); the overhaul's research notes are local,
+not in this repo. The target layout and the engineering standards are in [TARGET-ARCHITECTURE.md](TARGET-ARCHITECTURE.md),
 the ordered plan and its decisions D1-D15 in [OVERHAUL-PLAN.md](OVERHAUL-PLAN.md).
 
 ## Three packages
@@ -119,10 +119,7 @@ The three harness-only files are not agent-facing:
   throws are logged with `natural`/`dc` null (success, roller and stream counts only). Attack rolls have no
   RollResult: each attack-roll cast (CastedSpell) is logged as its own `event: "attack"` record with the caster
   and the exact stream draws since the previous record, `natural` null. So the luck number is the checks' luck. Closed
-  2026-10-24 after two live probe passes found no source for them (`tools/dev/probe_roll_sources.py`; evidence in
-  research/fix/vis.md "R2" and research/fix/live.md Window D2: `runtime/probes/fix-live/rolls-dump.txt`,
-  `rolls2-dump.txt`, `runtime/probes/fix-vis/rolls.json`, `rolls2.json`; the passive checks' PASS in
-  `fix-live/rolllog-a.json`).
+  2026-10-24 after two live probe passes found no source for them (`tools/dev/probe_roll_sources.py`).
 * **Scenario setup** (`Scenario.lua`, ops `scn.seed`, `scn.karmic`, `scn.difficulty`, `scn.rename`,
   `scn.rename_avatar`, `scn.undo`, `scn.status`): seeded dice, Karmic Dice, the difficulty read, the avatar's name
   (a bench save start plays under the scenario's character; the mod writes it again after every load) and the

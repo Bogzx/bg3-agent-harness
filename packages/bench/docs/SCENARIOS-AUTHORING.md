@@ -20,8 +20,8 @@ marked **live**.
    the folder (the original is never touched), refuses a non-neutral name or a wrong label, runs the save inspector
    (`tools/saves/inspect.py`, B-mod) on the copy, and writes `<store>/<name>/registration.json` with the `.lsv` sha1
    the runner checks and a sha256 per file. If the inspector flags something (a Steam ID, a user path), the copy is
-   kept for you to look at and registration fails. Whether start saves may be published is still open
-   (research/arch/bench.md, open question 3), so keep the store out of the repo until that is decided.
+   kept for you to look at and registration fails. Whether start saves may be published is still open,
+   so keep the store out of the repo until that is decided.
 4. **Draft the scenario file.** `authoring.draft_scenario(registration, title=..., family=..., where=...,
    objective=..., brief=..., run_hours=..., goal=..., seed=...)` returns a validated v2 scenario. `seed` is the
    dice seed the mod writes after every load (D9), so every run starts from the same rolls; the manifest records it.
@@ -151,7 +151,7 @@ run `uv run --project bridge python tools/saves/make_start_save.py act3_gold_max
 
 ## Round 23 (2026-10-25): the avatar's race and name
 
-Live made `act3_gold_max`'s start save (research/fix/live.md "Bench B1"; registered in suite bench-v0.8 with the
+Live made `act3_gold_max`'s start save (registered in suite bench-v0.8 with the
 start the live worker read: Gale level 6 at camp, the avatar with a level-up to 8 pending, max HP halved by the
 Explorer -> Balanced switch). Two things it found hold for every start save:
 

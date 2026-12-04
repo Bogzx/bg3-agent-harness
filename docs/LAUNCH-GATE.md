@@ -4,8 +4,8 @@ Nothing goes public (repo visibility, a GitHub release, a Hugging Face dataset, 
 the owner has settled all four items below (OVERHAUL-PLAN.md Phase F2.4). This page lists what is known so far for
 each one. It takes no decisions: every box is the owner's to tick.
 
-Sources: research/arch/game.md §2.5-2.6 and research/arch/bench.md "Licence" and open question 3 (research done
-2026-10-21; the links were read then, not re-checked).
+Sources: the overhaul's research of 2026-10-21 (local notes, not in this repo; the links were read then, not
+re-checked).
 
 ## 1. Larian's generative-AI clause
 
@@ -37,8 +37,9 @@ Known:
 - Saves need the same game build and mods to load, and can break across patches (docs/GAME-UPDATES.md).
 - Fallback if saves are not published: a scripted recipe (new game, fixed build, route to the scenario point;
   `tools/saves/make_start_save.py`, `tools/dev/test_new_game.py`). Slow and fragile on story timing.
-- State: `nautiloid` starts from a new game; 22 of bench-v0.11's 24 scenarios start from a save its release pins
-  (packages/bench/releases/bench-v0.11.json).
+- State: `nautiloid` starts from a new game and `fight_act2_house_of_healing`'s start save isn't made yet
+  (`needs_save`); packages/bench/releases/bench-v0.11.json pins a start save for the other 22 of its 24 non-holdout
+  scenarios, and bench-v0.11's published runs played 7 of them.
 
 ## 3. The benchmark's name
 

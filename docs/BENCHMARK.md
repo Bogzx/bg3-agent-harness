@@ -279,6 +279,10 @@ default; the legacy runner refuses every goal that isn't one milestone) and need
 
 ## Not live-tested yet
 
+- Eight of bench-v0.11's non-holdout scenarios are in no matrix under `packages/bench/matrices`:
+  `act1_recruit_3`, `choice_act1_arabella`, `fight_act1_dror_ragzlin`, `fight_act2_ketheric`, `fight_act3_sarevok`
+  and the Tactician twins of Dror Ragzlin, Balthazar and Sarevok. `fight_act2_house_of_healing` has no start save
+  yet (`needs_save` in its scenario file).
 - A Tactician scenario with an agent: the four listed twins' saves went through a run's start and its settings check
   (`scn.difficulty` read back Tactician) in a no-model start-state capture on 2026-11-05, but no agent has played one.
   The holdout twin's save has not been through it.

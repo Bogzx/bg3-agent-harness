@@ -1,7 +1,7 @@
 # Overhaul plan: ordered implementation
 
 The ordered task list for the overhaul on branch `overhaul`. It merges the five research reports of 2026-10-21
-(`research/arch/{harness,pi-client,bench,app,game}.md`, local) into one sequence with one owner per file. The target
+(local notes, not in this repo) into one sequence with one owner per file. The target
 is [TARGET-ARCHITECTURE.md](TARGET-ARCHITECTURE.md); the benchmark design is [BENCHMARK-PLAN.md](BENCHMARK-PLAN.md).
 Status of each item is tracked in the local `docs/BACKLOG.md` ("Target architecture + benchmark track").
 
