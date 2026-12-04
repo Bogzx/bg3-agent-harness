@@ -275,11 +275,11 @@ game unless it says so.
 - long_rest doesn't press the rest button under a book or note page, mod only (harness 0.19.0 unchanged): what the
   agent sees changes. With the game's `Book` page open (it hides the HUD, so a player can't press the button),
   `long_rest` and the camp leave and fast travel that sleep through it fail with `a book or note page is open (Book)`
-  and press nothing, at call entry and on every later press (bridge/CHANGELOG.md, 2026-12-03). 3 of the 16 published
-  bench-v0.11 act3_gold_max runs pressed sleep under Orin's note and their night stayed stuck 4.6 to 18.7 minutes.
-  Offline-tested only (`tools/dev/test_confirm.sh`). The mod changed, so `releases/bench-v0.11.json` pins its new
-  mod_sha1 (dbc83202), and suite.json `mod`, new, lists 90fc1070, the mod bench-v0.11's runs cite, under bench-v0.11:
-  P02 takes a mod_sha1 listed there for the run's suite the way it takes `code` (`suite.mod_exceptions`,
+  and press nothing, at call entry and on every later press (bridge/CHANGELOG.md, 2026-12-03). 3 of the 16 bench-v0.11
+  act3_gold_max runs whose logs were read pressed sleep under Orin's note and their night stayed stuck 4.6 to 18.7
+  minutes. Offline-tested only (`tools/dev/test_confirm.sh`). The mod changed, so `releases/bench-v0.11.json` pins its
+  new mod_sha1 (dbc83202), and suite.json `mod`, new, lists 90fc1070, the mod bench-v0.11's runs cite, under
+  bench-v0.11: P02 takes a mod_sha1 listed there for the run's suite the way it takes `code` (`suite.mod_exceptions`,
   `test_submission_code_exceptions.py`). The code pin, the suite digest and bg3bench 0.11.0 are unchanged.
 - pick_up refuses an item nobody can walk to, mod only (harness 0.19.0 unchanged, as is uv.lock, so the code pin
   stays): what the agent sees changes. `pick_up` refuses an item the walkable ground doesn't reach before anything is
@@ -769,10 +769,10 @@ game unless it says so.
   is `^fezzerk$` instead of any goblin or worg, and the task and note name him. The goblin pack east of the windmill
   passed the old goal and is another fight (claude-run-2's Opus fixture and the v0.11 night's Haiku r2 won only it).
   bench-v0.11's sixth digest; only these two scenarios' digests move in its release, so runs of the other scenarios
-  still match it. The night's two windmill runs (sol, Haiku) no longer validate (P01) and are played again.
+  still match it. The night's two windmill runs (sol, Haiku) no longer validate (P01).
   An arena matrix file may set `first_repeat` (default 1): its repeats are numbered from there, with the seed of that
   number. The v0.11 division files go on from the placement round's repeat 1 with `first_repeat = 2`, so no division
-  pairing replays placement's dice. `arena_matrix.py` isn't a suite or code-pin file, so no digest moves.
+  pairing reuses placement's dice. `arena_matrix.py` isn't a suite or code-pin file, so no digest moves.
   bench-v0.11.1 (2026-11-19, bg3bench still 0.11.0) is bench-v0.11's runs re-graded with two rules the owner set after
   them. A fight target who surrenders, which ends the combat with him alive, and is executed in the dialogue after it
   counts for the won combat: a death within 60 s of its end (`AFTER_COMBAT_S`), before another combat, with the party
@@ -789,15 +789,16 @@ game unless it says so.
   turns invisible and walks off with enemies alive when the fight doesn't come back before the run ends (no statuses
   or enemy roster in facts.jsonl); one such v0.11 run is adjudicated a fail in the release's `adjudications.json`,
   not in code. Recording the combat's participants and statuses in the facts is for v0.12.
-  The dev1 replays of 2026-11-21 play at commit W (08d809f2): the bench-v0.11 replay tree with the recorder's heat stop
-  removed (owner 2026-11-21, D292: "remove the temperature thing only for this one"). The recorder stopped capturing
-  video when the CPU passed 90 C or the GPU 82 C, and on dev1 under load that cut videos short. The change touches video
-  capture and no gameplay code, but recorder.py is in the code pin, so W has its own code_sha1 (5ca81c59). suite.json
-  lists that digest under bench-v0.11's `code` with the reason, and a replay played at W counts in its slot under
-  bench-v0.11 the same as one played at the release's code_sha1 (64be8d5f). `releases/bench-v0.11.json` still pins
-  64be8d5f, and the suite digest stays the same because recorder.py isn't a suite file. Bench's validator (P02) takes a
-  run's code_sha1 when it is the release's pin or listed under the run's suite in suite.json `code` with its exception
-  (`suite.code_exceptions`), so W's bundles pass the chain's end-of-run check; every other code is still refused.
+  The runs played on dev1 from 2026-11-21 play at commit W (08d809f2): the frozen bench-v0.11 tree with the recorder's
+  heat stop removed (owner 2026-11-21, D292: "remove the temperature thing only for this one"). The recorder stopped
+  capturing video when the CPU passed 90 C or the GPU 82 C, and on dev1 under load that cut videos short. The change
+  touches video capture and no gameplay code, but recorder.py is in the code pin, so W has its own code_sha1
+  (5ca81c59). suite.json lists that digest under bench-v0.11's `code` with the reason, and a run played at W counts in
+  its slot under bench-v0.11 the same as one played at the release's code_sha1 (64be8d5f). `releases/bench-v0.11.json`
+  still pins 64be8d5f, and the suite digest stays the same because recorder.py isn't a suite file. Bench's validator
+  (P02) takes a run's code_sha1 when it is the release's pin or listed under the run's suite in suite.json `code` with
+  its exception (`suite.code_exceptions`), so W's bundles pass the chain's end-of-run check; every other code is still
+  refused.
 - Matrix runner: a models x scenarios x conditions x repeats queue that resumes after a crash, reruns invalid runs
   and stops at the global budget. It drives `runner/play.py` through a temporary adapter, with a condition table
   that maps each condition to play.py flags and lists what play.py still lacks.

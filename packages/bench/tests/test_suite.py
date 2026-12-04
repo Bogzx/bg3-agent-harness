@@ -71,6 +71,12 @@ def test_pins_file_shape():
     assert all(v.startswith("bench-v") and ds and len(set(ds)) == len(ds) for v, ds in data["versions"].items())
 
 
+def test_suite_json_text_names_runs_by_when_and_where_they_played():
+    # QA round 1 Q4-09 (2026-12-04): suite.json ships in the public repo and its exception reasons named a set of runs
+    # "the dev1 replays"; the reasons say when and where those runs played instead
+    assert "replay" not in suite.PINS.read_text(encoding="utf-8").lower()
+
+
 def test_a_version_shares_its_predecessors_digest_only_when_suite_json_pairs_them(copy):
     """A version whose score moves outside the suite files (the mod its release pins) re-pins the files of the
     version before it; suite.json's `shared` names that pair, and an unnamed pair still fails."""
