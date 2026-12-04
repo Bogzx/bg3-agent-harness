@@ -118,3 +118,33 @@ def test_p02_names_both_values_of_each_pin_that_differs():
         False, "pins differ from the release: game_build (this run 25999999, the suite 25605617)"
     )  # fmt: skip
     assert "game build" in codes.NEXT["P02"]
+
+
+# bench-v0.12's code pin from c89f3a3c until the Windows new-user fixes (main from dce90c49 to da97fc0e)
+EARLIER_V012_CODE = "d61932f9dc18c4a2435b78927f98a6460dcca1b0"
+
+
+def test_the_shipped_bench_v012_release_takes_the_code_earlier_clones_cite_on_windows_and_linux():
+    """P02 on Windows held repo.code_sha1 to platform_pins.windows only, so a Windows run from a clone of main at
+    dce90c49..da97fc0e failed though suite.json `code` keeps d61932f9 valid for bench-v0.12, as Linux's P02 takes it.
+    Any other code is still refused on both."""
+    rel = validate.Release.from_json(json.loads(release.default_path("bench-v0.12").read_text(encoding="utf-8")))
+    win = (rel.platform_pins or {})["windows"]
+    assert rel.suite == "bench-v0.12" and EARLIER_V012_CODE not in (rel.pins["code_sha1"], win["code_sha1"])
+    linux = {"game_build": rel.pins["game_build"], "bg3le": {"sha256": rel.pins["bg3le_sha256"]}}
+    linux["mod"] = {"sha1": rel.pins["mod_sha1"]}
+    windows = {"game_build": win["game_build"], "mod": {"sha1": win["mod_sha1"]}}
+    windows["platform"] = {
+        "os": "windows",
+        "extender": {"name": "bg3se", "version": "33", "digest": win["extender_digest"]},
+        "game_exe": {"path": "bin/bg3.exe", "sha256": "e" * 64},
+        "host": None,
+    }
+
+    def p02(pins: dict, code: str) -> validate.Outcome:
+        return validate.p02_pins({"pins": {**pins, "repo": {"commit": "abc", "dirty": False, "code_sha1": code}}}, rel)
+
+    for pins, pinned in ((linux, rel.pins["code_sha1"]), (windows, win["code_sha1"])):
+        assert p02(pins, pinned) == (True, "")
+        assert p02(pins, EARLIER_V012_CODE) == (True, ""), pins.get("platform")
+        assert p02(pins, "f" * 40) == (False, f"the code differs from the release's (repo.code_sha1 {'f' * 40})")

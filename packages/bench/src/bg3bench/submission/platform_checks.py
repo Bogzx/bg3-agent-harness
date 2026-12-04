@@ -51,9 +51,13 @@ def p02_pins(man: Json, release: Release) -> Outcome:
         return False, f"pins differ from the release: {'; '.join(said)}"
     if repo.get("dirty") is not False:
         return False, "the repo was dirty (or not recorded)"
-    want, code = release.pins.get(CODE_PIN), repo.get(CODE_PIN)
-    # releases before bench-v0.10 have no code pin; suite.json `code` lists the code a suite's runs may cite besides
-    # it, each with its exception (suite.code_exceptions)
+    return code_check(repo.get(CODE_PIN), release.pins.get(CODE_PIN), release)
+
+
+def code_check(code: Any, want: Any, release: Release) -> Outcome:
+    """The run's repo.code_sha1 against the release's code pin for its platform. Releases before bench-v0.10 have no
+    code pin; suite.json `code` lists the code a suite's runs may cite besides it, on any platform, each with its
+    exception (suite.code_exceptions)."""
     if want and code != want and code not in suite.code_exceptions(release.suite):
         return False, f"the code differs from the release's (repo.code_sha1 {code})"
     return True, ""
@@ -84,9 +88,7 @@ def p02_platform(man: Json, release: Release, osn: Any) -> Outcome:
         return False, f"{name} pins differ from the release: {', '.join(wrong)}"
     if repo.get("dirty") is not False:
         return False, "the repo was dirty (or not recorded)"
-    if want.get(CODE_PIN) and repo.get(CODE_PIN) != want[CODE_PIN]:
-        return False, f"the code differs from the release's (repo.code_sha1 {repo.get(CODE_PIN)})"
-    return True, ""
+    return code_check(repo.get(CODE_PIN), want.get(CODE_PIN), release)
 
 
 def p03_parity(man: Json, release: Release) -> Outcome:
