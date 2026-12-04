@@ -245,3 +245,16 @@ def test_the_quickstart_status_is_current():
     assert "bench-v0.12 (`packages/bench/releases/bench-v0.12.json`)" in status and "community runs" in status
     importlib.import_module("bg3bench.submission.pack")
     assert "until the bench has that module" not in quick
+
+
+def test_windows_step_7_says_which_invalid_runs_are_played_again():
+    """QA Q7-22: step 7 gave "a harness failure" as the invalid run that is played again, but a client that can't start
+    is a harness failure the matrix doesn't rerun (matrix.SETUP, QA Q7-19): it stops, as the stops after step 13 say."""
+    from bg3bench import matrix
+
+    text = _flat((suite.PACKAGE_ROOT.parents[1] / "docs" / "WINDOWS.md").read_text(encoding="utf-8"))
+    assert matrix.MAX_RERUNS == 2 and matrix.SETUP == "setup failed"
+    assert "run that ends invalid because the game crashed or hung, or the runner failed, is played again, at most" \
+        " twice" in text  # fmt: skip
+    assert "A run whose agent's client (pi) can't start is not played again: the matrix stops until you fix it" in text
+    assert "for example a harness failure" not in text
