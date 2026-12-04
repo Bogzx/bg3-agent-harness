@@ -23,7 +23,7 @@ Command Prompt (cmd) on the desktop, in the checkout's folder unless a step says
 prints when it worked.
 
 You need: the game on Steam at build 25605617, Git, ffmpeg 6.1 or newer (section 1), Node.js 22.19 or newer, a
-DeepSeek API key with a little credit (the run costs at most $0.70), a GitHub account at least 30 days old and a
+DeepSeek API key with a little credit (the run's cap is $0.70), a GitHub account at least 30 days old and a
 YouTube account verified by phone ([SUBMIT.md](../packages/bench/docs/SUBMIT.md), "Before you start"). Claude Code is
 not needed: this run plays DeepSeek V4.1 Flash through pi.
 
@@ -72,15 +72,15 @@ not needed: this run plays DeepSeek V4.1 Flash through pi.
    ```bat
    echo DEEPSEEK_API_KEY=<your key> >> .env
    mkdir runtime
-   echo {"cap": 1.4, "spent": 0} > runtime\budget.json
+   echo {"cap": 1.5, "spent": 0} > runtime\budget.json
    ```
 
    `.env` is ignored by git, and the runner reads the key from it. The budget file is the runner's spending limit in
    USD: the runner refuses to start without it, and holds the run's cap ($0.70) back from it while the run plays. A
    run that ends invalid (for example a harness failure) is played again, at most twice, and each rerun needs $0.70
-   free again. A cap of 1.4 leaves room for one rerun even after a first run that spent its whole $0.70. With a
-   cap of 1, a rerun starts only if the first run spent $0.30 or less; otherwise the run ends with `stopped: budget`.
-   Three attempts cost at most three caps, $2.10.
+   free again. A run stops once its cost reaches its cap, so one that used its whole cap ends a little over $0.70;
+   a cap of 1.5 still leaves room for one rerun after it. With a cap of 1, a rerun starts only if the first run spent
+   $0.30 or less; otherwise the run ends with `stopped: budget`. Three attempts cost about $2.10.
 8. Log in to the site: `uv run bg3bench login --site https://benchmark.bogdantruta.com`. It tells you that while this
    computer is logged in every bench-v0.12 run reports to the site, and asks you to open the site's Account page, sign
    in with GitHub, create a token and paste it (you won't see it). Then it prints `The site accepts this token.` and
@@ -100,7 +100,7 @@ not needed: this run plays DeepSeek V4.1 Flash through pi.
     ```
 
     When everything is in place it prints one job (`deepseek-flash~fight_act1_windmill~rules~r1`, client `pi`),
-    `1 jobs (1 paid), reserve $0.70` and `budget ...\runtime\budget.json: $0.00 of $1.40 spent`, and nothing else.
+    `1 jobs (1 paid), reserve $0.70` and `budget ...\runtime\budget.json: $0.00 of $1.50 spent`, and nothing else.
     Anything still missing gets a line of its own that ends with its fix: `budget ...: unreadable` (step 7's file),
     `missing: start save ...` (step 9), `missing: DEEPSEEK_API_KEY ...` (step 7), `missing: pi ...` (step 5), and
     `not logged in to the site ...` (step 8: without it the run plays without a ticket, and the site takes it into
@@ -134,12 +134,14 @@ not needed: this run plays DeepSeek V4.1 Flash through pi.
     site's checks pass, the run is listed as "community, not verified" and "parity not checked" (Known limits,
     below).
 
-What has been checked on Windows: on 2026-12-04 a test machine that already had uv, the Script Extender, ffmpeg and
-Node.js ran steps 1 to 5, 8, 9 and 11 with that day's code (the login went to the site's staging copy). Steps 6, 7 and
-10 ran in another form: the doctor from an ssh session and with its older pi row, the key and the budget file given
-another way, and the older plan output. The doctor's `pi` and `claude` rows, step 10's lines and the pi check below come
-from the fixes for the failures that machine found, and so far only the offline tests check them. A whole run (step 12)
-and its submission (step 13) have not been done on Windows yet.
+What has been checked on Windows, on 2026-12-04, on a test machine that already had uv, the Script Extender, ffmpeg and
+Node.js: step 1 from the clone on, and steps 2, 4, 5, 8 (with the site's staging copy), 9 and 11, as written. Steps 6, 7
+and 10 ran in another form: the doctor from an ssh session, the key and the budget file given another way, and the plan
+before its new lines. With the Windows pi fix, the doctor's new `pi` row passed there (`PASS pi pi 1.3.0 starts: ...`),
+`bench plan` printed its `not logged in to the site` line, and a copy of this run (a $0.10 cap, no ticket) launched the
+game, started pi and got the model's first answer before it was stopped. Checked by the offline tests only so far: the
+`claude` WARN in step 6, step 10's other new lines, and the two stops below. A whole run (step 12) and its submission
+(step 13) have not been done on Windows yet.
 
 If pi can't start, the run stops before it launches the game. The stop is not an attempt, and once you have fixed
 it the same command plays the job. Its last lines are:
@@ -385,7 +387,7 @@ test machine (section 4).
 
 The bench run host is started the same way as on Linux, from a terminal on the desktop, with the game closed (it
 launches the game and records the run). `packages/bench/matrices/community-v012.toml` is the run you can submit to
-the bench site: DeepSeek V4.1 Flash through pi on the windmill fight, at most $0.70. The steps at the top of this
+the bench site: DeepSeek V4.1 Flash through pi on the windmill fight, capped at $0.70. The steps at the top of this
 page play it; it needs pi and a DeepSeek key in `.env` (section 1) and `runtime\budget.json` (step 7 at the top).
 
 `packages/bench/matrices/try-claude-code.toml` is one ready run for a Claude Code login (the grove-gate fight). It
