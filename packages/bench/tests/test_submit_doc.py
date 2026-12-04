@@ -123,6 +123,14 @@ def test_a_model_the_log_doesnt_show_stops_the_upload_unless_yes():
     assert (
         "If the log doesn't show the model the run names, or the base model you declare, `submit` stops before it uploads"
         " anything, because a submitted run can't be changed. If the base model you declared is wrong, correct"
-        " `--base-model` (or leave it out) and run the same command again. To send the run as it is, add `--yes`; the"
-        " site then puts it in review." in text
+        " `--base-model` and run the same command again. To send the run as it is, add `--yes`; the site then puts it in"
+        " review." in text
     )
+    # review b32: leaving --base-model out after a stop doesn't clear it (the prepared bundle keeps the declaration)
+    assert "(or leave it out)" not in text
+
+
+def test_the_guide_keeps_to_the_files_width():
+    # review b32: a long line in the Markdown source is hard to review; the file wraps at 120 characters
+    long = [n for n, line in enumerate(DOC.read_text(encoding="utf-8").splitlines(), 1) if len(line) > 120]
+    assert long == []

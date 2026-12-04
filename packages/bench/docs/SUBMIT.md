@@ -45,7 +45,8 @@ You do four things by hand. The rest is automatic.
 
 Running `bg3bench submit <run>` again picks up where it stopped, with the bundle it packed before. If the check finds
 that bundle's files changed or don't match the run (F01, F02 or M02), `bg3bench submit runtime/sessions/<run> --repack`
-packs the run and renders its video again. Once a run is submitted, the same command shows its status. If something goes wrong, the error ends with a line starting `next:` that says what to do.
+packs the run and renders its video again. Once a run is submitted, the same command shows its status. If something
+goes wrong, the error ends with a line starting `next:` that says what to do.
 
 To take a run back while it is being checked, in review or on the board, use "Withdraw this run" on its status page. A
 withdrawn run can't be sent again.
@@ -68,8 +69,8 @@ withdrawn run can't be sent again.
   provider and API host, and the reasoning effort. You don't type it. You can add what you know with
   `--model-name`, `--base-model` and `--model-link`, which the site shows as "declared by submitter". If the log
   doesn't show the model the run names, or the base model you declare, `submit` stops before it uploads anything,
-  because a submitted run can't be changed. If the base model you declared is wrong, correct `--base-model` (or leave
-  it out) and run the same command again. To send the run as it is, add `--yes`; the site then puts it in review.
+  because a submitted run can't be changed. If the base model you declared is wrong, correct `--base-model` and run
+  the same command again. To send the run as it is, add `--yes`; the site then puts it in review.
 - Your site token goes in the request header. It is never written to the bundle.
 
 ## Tickets
