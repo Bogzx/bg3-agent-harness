@@ -29,6 +29,7 @@ FROZEN = {
     "bench-v0.8.json": "292177f0a813b2f1c59a4e301f96d8fcb1ecf688e32ad875828d0bd602203e83",
     "bench-v0.9.json": "04762bdbb27d7cb991386cf63c8644f20fe9d6653cffd2423c7fa44ac91b5d06",
     "bench-v0.10.json": "904f43f778436f7c1e8c20a159bb8027af3bfca24c80f725d0106aaeade37c25",
+    "bench-v0.11.json": "2d59cee1c5285c9167901067fa34661bf73a37545849bff13d9370fa602b2296",
 }
 
 
@@ -356,6 +357,23 @@ def test_released_suites_files_never_change():
     assert {p.name for p in release.RELEASES.glob("*.json")} - {current} == set(FROZEN)
     for name, sha in FROZEN.items():
         assert hashlib.sha256((release.RELEASES / name).read_bytes()).hexdigest() == sha, f"{name} changed"
+
+
+def test_bench_v012_is_bench_v011s_tasks_with_tickets_and_unchecked_windows_pins():
+    """bench-v0.12 (fo-community V012-DESIGN, 2026-12-04): the first suite whose runs need a ticket, the same scenarios,
+    start saves and served tools and prompts as bench-v0.11 (the bench-v0.11.1 grading: suite.json shares the digest),
+    a newer harness (the code pin), and Windows pins with parity unchecked, since we have played no Windows runs to
+    compare against Linux."""
+    v11, v12 = (json.loads((release.RELEASES / f"bench-v0.{n}.json").read_text(encoding="utf-8")) for n in (11, 12))
+    assert not release.errors(v12) and v12["suite"] == "bench-v0.12" and v12["tickets"] == {"version": 1}
+    assert v12["scenarios"] == v11["scenarios"] and v12["conditions"] == v11["conditions"]
+    assert [s | {"key": None} for s in v12["saves"]] == [s | {"key": None} for s in v11["saves"]]
+    assert all(s["key"] == f"saves/bench-v0.12/{s['zip']}" for s in v12["saves"])
+    assert suite.load_shared()["bench-v0.12"] == "bench-v0.11"
+    assert suite.load_pins()["bench-v0.12"] == suite.load_pins()["bench-v0.11"][-1:]
+    win = v12["platform_pins"]["windows"]
+    assert win["parity"] == "unchecked" and win["game_build"] == v12["pins"]["game_build"]
+    assert (win["mod_sha1"], win["code_sha1"]) == (v12["pins"]["mod_sha1"], v12["pins"]["code_sha1"])
 
 
 @pytest.mark.integration  # the real server dump (tools/pi/dump_server.py in the bridge's env), offline
