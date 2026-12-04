@@ -70,6 +70,7 @@ class FakeSite:
     def __init__(self, issued_at: int = T0):
         self.issued_at = issued_at
         self.issue_answer: int | Exception = 201
+        self.error_code = "nope"  # the code an error answer names
         self.beat_answer: int | Exception = 204
         self.end_answer: int | Exception = 200
         self.issued: list[dict] = []
@@ -104,7 +105,13 @@ class FakeSite:
             raise answer
         into.append(doc)
         if answer >= 400:
-            raise urlerror.HTTPError(req.full_url, answer, "no", Message(), io.BytesIO(b'{"error":{"code":"nope"}}'))
+            raise urlerror.HTTPError(
+                req.full_url,
+                answer,
+                "no",
+                Message(),
+                io.BytesIO(json.dumps({"error": {"code": self.error_code}}).encode()),
+            )
         return Answer(answer, body)
 
 
@@ -278,6 +285,32 @@ def test_a_refused_ticket_stops_the_matrix_with_no_attempt(tmp_path, answer, why
     assert not (tmp_path / "j1-r1").exists()
     site.issue_answer = 201  # fixed: a later run resumes the same job
     assert mx.run() == matrix.FINISHED and run.calls == 2
+
+
+def test_a_ticket_refused_for_unaccepted_terms_says_to_accept_them_and_start_a_new_run(tmp_path):
+    """The site refuses a ticket with 403 terms_not_accepted when the account hasn't accepted the current terms (the
+    website's tickets.ts after a TERMS_VERSION bump). The line used to say only "HTTP 403 (terms_not_accepted)"; an
+    optional ticket then plays the run without one, so the step must be named: accept the terms, then a new run."""
+    site, run, warned = FakeSite(), FakeRun(tmp_path), []
+    site.issue_answer, site.error_code = 403, "terms_not_accepted"
+    step = (
+        "the site answered HTTP 403 (terms_not_accepted): accept the current terms on https://site.test/welcome, then"
+        " start a new run; a run without a ticket can't be submitted as ticketed"
+    )
+    r = ticketed(site, run)(JOB)
+    assert r.refused and r.invalid_reason == f"ticket refused: {step}" and run.calls == 0
+    optional = tickets.Ticketed(
+        run,
+        tickets.Site("https://site.test", site),
+        token=lambda: TOKEN,
+        values=lambda t: (),
+        suite_tag="bench-v0.12",
+        now=lambda: T0,
+        optional=True,
+        warn=warned.append,
+    )
+    assert optional(JOB).valid and run.calls == 1
+    assert warned == [f"j1: no ticket ({step}): it plays without a ticket and the site reviews it"]
 
 
 def test_a_malformed_answer_is_a_refusal(tmp_path):
