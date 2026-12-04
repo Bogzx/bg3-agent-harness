@@ -15,8 +15,7 @@ submitter doesn't need to do anything for it: the admin decides which runs to ch
 - The game and this repo, set up as [docs/SETUP.md](../../../docs/SETUP.md) describes, with `ffmpeg` on your PATH
   (it renders the evidence video). Run the commands below from the repo root. If the repo's `.venv` isn't active,
   put `uv run` in front of them, for example `uv run bg3bench login ...`.
-- The site's address, which the commands below write as `https://<the site>`. The site isn't public yet; its
-  address goes here when it is.
+- The site is at https://benchmark.bogdantruta.com. The commands below are written out with that address.
 - The start saves. The scenarios start from saves this repo doesn't ship. Download them from the site's /submit page.
   Each zip holds one folder named after the save, `<Name>-<n>__SCN-<scenario>`. `bg3bench saves install <zips or
   their folder>` puts them in the game's Story save folder: it checks each zip's size and sha256 against
@@ -41,8 +40,8 @@ submitter doesn't need to do anything for it: the admin decides which runs to ch
 
 You do four things by hand. The rest is automatic.
 
-1. Log in once. Run `bg3bench login --site https://<the site>`. It tells you to open the site's Account page,
-   sign in with GitHub and create a token. Paste the token when it asks. You won't see it as you paste, and the
+1. Log in once. Run `bg3bench login --site https://benchmark.bogdantruta.com`. It tells you to open the site's Account
+   page, sign in with GitHub and create a token. Paste the token when it asks. You won't see it as you paste, and the
    command never prints it. The command checks the token with the site before it saves it: if the site doesn't accept
    it, nothing is saved and the error says why and what to do. Before it asks for the token, it tells you that while
    this computer is logged in, every run of a suite that uses tickets reports to the site, also a run you never
@@ -62,10 +61,10 @@ You do four things by hand. The rest is automatic.
    renders its evidence video, and prints the file's path along with the exact title and description to use. Upload
    it to your own channel as unlisted or public, and leave embedding on, because the run's page on the site plays it.
    The title has to contain the run id, so copy it exactly.
-4. Send it. Run `bg3bench submit runtime/sessions/<run> --video <the YouTube URL>`. It checks the run again,
-   prints the result and the full list of files that will leave your machine, then uploads them and prints the
-   submission's status and its status page, `https://<the site>/submission?id=<submission id>`. Add `--dry-run` if
-   you want to see all of that without uploading anything.
+4. Send it. Run `bg3bench submit runtime/sessions/<run> --video <the YouTube URL>`. It checks the run again, prints the
+   result and the full list of files that will leave your machine, then uploads them and prints the submission's status
+   and its status page, `https://benchmark.bogdantruta.com/submission?id=<submission id>`. Add `--dry-run` if you want
+   to see all of that without uploading anything.
 
 Running `bg3bench submit <run>` again picks up where it stopped, with the bundle it packed before. If the check finds
 that bundle's files changed or don't match the run (F01, F02 or M02), `bg3bench submit runtime/sessions/<run> --repack`
