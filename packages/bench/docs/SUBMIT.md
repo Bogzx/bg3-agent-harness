@@ -1,9 +1,11 @@
 # Submitting a run to the BG3 Bench site
 
+No suite takes submissions yet. The site takes community runs only for suites that use tickets (see "Tickets"
+below), and bench-v0.11 doesn't, so the submit command refuses its runs. The first suite with tickets will be
+bench-v0.12, which is planned but not out yet. The rest of this page describes how submitting works once it is.
+
 You play a bench run on your own machine and send it to the site. If it passes the site's checks it shows on the
 board straight away, marked "community, not verified". It counts as verified once we have checked or re-run it.
-The site takes community runs only for suites that use tickets (see "Tickets" below). bench-v0.11 doesn't, so its
-runs can't be submitted.
 
 ## Before you start
 
