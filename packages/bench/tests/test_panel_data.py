@@ -1,8 +1,6 @@
 # pyright: basic
 import json
 import shutil
-import stat
-import sys
 from pathlib import Path
 
 import pytest
@@ -51,9 +49,29 @@ def test_host_ok():
 def test_issue_token_is_private_and_fresh(tmp_path):
     a, b = security.issue_token(tmp_path / "cfg"), security.issue_token(tmp_path / "cfg")
     f = tmp_path / "cfg" / security.TOKEN_FILE
-    assert (
-        a != b and f.read_text() == b + "\n" and (sys.platform == "win32" or stat.S_IMODE(f.stat().st_mode) == 0o600)
-    )  # Windows: no POSIX mode
+    assert a != b and f.read_bytes() == (b + "\n").encode() and security.is_private(f)  # LF on Windows too
+
+
+def test_write_private_on_windows_gives_the_empty_file_a_user_only_acl(tmp_path, monkeypatch):
+    # Windows has no POSIX modes and a file inherits its folder's ACL (other users can read some folders): the empty
+    # file gets an ACL of this user alone, inheritance off, before the text is written
+    calls = []
+
+    def run(cmd, env=None):
+        if cmd[0] == "whoami":
+            return '"host\\me","S-1-5-21-7"\r\n'
+        calls.append((cmd, Path(cmd[1]).read_text()))
+        return ""
+
+    monkeypatch.setattr(security.sys, "platform", "win32")
+    monkeypatch.setattr(security, "_run", run)
+    security._user_sid.cache_clear()
+    try:
+        security.write_private(tmp_path / "t", "secret\n")
+    finally:
+        security._user_sid.cache_clear()
+    assert calls == [(["icacls", str(tmp_path / ".t.tmp"), "/inheritance:r", "/grant:r", "*S-1-5-21-7:F"], "")]
+    assert (tmp_path / "t").read_bytes() == b"secret\n"
 
 
 def test_set_dotenv_replaces_one_line_and_keeps_the_rest(tmp_path):

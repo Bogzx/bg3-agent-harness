@@ -12,9 +12,13 @@ The panel holds model API keys and a token that submits in the user's name, so:
 
 from __future__ import annotations
 
+import functools
 import hmac
 import os
 import secrets
+import stat
+import subprocess
+import sys
 from pathlib import Path
 from typing import Protocol
 
@@ -56,18 +60,50 @@ def new_token() -> str:
 
 
 def write_private(path: Path, text: str) -> None:
-    """Write `text` to `path` with mode 600 from the first byte (the file is created 600, then renamed over)."""
+    """Write `text` to `path` so only this user can read it, from the first byte (the file is created private, then
+    renamed over). POSIX: mode 600. Windows has no POSIX modes, and a file inherits its folder's ACL, which outside the
+    user profile (a config dir from $BG3BENCH_CONFIG, the repo's .env) can let other users read it: the empty file's
+    ACL is set to this user alone, inheritance off, before the text goes in."""
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     tmp = path.with_name(f".{path.name}.tmp")
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as f:
+    if sys.platform == "win32":
+        try:
+            _run(["icacls", str(tmp), "/inheritance:r", "/grant:r", f"*{_user_sid()}:F"])
+        except BaseException:
+            os.close(fd)
+            raise
+    with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as f:  # these bytes on every OS (Windows wrote CRLF)
         f.write(text)
     os.chmod(tmp, 0o600)  # an older tmp file keeps its mode through O_TRUNC
     os.replace(tmp, path)
 
 
+def _run(cmd: list[str], env: dict[str, str] | None = None) -> str:
+    return subprocess.run(cmd, capture_output=True, text=True, check=True, env=env).stdout
+
+
+@functools.cache
+def _user_sid() -> str:
+    """This process's user as a Windows SID (whoami /user's CSV: "domain\\name","S-1-5-...")."""
+    return _run(["whoami", "/user", "/fo", "csv", "/nh"]).strip().split(",")[-1].strip('"')
+
+
+def is_private(path: Path) -> bool:
+    """What write_private promises: POSIX, mode 600; Windows, an ACL whose only entries are this user's."""
+    if sys.platform != "win32":
+        return stat.S_IMODE(path.stat().st_mode) == 0o600
+    ps = (
+        "(Get-Acl -LiteralPath $env:BG3BENCH_ACL_PATH).Access | ForEach-Object "
+        "{ $_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value }"
+    )
+    cmd = ["powershell", "-NoProfile", "-NonInteractive", "-Command", ps]
+    sids = _run(cmd, env={**os.environ, "BG3BENCH_ACL_PATH": str(path)}).split()
+    return bool(sids) and set(sids) == {_user_sid()}
+
+
 def issue_token(config_dir: Path) -> str:
-    """A fresh write token, saved to <config_dir>/panel-token (mode 600) for tools that call the panel."""
+    """A fresh write token, saved to <config_dir>/panel-token (private: write_private) for tools that call the panel."""
     token = new_token()
     write_private(config_dir / TOKEN_FILE, token + "\n")
     return token

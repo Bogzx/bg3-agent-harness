@@ -2,7 +2,7 @@
 
 Keys are read by name (a profile's `api_key_env`) from the repo's .env, the file the runner reads them from
 (bg3harness.client_setup.read_dotenv), and written back one line at a time. Nothing here returns a key: callers get
-`security.mask` of it. The site token lives in <config>/site-token (mode 600), outside the repo, so nothing built from
+`security.mask` of it. The site token lives in <config>/site-token (private: security.write_private), outside the repo, so nothing built from
 the repo tree can pick it up. Preferences (the YouTube question, the recordings' disk cap) are <config>/panel.json.
 """
 
@@ -57,7 +57,7 @@ def check_secret(value: Any) -> str:
 
 
 def set_dotenv(path: Path, name: str, value: str) -> None:
-    """Set NAME=value in the .env file: replaces its line (`export ` kept), else appends; the file stays mode 600."""
+    """Set NAME=value in the .env file: replaces its line (`export ` kept), else appends; the file stays private (security.write_private)."""
     try:
         lines = path.read_text(encoding="utf-8").splitlines()
     except FileNotFoundError:
