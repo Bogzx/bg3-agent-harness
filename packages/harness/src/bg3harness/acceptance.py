@@ -82,12 +82,16 @@ async def calls(session: ClientSession, steps: list[tuple[str, dict[str, Any]]])
     return True, "; ".join(done), texts
 
 
-async def timed(name: str, timeout: float, body: Callable[[], Awaitable[Row]]) -> Row:
+async def timed(
+    name: str, timeout: float, body: Callable[[], Awaitable[Row]], doing: Callable[[], str] = lambda: ""
+) -> Row:
+    """body's row, or a FAIL at the timeout saying what it was waiting on (doing(): QA Q1-25, a bare "no answer in
+    300 s" didn't say whether the save or the wait for it on disk hung)."""
     t0 = time.monotonic()
     try:
         row = await asyncio.wait_for(body(), timeout)
     except TimeoutError:
-        row = Row(name, FAIL, "", f"no answer in {timeout:.0f} s")
+        row = Row(name, FAIL, "", f"no answer in {timeout:.0f} s" + (f": {d}" if (d := doing()) else ""))
     except Exception as e:  # a row's crash is that row's FAIL, the next rows still run
         row = Row(name, FAIL, "", f"{type(e).__name__}: {e}")
     row.seconds = round(time.monotonic() - t0, 1)
@@ -141,12 +145,17 @@ async def tool_rows(session: ClientSession, label: str, saved: Callable[[], str 
             call = f"{call}; {more}"
         return Row("combat", PASS if ok else FAIL, call, excerpt(texts[-1]))
 
+    waiting = [""]  # what save_load waits on, for its timeout's FAIL
+
     async def save_load() -> Row:
+        waiting[0] = f"save_game(label={label!r}) never answered"
         ok, call, texts = await calls(session, [("save_game", {"label": label})])
+        waiting[0] = f"save_game answered ({excerpt(texts[-1])}) but no save {label!r} appeared in the save folder"
         while ok and (folder := saved()) is None:  # the bridge saves in the background: it stays up until it's done
             await asyncio.sleep(SAVE_POLL_S)
             ok, _, more = await calls(session, [("get_status", {})])
             texts += more
+            waiting[0] = waiting[0].split("; last get_status: ")[0] + f"; last get_status: {excerpt(more[-1])}"
         return Row("save_load", PASS if ok else FAIL, call, f"on disk as {folder}" if ok else excerpt(texts[-1]))
 
     rows = [await timed("attach", TOOL_TIMEOUT_S, attach)]
@@ -156,7 +165,7 @@ async def tool_rows(session: ClientSession, label: str, saved: Callable[[], str 
         return rows + [Row(n, SKIP, "", "no game loaded (give --save FOLDER)") for n in GAME_ROWS]
     for name, body in (("read_state", read_state), ("move", move), ("dialogue", dialogue), ("combat", combat)):
         rows.append(await timed(name, TOOL_TIMEOUT_S, body))
-    rows.append(await timed("save_load", SAVE_LOAD_TIMEOUT_S, save_load))
+    rows.append(await timed("save_load", SAVE_LOAD_TIMEOUT_S, save_load, lambda: waiting[0]))
     return rows
 
 
