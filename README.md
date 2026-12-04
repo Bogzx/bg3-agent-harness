@@ -24,8 +24,9 @@ game's own UI, engine actions, and mouse and keyboard input. The mod runs throug
 game.
 
 This is a research project and a work in progress. It has finished the game once. Setup needs Linux or Windows
-(experimental: agent runs through the runner don't work there yet, see [docs/WINDOWS.md](docs/WINDOWS.md)), a Steam
-copy of the game and some patience, and things break when the game updates.
+(experimental: a whole agent run through the runner hasn't been done there yet, see
+[docs/WINDOWS.md](docs/WINDOWS.md)), a Steam copy of the game and some patience, and things break when the game
+updates.
 
 ## See it play
 
