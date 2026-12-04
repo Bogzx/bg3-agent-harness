@@ -95,3 +95,13 @@ def test_the_guide_says_how_to_take_a_run_back():
         'To take a run back while it is being checked, in review or on the board, use "Withdraw this run" on its status'
         " page. A withdrawn run can't be sent again." in text
     )
+
+
+def test_login_checks_the_token_with_the_site_before_saving_it():
+    # QA Q2-04: bench/submit-cli-qa1 cli.py login asks the site about the token (_check_token) before it writes the token
+    # file; a 401 or 403 refuses with the site's reason and saves nothing.
+    step1 = _flat(DOC.read_text(encoding="utf-8").split("2. Run the bench", 1)[0].split("1. Log in once.", 1)[1])
+    assert (
+        "The command checks the token with the site before it saves it: if the site doesn't accept it, nothing is saved"
+        " and the error says why and what to do." in step1
+    )
