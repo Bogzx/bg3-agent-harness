@@ -50,3 +50,9 @@ def test_the_guide_says_first_that_no_suite_takes_submissions_yet():
     intro = _flat(DOC.read_text(encoding="utf-8").split("\n## ", 1)[0])  # what a newcomer reads first
     assert intro.startswith("# Submitting a run to the BG3 Bench site No suite takes submissions yet.")
     assert "bench-v0.11 doesn't" in intro and "bench-v0.12, which is planned" in intro
+
+
+def test_verified_means_an_admin_checked_it_and_no_rerun_is_promised():
+    text = _flat(DOC.read_text(encoding="utf-8"))
+    assert "It counts as verified once an admin checks it by hand." in text
+    assert not re.search(r"re-?run", text, re.IGNORECASE)
