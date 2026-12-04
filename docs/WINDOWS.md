@@ -64,11 +64,12 @@ winget install --id OpenJS.NodeJS.LTS -e
 
    ```bat
    cd tools\pi
-   npm ci --ignore-scripts
+   npm.cmd ci --ignore-scripts
    cd ..\..
    ```
 
-   npm ends with an `added ... packages` line.
+   npm ends with an `added ... packages` line. Type `npm.cmd`, not `npm`: in Windows PowerShell, `npm` runs `npm.ps1`,
+   which Windows' default execution policy refuses to load (`running scripts is disabled on this system`).
 6. Check the setup (section 4): `uv run python -m bg3harness.doctor`. Its last line is `READY: 0 FAIL, <n> WARN`. Fix
    every FAIL. Expected WARN rows: Steam online, VRAM not checked (AMD cards), no `"DisableUpdates": true` yet
    (section 2), capture not tried while the game is closed, and, without Claude Code, `claude` (needed only for Claude
@@ -247,7 +248,7 @@ are not); playthrough runs; Claude Code running on the Windows machine itself; a
   its `ddagrab` filter. The gyan.dev 9.1 build was tested (`winget install Gyan.FFmpeg`). AMD's `h264_amf` and the
   CPU's `libx264` both worked; NVIDIA's `h264_nvenc` is not yet tested on Windows.
 - For a run you can submit (`community-v012.toml`, section 6): Node.js 22.19 or newer, pi installed from the
-  checkout with `cd tools\pi` then `npm ci --ignore-scripts`, and a DeepSeek API key in the repo's `.env` as
+  checkout with `cd tools\pi` then `npm.cmd ci --ignore-scripts`, and a DeepSeek API key in the repo's `.env` as
   `DEEPSEEK_API_KEY=<your key>` (step 7 at the top writes it) or in the environment. The doctor's `node` and `pi`
   rows must pass for this run: the `pi` row starts pi the way a run does.
 - An agent. The harness starts Claude Code for its own runs; any MCP client can use the bridge
