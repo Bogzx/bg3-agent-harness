@@ -53,8 +53,9 @@ You do four things by hand. The rest is automatic.
    `uv run python runner/play.py bench plan --matrix packages/bench/matrices/community-v012.toml`: it prints the run
    it will play, the money it holds back for it and your budget, and names anything still missing, each with its fix.
    That matrix plays one run you can submit: DeepSeek V4.1 Flash through pi on `fight_act1_windmill`, under the
-   rules condition. It needs the scenario's start save, pi (`cd tools/pi && npm ci --ignore-scripts`, with Node.js
-   22.19 or newer), a DeepSeek API key as `DEEPSEEK_API_KEY=<your key>` in the repo's `.env` (or in the environment),
+   rules condition. It needs the scenario's start save, pi (with Node.js 22.19 or newer: from the repo's folder run
+   `cd tools/pi`, then `npm ci --ignore-scripts`, then `cd ../..` to go back; the same in bash, cmd and PowerShell),
+   a DeepSeek API key as `DEEPSEEK_API_KEY=<your key>` in the repo's `.env` (or in the environment),
    and a budget file, `runtime/budget.json`, for example `{"cap": 1.5, "spent": 0}`. The run's cap is $0.70, which
    the budget holds back while it plays; the run stops once its cost reaches the cap, so it can end a little over.
    A run that ends invalid is played again, at most twice, and each new attempt needs $0.70 free again: a cap of 1.5
