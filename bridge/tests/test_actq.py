@@ -774,6 +774,23 @@ class WatcherParty(unittest.TestCase):
         self.assertEqual(rep.stop_kind, "surface", rep.stopped)
         self.assertIn("Fire", rep.stopped or "")
 
+    def test_an_interrupt_the_monitor_sets_during_that_check_is_kept(self):
+        # REVIEW-travelto: the check's None must not overwrite what the still-running monitor set meanwhile
+        self.party()
+        self.w.baseline()
+        ex: actq.Executor
+
+        def check(tool, nxt, ui=True):
+            ex.halt("hp", "e4 Claude is downed")  # the monitor, between the step's end and this check's answer
+            return None
+
+        self.w.check = check  # type: ignore[method-assign]
+        ex = actq.Executor(lambda step, who: ("move_to: INTERRUPTED — cancelled", "interrupted", None), self.w,
+                           lambda ctx, jid: None, who=P1)
+        it = iter([actq.Step("move_to", {"x": 1.0, "y": 0.0, "z": 0.0})])
+        rep = ex.run(lambda: next(it, None), lambda: None)
+        self.assertEqual((rep.stop_kind, rep.stopped), ("hp", "e4 Claude is downed"))
+
     TRAP = "11111111-2222-3333-4444-555555555555"
 
     def walk(self, *xs):
