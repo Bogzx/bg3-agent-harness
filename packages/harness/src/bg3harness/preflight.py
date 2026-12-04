@@ -19,7 +19,8 @@ One PASS / WARN / FAIL line per check; exit 1 on any FAIL, else 0.
   bg3le      build/bg3le/dist/libbg3le.so built with every patches/bg3le patch (tools/bg3le_buildinfo.py, the
              runner's own stale check)
   mod        the loose mod the launcher passes ($BG3AI_MOD_PATH, else <repo>/mod): Mods/BG3AI/meta.lsx + ScriptExtender
-  claude     the claude CLI (runs the play sessions, the memory keeper and the persona judge)
+  claude     the claude CLI (runs the play sessions, the memory keeper and the persona judge; missing: WARN, only
+             Claude Code profiles need it; installed but broken: FAIL)
   docker     docker and its daemon (only for the container recipe of non-Claude clients: WARN, never FAIL)
   ram, vram  vs the game's cgroup cap ($BG3AI_GAME_MEMORY_MAX, default 10G; the game peaks ~6.3 GB RSS) and BG3's
              minimum spec (4 GB VRAM)
@@ -341,8 +342,9 @@ def check_mod(ctx: Ctx) -> list[tuple[str, str, str]]:
 
 def check_claude(ctx: Ctx) -> list[tuple[str, str, str]]:
     path = ctx.which("claude")
-    if not path:
-        return [(FAIL, "claude", "no claude CLI on PATH (plays the sessions; also the keeper and the judge)")]
+    if not path:  # QA Q7 review: a pi-only machine (community-v012) was NOT READY for a client it never runs
+        why = "needed only for Claude Code profiles (try-claude-code, playthroughs; also the keeper and the judge)"
+        return [(WARN, "claude", f"no claude CLI on PATH: {why}")]
     rc, out = ctx.run([path, "--version"])
     if rc != 0:
         return [(FAIL, "claude", f"{path} --version failed: {out[:120]}")]
