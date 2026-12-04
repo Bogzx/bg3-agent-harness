@@ -286,7 +286,9 @@ def at_splash(st: dict | None) -> bool:
 
 def press_menu_key(log: Callable[[str], None] = _quiet) -> str:
     """One key past the splash: Enter through the input shim (a real SDL key, like a player), else the engine's
-    InjectKeyPress. Returns which one worked."""
+    InjectKeyPress. Returns which one worked. The shim's error is logged only when the engine key fails too (QA
+    Q1-15: on Windows the shim refuses whenever the window isn't in front, and the line read as an error before a
+    fallback that worked)."""
     try:
         from bg3ai.input import InputClient
 
@@ -294,8 +296,12 @@ def press_menu_key(log: Callable[[str], None] = _quiet) -> str:
             inp.key("ENTER")
         return "shim Enter"
     except Exception as e:
-        log(f"shim key failed ({e}); using InjectKeyPress")
-    lua_eval('return Ext.Input.InjectKeyPress("SPACE") or 1')  # a chunk (return first): bg3se compiles it as one
+        shim_error = e
+    try:
+        lua_eval('return Ext.Input.InjectKeyPress("SPACE") or 1')  # a chunk (return first): bg3se compiles it as one
+    except Exception as e:
+        log(f"no key reached the splash: shim key failed ({shim_error}), InjectKeyPress failed ({e})")
+        raise
     return "InjectKeyPress SPACE"
 
 
