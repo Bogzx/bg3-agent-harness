@@ -95,7 +95,7 @@ and the quizzes; tests/test_baseline_validity.py hosts each start in the fake mo
 Holdout (run, never published): `fight_act1_gith_patrol`, `fight_act3_cazador`, `act1_get_item`,
 `choice_act3_wyll_pact`, `act2_last_light` (5 of 23, one per family but puzzle). Seeds 1008-1023. Every new file says
 `requires: {vision: false, min_context: null}`: nothing in the set reads the screen, and the context floor waits for a
-pilot's peak. The saves to make are in research/ovh/bench.md "Start saves to make".
+pilot's peak.
 
 ## Round 20 (2026-10-22): Tactician variants, 28 scenarios
 
@@ -121,7 +121,7 @@ from a start save don't fit its single save. The plan's `honour_survive_30m` sta
 
 ## Round 21 (2026-10-22): the start saves as made
 
-The live worker made the start saves (research/ovh/live6.md §2; store `~/bg3-start-saves/<scenario>/`). Each made
+The live worker made the start saves (store `~/bg3-start-saves/<scenario>/`). Each made
 save is the scenario's `start.save` (its `Tav-<id>__SCN-<name>` folder) and `start.save_sha1` (the store's
 `registration.json` `lsv_sha1`), and `needs_save` is gone. Where a save holds something else than the file said, the
 file follows the save: `act1_gold_1000`'s party levels (Tav 2, Shadowheart 2, Gale 1), Wyll in
