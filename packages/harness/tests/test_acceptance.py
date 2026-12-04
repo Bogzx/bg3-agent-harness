@@ -181,7 +181,11 @@ class Ctl:
 
 def test_launch_row_choices(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(game, "game_state", lambda timeout=0.0: "Running")
-    monkeypatch.setattr(game, "available_ops", lambda context: {"ui.state", "ui.menu"})  # the mod is up
+
+    def mod_up(context: str) -> set[str]:
+        return {"ui.state", "ui.menu"}
+
+    monkeypatch.setattr(game, "available_ops", mod_up)
     save = "Tav-1522126493__SCN-fight_act1_grove_gate"
 
     def row(up: bool, launch: bool, folder: str | None) -> tuple[acc.Row, list[str]]:
@@ -205,8 +209,16 @@ def test_a_load_without_launch_waits_for_the_mod_before_loading(monkeypatch: pyt
     # (EVAL_ENGINE_NOT_READY): FAIL launch, 7 SKIP; 60 s later the same command passed
     monkeypatch.setattr(game, "game_state", lambda timeout=0.0: "Running")
     save = "Tav-1522126493__SCN-fight_act1_grove_gate"
-    answers = iter([set(), set(), {"ui.state", "ui.menu"}])
-    monkeypatch.setattr(game, "available_ops", lambda context: next(answers))
+    seq: list[set[str]] = [set(), set(), {"ui.state", "ui.menu"}]
+    answers = iter(seq)
+
+    def ops(context: str) -> set[str]:
+        return next(answers)
+
+    def none_yet(context: str) -> set[str]:
+        return set()
+
+    monkeypatch.setattr(game, "available_ops", ops)
     polled: list[str] = []
 
     class Waits(Ctl):
@@ -218,7 +230,7 @@ def test_a_load_without_launch_waits_for_the_mod_before_loading(monkeypatch: pyt
     r = acc.game_row(ctl, True, False, save)  # pyright: ignore[reportArgumentType]
     assert r.status == acc.PASS and ctl.calls == [f"menu_load {save}", "wait_running"]
     assert polled[0].startswith("the game to finish starting")
-    monkeypatch.setattr(game, "available_ops", lambda context: set())
+    monkeypatch.setattr(game, "available_ops", none_yet)
     ctl = Waits()
     r = acc.game_row(ctl, True, False, save)  # pyright: ignore[reportArgumentType]
     assert r.status == acc.FAIL and "still starting" in r.excerpt and ctl.calls == []  # never loaded
