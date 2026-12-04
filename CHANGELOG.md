@@ -633,7 +633,24 @@ game unless it says so.
     `python -m bg3harness.acceptance` runs the acceptance list (launch, attach, read state, move, dialogue, combat
     turn, save/load, recorder) through the run host and the real bridge.
   - The offline tests pass on Windows: Linux-only features skip there with a reason; nothing is skipped on Linux.
-- Windows, parts 1-4: the harness code and the mod changed, so `releases/bench-v0.11.json` pins the new code_sha1
+- Windows, part 5 (the runner on bg3se), on 0.19.0. Linux and bg3le are unchanged.
+  - bg3se has one debugger client. The bridge's Game keeps its connection while evals come back to back and closes
+    it after 0.3 s idle or 1 s held, so the runner (its movie skipper and checks, one shared connection per process)
+    gets the slot in turn; a runner check waits for a busy slot within its own timeout, and a refused connect still
+    raises at once (the menu load falls back to `--load`).
+  - The runner doesn't restart itself on Windows when its own code changes (`os.execv` starts a new process there,
+    so the handover and the series lock wouldn't carry over): it logs that it keeps the running code.
+  - The runner refuses to load a save that has a byte-identical copy in another folder, as the agent's `load_game`
+    does on Windows (bg3se exited loading one). It checks before any launch and again in the menu load (Steam Cloud
+    can restore a copy after the launch), logs the refusal and stops with a launch block naming both folders (the run
+    loop retries later; nothing counts as a crash). Its menu load no longer sends the copies
+    list, which the mod doesn't read.
+  - Subprocess pipes the harness reads as text decode UTF-8 by name; on Windows the Python processes it starts run
+    in UTF-8 mode (`PYTHONUTF8=1` unless set) so they write what the readers decode, and Windows' own console tools
+    (`tasklist`, `taskkill`, `schtasks`) are read with errors replaced.
+  - A Windows run pins the executable its renderer launches (`BG3AI_RENDERER`: vulkan `bin/bg3.exe`, dx11
+    `bin/bg3_dx11.exe`); `BG3AI_GAME_EXE`, which nothing set, is gone.
+- Windows, parts 1-5: the harness code and the mod changed, so `releases/bench-v0.11.json` pins the new code_sha1
   (f2d02608) and mod_sha1 (2c638770). No published run cites the pins they replace, so suite.json doesn't change; the suite
   digest and bg3bench 0.11.0 are unchanged.
 
