@@ -44,8 +44,10 @@ can't get (site down, a refusal) plays without, with a warning on stderr. Otherw
 the site takes a run without a ticket into review, without the ticketed badge.
 
 - plan: a dry run. The jobs as a table, the reserve, the budget left, the skipped scenarios and what a session run
-  (conditions.session_gaps, per client) and play.py lack for each condition, each refusal with the key or file that
-  fixes it; writes nothing. run refuses with every fix at once (run_refusals), not one per attempt.
+  (conditions.session_gaps, per client) lacks for each condition (with `--runner legacy`: what play.py and the
+  legacy runner lack instead), each refusal with the key or file that fixes it, and what this machine still lacks
+  for the jobs (setup_needs: the start save, the API key, pi, the site login), each with its fix; writes nothing.
+  run refuses with every fix at once (run_refusals), not one per attempt.
 - run: writes the plan (or keeps the same one) and runs it until done or a stop. `--runner session` (the default):
   each job is one run_session (adapters/session_run.py; the v2 scenario goes to the RunHost the caller passes in as
   `main(host=...)`: the harness has none to offer yet, so the CLI alone refuses it); a job whose condition the session
@@ -66,6 +68,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import shutil
 import sys
 import time
 import tomllib
@@ -73,9 +76,10 @@ from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import TextIO, cast
 
-from bg3harness import diskguard, profiles
+from bg3ai import hostos
+from bg3harness import client_setup, diskguard, pi_client, profiles, steam_paths
 
-from bg3bench import conditions, matrix, scenario, suite, tickets
+from bg3bench import conditions, matrix, saves, scenario, suite, tickets
 from bg3bench.adapters import legacy_cli, play_flags, session_run
 from bg3bench.submission import start_states
 from bg3bench.submission.pack import requires_ticket as takes_tickets
@@ -87,6 +91,7 @@ GROUP_KEYS = ("models", "scenarios", "conditions", "repeats")
 ORDERS = ("repeat", "cell")
 TICKET_REQUIRED = "required"
 START_STATES = "start-states"
+PI_DIR = Path("tools/pi")  # the pinned pi a pi client plays through (pi_client.pi_program)
 
 
 class MatrixFileError(ValueError):
@@ -314,7 +319,86 @@ def run_refusals(m: dict, unverified: Sequence[str], runner: str) -> list[str]:
     return out
 
 
-def print_plan(m: dict, out: TextIO) -> None:
+def setup_needs(m: dict, repo: Path, environ: Mapping[str, str]) -> list[str]:
+    """What this machine lacks that the matrix's runs need, found as the runner finds it, each with its fix (QA Q7-04:
+    the plan named only the budget file; plan also names a missing site login, login_problem): a start save not in
+    the Story folder (steam_paths.saves_dir), a profile's API key neither in the environment nor in the repo's .env
+    (client_setup.api_key_env), pi not installed. Never a key's value."""
+    out = []
+    story = saves.DirStory(steam_paths.saves_dir(environ))
+    for name in dict.fromkeys(j["scenario"] for j in m["jobs"]):
+        start = m["scenarios"][name]["start"]
+        if start["kind"] != "save":
+            continue
+        if not story.exists():
+            out.append(f"no Story save folder at {story.root} (start save {start['save']}): the run's start fails; "
+                       f"set BG3AI_SAVE_DIR to your game's Story save folder")  # fmt: skip
+        elif start["save"] not in story.folders():
+            out.append(
+                f"start save {start['save']} (scenario {name}) is not in the Story save folder {story.root}: the run's "
+                f"start fails; download {start['save']}.zip from the site's Submit page, then run bg3bench saves "
+                "install <the zip>"
+            )
+    dotenv = repo / ".env"
+    for path in dict.fromkeys(j["profile"] for j in m["jobs"] if j["profile"]):
+        prof = profiles.load(Path(path))
+        try:
+            client_setup.api_key_env(prof, environ, dotenv)  # the value stays here: only the refusal is shown
+        except client_setup.SetupRefused as e:
+            key = prof.endpoint.api_key_env if prof.endpoint else "the key"  # a refusal means an endpoint
+            out.append(f"{e}: the run's start fails; put {key}=<your key> in {dotenv}")
+    pi_profiles = sorted({Path(j["profile"]).name for j in m["jobs"] if j["client"] == "pi" and j["profile"]})
+    if pi_profiles and (why := pi_problem(repo, environ)) is not None:
+        from bg3harness.doctor import NODE
+
+        out.append(
+            f"pi doesn't start ({why}), which {', '.join(pi_profiles)} plays through: the run's start fails; in "
+            f"tools/pi run npm ci --ignore-scripts (Node.js {NODE} or newer)"
+        )
+    return out
+
+
+def pi_problem(repo: Path, environ: Mapping[str, str]) -> str | None:
+    """Why a run couldn't start pi the way it does (pi_client.pi_program: on Windows node with the package's bin
+    script, else npm's .bin/pi, which runs node too): no node on the environment's PATH, pi not installed, or a
+    partial install. None: it can. Nothing is run."""
+    path = environ.get("PATH")
+    if not path or shutil.which("node", path=path) is None:
+        return "no node on PATH"
+    pi_dir = repo / PI_DIR
+    argv = pi_client.pi_program(environ, pi_dir=pi_dir)
+    if argv[0] == "node":
+        return None if Path(argv[1]).is_file() else f"no {argv[1]}: a partial install"
+    if hostos.WINDOWS:  # pi_program's .bin/pi: the package's package.json isn't there
+        return f"no {pi_dir / 'node_modules' / pi_client.PI_PACKAGE / 'package.json'}: not installed"
+    return None if Path(argv[0]).is_file() else f"no {argv[0]}"
+
+
+def login_problem(environ: Mapping[str, str]) -> str | None:
+    """Why this machine can't take tickets (no valid site URL, no site token), None: it is logged in."""
+    try:
+        tickets.base_url(tickets.site_url(environ))
+    except ValueError as e:
+        return str(e)
+    token = tickets.config_dir(environ) / tickets.SITE_TOKEN
+    return None if tickets.read_token(token) is not None else f"no site token in {token}"
+
+
+def login_line(m: dict, environ: Mapping[str, str], runner: str) -> str | None:
+    """The plan's line for a machine not logged in to the site when `runner`'s runs take tickets (the session runner:
+    ticket = "required", or the suite takes them, auto_tickets), with what happens to the run; None otherwise."""
+    if runner != "session" or not (m["ticket"] or takes_tickets(suite.suite_version())):
+        return None
+    if (why := login_problem(environ)) is None:
+        return None
+    what = ('run refuses to start (ticket = "required")' if m["ticket"]
+            else "the run plays without a ticket and the site takes it into review")  # fmt: skip
+    return f"not logged in to the site ({why}): {what}; run bg3bench login --site <the site's URL>"
+
+
+def print_plan(m: dict, out: TextIO, runner: str = "session") -> None:
+    """The plan of `runner`'s run: the legacy runner's own refusals (play.py's gaps, a goal it can't stop at) only
+    under it (QA Q7-05: under the default runner they read as this run's refusals)."""
     jobs = m["jobs"]
     paid = [j for j in jobs if j["client"] in matrix.PAID_CLIENTS]
     # max_cost: a paid run's cap; reserve: what the budget holds back for it. A subscription run is never charged and
@@ -351,6 +435,8 @@ def print_plan(m: dict, out: TextIO) -> None:
         if gaps := conditions.session_gaps(c, client):
             how = "a pilot (allow_gaps)" if m["allow_gaps"] else "refused by run"
             print(f"condition {c} through {client}: {how}; a session run lacks " + "; ".join(gaps) + fix, file=out)
+    if runner != "legacy":
+        return
     for c in m["conditions"]:
         gaps = play_flags.entry(c).gaps
         if gaps:
@@ -383,6 +469,29 @@ def print_status(mx: matrix.Matrix, out: TextIO) -> None:
     _table(rows, out)
 
 
+# what a person does after a stop of this kind (the stop's text names what to fix)
+NEXT = {
+    matrix.REFUSED: "fix what it names on this machine, then run the same command again: the job resumes (a refused "
+    "start is not an attempt)",
+    matrix.SETUP: "fix what it names on this machine, then run the same command again: the job resumes with its next "
+    "attempt",
+}
+
+
+def print_stop(mx: matrix.Matrix, stop: str, out: TextIO) -> None:
+    """The stop, after the cause of each unfinished job's invalid last attempt (result.json's invalid_cause), and for
+    a stop a person must fix a `next:` line (QA Q7-18: the console said only `gave_up 3 invalid: harness_failure`;
+    the cause, WinError 193, was only in result.json and the events log)."""
+    for jid, st in mx.state().items():
+        last = st["attempts"][-1]["result"] if st["attempts"] else None
+        if last is not None and not last["valid"] and st["status"] != "done":
+            for c in last.get("invalid_cause") or ():
+                print(f"{jid}: {c['kind']}: {c['detail']}", file=out)
+    print(f"\nstopped: {stop}", file=out)
+    if (step := NEXT.get(stop.split(":", 1)[0])) is not None:
+        print(f"next: {step}", file=out)
+
+
 def _no_run(job: dict) -> matrix.RunResult:  # pragma: no cover - status never runs a job
     raise AssertionError("status runs nothing")
 
@@ -392,12 +501,7 @@ def auto_tickets(run_one: object, environ: Mapping[str, str]) -> bool:
     (a token file and a site URL) and the runner names its run dir (the legacy one doesn't)."""
     if not takes_tickets(suite.suite_version()) or getattr(run_one, "run_dir", None) is None:
         return False
-    url = tickets.site_url(environ)
-    try:
-        tickets.base_url(url)
-    except ValueError:
-        return False
-    return tickets.read_token(tickets.config_dir(environ) / tickets.SITE_TOKEN) is not None
+    return login_problem(environ) is None
 
 
 def main(
@@ -428,7 +532,11 @@ def main(
         print(f"refusing: {e}", file=sys.stderr)
         return 2
     if args.command == "plan":
-        print_plan(m, out)
+        print_plan(m, out, args.runner)
+        for need in setup_needs(m, repo, environ):
+            print(f"missing: {need}", file=out)
+        if (line := login_line(m, environ, args.runner)) is not None:
+            print(line, file=out)
         for why in unverified:
             print(f"refusing: {why}", file=sys.stderr)
         return 2 if unverified else 0
@@ -493,5 +601,5 @@ def main(
         ticketed.close_interrupted(mx.state())
     stop = mx.run()
     print_status(mx, out)
-    print(f"\nstopped: {stop}", file=out)
+    print_stop(mx, stop, out)
     return 0 if stop == matrix.FINISHED else 1

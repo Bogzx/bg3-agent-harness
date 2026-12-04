@@ -12,7 +12,8 @@ submitter doesn't need to do anything for it: the admin decides which runs to ch
 
 ## Before you start
 
-- The game and this repo, set up as [docs/SETUP.md](../../../docs/SETUP.md) describes, with `ffmpeg` on your PATH
+- The game and this repo, set up as [docs/SETUP.md](../../../docs/SETUP.md) (Linux) or
+  [docs/WINDOWS.md](../../../docs/WINDOWS.md) (Windows) describes, with `ffmpeg` on your PATH
   (it renders the evidence video). Run the commands below from the repo root. If the repo's `.venv` isn't active,
   put `uv run` in front of them, for example `uv run bg3bench login ...`.
 - The site is at https://benchmark.bogdantruta.com. The commands below are written out with that address.
@@ -45,12 +46,22 @@ You do four things by hand. The rest is automatic.
    command never prints it. The command checks the token with the site before it saves it: if the site doesn't accept
    it, nothing is saved and the error says why and what to do. Before it asks for the token, it tells you that while
    this computer is logged in, every run of a suite that uses tickets reports to the site, also a run you never
-   submit (see "What leaves your machine"). The token goes into `~/.config/bg3bench/site-token` (only your user can
-   read that file), next to the site's URL. The panel's Settings use the same file.
-2. Run the bench: from the panel with Record ticked, or with
+   submit (see "What leaves your machine"). The token goes into `~/.config/bg3bench/site-token`, on Windows
+   `%USERPROFILE%\.config\bg3bench\site-token` (only your user can read that file), next to the site's URL. The
+   panel's Settings use the same file.
+2. Run the bench. First run
+   `uv run python runner/play.py bench plan --matrix packages/bench/matrices/community-v012.toml`: it prints the run
+   it will play, the money it holds back for it and your budget, and names anything still missing, each with its fix.
+   That matrix plays one run you can submit: DeepSeek V4.1 Flash through pi on `fight_act1_windmill`, under the
+   rules condition. It needs the scenario's start save, pi (`cd tools/pi && npm ci --ignore-scripts`, with Node.js
+   22.19 or newer), a DeepSeek API key as `DEEPSEEK_API_KEY=<your key>` in the repo's `.env` (or in the environment),
+   and a budget file, `runtime/budget.json`, for example `{"cap": 1.5, "spent": 0}`. The run's cap is $0.70, which
+   the budget holds back while it plays; the run stops once its cost reaches the cap, so it can end a little over.
+   A run that ends invalid is played again, at most twice, and each new attempt needs $0.70 free again: a cap of 1.5
+   leaves room for a second attempt after a first one that used its whole cap. The matrix's comments say how to play
+   another model. Then play it: from the panel with Record ticked, or with
    `uv run python runner/play.py bench run --matrix packages/bench/matrices/community-v012.toml`, which records
-   unless `BG3AI_BENCH_RECORD=0` is set. That matrix plays one run you can submit: DeepSeek V4.1 Flash through pi on
-   `fight_act1_windmill`, under the rules condition. Its comments say what it needs and how to play another model.
+   unless `BG3AI_BENCH_RECORD=0` is set.
    A run that can't play its condition exactly (Claude Code plays its own prompt file, so its matrix needs
    `allow_gaps`) is labelled pilot, and `submit` refuses a pilot run. Before you play, know the rule the site's terms
    (/terms) set: you submit every valid run of a cell (one scenario, one model, one condition) or none of them.

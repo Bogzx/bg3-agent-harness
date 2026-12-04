@@ -8,7 +8,7 @@
     uv run tools/ci/task.py e2e         # job "e2e": builds the web apps, installs pi, pytest -m "e2e and not live"
     uv run tools/ci/task.py lua         # job "lua": the Lua suites in Docker
     uv run tools/ci/task.py ts          # job "typescript": npm ci, tsc --noEmit, check, lint, vitest per package
-    uv run tools/ci/task.py windows     # job "windows" (runs on windows-latest): imports + the portable test subset
+    uv run tools/ci/task.py windows     # job "windows" (windows-latest): installs pi, imports, the portable test subset
     uv run tools/ci/task.py --list [job...]   # print the commands without running them
 
 `quick` is no CI job: it runs the cheap steps that break CI most often (an unformatted file; two test files pytest
@@ -97,6 +97,7 @@ JOBS: dict[str, tuple[Step, ...]] = {
     # CI runs it on windows-latest with PYTHONUTF8=1; here it checks the same commands on this machine
     "windows": (
         SYNC,
+        Step(("npm", "ci", "--prefix", "tools/pi", *NPM_CI[2:])),
         uv("python", "-c", "import bg3ai.server, bg3harness.runner.run_host, bg3bench.matrix, bg3play.server"),
         uv("pytest", "-m", "not live and not e2e", *WINDOWS_SUBSET),
     ),

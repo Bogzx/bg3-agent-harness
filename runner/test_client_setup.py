@@ -15,6 +15,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "bridge" / "src"))
@@ -372,6 +373,70 @@ class LoginProblem(unittest.TestCase):
         run, seen = self.fake("")
         self.assertIsNone(cs.login_problem("pi", {}, run))
         self.assertEqual(seen, [])
+
+
+class StartProblem(unittest.TestCase):
+    """QA Q7-19: the run's client program started as the run starts it, before the game launches (pi_program
+    stubbed: no real pi or claude runs)."""
+
+    PROGRAM = ("/r/tools/pi/node_modules/.bin/pi",)
+
+    def setUp(self):
+        from bg3harness import pi_client
+
+        self.seen: list = []
+        patch = mock.patch.object(pi_client, "pi_program", create=True, side_effect=self.program)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def program(self, env):
+        self.seen.append(("program", env.get("MARK")))
+        return list(self.PROGRAM)
+
+    def runner(self, rc: int = 0, raises: Exception | None = None):
+        def run(cmd, **kw):
+            self.seen.append((cmd, kw["env"].get("MARK"), kw["timeout"]))
+            if raises is not None:
+                raise raises
+            return subprocess.CompletedProcess(cmd, rc, "said something", "")
+
+        return run
+
+    def test_pi_that_starts_is_no_problem_and_runs_with_the_runs_env(self):
+        self.assertIsNone(cs.start_problem("pi", {"MARK": "job"}, self.runner()))
+        self.assertEqual(self.seen, [("program", "job"), ([*self.PROGRAM, "--version"], "job", 60)])
+
+    def test_pi_the_os_cant_run_names_the_program_and_the_fix(self):
+        err = OSError(8, "Exec format error")  # Linux's twin of Windows' WinError 193 on npm's /bin/sh shim
+        why = cs.start_problem("pi", {}, self.runner(raises=err)) or ""
+        self.assertEqual(
+            why,
+            "pi can't start (/r/tools/pi/node_modules/.bin/pi): [Errno 8] Exec format error; in tools/pi run npm ci "
+            "--ignore-scripts, then uv run python -m bg3harness.doctor",
+        )
+        why = cs.start_problem("pi", {}, self.runner(raises=subprocess.TimeoutExpired(["pi"], 60))) or ""
+        self.assertIn("pi can't start", why)
+
+    def test_pi_that_exits_nonzero_says_so_without_its_output(self):
+        why = cs.start_problem("pi", {}, self.runner(rc=1)) or ""
+        self.assertIn("pi --version exited 1 (/r/tools/pi/node_modules/.bin/pi)", why)
+        self.assertNotIn("said something", why)
+
+    def test_a_windows_batch_shim_is_refused_without_running_it(self):
+        from bg3ai import hostos
+
+        resolved = mock.patch.object(hostos, "resolve_command", lambda cmd, env: [cmd[0] + ".cmd", *cmd[1:]])
+        with mock.patch.object(hostos, "WINDOWS", True), resolved:
+            why = cs.start_problem("pi", {}, self.runner()) or ""
+            self.assertIn("pi can't start", why)
+            self.assertIn("batch file", why)
+            self.assertIn("batch file", cs.start_problem("claude", {}, self.runner()) or "")
+        self.assertEqual(self.seen, [("program", None)])  # nothing ran
+
+    def test_claude_on_path_and_other_clients_are_no_problem_and_run_nothing(self):
+        self.assertIsNone(cs.start_problem("claude", {"PATH": "/nowhere"}, self.runner()))  # POSIX: argv as it is
+        self.assertIsNone(cs.start_problem("codex", {}, self.runner()))
+        self.assertEqual(self.seen, [])
 
 
 if __name__ == "__main__":

@@ -79,3 +79,50 @@ def test_a_run_outside_every_matrix_packs(tmp_path):
     assert accepted.refusal(alone, m) is None
     assert accepted.refusal(alone, tmp_path / "no-matrices") is None
     assert cli(alone, tmp_path / "out", m) == 0
+
+
+CAUSE = {"kind": "setup_failed", "detail": "OSError: [WinError 193] %1 is not a valid Win32 application", "t": 5.0}
+
+
+def invalid_queue(matrices: Path, run_ids: list[str]) -> None:
+    """Matrix m's queue: JOB's attempts, each ended invalid by the same harness failure (QA Q7: pi's WinError 193)."""
+    d = matrices / "m"
+    d.mkdir(parents=True)
+    lines: list[dict] = [{"type": "plan", "schema": 1, "name": "m", "jobs": [{"id": JOB}]}]
+    for n, run_id in enumerate(run_ids, 1):
+        res = {"run_id": run_id, "valid": False, "invalid_reason": "harness_failure", "invalid_cause": [CAUSE]}
+        lines += [
+            {"type": "start", "job": JOB, "attempt": n, "t": n},
+            {"type": "end", "job": JOB, "attempt": n, "t": n, "result": res},
+        ]
+    (d / "queue.jsonl").write_text("".join(json.dumps(r) + "\n" for r in lines))
+
+
+def test_a_job_with_no_valid_run_says_so_and_that_there_is_nothing_to_submit(tmp_path):
+    # QA Q7-20: "not the run its queue accepted (none): a superseded attempt never counts" when no attempt was valid
+    m = tmp_path / "matrix"
+    invalid_queue(m, [f"{SERIES}-r001", f"{SERIES}-r002", f"{SERIES}-r003"])
+    why, step = accepted.refused(a_run(tmp_path, "a", f"{SERIES}-r003"), m) or ("", "")
+    assert why == (
+        f"{SERIES}-r003 is attempt 3 of matrix m job {JOB}: this job has no valid run (3 attempts, all invalid: "
+        "harness_failure: setup_failed: OSError: [WinError 193] %1 is not a valid Win32 application)"
+    )
+    assert step.startswith("nothing to submit") and accepted.refusal(a_run(tmp_path, "b", f"{SERIES}-r001"), m)
+    assert accepted.no_valid_run([{"attempt": 1, "result": {"valid": False}}]) == (
+        "this job has no valid run (1 attempt, all invalid: invalid)"
+    )
+    assert accepted.no_valid_run([{"attempt": 1, "result": {"valid": False}}, {"attempt": 2, "result": None}]) is None
+
+
+def test_submit_of_a_run_whose_job_has_no_valid_run_says_nothing_to_submit(tmp_path, capsys):
+    from test_cli import Env, Site
+
+    with Site() as site:
+        env = Env(tmp_path, site.url)
+        run_id = json.loads((env.run_dir / "manifest.json").read_text())["run_id"]
+        invalid_queue(tmp_path / "runtime" / "matrix", [run_id])
+        code, _ = env.submit()
+        err = capsys.readouterr().err
+        assert code == 1 and "this job has no valid run (1 attempt, all invalid: harness_failure: setup_failed" in err
+        assert "next: nothing to submit" in err and "not the run its queue accepted" not in err
+        assert env.renders == []

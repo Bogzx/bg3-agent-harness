@@ -37,6 +37,9 @@ recorded: a later `bench run` resumes it).
 A start the host refused before any play (`RunResult.refused`: the runner's own launch refusal, e.g. Steam not
 offline; no game, no agent, $0) is recorded but is not a run attempt: it never counts toward `max_reruns` and the
 matrix stops (`refused: <why>`), so a later `bench run` resumes the job once a person has fixed the host.
+An attempt whose setup failed in a way its rerun repeats (`RunResult.setup_failed`: the client's program can't start,
+QA Q7-19) is an attempt, recorded invalid, but the matrix stops after it (`setup failed: <why>`) instead of rerunning
+it with another game launch; a later `bench run` resumes the job.
 """
 
 from __future__ import annotations
@@ -55,7 +58,7 @@ SCHEMA = 1
 MAX_RERUNS = 2
 PAID_CLIENTS = spend.PAID_CLIENTS  # the clients billed per token (the others run on subscriptions)
 FINISHED, BUDGET, GUARD, COST_UNKNOWN, STOPPED = "finished", "budget", "guard", "cost unknown", "stopped"
-DISK, REFUSED = "disk", "refused"
+DISK, REFUSED, SETUP = "disk", "refused", "setup failed"
 
 
 @dataclass(frozen=True)
@@ -69,6 +72,7 @@ class RunResult:
     score: float | None = None  # a maximise scenario's gain (results.py score.gain)
     refused: bool = False  # the host refused the start before any play: not a run attempt (invalid_reason: why)
     invalid_cause: list[dict[str, Any]] | None = None  # an invalid run's result.json invalid_cause
+    setup_failed: str | None = None  # why this machine's setup failed the run, which a rerun repeats: stop after it
 
 
 class RunOne(Protocol):
@@ -283,7 +287,7 @@ class Matrix:
     # ------------------------------------------------------------------ the loop
     def run(self) -> str:
         """Run until every job is done or gave up, or a stop: returns FINISHED, BUDGET, COST_UNKNOWN, STOPPED,
-        'disk: <why>', 'refused: <why>' or 'guard: <why>'."""
+        'disk: <why>', 'refused: <why>', 'setup failed: <why>' or 'guard: <why>'."""
         jobs = self.state()
         for st in jobs.values():
             if st["status"] == "interrupted":
@@ -346,6 +350,9 @@ class Matrix:
             if result.refused:  # the next job would be refused the same way: stop until a person fixes the host
                 self._progress(self.state(), "stopped", stop=f"{REFUSED}: {result.invalid_reason}")
                 return f"{REFUSED}: {result.invalid_reason}"
+            if result.setup_failed:  # a rerun would launch the game again only to fail the same way
+                self._progress(self.state(), "stopped", stop=f"{SETUP}: {result.setup_failed}")
+                return f"{SETUP}: {result.setup_failed}"
 
 
 if __name__ == "__main__":  # pragma: no cover - python -m bg3bench.matrix

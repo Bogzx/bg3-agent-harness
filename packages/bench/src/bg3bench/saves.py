@@ -8,7 +8,8 @@ of an honest run shows; the validator's X01). Holdout scenarios' saves are never
 
 Installing downloads the zip through an injected Store, checks its size and sha256, checks every entry is a plain
 file inside the one save folder (no `..`, no absolute paths, no links, a size cap), checks the .lsv's sha1, and only
-then writes the folder into the Story folder. It never overwrites a folder that is there. Removing deletes only a
+then writes the folder into the Story folder. It never overwrites a folder that is there: one whose .lsv has the
+published sha1 is already installed (nothing written), one with another .lsv is refused. Removing deletes only a
 save this install put there (the install record) and only its plain files. A folder of a listed save that this
 install did not put there is `stray`: Steam's local cloud restores moved bench saves into Story at every launch.
 """
@@ -36,6 +37,7 @@ FILE_NAME = re.compile(r"[A-Za-z0-9_. -]{1,120}")
 MAX_ZIP_BYTES = 40 * 1024 * 1024
 MAX_UNZIPPED_BYTES = 200 * 1024 * 1024
 STATUSES = ("installed", "missing", "wrong_hash", "stray", "unknown", "none")
+INSTALLED, ALREADY = "installed", "already installed"  # what Saves.install did
 
 Json = dict[str, Any]
 
@@ -268,17 +270,15 @@ class Saves:
             return {"status": "stray", "detail": "a copy this panel did not install (Steam's cloud restores them)"}
         return {"status": "installed", "detail": "sha1 checked"}
 
-    def install(self, name: str, store: Store) -> None:
-        """Download, verify and write one save into Story; refuses a folder that is already there."""
+    def install(self, name: str, store: Store) -> str:
+        """Download, verify and write one save into Story: INSTALLED. The download is checked first (QA Q7-09: a
+        broken one is named even when its save is there). A folder that is there is never overwritten: ALREADY when
+        its .lsv has the published sha1 (QA Q7-08; a stray copy stays out of the record), else refused."""
         s = self.index.get(name)
         if s is None:
             raise SavesError(f"{name} is not a published save of this suite")
         if s.sha256 is None or s.bytes is None:
             raise SavesError(f"{name}: its zip is not published yet")
-        if not self.story.exists():
-            raise SavesError("no Story folder")
-        if name in self.story.folders():
-            raise SavesError(f"{name} is already in the Story folder: not overwritten")
         data = store.get(s.key)
         if len(data) != s.bytes or hashlib.sha256(data).hexdigest() != s.sha256:
             raise SavesError(f"{name}: the download's size or sha256 differs from saves.json")
@@ -286,8 +286,15 @@ class Saves:
         lsv = next(d for n, d in files.items() if n.endswith(".lsv"))
         if hashlib.sha1(lsv).hexdigest() != s.save_sha1:
             raise SavesError(f"{name}: the .lsv's sha1 differs from saves.json")
+        if not self.story.exists():
+            raise SavesError("no Story folder")
+        if name in self.story.folders():
+            if self.story.lsv_sha1(name) == s.save_sha1:
+                return ALREADY
+            raise SavesError(f"{name} is already in the Story folder with another .lsv: not overwritten")
         self.story.write(name, files)
         self.record.add(name)
+        return INSTALLED
 
     def remove(self, name: str) -> None:
         """Delete a save this install put into Story, by its exact name; refuses any other."""

@@ -317,6 +317,32 @@ def test_launches_that_all_die_before_any_start_worked_stop_the_matrix_with_one_
     assert st["status"] == "pending" and st["attempts"][-1]["result"]["refused"]  # not an attempt: resumable
 
 
+class StartErrorHost(Host):
+    """Its runs' play processes can't start: the hooks keep the OSError as run_host.BenchHooks does (start_error)."""
+
+    def start(self, job: dict, sc: dict, run_dir: Path) -> Start:
+        st = super().start(job, sc, run_dir)
+        cast(Any, st.hooks).start_error = "OSError: [WinError 193] %1 is not a valid Win32 application"
+        return st
+
+
+def test_a_client_that_cant_start_is_one_invalid_attempt_then_the_matrix_stops(tmp_path):
+    # QA Q7-19: pi's npm shim can't start on Windows (WinError 193); the matrix reran it twice, each attempt a full game
+    # launch and save load (3.7 min) and a site ticket, all ending invalid the same way
+    budget = tmp_path / "budget.json"
+    budget.write_text(json.dumps({"cap": 10.0, "spent": 0.0}))
+    host = StartErrorHost([[("crash", 0)], [("exited", 5)], [("exited", 5)]], cost=0.0)
+    mx = Matrix(tmp_path / "mx", run_one(tmp_path, host), budget, now=lambda: T0, sleep=lambda s: None)
+    mx.create("m", [job()])
+    why = "the agent's client didn't start: OSError: [WinError 193] %1 is not a valid Win32 application"
+    assert mx.run() == f"setup failed: {why}"
+    assert len(host.started) == 1
+    (st,) = mx.state().values()
+    (att,) = st["attempts"]
+    assert st["status"] == "pending"  # a later bench run resumes it once the client is fixed
+    assert not att["result"]["valid"] and not att["result"]["refused"] and att["result"]["setup_failed"] == why
+
+
 def test_launches_that_all_die_after_a_start_worked_are_an_invalid_attempt_rerun(tmp_path):
     budget = tmp_path / "budget.json"
     budget.write_text(json.dumps({"cap": 10.0, "spent": 0.0}))

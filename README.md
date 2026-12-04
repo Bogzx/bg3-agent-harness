@@ -316,8 +316,11 @@ enforcement layers, the audit and the judgment calls.
   tested offline against stubs only.
 - The agent text was tuned on Claude's failures. It is now split into neutral rules and optional coaching.
   [docs/BENCHMARK-BIAS.md](docs/BENCHMARK-BIAS.md) lists where the old text favoured Claude.
-- Nothing is published yet. [docs/LAUNCH-GATE.md](docs/LAUNCH-GATE.md) lists what has to be settled first, including
-  Larian's terms on generative AI and whether start saves can be shared.
+- The bench site takes community runs of bench-v0.12. It lists them as "community, not verified" until an admin
+  checks one by hand, and a Windows run also as "parity not checked"
+  ([packages/bench/docs/SUBMIT.md](packages/bench/docs/SUBMIT.md)). The questions in
+  [docs/LAUNCH-GATE.md](docs/LAUNCH-GATE.md), including Larian's terms on generative AI and sharing start saves, are
+  not marked settled there.
 
 ## Documentation
 

@@ -55,7 +55,7 @@ import bg3harness
 from bg3harness import bg3le_buildinfo, client_setup, game_fingerprint, runs, spend, steam_paths
 from bg3harness import pins as hpins
 from bg3harness import recorder as hrec
-from bg3harness.game.io import ClientNotLoggedIn, ForeignGameRunning, NotOurGame, OperatorStop
+from bg3harness.game.io import ClientCannotStart, ClientNotLoggedIn, ForeignGameRunning, NotOurGame, OperatorStop
 from bg3harness.runner import agent_group
 from bg3harness.runner import codewatch as rcode
 from bg3harness.runner import env as renv
@@ -475,8 +475,10 @@ class BenchHooks:
     """The runner's session hooks for a bench run, except that a play process that can't start (the client's binary
     missing, a leftover agent that survived SIGKILL: OSError, RuntimeError) ends the session as a `setup_failed`
     result instead of raising out of the matrix (H3: the run then went unrecorded with its game up). record lists it
-    as a harness failure, so the run is invalid and the matrix reruns it. A playthrough's run loop keeps the raise
-    (it counts setup failures and recovers).
+    as a harness failure, so the run is invalid and the matrix reruns it, except an OSError (the client's program
+    can't start, as pi's npm shim on Windows: WinError 193), which a rerun repeats: `start_error` keeps it, and the
+    bench stops the matrix after this attempt (QA Q7-19). A playthrough's run loop keeps the raise (it counts setup
+    failures and recovers).
 
     The stop check is `undecided` (the run's: undecided_why), not the runner's, which is the playthrough memory's
     wrap-up and has nothing to say in a bench run: fixlive D4's agent ended its turn at the Nautiloid's loading
@@ -491,6 +493,7 @@ class BenchHooks:
     ):
         self.hooks, self.event, self.undecided = hooks, event, undecided
         self.since = 0.0  # when the latest play process started
+        self.start_error: str | None = None  # an OSError starting the play process: deterministic, no rerun
 
     def stop_check(self, session_end: float) -> str | None:
         return self.undecided(session_end, self.since)
@@ -501,6 +504,8 @@ class BenchHooks:
             return self.hooks.run_agent(prompt, minutes, client_session, resume, tag)
         except (OSError, RuntimeError) as e:
             detail = f"{type(e).__name__}: {e}"[:300]
+            if isinstance(e, OSError):
+                self.start_error = detail
             self.event("setup_failed", session=SID + tag, error=detail)
             now = self.hooks.now()
             return rstate.SessionResult(SID, client_session or "", None, "setup_failed", now, now, detail=detail)
@@ -597,7 +602,10 @@ class LiveRunHost:
     it starts once the game is up, into <run_dir>/recording/, and a run whose recorder isn't recording then or at
     the kickoff fails its start (recorder.RecordingError); record stops it after run_end, before the game stops.
     login(client, env): why the job's client can't start (client_setup.login_problem; None: no check), asked with
-    the job's env before the game is touched: a refusal (ClientNotLoggedIn), so the matrix stops (QA Q1-20)."""
+    the job's env before the game is touched: a refusal (ClientNotLoggedIn), so the matrix stops (QA Q1-20).
+    start_check(client, env): why the job's client can't start on this machine (client_setup.start_problem; None: no
+    check), asked the same way before the login: a refusal (ClientCannotStart), so a client that can't start costs
+    no game launch and no rerun (QA Q7-19)."""
 
     def __init__(
         self,
@@ -609,8 +617,9 @@ class LiveRunHost:
         read_pins: Callable[[Mapping[str, str]], Json] | None = None,
         recording: Callable[[Path], hrec.RunRecording] | None = None,
         login: Callable[[str, Mapping[str, str]], str | None] | None = None,
+        start_check: Callable[[str, Mapping[str, str]], str | None] | None = None,
     ):
-        self.make_runner, self.clock, self.login = make_runner, clock, login
+        self.make_runner, self.clock, self.login, self.start_check = make_runner, clock, login, start_check
         self.read_pins = read_pins or machine_pins
         self.base = dict(os.environ if env is None else env)
         self.env: dict[str, str] = dict(self.base)  # the current job's (_setup)
@@ -708,6 +717,8 @@ class LiveRunHost:
         try:
             agent_group.reap_leftover(renv.RUNTIME / agent_group.FILE, renv.log)  # live7: it drove the next game
             files, model, effort = self._setup(job, sc, run_dir)
+            if self.start_check is not None and (why := self.start_check(job["client"], self.env)) is not None:
+                raise ClientCannotStart(why)
             if self.login is not None and (why := self.login(job["client"], self.env)) is not None:
                 raise ClientNotLoggedIn(why)
             opt = options_for(dict(job, model=model, effort=effort), sc, run_dir.name, files)

@@ -307,3 +307,33 @@ def login_problem(client: str, env: Mapping[str, str], run: Callable[..., Any] =
         f"`claude auth status` gave no login status (exit {p.returncode}, {where}): run it with that "
         "CLAUDE_CONFIG_DIR to see why"
     )
+
+
+def start_problem(client: str, env: Mapping[str, str], run: Callable[..., Any] = subprocess.run) -> str | None:
+    """Why the run's client can't start on this machine, None when it can or isn't checked: its program as the run
+    starts it (agent_side.client_argv, which refuses a Windows batch shim), with the run's env. pi:
+    `<pi_client.pi_program> --version` (no model call), so a program the OS can't run (Windows: npm's /bin/sh shim,
+    WinError 193) or a pi not installed is found before the game launches, not at each attempt's agent start (QA
+    Q7-19). claude: found on PATH as a program it can start (its login is login_problem's). Other clients: None."""
+    from bg3harness import pi_client
+    from bg3harness.runner.agent_side import client_argv
+
+    if client == "claude":
+        try:
+            client_argv(["claude"], dict(env))
+        except OSError as e:
+            return f"Claude Code can't start: {e}"
+        return None
+    if client != "pi":
+        return None
+    program = pi_client.pi_program(env)
+    fix = "in tools/pi run npm ci --ignore-scripts, then uv run python -m bg3harness.doctor"
+    try:
+        cmd = client_argv([*program, "--version"], dict(env))
+        p = run(cmd, env=dict(env), stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8",
+                errors="replace", timeout=60)  # fmt: skip
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return f"pi can't start ({' '.join(program)}): {e}; {fix}"
+    if p.returncode != 0:  # nothing of its output: this text reaches run logs and jobs (as login_problem's)
+        return f"pi --version exited {p.returncode} ({' '.join(program)}): run it to see why; {fix}"
+    return None

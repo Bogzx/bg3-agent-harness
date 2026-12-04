@@ -261,9 +261,12 @@ def test_main_writes_the_summary_and_fails_on_a_failed_row(tmp_path: Path, monke
 def test_a_result_the_console_encoding_lacks_is_printed_not_a_crash(monkeypatch: pytest.MonkeyPatch) -> None:
     # Live 2026-12-03 23:16 (Windows, acceptance.cmd > acceptance.log): stdout was cp1252 and a save_load excerpt
     # with "⚠" raised UnicodeEncodeError in show(): the run died before the recorder and stop rows and summary.json.
+    # QA Q7-14: and a log redirected from cmd held the region's dash in cp1252 ("Blighted Village � Wilderness" in
+    # a UTF-8 reader): the output is UTF-8
     raw = io.BytesIO()
     monkeypatch.setattr(sys, "stdout", io.TextIOWrapper(raw, encoding="cp1252"))
     acc.safe_stdio()
-    acc.show(acc.Row("save_load", acc.FAIL, "save_game()", "⚠ the save didn't show up"))
+    excerpt = "\u26a0 the save didn't show up in Blighted Village \u2013 Wilderness"
+    acc.show(acc.Row("save_load", acc.FAIL, "save_game()", excerpt))
     sys.stdout.flush()
-    assert b"FAIL save_load" in raw.getvalue() and b"? the save didn't show up" in raw.getvalue()
+    assert b"FAIL save_load" in raw.getvalue() and excerpt.encode() in raw.getvalue()

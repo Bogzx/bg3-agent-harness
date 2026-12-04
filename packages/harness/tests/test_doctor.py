@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import NamedTuple
 from unittest import mock
 
-from bg3harness import bg3le_prebuilt, clients, doctor
+from bg3harness import bg3le_prebuilt, clients, doctor, pi_client
 from bg3harness.preflight import FAIL, PASS, WARN
 from test_preflight import Fixture
 
@@ -34,7 +34,7 @@ class DoctorFixture(Fixture):
     def setUp(self):
         super().setUp()
         self.have |= {"ffmpeg", "uv", "node"}
-        self.cmds.update({"uv": (0, "uv 0.12.6"), "node": (0, "v24.20.0")})
+        self.cmds.update({"uv": (0, "uv 0.12.6"), "node": (0, "v24.20.0"), "pi": (0, "1.3.0")})
         self.encoders = (0, ENCODERS)
         self.encode: dict[str, tuple[int, str]] = {"h264_nvenc": (0, ""), "libx264": (0, "")}
         self.grabs = (0, " ... ddagrab           |->V       Grab Windows Desktop images (Desktop Duplication)\n")
@@ -263,13 +263,43 @@ class TestDoctor(DoctorFixture):
         self.cmds["node"] = (0, "v22.19.0")
         self.assertEqual(self.checks()["node"].status, PASS)
         self.cmds["node"] = (0, "v24.20.0")
-        (self.repo / "tools/pi/node_modules/.bin/pi").unlink()
+        self.cmds["pi"] = (0, "1.3.0")
+        c = self.checks()["pi"]
+        self.assertEqual(c.status, PASS)
+        self.assertIn("pi 1.3.0 starts", c.detail)
+        # QA Q7-17: the file is there but doesn't start (Windows: npm's sh shim, WinError 193): not a PASS
+        self.cmds["pi"] = (127, "[WinError 193] %1 is not a valid Win32 application")
         c = self.checks()["pi"]
         self.assertEqual((c.status, c.fix), (WARN, "cd tools/pi && npm ci --ignore-scripts"))
+        self.assertIn("WinError 193", c.detail)
+        self.assertIn("needed for pi profiles such as community-v012", c.detail)
+        (self.repo / "tools/pi/node_modules/.bin/pi").unlink()
+        del self.cmds["pi"]
+        self.assertEqual(self.checks()["pi"].status, WARN)
         self.have.discard("node")
         got = self.checks()
         self.assertEqual(got["node"].status, WARN)
         self.assertNotIn("pi", got)
+
+    def test_pi_starts_on_windows_as_the_runner_starts_it(self):
+        """QA Q7-17: the doctor runs `--version` through pi_client.pi_program, as a run starts pi: on Windows node
+        (found on PATH) with the package's bin script, not .bin/pi."""
+        pkg = self.repo / "tools/pi/node_modules" / pi_client.PI_PACKAGE
+        pkg.mkdir(parents=True)
+        (pkg / "package.json").write_text(json.dumps({"bin": {"pi": "dist/bundle/cli.js"}}), encoding="utf-8")
+        ran = []
+        ctx = self.dctx()
+        node_version = ctx.run
+
+        def run(cmd):
+            ran.append(cmd)
+            return (0, "1.3.0") if cmd[1:2] == [str(pkg / "dist" / "bundle" / "cli.js")] else node_version(cmd)
+
+        ctx.run = run
+        with mock.patch.object(pi_client.hostos, "WINDOWS", True):
+            checks = {c.name: c for c in doctor.check_node(ctx)}
+        self.assertEqual(checks["pi"].status, PASS)
+        self.assertEqual(ran[-1], [ctx.which("node"), str(pkg / "dist" / "bundle" / "cli.js"), "--version"])
 
     def test_wrong_game_build_points_at_the_depot_procedure(self):
         self.install(build="99999999")
