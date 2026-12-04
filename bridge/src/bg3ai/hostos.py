@@ -95,6 +95,19 @@ def unlock(f: IO[Any] | int) -> None:
     _backend.unlock(_fd(f))
 
 
+def off_desktop(session_id: Callable[[], int | None] | None = None) -> bool:
+    """True when this process runs in Windows session 0 (an ssh login or a service): that session can't reach the
+    logged-in desktop, so no screen capture, no game window and no SendInput there (QA Q1-14, Q1-27). session_id:
+    bg3ai.win32.session_id by default on Windows; off Windows (and no session_id given) always False."""
+    if session_id is None:
+        if not WINDOWS:
+            return False
+        from . import win32
+
+        session_id = win32.session_id
+    return session_id() == 0
+
+
 PROFILE_LINUX = Path(".local/share/Larian Studios/Baldur's Gate 3")  # under the home dir (the native build)
 PROFILE_WINDOWS = Path("Larian Studios/Baldur's Gate 3")  # under %LOCALAPPDATA%
 
