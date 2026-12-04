@@ -22,13 +22,25 @@ import signal
 import subprocess
 import sys
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, MutableMapping
 from pathlib import Path
 from typing import IO, Any
 
 WINDOWS = sys.platform == "win32"
 LOCK_OFFSET = 1 << 30  # Windows: the locked byte (beyond EOF is allowed and doesn't grow the file)
 POLL_S = 0.05  # Windows: msvcrt has no blocking lock without its own 10 s give-up, so we poll
+
+
+def utf8_python_children(environ: MutableMapping[str, str] = os.environ, windows: bool = WINDOWS) -> None:
+    """Windows: the Python processes we start (the launcher, session.py, the checks, the save inspector, ...) write
+    their pipes in UTF-8, as our readers decode them (encoding="utf-8"), not in the ANSI code page (cp1252), whose
+    bytes aren't UTF-8 and which can't write an arrow at all. A PYTHONUTF8 the user set is kept. Linux: nothing (the
+    children write UTF-8 there)."""
+    if windows:
+        environ.setdefault("PYTHONUTF8", "1")
+
+
+utf8_python_children()  # in the environment every child of a process that imports this seam inherits or copies
 
 
 def _fd(f: IO[Any] | int) -> int:
