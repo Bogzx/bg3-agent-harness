@@ -141,6 +141,20 @@ def grade(files: Mapping[str, bytes], rel: CommunityRelease, seed: int) -> Json:
     return barena.grade(_jsonl(files["facts.jsonl"]), rel.arena_for_seed(seed), rolls=rolls)
 
 
+def side_costs(files: Mapping[str, bytes]) -> dict[str, float | None]:
+    """Each side's cost from its events log (None: no usage cost in it). A usage event's cost_usd is its session's
+    running total (bg3harness.spend.ProcessCost, consistency.process_costs), so each session's largest figure, added
+    over the side's sessions."""
+    out: dict[str, float | None] = {}
+    for s in SIDES:
+        top: dict[Any, float] = {}
+        for e in _jsonl(files.get(f"{s}.events.jsonl", b"")):
+            if e.get("kind") == "usage" and e.get("cost_usd") is not None:
+                top[e.get("session_id")] = max(top.get(e.get("session_id"), 0.0), float(e["cost_usd"]))
+        out[s] = round(sum(top.values()), 6) if top else None
+    return out
+
+
 def cost_kind(files: Mapping[str, bytes]) -> str:
     """billed when the endpoint reported the cost of every priced call of both sides, else estimated (pack.cost_kind)."""
     usage = [e for s in SIDES for e in _jsonl(files.get(f"{s}.events.jsonl", b"")) if e.get("kind") == "usage"]
@@ -290,12 +304,7 @@ def pack_crashed(
         raise PackError(f"{match_dir.name}: refused, {e}") from None
     if root != end.get("root"):
         raise PackError(f"{match_dir.name}: refused, its streams aren't the lines its ticket's end covered")
-    costs = {
-        s: round(sum(float(e.get("cost_usd") or 0.0) for e in _jsonl(files[f"{s}.events.jsonl"])
-                     if e.get("kind") == "usage"), 6) if f"{s}.events.jsonl" in files else None
-        for s in SIDES
-    }  # fmt: skip
-    doc = {"sides": {s: {"player": cell[f"side_{s.lower()}"]} for s in SIDES}, "costs": costs, "pins": {}}
+    doc = {"sides": {s: {"player": cell[f"side_{s.lower()}"]} for s in SIDES}, "costs": side_costs(files), "pins": {}}
     env = envelope(
         doc, CRASHED, ticket, files, rel, plumbing=plumbing, replacements=scrubber.replacements,
         bundle_id=new_id(), packed=round(now(), 3), panel_version=panel_version,

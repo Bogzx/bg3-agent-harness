@@ -714,6 +714,29 @@ def test_r13_rejects_a_valid_match_whose_two_sides_cost_more_than_the_releases_c
     assert c["R13"] == (True, "") and c["R08"][0] is False
 
 
+def _running(tmp_path, name, sides):
+    """A match whose events logs hold usage cost_usd as pi writes it: each session's running total."""
+    m = make_match(tmp_path / name)
+    doc = json.loads((m / "arena.json").read_text())
+    (m / "arena.json").write_text(json.dumps({**doc, "costs": {"A": 0.01, "B": 0.01}}))
+    for s, sessions in sides.items():
+        rows = [_usage(s, c) | {"session_id": sid} for sid, totals in sessions.items() for c in totals]
+        (m / f"{s}.events.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+    p = arena_pack.pack_match(m, tmp_path / f"o-{name}", REL)
+    return checks(arena_validate.validate(p.bundle_dir, REL, submission=False))["R13"], p
+
+
+def test_r13_reads_each_sessions_running_total_and_adds_the_sessions(tmp_path):
+    """A usage event's cost_usd is its session's running total: $0.55 here, not the $1.15 its figures add up to; a side
+    that restarted adds its sessions' totals ($0.65)."""
+    ok, p = _running(tmp_path, "one", {"A": {"a1": [0.2, 0.4, 0.5]}, "B": {"b1": [0.05]}})
+    assert ok == (True, "") and arena_pack.side_costs(
+        {n: (p.bundle_dir / n).read_bytes() for n in ("A.events.jsonl", "B.events.jsonl")}
+    ) == {"A": 0.5, "B": 0.05}
+    over, _ = _running(tmp_path, "two", {"A": {"a1": [0.1, 0.25]}, "B": {"b1": [0.1, 0.2], "b2": [0.05, 0.2]}})
+    assert over[0] is False and "$0.6500" in over[1]
+
+
 def test_a_pairing_needs_both_matches_caps_in_the_budget_before_a_ticket(tmp_path):
     """D-v: with one match's cap left, match 1 would play and match 2 be refused: a pairing that never counts."""
     flash = arena_play.seat("profiles/deepseek-flash.toml", REL, REPO)
