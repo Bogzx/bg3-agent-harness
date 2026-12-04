@@ -51,13 +51,13 @@ You do four things by hand. The rest is automatic.
    panel's Settings use the same file.
 2. Run the bench. First run
    `uv run python runner/play.py bench plan --matrix packages/bench/matrices/community-v012.toml`: it prints the run
-   it will play, the money it holds back for it and your budget. That matrix plays one run you can submit: DeepSeek
-   V4.1 Flash through pi on `fight_act1_windmill`, under the rules condition. It needs the scenario's start save, pi
-   (`cd tools/pi && npm ci --ignore-scripts`, with Node.js 22.19 or newer), a DeepSeek API key as
-   `DEEPSEEK_API_KEY=<your key>` in the repo's `.env` (or in the environment), and a budget file,
-   `runtime/budget.json`, for example `{"cap": 1, "spent": 0}`. The run costs at most $0.70, its cap, which the
-   budget holds back while it plays. The matrix's comments say how to play another model. Then play it: from the
-   panel with Record ticked, or with
+   it will play, the money it holds back for it and your budget, and names anything still missing, each with its fix.
+   That matrix plays one run you can submit: DeepSeek V4.1 Flash through pi on `fight_act1_windmill`, under the
+   rules condition. It needs the scenario's start save, pi (`cd tools/pi && npm ci --ignore-scripts`, with Node.js
+   22.19 or newer), a DeepSeek API key as `DEEPSEEK_API_KEY=<your key>` in the repo's `.env` (or in the environment),
+   and a budget file, `runtime/budget.json`, for example `{"cap": 1, "spent": 0}`. The run costs at most $0.70, its
+   cap, which the budget holds back while it plays. The matrix's comments say how to play another model. Then play
+   it: from the panel with Record ticked, or with
    `uv run python runner/play.py bench run --matrix packages/bench/matrices/community-v012.toml`, which records
    unless `BG3AI_BENCH_RECORD=0` is set.
    A run that can't play its condition exactly (Claude Code plays its own prompt file, so its matrix needs
