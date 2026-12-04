@@ -12,7 +12,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_turn_macros import P1, Base  # noqa: E402,F401  (sets BG3AI_RUNTIME before importing server)
 from bg3ai.render import Handles
 from bg3ai.tools import core, reporting, plumbing, observe, world_tools, travel, dialogue, inventory, uitools, batch, queueing, macro_tools, saving  # noqa: E402,F401  (F401: test_se_tools_world.py imports from here)
-from bg3ai.game import EngineLoading, Game, GameError, JobResult, NotReady  # noqa: E402
+from bg3ai.game import EngineLoading, Game, GameError, JobResult, NotReady, ServerUnloaded  # noqa: E402
+from bg3ai.luadebug import SERVER_UNLOADED  # noqa: E402
 from bg3ai.luadebug import LuaDebugError  # noqa: E402
 
 
@@ -549,6 +550,28 @@ class BootErrors(unittest.TestCase):
         polls = iter([EngineLoading("loading")] * 1000)
         r = g.run_job("ui.new_game", {}, context="client", wait_s=0, poll_s=0)
         self.assertEqual(r.status, "still_running")  # a load past the job's deadline: still running, not failed
+
+    def test_bg3se_without_a_server_state_is_not_ready_and_a_job_waits_it_out(self):
+        # QA live 2026-12-04: at the splash every call waited out 12 s server evals (luadebug now refuses them)
+        with self.assertRaises(ServerUnloaded) as cm:
+            self.eval_raising(SERVER_UNLOADED)()
+        self.assertIsInstance(cm.exception, NotReady)
+        self.assertIn("main menu", str(cm.exception))
+        g = Game()
+        g.job_push = False
+        polls = iter([ServerUnloaded("no server")] * 2 + [{"status": "done", "result": {"ok": True}}])
+
+        def rpc(op, args=None, context="server", timeout=12.0):
+            if op == "ui.new_game":
+                return {"job": 7, "status": "running"}
+            got = next(polls)
+            if isinstance(got, Exception):
+                raise got
+            return got
+
+        g.rpc = rpc
+        r = g.run_job("ui.new_game", {}, context="client", wait_s=60, poll_s=0)
+        self.assertEqual((r.status, r.result), ("done", {"ok": True}))
 
     def test_other_lua_errors_stay_game_errors(self):
         with self.assertRaises(GameError) as cm:

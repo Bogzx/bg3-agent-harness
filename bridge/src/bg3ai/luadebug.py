@@ -88,6 +88,12 @@ MAX_PACKET = 16 << 20
 _D_SEQ, _D_CONNECT, _D_UPDATE_SETTINGS, _D_CONTINUE, _D_EVALUATE = 1, 3, 4, 6, 7
 # BackendToDebugger
 _B_REPLY_SEQ, _B_CONNECT, _B_BREAKPOINT, _B_EVALUATE, _B_OUTPUT, _B_RESULT = 2, 3, 4, 5, 8, 9
+_B_CONTEXT = 6  # BkContextUpdated{context, status}: bg3se says whether each Lua state exists (bg3le sends none)
+# bg3le's own refusal text (game.py's _BOOTING maps it to NotReady): bg3se has no such answer, a server eval without a
+# server state is queued for a ServerTick that runs only in a loaded game (LuaDebugger.cpp Evaluate/Tick,
+# ScriptExtenderServer.cpp PreUpdate), so it waited out the whole timeout (QA live 2026-12-04: 12 s per read at the
+# splash)
+SERVER_UNLOADED = "no server Lua state yet: the server context runs once a save is loaded"
 
 CONTEXTS = {"server": 0, "client": 1}
 EVAL_AS_STATEMENT = 1
@@ -205,10 +211,11 @@ def _value_to_str(raw: bytes | None) -> str:
 
 
 class _Pending:
-    __slots__ = ("seq", "event", "result", "error")
+    __slots__ = ("seq", "event", "result", "error", "server")
 
-    def __init__(self, seq: int) -> None:
+    def __init__(self, seq: int, server: bool = False) -> None:
         self.seq = seq
+        self.server = server  # a server-context evaluate (failed at once when bg3se unloads that state)
         self.event = threading.Event()
         self.result: str | None = None
         self.error: BaseException | None = None
@@ -241,6 +248,7 @@ class LuaDebugClient:
         self._seq = itertools.count(1)
         self._connect_seq = 0  # seq of the last connect request (bg3se answers it with reply_seq_no 0)
         self._closed = threading.Event()
+        self.server_loaded: bool | None = None  # bg3se's last BkContextUpdated for the server (None: none, bg3le)
 
     # ---- connection ----
 
@@ -268,6 +276,7 @@ class LuaDebugClient:
         sock.settimeout(None)
         sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         self._seq = itertools.count(1)  # per connection: bg3se expects seq_no 1 first on every connection
+        self.server_loaded = None
         self._sock = sock
         self._closed.clear()
         self._reader = threading.Thread(target=self._read_loop, args=(sock,), name="luadebug-reader",
@@ -326,6 +335,8 @@ class LuaDebugClient:
         """
         if context not in CONTEXTS:
             raise ValueError(f"context must be 'client' or 'server', not {context!r}")
+        if context == "server" and self.server_loaded is False:
+            raise LuaDebugError(SERVER_UNLOADED)
         if statement is None:
             stripped = code.strip()
             statement = re.match(r"(return|local)\b", stripped) is not None or "\n" in stripped
@@ -339,7 +350,7 @@ class LuaDebugClient:
         body += _uint_field(3, -1)
         body += _uint_field(4, flags)
 
-        pending = self._request(_bytes_field(_D_EVALUATE, body))
+        pending = self._request(_bytes_field(_D_EVALUATE, body), server=context == "server")
         if not pending.event.wait(timeout):
             self._forget(pending)
             raise TimeoutError(f"no answer to evaluate within {timeout} s")
@@ -358,8 +369,8 @@ class LuaDebugClient:
 
     # ---- plumbing ----
 
-    def _request(self, payload: bytes) -> _Pending:
-        pending = _Pending(0)
+    def _request(self, payload: bytes, server: bool = False) -> _Pending:
+        pending = _Pending(0, server)
         try:
             self._send_seq(payload, pending)
         except BaseException:
@@ -395,6 +406,15 @@ class LuaDebugClient:
             return  # answer to a request that already timed out
         pending.result, pending.error = result, error
         pending.event.set()
+
+    def _fail_server(self, error: BaseException) -> None:
+        with self._pending_lock:
+            server = [p for p in self._pending.values() if p.server]
+            for p in server:
+                self._pending.pop(p.seq, None)
+        for p in server:
+            p.error = error
+            p.event.set()
 
     def _fail_all(self, error: BaseException) -> None:
         with self._pending_lock:
@@ -458,6 +478,12 @@ class LuaDebugClient:
             code = _first(_fields(_first(msg, _B_RESULT)), 1, 0)
             if code:  # bg3se reports refusals (EVAL_ENGINE_NOT_READY, ...) this way
                 self._resolve(reply, error=LuaDebugError(_STATUS_CODES.get(code, f"status {code}")))
+        elif _B_CONTEXT in msg:
+            upd = _fields(_first(msg, _B_CONTEXT) or b"")
+            if _first(upd, 1, 0) == CONTEXTS["server"]:  # proto3: SERVER = 0 and UNLOADED = 0 arrive as absent
+                self.server_loaded = _first(upd, 2, 0) == 1
+                if not self.server_loaded:  # an evaluate sent before this update would wait out its timeout
+                    self._fail_server(LuaDebugError(SERVER_UNLOADED))
         elif _B_OUTPUT in msg:
             out = _fields(_first(msg, _B_OUTPUT))
             line = DebugOutput(_text(_first(out, 1, b"")), _SEVERITIES.get(_first(out, 2, 0), "info"))
@@ -477,7 +503,7 @@ class LuaDebugClient:
                 self._send_seq(_bytes_field(_D_CONTINUE, body))
             except OSError:
                 pass
-        # Everything else (context updates, mod lists, debuggerReady) is not ours to act on.
+        # Everything else (mod lists, debuggerReady) is not ours to act on.
 
 
 def port_answers(host: str = DEFAULT_HOST, port: int = DEFAULT_PORT, timeout: float = 1.0) -> bool:
