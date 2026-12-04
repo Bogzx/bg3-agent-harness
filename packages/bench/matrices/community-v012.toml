@@ -5,7 +5,8 @@
 # - the scenario's start save, Tav-26221264947__SCN-fight_act1_windmill, in the game's Story save folder
 #   (`bg3bench saves install <the zip>` puts it there);
 # - DEEPSEEK_API_KEY in the repo's .env or in the environment (docs/QUICKSTART.md);
-# - runtime/budget.json with room for max_cost, for example {"cap": 1, "spent": 0}.
+# - runtime/budget.json with room for max_cost, for example {"cap": 1.5, "spent": 0} (room for one more attempt
+#   after an invalid run that used its whole cap; docs/SUBMIT.md step 2).
 # max_cost (USD, the run's cap and the reserve the budget holds back) = the scenario's time cap (1 hour) x 60 x
 # deepseek-flash's highest measured $/min ($0.0072, bench-v0.8) x 1.5, rounded up to $0.10.
 # For another model, change models (a profile whose client is pi, so the run is not a pilot) and max_cost.
