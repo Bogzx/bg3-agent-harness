@@ -118,7 +118,9 @@ async def tool_rows(session: ClientSession, label: str, saved: Callable[[], str 
     async def dialogue() -> Row:
         ok, call, texts = await calls(session, [("get_dialogue", {})])
         if ok and not texts[-1].startswith("DIALOGUE"):
-            return Row("dialogue", SKIP, call, "no conversation open: " + excerpt(texts[-1]))
+            # QA Q1-13: say what the row needs, since a scenario save can start before its conversation
+            hint = "no conversation open (this row needs a save loaded inside a conversation): "
+            return Row("dialogue", SKIP, call, hint + excerpt(texts[-1]))
         if ok:
             ok, more, texts = await calls(session, [("dialogue_advance", {})])
             call = f"{call}; {more}"
@@ -127,7 +129,11 @@ async def tool_rows(session: ClientSession, label: str, saved: Callable[[], str 
     async def combat() -> Row:
         ok, call, texts = await calls(session, [("get_combat_state", {})])
         if ok and not texts[-1].startswith("COMBAT"):
-            return Row("combat", SKIP, call, "not in combat (load a fight save): " + excerpt(texts[-1]))
+            # QA Q1-13: the grove-gate fight save loads before its fight (it starts when the party walks to the
+            # gate), so "load a fight save" sent the player to the save they had just loaded
+            hint = "not in combat (this row needs a save loaded with a fight already on; a fight scenario's save "
+            hint += "can start before its fight): "
+            return Row("combat", SKIP, call, hint + excerpt(texts[-1]))
         if ok and "YOUR ACTIONS" not in texts[-1]:
             return Row("combat", SKIP, call, "not the party's turn: " + excerpt(texts[-1]))
         if ok:

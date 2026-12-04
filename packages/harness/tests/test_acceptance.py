@@ -51,6 +51,9 @@ def test_quiet_game_skips_what_it_cannot_run(tmp_path: Path) -> None:
     assert rows["move"].status == acc.FAIL and "nav.reach_toward" in rows["move"].excerpt
     assert rows["dialogue"].status == acc.SKIP and rows["dialogue"].excerpt.startswith("no conversation open")
     assert rows["combat"].status == acc.SKIP and rows["combat"].excerpt.startswith("not in combat")
+    # QA Q1-13: the hint says what the row needs; "load a fight save" pointed at the fight save just loaded
+    assert "load a fight save" not in rows["combat"].excerpt and "fight already on" in rows["combat"].excerpt
+    assert "inside a conversation" in rows["dialogue"].excerpt
     # save_game gets as far as the game (the fake mod has no save menus): the row says what refused it
     assert rows["save_load"].status == acc.FAIL and rows["save_load"].call == "save_game(label='acc-1')"
 
