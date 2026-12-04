@@ -105,3 +105,11 @@ def test_login_checks_the_token_with_the_site_before_saving_it():
         "The command checks the token with the site before it saves it: if the site doesn't accept it, nothing is saved"
         " and the error says why and what to do." in step1
     )
+
+
+def test_the_guide_says_how_to_pack_a_run_again():
+    # QA Q2-10: running submit again reuses the prepared bundle; bench/submit-cli-qa1 adds --repack (pack and render
+    # again), the next step F01, F02 and M02 give. The command is in commands(), so it must parse with the real CLI.
+    text = _flat(DOC.read_text(encoding="utf-8"))
+    assert "`bg3bench submit runtime/sessions/<run> --repack` packs the run and renders its video again" in text
+    assert "bg3bench submit runtime/sessions/<run> --repack" in commands()
