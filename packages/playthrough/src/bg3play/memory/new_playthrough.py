@@ -88,6 +88,8 @@ def link_play_memory(
 
 
 def main(argv: list[str] | None = None) -> int:
+    # Output is ASCII: Windows' cp1252 stdout (redirected, or over ssh) can't print an arrow, and the traceback came
+    # after the memory was made (QA Q1-23).
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("name", help="playthrough name (letters, digits, . _ -)")
     ap.add_argument("--memory-dir", help="create the memory here instead of playthroughs/NAME/memory")
@@ -106,8 +108,8 @@ def main(argv: list[str] | None = None) -> int:
         if not args.no_link:
             prev = link_play_memory(root / "play", dest)
             if prev:
-                print(f"replaced play/memory symlink (was → {prev})")
-            print(f"play/memory → {os.readlink(root / 'play' / 'memory')}")
+                print(f"replaced play/memory symlink (was -> {prev})")
+            print(f"play/memory -> {os.readlink(root / 'play' / 'memory')}")
     except SetupError as e:
         print(f"error: {e}", file=sys.stderr)
         return 1
