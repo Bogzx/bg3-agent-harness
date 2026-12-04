@@ -158,6 +158,11 @@ class LauncherRefused(LaunchBlocked):
     same launch would be refused again, so it is never retried; the message is winlaunch's own reason."""
 
 
+class ClientNotLoggedIn(LaunchBlocked):
+    """The run's agent client isn't logged in (client_setup.login_problem): a run would launch and load the game only
+    for the agent to exit at once (QA Q1-20). Checked before the launch; logging in fixes it."""
+
+
 class GameDied(RuntimeError):  # noqa: N818  (play.py's names)
     """The game died while the runner waited on it (crash, crash reporter, bg3 gone, dead debug port, launcher exit)."""
 
