@@ -379,6 +379,11 @@ class TestTools(Fixture):
         rc, out = P._run([str(self.tmp / "no-such-command")])
         self.assertEqual(rc, 127)
         self.assertIn("no-such-command", out)
+        # Windows' error text names no file ("[WinError 2] The system cannot find the file specified")
+        winerr = FileNotFoundError(2, "The system cannot find the file specified")
+        with mock.patch.object(P.subprocess, "run", side_effect=winerr):
+            rc, out = P._run(["nvidia-smi", "-L"])
+        self.assertEqual((rc, out), (127, "nvidia-smi: [Errno 2] The system cannot find the file specified"))
 
 
 class TestMemory(Fixture):

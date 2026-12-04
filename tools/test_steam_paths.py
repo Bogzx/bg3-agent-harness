@@ -42,6 +42,11 @@ def manifest(path: Path, appid: str, installdir: str, buildid: str = "25605617")
                     f'\t"buildid"\t\t"{buildid}"\n\t"InstalledDepots"\n\t{{\n\t}}\n}}\n')
 
 
+# Windows reads Steam's root from the registry and %ProgramFiles(x86)% and the profile from %LOCALAPPDATA%, and a
+# symlink needs Developer Mode there: the ~/.steam / ~/.local/share layout tests are Linux's.
+LINUX_LAYOUT = unittest.skipIf(sys.platform == "win32", "the Linux Steam layout (~/.steam symlinks, ~/.local/share)")
+
+
 class SteamPathsTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -68,6 +73,7 @@ class SteamPathsTest(unittest.TestCase):
         d = sp.parse_vdf('"a"\n{\n\t"b"\t"c"\n\t"d"\n\t{\n\t\t"e"\t"f\\\\g"\n\t}\n}\n')
         self.assertEqual(d, {"a": {"b": "c", "d": {"e": "f\\g"}}})
 
+    @LINUX_LAYOUT
     def test_libraryfolders_second_library(self):
         root, lib = self.debian_layout()
         self.assertEqual(sp.game_dir({}, self.home), lib / "steamapps/common/Baldurs Gate 3")
@@ -75,6 +81,7 @@ class SteamPathsTest(unittest.TestCase):
         self.assertEqual(sp.manifest({}, self.home), lib / "steamapps/appmanifest_1086940.acf")
         self.assertEqual(sp.buildid({}, self.home), "25605617")
 
+    @LINUX_LAYOUT
     def test_depots(self):
         _, lib = self.debian_layout()
         acf = lib / "steamapps/appmanifest_1086940.acf"
@@ -85,6 +92,7 @@ class SteamPathsTest(unittest.TestCase):
         acf.unlink()
         self.assertEqual(sp.depots({}, self.home), {})
 
+    @LINUX_LAYOUT
     def test_env_overrides(self):
         self.debian_layout()
         self.assertEqual(sp.game_dir({"BG3_DIR": "/g"}, self.home), Path("/g"))
@@ -92,6 +100,7 @@ class SteamPathsTest(unittest.TestCase):
         self.assertEqual(sp.game_dir({"BG3_DIR": "/g", "BG3AI_GAME_DIR": "/h"}, self.home), Path("/g"))
         self.assertEqual(sp.sniper_dir({"BG3AI_SNIPER_DIR": "/s"}, self.home), Path("/s"))
 
+    @LINUX_LAYOUT
     def test_steamapps_vdf_location(self):
         """~/.steam/steam/steamapps/libraryfolders.vdf (written by Steam alongside config/)."""
         lib = Path(self.tmp.name) / "lib2"
@@ -103,16 +112,19 @@ class SteamPathsTest(unittest.TestCase):
         # no sniper manifest anywhere: next to the game
         self.assertEqual(sp.sniper_dir({}, self.home), lib / "steamapps/common/SteamLinuxRuntime_sniper")
 
+    @LINUX_LAYOUT
     def test_default_when_nothing(self):
         self.assertEqual(sp.game_dir({}, self.home),
                          self.home / ".local/share/Steam/steamapps/common/Baldurs Gate 3")
         self.assertEqual(sp.buildid({}, self.home), "")
 
+    @LINUX_LAYOUT
     def test_dir_without_manifest(self):
         root = self.home / ".local/share/Steam"
         (root / "steamapps/common/Baldurs Gate 3").mkdir(parents=True)
         self.assertEqual(sp.game_dir({}, self.home), root / "steamapps/common/Baldurs Gate 3")
 
+    @LINUX_LAYOUT
     def test_profile_saves_se(self):
         prof = self.home / ".local/share/Larian Studios/Baldur's Gate 3"
         self.assertEqual(sp.profile_dir({}, self.home), prof)
@@ -128,7 +140,7 @@ class SteamPathsTest(unittest.TestCase):
         """bg3ai/settings.py (no import of tools/) and launch_game.sh resolve the profile like profile_dir()."""
         repo = Path(__file__).resolve().parents[1]
         server = (repo / "bridge/src/bg3ai/settings.py").read_text()
-        for needle in ("BG3AI_SAVE_DIR", "hostos.profile_dir(env, home)", str(sp.SAVES_REL)):
+        for needle in ("BG3AI_SAVE_DIR", "hostos.profile_dir(env, home)", sp.SAVES_REL.as_posix()):
             self.assertIn(needle, server)
         self.assertIn("steam_paths.py\" profile", (repo / "runner/launch_game.sh").read_text())
 
@@ -147,14 +159,14 @@ class SteamPathsTest(unittest.TestCase):
             self.assertEqual(settings.save_dir, prof / "PlayerProfiles/Public/Savegames/Story")
 
     def test_windows_steam_roots(self):
-        reg = "c:/program files (x86)/steam"
-        self.assertEqual(sp.windows_steam_roots({}, lambda: reg),
-                         [Path(reg), Path("C:/Program Files (x86)/Steam")])
+        self.assertEqual(sp.windows_steam_roots({}, lambda: "E:/Steam"),
+                         [Path("E:/Steam"), Path("C:/Program Files (x86)/Steam")])
         self.assertEqual(sp.windows_steam_roots({"ProgramFiles(x86)": "D:/PF86"}, lambda: None),
                          [Path("D:/PF86/Steam")])
         self.assertEqual(sp.windows_steam_roots({}, lambda: "C:/Program Files (x86)/Steam"),
                          [Path("C:/Program Files (x86)/Steam")])
-        self.assertIsNone(sp.registry_steam_path())  # not Windows: no registry
+        if sys.platform != "win32":
+            self.assertIsNone(sp.registry_steam_path())  # not Windows: no registry
         with mock.patch.object(hostos, "WINDOWS", True), \
                 mock.patch.object(sp, "registry_steam_path", return_value="E:/Steam"), \
                 mock.patch.dict(sp.os.environ, {"STEAM_ROOT": "/sr"}):
@@ -174,6 +186,7 @@ class SteamPathsTest(unittest.TestCase):
                 self.assertEqual(sp.libraries(self.home)[:2],
                                  [Path("C:\\Program Files (x86)\\Steam"), Path("D:\\SteamLibrary")])
 
+    @LINUX_LAYOUT
     def test_cli(self):
         """The CLI launch_game.sh runs (`python3 tools/steam_paths.py ...`, -I: nothing but the shim's own paths)."""
         root, lib = self.debian_layout()
