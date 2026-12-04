@@ -194,4 +194,4 @@ jobs:
       - name: The MCP server, the runner host, the bench and the app import
         run: uv run python -c "import bg3ai.server, bg3harness.runner.run_host, bg3bench.matrix, bg3play.server"
       - name: pytest (portable subset)
-        run: uv run pytest -m "not live and not e2e" tools/ci/test_portable_imports.py tools/ci/test_windows_lint.py bridge/tests packages/bench/tests packages/harness/prompts/tests runner
+        run: uv run pytest -m "not live and not e2e" tools/ci/test_portable_imports.py tools/ci/test_windows_lint.py bridge/tests packages/bench/tests packages/harness/prompts/tests runner packages/harness/tests/test_io_one_client.py
