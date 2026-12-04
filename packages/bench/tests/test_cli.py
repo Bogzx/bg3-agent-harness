@@ -7,7 +7,6 @@ from __future__ import annotations
 import io
 import json
 import shutil
-import stat
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -18,7 +17,7 @@ from test_submission_tickets import NONCE, run_with_ticket
 from test_submission_validate import FIGHT, good_run, jpeg, release_for
 
 from bg3bench import accepted, cli, tickets
-from bg3bench.serve import submit, video
+from bg3bench.serve import security, submit, video
 from bg3bench.submission import bundle, codes, ticket_hash
 
 TOKEN = "bgb_" + "k" * 40
@@ -247,7 +246,7 @@ def test_login_saves_the_token_unseen_and_the_site(tmp_path):
     assert "Open https://bench.example/account" in out.getvalue() and TOKEN not in out.getvalue()
     assert asked == ["site token: "]
     token_file = cfg / tickets.SITE_TOKEN
-    assert token_file.read_text() == TOKEN + "\n" and stat.S_IMODE(token_file.stat().st_mode) == 0o600
+    assert token_file.read_bytes() == (TOKEN + "\n").encode() and security.is_private(token_file)
     assert tickets.site_url({tickets.CONFIG_ENV: str(cfg)}) == "https://bench.example"
     assert tickets.read_token(token_file) == TOKEN
 
