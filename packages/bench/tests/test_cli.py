@@ -552,8 +552,7 @@ RAW_WORDS = ("accepted", "quarantined", "duplicate_suspect", "check_review", "qu
         ({"status": "queued", "flags": []}, "Pending", "We are checking the run.", []),
         (IN_REVIEW, "In review", "The run stays off the board until the admin has looked at it.",
          ["next: Nothing to do: an admin looks at the run."]),
-        ({**IN_REVIEW, "flags": ["duplicate_suspect"]}, "On the board",
-         "The run is on the board, marked community, not verified.", []),
+        ({**IN_REVIEW, "flags": ["duplicate_suspect"]}, "On the board", "The run is on the board.", []),
         ({"status": "rejected", "flags": ["quarantined"], "checks": [],
           "status_reason": "The run was rejected: The video shows another scenario, not this run.\nE01: no id line",
           "next": "If you think this is wrong, open an issue with the submission id."},
@@ -712,22 +711,39 @@ def test_checking_a_pending_run_again_with_its_own_video_url_warns_of_nothing(tm
         assert code == 0 and "This run is submitted already, so --video changes nothing" in out
 
 
+HAND = (
+    "Verified: the admin checked this community run by hand. It counts in its model's numbers but gets no place: "
+    "places come only from the release's ranking of our own runs."
+)
+NOT_VERIFIED = (
+    "Community, not verified: the submitter played it on their own computer, and it reached the board through our "
+    "automatic checks or the admin's review. The admin hasn't verified it by hand. A community run the admin checks by "
+    "hand is marked verified and counts in its model's numbers, but gets no place: places come only from the release's "
+    "ranking of our own runs. The submitter doesn't need to do anything for it: the admin decides which runs to check."
+)
+
+
 @pytest.mark.parametrize(
-    ("run", "line"),
+    ("run", "flags", "tier"),
     [
-        ({"tier": "verified"}, "The run is on the board, marked verified."),
-        ({"tier": "community"}, "The run is on the board, marked community, not verified."),
-        (None, "The run is on the board, marked community, not verified."),
+        ({"tier": "verified"}, ["admin_verified"], HAND),
+        ({"tier": "verified"}, ["reproduced"], HAND),
+        ({"tier": "verified"}, [], "Verified: played by the benchmark itself."),
+        ({"tier": "community"}, ["admin_verified"], NOT_VERIFIED),
+        (None, [], NOT_VERIFIED),
     ],
 )
-def test_a_run_on_the_board_says_its_tier_as_the_status_page_does(tmp_path, capsys, run, line):
-    """The site's status page (status.js, site/community-qa1 2ec6857) says "marked verified" for a run whose status
-    API `run.tier` is verified; `run` is null before the bundle is read."""
-    with Site(get_body={"status": "accepted", "flags": [], "checks": [], "run": run}) as site:
+def test_a_run_on_the_board_says_its_tier_once_under_the_line_as_the_status_page_does(
+    tmp_path, capsys, run, flags, tier
+):
+    """The site's status page (status.js statusView + tierLine, fo-community fix/qa1-pages 69372fd5): "The run is on
+    the board." for every tier, then the tier's paragraph; `run` is null before the bundle is read."""
+    with Site(get_body={"status": "accepted", "flags": flags, "checks": [], "run": run}) as site:
         env = Env(tmp_path, site.url)
         assert env.submit()[0] == 0 and env.submit("--video", VIDEO_URL)[0] == 0, capsys.readouterr().err
         code, out = env.submit()
-    assert code == 0 and f"Status of sub1: On the board\n  {line}\n" in out
+    assert code == 0 and f"Status of sub1: On the board\n  The run is on the board.\n  {tier}\n" in out
+    assert "on the board, marked" not in out  # the old line said the tier in it too
 
 
 def test_the_m01_stop_offers_only_a_step_that_works(tmp_path, capsys, monkeypatch):
