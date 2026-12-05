@@ -184,21 +184,30 @@ class ArenaSubmitting:
             )
 
 
-def arena_status(doc: Mapping[str, Any], base: str | None, d: Path) -> str:
+def arena_status(doc: Mapping[str, Any], base: str | None, d: Path, *, plumbing: bool = False) -> str:
     """A submitted match's status as the site has it (website src/arena/submissions.ts, counting.ts): an accepted match
-    is listed on /community-arena, not on a run board (AB-13), and an error is the site's check giving up, not pending;
-    the other statuses read as a run's (cli.status_view)."""
+    is listed on /community-arena, not on a run board (AB-13), a plumbing match as a plumbing test that never counts,
+    and an error is the site's check giving up, not pending; the other statuses read as a run's (cli.status_view)."""
     from bg3bench.cli import status_view
 
     if doc.get("status") == "accepted":
-        return (
-            f"accepted: listed on {base or 'the site'}/community-arena, and its pairing counts only when both of its "
-            "matches are accepted"
-        )
+        listed = f"accepted: listed on {base or 'the site'}/community-arena"
+        if plumbing:
+            return f"{listed} as a plumbing test, never counted"
+        return f"{listed}, and its pairing counts only when both of its matches are accepted and valid"
     if doc.get("status") == "error":
         why = doc.get("status_reason")
         return "error: the site's check gave no verdict" + (f" ({why})" if why else "")
     return status_view(doc, d)[0]
+
+
+def _sent_plumbing(prepared: Any) -> bool:
+    """The sent bundle says it is a plumbing match (bundle.json plumbing, arena_pack): the status poll doesn't keep it."""
+    try:
+        env = json.loads((Path(prepared["bundle_dir"]) / submit.ENVELOPE).read_text(encoding="utf-8"))
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+    return isinstance(env, dict) and env.get("plumbing") is True
 
 
 def submit_match(s: ArenaSubmitting, d: Path, url: str | None, *, dry_run: bool, repack: bool) -> str:
@@ -215,7 +224,8 @@ def submit_match(s: ArenaSubmitting, d: Path, url: str | None, *, dry_run: bool,
                 doc = submit.poll(s.root, name, token=s.token, site=s.site(s.base, ticket))
             except PanelError as e:
                 raise Refused(str(e), "try again later: bg3bench submit shows the status") from None
-        s.say(f"{name}: submitted ({doc.get('id')}), {arena_status(doc, s.base, d)}.")
+        plumbing = s.bundler.plumbing or _sent_plumbing(st["prepared"])
+        s.say(f"{name}: submitted ({doc.get('id')}), {arena_status(doc, s.base, d, plumbing=plumbing)}.")
         return "submitted"
     prepared = st["prepared"]
     final = isinstance(prepared, dict) and prepared.get("final") and "added" in (prepared.get("render") or {})
