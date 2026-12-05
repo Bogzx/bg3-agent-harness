@@ -5,7 +5,9 @@ A pairing is two matches on one seed with the sides swapped: match 1 has X on si
 takes its own ticket from the site (`/api/community-arena/tickets`) before the game starts; match 1's ticket names the
 pairing and the seed the site drew, match 2 asks with that pairing and gets the same seed. Its beats cover facts.jsonl,
 rolls.jsonl and both sides' events logs (ticket_hash.is_arena_stream). A refused ticket starts nothing: there is no
-ticket-less arena match. A match 1 that ended invalid ends the pairing (it can't count) and match 2 isn't played.
+ticket-less arena match. A match 1 that ended invalid ends the pairing (it can't count) and match 2 isn't played,
+except in a plumbing pairing (a scripted side, `--plumbing`), where the scripted end every scripted match has is the
+expected end: both matches play.
 
 Each match is `runner/play.py arena` in a process of its own, as a match on this machine is played anyway (the same
 runner, launcher, recorder and paths a bench run uses, on Windows too): `--arena <pairing dir>/arena/<arena>.json`, the
@@ -187,13 +189,20 @@ ARENA_REASONS = {
 
 
 def arena_reason(result: matrix.RunResult) -> str | None:
-    """A match's end reason (None: valid). Only the first word of arena.json's `invalid` is read."""
-    if result.valid:
-        return None
+    """A match's end reason (None: valid, or a plumbing test's scripted end). Only the first word of arena.json's
+    `invalid` is read."""
+    if result.valid or plumbing_end(result):
+        return None  # a scripted end is no failure, and the site's list has no word for it (AB-10): no reason
     if result.refused:
         return "refused"
     word = (result.invalid_reason or "").split(":")[0].split()[0] if (result.invalid_reason or "").strip() else ""
     return ARENA_REASONS.get(word, "error")
+
+
+def plumbing_end(result: matrix.RunResult) -> bool:
+    """The match ended as every match with a scripted side does (bg3harness.arena.match: invalid "scripted: ...", never
+    graded) and nothing else made it invalid."""
+    return not result.valid and not result.refused and (result.invalid_reason or "").startswith(f"{SCRIPTED}:")
 
 
 class ArenaTicketed(tickets.Ticketed):
@@ -246,7 +255,8 @@ def play_pairing(
     say: Callable[[str], None],
     now: Callable[[], float] = time.time,
 ) -> int:
-    """Play the pairing: 0 both matches valid, 1 a match ended invalid, 2 refused before a match played."""
+    """Play the pairing: 0 both matches valid (a plumbing pairing: both ended as plumbing tests), 1 a match ended
+    invalid, 2 refused before a match played."""
     runner: MatchRun = ticketed.run_one  # type: ignore[assignment]
     pdir = runner.pairing_dir
     if (pdir / PAIRING).exists():
@@ -254,6 +264,7 @@ def play_pairing(
     if why := budget_refusal((x, y), runner.rel.max_cost_per_match, runner.runtime):
         raise ArenaPlayError(why)
     names = match_names(out)
+    plumbing = SCRIPTED in (x.client, y.client)  # seat allows a scripted side only with --plumbing
     pairing: str | None = None
     expires: list[float] = []  # each ticket's expires_at: the first one sets the submit deadline
     for i, m in enumerate(MATCHES, 1):
@@ -284,6 +295,9 @@ def play_pairing(
             then = f". Submit what was ticketed: bg3bench submit {pdir}{_deadline(earlier)}" if earlier else ""
             say(f"{m}: refused, nothing played: {result.invalid_reason}{then}")
             return 2
+        if plumbing and plumbing_end(result):
+            say(f"{m}: ended as a plumbing test ({result.invalid_reason}), never graded")
+            continue
         if not result.valid:
             say(
                 f"{m}: ended invalid ({result.invalid_reason}), so this pairing can't count"
@@ -292,6 +306,12 @@ def play_pairing(
             )
             return 1
         say(f"{m}: valid, ${result.cost_usd or 0:.4f}")
+    if plumbing:
+        say(
+            f"Pairing {pairing} played, a plumbing test that is never counted. Next: bg3bench submit {pdir} --plumbing"
+            + _deadline(expires)
+        )
+        return 0
     say(f"Pairing {pairing} played. Next: bg3bench submit {pdir}{_deadline(expires)}")
     return 0
 
