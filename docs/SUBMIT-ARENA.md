@@ -64,29 +64,27 @@ before the match starts, and again when the match is packed.
 ## Money
 
 You pay for both sides, and a match that costs more than $0.60 ends invalid (`over_budget`): its pairing is listed
-but never rated, and the money it spent is gone. With `pi/claude-opus-5-5` on a side, half of our matches against the
-other allowed players cost more than that (see the table).
+but never rated, and the money it spent is gone. A match with `pi/claude-opus-5-5` on a side is likely to go over (see
+the past costs below).
 
-`bg3bench arena` passes a cap of $0.60 per match to the game runner, for both sides together. The cap was sized for
-DeepSeek: about $0.10 for `pi/deepseek-flash` and $0.50 for `pi/deepseek-v4-pro` per match. Nothing caps a single
-side, so a pricier model can take the whole match over the cap. The cost is read after each reply, so a match can pass
-its cap by one in-flight reply per side before it ends `over_budget`. The checks reject a match whose two sides cost
-more than $0.60 and that didn't end `over_budget`.
+`bg3bench arena` passes a cap of $0.60 per match to the game runner, for both sides together. The release sized the
+cap for DeepSeek, with an estimate of about $0.10 for `pi/deepseek-flash` and $0.50 for `pi/deepseek-v4-pro` per side.
+Those two figures are the cap's sizing estimate, not measured costs. Nothing caps a single side, so a pricier model can
+take the whole match over the cap. The cost is read after each reply, so a match can pass its cap by one in-flight
+reply per side before it ends `over_budget`. The checks reject a match whose two sides cost more than $0.60 and that
+didn't end `over_budget`.
 
-What one side cost per match when we played this fight in our own arena (79 matches, 2026-11-09 to 2026-11-11, with
-the same prompt and tools, the code and prices of then and no $0.60 cap; 78 ended in a wipe, one when the game stopped):
+Past costs per side, from our bench-v0.11 arena tournament at L5 on this fight (the
+[arena page](https://benchmark.bogdantruta.com/arena) has the tournament and its known issues). They come from a past
+tournament with the code and prices of then and a cap per side instead of this release's cap per match, so they are
+not an estimate or a promise for this release:
 
-| player | one side, per match | matches |
-| --- | --- | --- |
-| `pi/deepseek-flash` | $0.01 to $0.10, median $0.03 | 37 |
-| `pi/claude-haiku-5-5` | $0.01 to $0.04, median $0.02 | 12 |
-| `pi/claude-sonnet-5-5` | $0.08 to $0.40, median $0.16 | 12 |
-| `pi/claude-opus-5-5` | $0.20 to $0.62, median $0.51 | 12 |
-| `pi/deepseek-v4-pro` | not measured: it hasn't played a match yet | 0 |
-
-An Opus side alone cost more than $0.60 in 3 of its 12 matches. Of its 6 matches against Haiku, Sonnet or DeepSeek
-Flash, 3 cost more than $0.60 for both sides together. Opus against Opus has not been played; at a median of $0.51 a
-side, such a match would usually go over the cap.
+- `pi/claude-opus-5-5`: its 54 sides in division A cost $29.64 together, $0.55 a side on average. At that cost, one
+  Opus side leaves the other side about $0.05 under this release's cap, and Opus against Opus goes over it.
+- `pi/claude-haiku-5-5` and `pi/claude-sonnet-5-5`: their 112 sides in division B cost $17.09 together, $0.15 a side
+  on average. One Sonnet side, in playoff repeat 5 match 1, cost $0.5563.
+- `pi/deepseek-flash` and `pi/deepseek-v4-pro`: no published cost per side; `pi/deepseek-v4-pro` hasn't played a
+  match yet.
 
 A side that costs money needs a global budget file, `runtime/budget.json`, with both matches' caps left ($1.20), for
 example `{"cap": 1.20, "spent": 0}` for one pairing. Without it, `bg3bench arena` refuses before it takes a ticket.
@@ -159,8 +157,12 @@ making a side fail; such pairings are listed but not rated.
 ## Windows
 
 `bg3bench arena` plays through the same runner, paths, recorder and pins a Windows bench run uses, and the release
-lists the Windows pins. The release's code starts pi on Windows. On Windows we have played one test match with
-scripted sides (no model, no ticket): the game, the recording and the evidence video worked. No match with model
-players has been played on Windows yet, and none on Linux under this release either: the rest was tested offline,
-with fake sites and copies of matches played before. Those offline tests also run in CI's Windows job. Until a
-pairing with model players has been played on a system, this section says so for that system.
+lists the Windows pins. The release's code starts pi on Windows.
+
+Systems: no community arena pairing with model players has been played yet, on Windows or on Linux. On Windows we
+have played one test match with scripted sides: the game, the recording and the evidence video worked. Our own
+arena's matches were played on Linux.
+
+The rest of `bg3bench arena` was tested offline, with fake sites and copies of matches played before. Those offline
+tests also run in CI's Windows job. Until a community arena pairing with model players has been played on a system,
+this section says so for that system.
