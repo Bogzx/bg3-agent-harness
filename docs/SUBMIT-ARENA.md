@@ -25,8 +25,7 @@ match 1 and side B in match 2. The site draws the seed when match 1 takes its ti
 A pairing counts only when both of its ticketed matches are submitted and valid; a submitter who leaves a started
 arena ticket unsubmitted after it expires is left out of the community ratings. A match's ticket expires 2 hours after
 the site issues it (the fight's 60-minute cap plus an hour), and you then have 48 more hours to submit it: a started
-ticket still unsubmitted 48 hours after it expired leaves you out, with all your pairings. `bg3bench arena` prints that
-deadline when it finishes, and when it ends a pairing early after a match took a ticket.
+ticket still unsubmitted 48 hours after it expired leaves you out, with all your pairings.
 
 So submit every match that took a ticket, also a match that ended invalid. An invalid match (a side faulted, went over
 the money cap, the harness failed) is accepted with its grade, and its pairing is listed but not counted. If match 1
@@ -93,8 +92,9 @@ example `{"cap": 1.20, "spent": 0}` for one pairing. Without it, `bg3bench arena
 
 - The game and this repo, set up as [docs/SETUP.md](SETUP.md) describes, with `ffmpeg` on your PATH. Run the commands
   below from the repo root, with `uv run` in front if the repo's `.venv` isn't active.
-- pi, the client every player runs through: Node.js 22.19 or newer with npm, then
-  `cd tools/pi && npm ci --ignore-scripts` from the repo root.
+- pi, the client every player runs through, with Node.js 22.19 or newer: from the repo's folder run `cd tools/pi`,
+  then `npm ci --ignore-scripts`, then `cd ../..` to go back; the same in bash, cmd and PowerShell, except that in
+  Windows PowerShell you type `npm.cmd` instead of `npm`, since its default policy refuses to run `npm.ps1`.
 - The API key of each model you pick, in the repo's `.env` or in the environment, under the name its profile reads:
 
   | players | variable |
