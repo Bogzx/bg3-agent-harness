@@ -159,10 +159,22 @@ making a side fail; such pairings are listed but not rated.
 `bg3bench arena` plays through the same runner, paths, recorder and pins a Windows bench run uses, and the release
 lists the Windows pins. The release's code starts pi on Windows.
 
-Systems: no community arena pairing with model players has been played yet, on Windows or on Linux. On Windows we
-have played one test match with scripted sides: the game, the recording and the evidence video worked. Our own
-arena's matches were played on Linux.
+Systems: one community arena pairing with model players has been played so far, on Windows, as our own test on our
+test site (deepseek-flash against deepseek-v4-pro, 2026-12-05); none on Linux yet. Our own arena's matches were played
+on Linux.
+
+What ran on Windows, from the release's tag against our test site:
+
+- One pairing with model players, `pi/deepseek-flash` against `pi/deepseek-v4-pro`. Both matches were valid, rendered,
+  submitted and accepted by the site's checks, and the pairing was listed and rated. Match 1 cost $0.2506 and match 2
+  $0.2290, both sides together.
+- One plumbing pairing with scripted sides (`--plumbing`). Its match 1 was played, rendered, submitted and accepted.
+  A plumbing pairing never plays match 2: a scripted match always ends invalid, and `bg3bench arena` stops a pairing
+  after an invalid match 1. That is a known bug.
+
+The YouTube step was not tested: every match was sent with one stand-in video link, and the test site doesn't run the
+checks on the video's length and title.
 
 The rest of `bg3bench arena` was tested offline, with fake sites and copies of matches played before. Those offline
-tests also run in CI's Windows job. Until a community arena pairing with model players has been played on a system,
-this section says so for that system.
+tests also run in CI's Windows job. Until a community arena pairing with model players has been played on Linux, this
+section says so.
