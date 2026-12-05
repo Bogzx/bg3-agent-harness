@@ -518,6 +518,17 @@ def test_a_refused_match_two_still_names_match_ones_submit_deadline(tmp_path):
     assert f"bg3bench submit {runtime / 'sessions' / 'p'}, by {arena_play.submit_by(m1)}: " in said[-1]
 
 
+def test_match_one_refused_after_its_ticket_names_no_deadline(tmp_path):
+    # play.py refuses match 1 after its ticket was taken: nothing played, the ticket ends not_played, which the site
+    # doesn't count as started, so there is nothing to submit and no deadline (R168-5)
+    t, site, run, x, y, runtime = pairing_setup(tmp_path, [(2, None)], [answer(1)])
+    said = []
+    assert arena_play.play_pairing(t, x, y, "p", say=said.append) == 2 and len(run.cmds) == 1
+    assert (runtime / "sessions" / "p~m1" / "ticket.json").is_file()  # the ticket was taken
+    assert [c[2]["outcome"] for c in site.calls if c[0] == "end"] == ["not_played"]
+    assert said[-1].startswith("m1: refused, nothing played: ") and "bg3bench submit" not in said[-1]
+
+
 def test_submit_by_is_48_hours_after_the_expiry_in_utc():
     assert arena_play.submit_by(1_800_000_000) == "2027-01-17 08:00 UTC"  # 1_800_000_000 + 48 h, as the site's GRACE_S
 

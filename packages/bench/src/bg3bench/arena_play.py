@@ -262,6 +262,7 @@ def play_pairing(
         say(f"{m}: A {a.player} vs B {b.player}")
         result = ticketed(job)
         ticket = _read_json(runner.run_dir(job) / tickets.TICKET_FILE)
+        earlier = list(expires)  # the tickets of the matches before this one
         if ticket is not None and isinstance(ticket.get("expires_at"), (int, float)):
             expires.append(ticket["expires_at"])
         if i == 1 and ticket is not None and "pairing" in ticket:
@@ -278,8 +279,10 @@ def play_pairing(
             }
             (pdir / PAIRING).write_text(json.dumps(doc, indent=1) + "\n", encoding="utf-8")
         if result.refused:
-            earlier = f". Submit what was ticketed: bg3bench submit {pdir}{_deadline(expires)}" if expires else ""
-            say(f"{m}: refused, nothing played: {result.invalid_reason}{earlier}")
+            # a refused match played nothing and its ticket (if any) ends not_played, which the site doesn't count as
+            # started: only an earlier match's ticket is left to submit
+            then = f". Submit what was ticketed: bg3bench submit {pdir}{_deadline(earlier)}" if earlier else ""
+            say(f"{m}: refused, nothing played: {result.invalid_reason}{then}")
             return 2
         if not result.valid:
             say(
