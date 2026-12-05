@@ -168,9 +168,12 @@ What ran on Windows, from the release's tag against our test site:
 - One pairing with model players, `pi/deepseek-flash` against `pi/deepseek-v4-pro`. Both matches were valid, rendered,
   submitted and accepted by the site's checks, and the pairing was listed and rated. Match 1 cost $0.2506 and match 2
   $0.2290, both sides together.
-- One plumbing pairing with scripted sides (`--plumbing`). Its match 1 was played, rendered, submitted and accepted.
-  A plumbing pairing never plays match 2: a scripted match always ends invalid, and `bg3bench arena` stops a pairing
-  after an invalid match 1. That is a known bug.
+- One plumbing pairing with scripted sides (`--plumbing`), with the tag's code. Its match 1 was played, rendered,
+  submitted and accepted; its match 2 wasn't played, since that code stops a pairing after an invalid match 1.
+
+A scripted match always ends invalid, by design. `bg3bench arena` on `main` plays both matches of a plumbing pairing;
+the code at the release's tag `community-arena-v1` stops it after match 1, as after any invalid match 1. The site takes
+plumbing pairings only on our test site, lists them as plumbing tests and never counts them.
 
 The YouTube step was not tested: every match was sent with one stand-in video link, and the test site doesn't run the
 checks on the video's length and title.

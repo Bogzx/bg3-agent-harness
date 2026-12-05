@@ -103,3 +103,21 @@ def test_a_crashed_match_is_sent_without_a_video():
     )
     assert "uploads the bundle without asking for `--video`" in t and "invalid (`harness_failure`)" in t
     assert "If match 1 ends invalid or crashes, `bg3bench arena` doesn't play match 2" in t
+
+
+def test_a_plumbing_pairing_is_said_as_main_plays_it_and_the_tag_played_it():
+    """AB-10: bg3bench arena on main plays both matches of a plumbing pairing (arena_play.plumbing_end); the release's
+    tag (14e61c9f) still stops after its scripted match 1, which is what the Windows test of 2026-12-05 played."""
+    t = text()
+    assert "known bug" not in t and "A plumbing pairing never plays match 2" not in t
+    assert (
+        "One plumbing pairing with scripted sides (`--plumbing`), with the tag's code. Its match 1 was played, "
+        "rendered, submitted and accepted; its match 2 wasn't played, since that code stops a pairing after an invalid "
+        "match 1." in t
+    )
+    assert (
+        "A scripted match always ends invalid, by design. `bg3bench arena` on `main` plays both matches of a plumbing "
+        "pairing; the code at the release's tag `community-arena-v1` stops it after match 1, as after any invalid match "
+        "1. The site takes plumbing pairings only on our test site, lists them as plumbing tests and never counts them."
+        in t
+    )
