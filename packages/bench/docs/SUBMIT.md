@@ -53,8 +53,11 @@ You do four things by hand. The rest is automatic.
    `uv run python runner/play.py bench plan --matrix packages/bench/matrices/community-v012.toml`: it prints the run
    it will play, the money it holds back for it and your budget, and names anything still missing, each with its fix.
    That matrix plays one run you can submit: DeepSeek V4.1 Flash through pi on `fight_act1_windmill`, under the
-   rules condition. It needs the scenario's start save, pi (`cd tools/pi && npm ci --ignore-scripts`, with Node.js
-   22.19 or newer), a DeepSeek API key as `DEEPSEEK_API_KEY=<your key>` in the repo's `.env` (or in the environment),
+   rules condition. It needs the scenario's start save, pi (with Node.js 22.19 or newer: from the repo's folder run
+   `cd tools/pi`, then `npm ci --ignore-scripts`, then `cd ../..` to go back; the same in bash, cmd and PowerShell,
+   except that in Windows PowerShell you type `npm.cmd` instead of `npm`, since its default policy refuses to run
+   `npm.ps1`),
+   a DeepSeek API key as `DEEPSEEK_API_KEY=<your key>` in the repo's `.env` (or in the environment),
    and a budget file, `runtime/budget.json`, for example `{"cap": 1.5, "spent": 0}`. The run's cap is $0.70, which
    the budget holds back while it plays; the run stops once its cost reaches the cap, so it can end a little over.
    A run that ends invalid is played again, at most twice, and each new attempt needs $0.70 free again: a cap of 1.5
@@ -84,6 +87,16 @@ goes wrong, the error ends with a line starting `next:` that says what to do.
 
 To take a run back while it is being checked, in review or on the board, use "Withdraw this run" on its status page. A
 withdrawn run can't be sent again.
+
+Keep the checkout you play from. A run's id is its series and a number (`<series>-r001`, `<series>-r002`, ...), and
+the next number comes from the runs already recorded in that checkout's `runtime/sessions/`. A new clone, or a
+checkout whose `runtime/` was deleted, starts again at r001, and the site rejects a run whose id your account already
+has there (D01), even when the run itself is new. To play the same cell again, copy the matrix file, change the
+`name = ` line in the copy to a short name you haven't played under (for example `name = "community-v012-b"`), and
+play the copy: `uv run python runner/play.py bench run --matrix <the copy>`. The file's own name doesn't matter. Keep
+the `name` short, because it starts the run id and the video title. The new name gives the run an id the site hasn't
+seen. A run played in one checkout
+but never submitted still uses its number in that checkout only.
 
 ## What leaves your machine
 
