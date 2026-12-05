@@ -426,24 +426,31 @@ def test_a_tickets_end_reason_is_the_sites_arena_list():
     assert arena_play.arena_reason(r("over_budget")) == "over_budget"
     assert arena_play.arena_reason(r("fault: the game process is gone")) == "harness_failure"
     assert arena_play.arena_reason(r("tool_faults")) == "error"
+    # a scripted side's match (plumbing) ends invalid by design: no failure, and the site's list has no word for it,
+    # so its ticket ends invalid with no reason rather than "error" (AB-10)
+    assert arena_play.arena_reason(r(SCRIPTED_END)) is None
     assert arena_play.arena_reason(matrix.RunResult("m", True, None, 0.1, None, True)) is None
 
 
 class FakeRun:
-    """play.py arena: writes the match dir (or exits 2), records the command."""
+    """play.py arena: writes the match dir (or exits 2), records the command. A result is (exit code, the mod's end
+    reason) or (exit code, end reason, arena.json's `invalid` in place of the one the end reason makes)."""
 
     def __init__(self, runtime, results):
         self.runtime, self.results, self.cmds = runtime, list(results), []
 
     def __call__(self, cmd, cwd=None, env=None, check=False):
         self.cmds.append((cmd, env))
-        rc, reason = self.results.pop(0)
+        rc, reason, *invalid = self.results.pop(0)
         if rc != 2:
             name = cmd[cmd.index("--out") + 1]
             d = self.runtime / "sessions" / name
             ticket = json.loads((d / "ticket.json").read_text())
             a, b = ticket["cell"]["side_a"], ticket["cell"]["side_b"]
             tmp = make_match(self.runtime / "tmp" / name, a, b, seed=ticket["seed"], reason=reason, ticket=False)
+            if invalid:
+                doc = json.loads((tmp / "arena.json").read_text())
+                (tmp / "arena.json").write_text(json.dumps({**doc, "invalid": invalid[0]}))
             for f in tmp.iterdir():
                 shutil.move(str(f), d / f.name)
         return subprocess.CompletedProcess(cmd, rc)
@@ -506,6 +513,53 @@ def test_an_invalid_match_one_ends_the_pairing(tmp_path):
     expires = json.loads((tmp_path / "runtime" / "sessions" / "p~m1" / "ticket.json").read_text())["expires_at"]
     assert arena_play.submit_by(expires) in said[-1]  # the deadline of the ticket it took (Q10-04)
     assert [c[2]["reason"] for c in site.calls if c[0] == "end"] == ["client_fault"]
+
+
+# what the harness writes into a scripted match's arena.json (bg3harness.arena.match: every scripted match is invalid)
+SCRIPTED_END = "scripted: side A and B played the scripted client (a live check, never graded)"
+
+
+def test_a_plumbing_pairing_plays_both_matches_and_ends_their_tickets_with_no_failure_reason(tmp_path):
+    """AB-10: every scripted match ends invalid, so a --plumbing pairing used to stop after match 1 (and end its ticket
+    as "error"); a scripted match's invalid is the plumbing test's expected end, so match 2 plays too."""
+    scripted = [(0, "wipe", SCRIPTED_END), (0, "wipe", SCRIPTED_END)]
+    t, site, run, _, _, runtime = pairing_setup(tmp_path, scripted, [answer(1), answer(2)])
+    x = y = arena_play.seat("scripted", REL, REPO, plumbing=True)
+    said = []
+    assert arena_play.play_pairing(t, x, y, "p", say=said.append) == 0
+    issues = [c[1] for c in site.calls if c[0] == "issue"]
+    assert [(i["match"], i["side_a"], i["side_b"], i.get("pairing")) for i in issues] == [
+        (1, "scripted/none", "scripted/none", None),
+        (2, "scripted/none", "scripted/none", PAIRING),
+    ]
+    assert len(run.cmds) == 2 and all("--max-cost" not in cmd for cmd, _ in run.cmds)
+    ends = [c[2] for c in site.calls if c[0] == "end"]
+    assert [(e["outcome"], e["reason"]) for e in ends] == [("invalid", None), ("invalid", None)]
+    assert said[1] == f"m1: ended as a plumbing test ({SCRIPTED_END}), never graded"
+    assert said[3] == f"m2: ended as a plumbing test ({SCRIPTED_END}), never graded"
+    assert said[-1].startswith(
+        f"Pairing {PAIRING} played, a plumbing test that is never counted. "
+        f"Next: bg3bench submit {runtime / 'sessions' / 'p'} --plumbing, by "
+    )
+
+
+def test_a_plumbing_pairing_still_stops_after_a_match_one_that_failed(tmp_path):
+    # only the scripted end is a plumbing test's expected end: a fault in match 1 stops the pairing as in a real one
+    t, site, run, _, _, _ = pairing_setup(tmp_path, [(1, "fault")], [answer(1)])
+    x = y = arena_play.seat("scripted", REL, REPO, plumbing=True)
+    said = []
+    assert arena_play.play_pairing(t, x, y, "p", say=said.append) == 1
+    assert len(run.cmds) == 1 and "match 2 isn't played" in said[-1]
+    assert [c[2]["reason"] for c in site.calls if c[0] == "end"] == ["harness_failure"]
+
+
+def test_a_real_pairing_stops_after_an_invalid_match_one_whatever_its_reason_says(tmp_path):
+    # D-e: with model players on both sides, an invalid match 1 ends the pairing, even one whose arena.json starts
+    # with the scripted word (no scripted seat played it, so it isn't a plumbing test)
+    t, _site, run, x, y, _ = pairing_setup(tmp_path, [(1, "wipe", SCRIPTED_END)], [answer(1)])
+    said = []
+    assert arena_play.play_pairing(t, x, y, "p", say=said.append) == 1
+    assert len(run.cmds) == 1 and "match 2 isn't played" in said[-1]
 
 
 def test_a_refused_match_two_still_names_match_ones_submit_deadline(tmp_path):
