@@ -54,8 +54,8 @@ these, each with one profile file whose digest it pins:
 | `pi/deepseek-v4-pro` | `profiles/deepseek-v4-pro.toml` |
 
 The arena allows `pi/deepseek-v4-pro` without it being a verified bench profile: it has never played a bench run.
-Tested with it in the community arena: not yet. This line will say what was tested once the first test pairing is
-played.
+Tested with it in the community arena: one pairing, against `pi/deepseek-flash`, on Windows, on 2026-12-05 (see "What
+ran on Windows" below).
 
 An edited profile, another model, or a side served another prompt or other tools than the release names is refused
 before the match starts, and again when the match is packed.
@@ -82,8 +82,8 @@ not an estimate or a promise for this release:
   Opus side leaves the other side about $0.05 under this release's cap, and Opus against Opus goes over it.
 - `pi/claude-haiku-5-5` and `pi/claude-sonnet-5-5`: their 112 sides in division B cost $17.09 together, $0.15 a side
   on average. One Sonnet side, in playoff repeat 5 match 1, cost $0.5563.
-- `pi/deepseek-flash` and `pi/deepseek-v4-pro`: no published cost per side; `pi/deepseek-v4-pro` hasn't played a
-  match yet.
+- `pi/deepseek-flash` and `pi/deepseek-v4-pro`: no published cost per side from that tournament, which
+  `pi/deepseek-v4-pro` didn't play in. Our one community arena pairing of the two is under "What ran on Windows".
 
 A side that costs money needs a global budget file, `runtime/budget.json`, with both matches' caps left ($1.20), for
 example `{"cap": 1.20, "spent": 0}` for one pairing. Without it, `bg3bench arena` refuses before it takes a ticket.
