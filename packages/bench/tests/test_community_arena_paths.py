@@ -670,24 +670,25 @@ def test_a_submitted_match_shows_its_status_offline_and_says_when_the_site_cant_
 
 def test_an_accepted_or_errored_match_is_said_as_the_arena_site_has_it_not_as_a_run(tmp_path):
     """AB-13: an accepted arena match is listed on /community-arena, not "On the board", and its pairing counts only
-    when both matches are accepted; an arena submission's error is final (no verdict), not pending."""
+    when both matches are accepted and valid (a plumbing match's never counts); an arena submission's error is final
+    (no verdict), not pending."""
     sessions = pairing_dir(tmp_path, played=(1,))
     _, deps = deps_for(tmp_path)
     submit(tmp_path, deps, sessions / "p~m1")
     assert submit(tmp_path, deps, sessions / "p~m1", "--video", "https://youtu.be/abcdefghijk")[0] == 0
 
-    def site_saying(body):
+    def site_saying(body, at=tmp_path):
         class Said(FakeArenaSite):
             def get_submission(self, token, sid):
                 return 200, {"id": sid, "kind": "arena", **body}
 
-        return deps_for(tmp_path, arena_site=lambda base, tid: Said(tid))[1]
+        return deps_for(at, arena_site=lambda base, tid: Said(tid))[1]
 
     rc, out = submit(tmp_path, site_saying({"status": "accepted", "state": "accepted"}), sessions / "p~m1")
     assert rc == 0 and "On the board" not in out
     assert (
         "p~m1: submitted (sub-1), accepted: listed on http://127.0.0.1:8787/community-arena, and its pairing counts "
-        "only when both of its matches are accepted." in out
+        "only when both of its matches are accepted and valid." in out
     )
     why = "no verdict after 3 tries"
     rc, out = submit(
@@ -696,6 +697,20 @@ def test_an_accepted_or_errored_match_is_said_as_the_arena_site_has_it_not_as_a_
     assert rc == 0 and f"p~m1: submitted (sub-1), error: the site's check gave no verdict ({why})." in out
     rc, out = submit(tmp_path, site_saying({"status": "validating", "state": "pending"}), sessions / "p~m1")
     assert rc == 0 and "p~m1: submitted (sub-1), Pending." in out  # the other statuses read as before
+
+    # a plumbing match (scripted sides, sent with --plumbing): its bundle says so, also when the status is asked for
+    # again without --plumbing
+    sessions = tmp_path / "q" / "runtime" / "sessions"
+    make_match(sessions / "q~m1", community_arena.SCRIPTED_PLAYER, community_arena.SCRIPTED_PLAYER)
+    _, deps = deps_for(tmp_path / "q")
+    submit(tmp_path, deps, sessions / "q~m1", "--plumbing")
+    rc, out = submit(tmp_path, deps, sessions / "q~m1", "--plumbing", "--video", "https://youtu.be/abcdefghijk")
+    assert rc == 0, out
+    rc, out = submit(tmp_path, site_saying({"status": "accepted"}, at=tmp_path / "q"), sessions / "q~m1")
+    assert rc == 0 and (
+        "q~m1: submitted (sub-1), accepted: listed on http://127.0.0.1:8787/community-arena as a plumbing test, never "
+        "counted." in out
+    )
 
 
 def test_a_rejection_with_every_check_run_lists_no_unchecked_codes(tmp_path, monkeypatch):
