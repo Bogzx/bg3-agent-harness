@@ -184,9 +184,26 @@ class ArenaSubmitting:
             )
 
 
+def arena_status(doc: Mapping[str, Any], base: str | None, d: Path) -> str:
+    """A submitted match's status as the site has it (website src/arena/submissions.ts, counting.ts): an accepted match
+    is listed on /community-arena, not on a run board (AB-13), and an error is the site's check giving up, not pending;
+    the other statuses read as a run's (cli.status_view)."""
+    from bg3bench.cli import status_view
+
+    if doc.get("status") == "accepted":
+        return (
+            f"accepted: listed on {base or 'the site'}/community-arena, and its pairing counts only when both of its "
+            "matches are accepted"
+        )
+    if doc.get("status") == "error":
+        why = doc.get("status_reason")
+        return "error: the site's check gave no verdict" + (f" ({why})" if why else "")
+    return status_view(doc, d)[0]
+
+
 def submit_match(s: ArenaSubmitting, d: Path, url: str | None, *, dry_run: bool, repack: bool) -> str:
     """One match through the steps; returns its state: "submitted", "video" (waits for its YouTube URL), "dry-run"."""
-    from bg3bench.cli import Refused, status_view
+    from bg3bench.cli import Refused
 
     name = d.name
     st = submit.state(s.root, name)
@@ -198,7 +215,7 @@ def submit_match(s: ArenaSubmitting, d: Path, url: str | None, *, dry_run: bool,
                 doc = submit.poll(s.root, name, token=s.token, site=s.site(s.base, ticket))
             except PanelError as e:
                 raise Refused(str(e), "try again later: bg3bench submit shows the status") from None
-        s.say(f"{name}: submitted ({doc.get('id')}), {status_view(doc, d)[0]}.")
+        s.say(f"{name}: submitted ({doc.get('id')}), {arena_status(doc, s.base, d)}.")
         return "submitted"
     prepared = st["prepared"]
     final = isinstance(prepared, dict) and prepared.get("final") and "added" in (prepared.get("render") or {})
