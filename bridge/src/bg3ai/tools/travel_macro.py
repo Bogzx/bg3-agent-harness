@@ -750,7 +750,7 @@ def read_all(who: str | None = None, max_items: int = 6) -> str:
     for it in items[:max(1, min(int(max_items), 12))]:
         h = core.H.get(it["uuid"], it.get("name"))
         rep, text = turn_plan._run_one(watcher, it.get("owner"), actq.Step("manage_inventory", {"op": "use", "item": h}))
-        if not rep.done or rep.stop_kind is not None:  # also a done use the post-step check stopped
+        if not rep.done:
             lines.append(f"{h} {it.get('name')}: {text}")
             if rep.stop_kind not in (None, "failed"):
                 stop = queueing._label(rep.stopped or "")
@@ -784,6 +784,9 @@ def read_all(who: str | None = None, max_items: int = 6) -> str:
         txt = core.H.scrub(txt)[:max(200, budget)] if txt else "(read; no text panel seen)"
         budget -= len(txt)
         lines.append(f"{h} {it.get('name')}: {txt}")
+        if rep.stop_kind is not None:  # the use ended done, then its post-step check stopped (a fight, ...): read, closed
+            stop = queueing._label(rep.stopped or "")
+            break
     try:
         core.MEMORY.mkdir(parents=True, exist_ok=True)
         (core.MEMORY / _READ_FILE).write_text(json.dumps(sorted(seen)), encoding="utf-8")
