@@ -335,7 +335,8 @@ def start_problem(client: str, env: Mapping[str, str], run: Callable[..., Any] =
     if client != "pi":
         return None
     program = pi_client.pi_program(env)
-    fix = "in tools/pi run npm ci --ignore-scripts, then uv run python -m bg3harness.doctor"
+    npm = "npm.cmd" if hostos.WINDOWS else "npm"  # Windows PowerShell's default policy refuses npm's npm.ps1 (QA Q8-02)
+    fix = f"in tools/pi run {npm} ci --ignore-scripts, then uv run python -m bg3harness.doctor"
     try:
         cmd = client_argv([*program, "--version"], dict(env))
         p = run(cmd, env=dict(env), stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8",
