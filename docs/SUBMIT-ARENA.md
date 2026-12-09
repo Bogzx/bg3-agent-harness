@@ -15,8 +15,11 @@ were at the release's tag: the mod pin still is, but bench-v0.12's code pin has 
 #170), so the arena's code pin is the tag's code, not `main`'s.
 
 Play from the release's tag: `git checkout community-arena-v1` in your clone. The checks compare the code you played
-with against the release's code pin (R05), and `main`'s code is no longer that code. `bg3bench arena` checks this before
-the first ticket: from any other code it refuses the pairing and tells you to check out the tag.
+with against the release's code pin (R05), and `main`'s code is no longer that code. `bg3bench arena` on `main` checks
+this before the first ticket: from any other code it refuses the pairing and tells you to check out the tag.
+
+Save the repo's `.env` as UTF-8 before you play from the tag (Windows PowerShell 5.1's `>` and `>>` write UTF-16): the
+tag's `bg3bench` reads it only after match 1 has taken its ticket, and it doesn't refuse a file in another encoding.
 
 ## Pairings
 
