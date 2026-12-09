@@ -248,6 +248,23 @@ def test_the_site_is_asked_once_per_attempt_and_only_about_the_jobs_series(tmp_p
     assert run(j).run_id == f"{s}-r006" and asked == [s, s]  # the next attempt asks again
 
 
+def test_a_failed_ask_is_this_machines_number_for_the_whole_attempt(tmp_path):
+    """Review 5 finding 1: the start record (where an interrupted run's spend is read), Ticketed and the run must name
+    one directory. A lookup that failed (it answers None after its line) is not asked again in that attempt, so a
+    second call can't get another answer and another k, and a slow site costs its timeout once."""
+    j = job()
+    s = series_name("m", j)
+    asked: list[str] = []
+    run = numbered(tmp_path, Host([[("exited", 5)]]), {}, asked)  # every ask fails: None
+    planned = run.run_dir(j)
+    assert run.run_dir(j) == planned and run(j).run_id == f"{s}-r001" and host_dir(run, planned)
+    assert asked == [s]
+
+
+def host_dir(run: SessionRun, planned: Path) -> bool:
+    return cast(Host, run.host).started[0][2] == planned
+
+
 def test_a_first_run_plays_where_the_matrix_start_record_says(tmp_path):
     # series.json is in run 1's directory before the run plays: only a played run's facts.jsonl moves the number on
     host, j = Host([[("exited", 5)]]), job()

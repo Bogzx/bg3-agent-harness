@@ -16,10 +16,10 @@ from urllib.parse import parse_qs, urlparse
 import pytest
 from bg3harness import diskguard
 from test_matrix_cli import Clock, fake_repo, matrix_file
-from test_session_run import Host
+from test_session_run import SC, Host, job
 
 from bg3bench import matrix_cli, tickets
-from bg3bench.adapters.session_run import series_name
+from bg3bench.adapters.session_run import SessionRun, series_name
 
 SERIES = "community-v012-fight_act1_windmill-deepseek-flash-pi-high-rules"
 TOKEN = "bgb_" + "t" * 40
@@ -78,9 +78,43 @@ def test_the_accounts_highest_is_asked_with_the_series_only(tmp_path):
     assert (req.get_method(), f"{url.scheme}://{url.netloc}{url.path}") == ("GET", "https://site.test/api/me/runs")
     assert parse_qs(url.query) == {"series": [SERIES]} and req.data is None  # nothing but the series is sent
     assert req.get_header("Authorization") == f"Bearer {TOKEN}" and req.get_header("Cf-access-client-id") == "i"
-    assert timeout == tickets.RUNS_TIMEOUT_S <= tickets.TIMEOUT_S and said == []
+    assert timeout == tickets.RUNS_TIMEOUT_S == 3.0 and said == []  # it runs before every attempt: short
     site.answer = (200, {"series": SERIES, "highest": None})  # none of this series on the site
     assert lookup(tmp_path, site, said)(SERIES) is None and said == []
+
+
+def test_the_highest_counts_up_to_r99999(tmp_path):
+    site, said = RunsSite((200, {"series": SERIES, "highest": 99999})), []
+    assert lookup(tmp_path, site, said)(SERIES) == 99999 and said == []
+    site.answer = (200, {"series": SERIES, "highest": 0})
+    assert lookup(tmp_path, site, said)(SERIES) == 0 and said == []
+
+
+def test_a_series_the_site_refuses_numbers_locally(tmp_path):
+    """Review 5 finding 6: series_name strips only '-', so a matrix name starting with '_' gives a series the site's
+    pattern refuses (400 bad_series): the run numbers from this machine's runs, after one line."""
+    import re
+
+    pattern = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,194}$")  # the site's SERIES_RE (website #53, src/me.ts)
+
+    def site(req, timeout=None):
+        series = parse_qs(urlparse(req.full_url).query)["series"][0]
+        if not pattern.match(series):
+            raise urlerror.HTTPError(
+                req.full_url, 400, "no", Message(), io.BytesIO(b'{"error": {"code": "bad_series"}}')
+            )
+        return Answer(200, json.dumps({"series": series, "highest": 9}).encode())
+
+    said: list[str] = []
+    host = Host([[("exited", 5)]])
+    run = SessionRun("_dev", host, scenarios={"e2e_sell_idol": SC}, sessions=tmp_path / "sessions",
+                     site_highest=tickets.run_numbers(logged_in(tmp_path), site, said.append))  # fmt: skip
+    j = job()
+    s = series_name("_dev", j)
+    assert s.startswith("_dev-") and run(j).run_id == f"{s}-r001"
+    assert said == [
+        f"run numbers: the site's highest run of {s} is unknown (HTTP 400): numbering from this machine's runs"
+    ]
 
 
 def test_not_logged_in_asks_nothing(tmp_path):
@@ -104,6 +138,9 @@ def test_not_logged_in_asks_nothing(tmp_path):
         ((200, {"series": SERIES, "highest": "7"}), "a bad answer"),
         ((200, {"series": SERIES, "highest": True}), "a bad answer"),
         ((200, {"series": SERIES, "highest": -1}), "a bad answer"),
+        ((200, {"series": SERIES, "highest": 100000}), "a bad answer"),  # past r99999: a crafted id, not ours
+        ((200, {"series": SERIES, "highest": 2**63}), "a bad answer"),  # what a 23-digit crafted id CASTs to
+        ((200, {"series": SERIES, "highest": 7.0}), "a bad answer"),
         ((200, {"series": SERIES}), "a bad answer"),
         (urlerror.URLError("refused"), "URLError"),
         (TimeoutError("timed out"), "TimeoutError"),
@@ -176,15 +213,23 @@ def test_bench_run_on_a_logged_in_machine_numbers_after_the_sites_highest(tmp_pa
     assert asked == [series] and Path(start["run_dir"]).name == f"{series}-r5" == host.started[0][2].name
 
 
-def test_bench_run_not_logged_in_says_so_once_and_asks_nothing(tmp_path):
+@pytest.mark.parametrize("why", ["not logged in", "no tickets"])
+def test_bench_run_asks_only_for_a_job_that_takes_a_site_ticket(tmp_path, monkeypatch, why):
+    """Review 5 finding 5: the series names the matrix, so it reaches the site only for a run that takes a ticket
+    (the site hears of that attempt anyway); not for a machine that isn't logged in, nor for a matrix whose runs take
+    no ticket (here: a suite without tickets)."""
     repo = fake_repo(tmp_path)
-    body = BODY
-    out, clock = io.StringIO(), Clock()
+    out, clock, host = io.StringIO(), Clock(), Host([[("exited", 5)]])
+    environ = logged_in(tmp_path)
+    if why == "not logged in":
+        environ = {tickets.CONFIG_ENV: str(tmp_path / "none")}
+    else:
+        monkeypatch.setattr(matrix_cli, "takes_tickets", lambda suite: False)
 
     def site(req, timeout=None):
-        raise AssertionError("no request without a login")
+        raise AssertionError(f"no request: {req.full_url}")
 
-    matrix_cli.main(["run", "--matrix", str(matrix_file(tmp_path, body))], repo=repo, host=Host([[("exited", 5)]]),
-                    now=clock.now, sleep=clock.sleep, out=out, environ={tickets.CONFIG_ENV: str(tmp_path / "none")},
-                    urlopen=site)  # fmt: skip
-    assert out.getvalue().count("run numbers: from this machine's runs only (not logged in to the site)") == 1
+    code = matrix_cli.main(["run", "--matrix", str(matrix_file(tmp_path, BODY))], repo=repo, host=host,
+                           now=clock.now, sleep=clock.sleep, out=out, environ=environ, urlopen=site)  # fmt: skip
+    assert code == 0 and host.started[0][2].name.endswith("-rules")  # run 1, numbered locally
+    assert "run numbers" not in out.getvalue()
