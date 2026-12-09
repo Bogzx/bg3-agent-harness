@@ -593,6 +593,28 @@ def test_plan_names_everything_a_community_run_still_needs_with_its_fix(tmp_path
     assert code == 0 and "missing" not in out
 
 
+def test_a_dotenv_that_is_not_utf8_is_named_by_plan_and_refused_by_run_before_a_ticket(tmp_path, monkeypatch, capsys):
+    """QA Q8-01: a .env written by Windows PowerShell 5.1's > (UTF-16) ended bench plan in a UnicodeDecodeError
+    traceback. plan names it once with its fix, also when the key is in the env (each run reads .env for the scrub);
+    run refuses before its first job, so no site ticket is taken."""
+    monkeypatch.setattr(hostos, "WINDOWS", False)
+    repo, path, _save = community_repo(tmp_path)
+    environ = no_setup(repo)
+    (repo / ".env").write_bytes("DEEPSEEK_API_KEY=sk-not-a-real-key\r\n".encode("utf-16"))
+    why = (
+        f"{repo / '.env'} is not UTF-8 text (Windows PowerShell's > and >> write UTF-16): save it as UTF-8, e.g. "
+        "in Notepad with Save as, Encoding UTF-8"
+    )
+    for env in (environ, {**environ, "DEEPSEEK_API_KEY": "k"}):
+        code, out = cli(repo, "plan", "--matrix", str(path), environ=env)
+        assert code == 0 and [ln for ln in out.splitlines() if ".env" in ln] == [
+            f"missing: {why}: the run's start fails"
+        ]
+    calls: list = []
+    code, _ = cli(repo, "run", "--matrix", str(path), run_one=calls.append, environ=environ)
+    assert code == 2 and calls == [] and f"  {why}" in capsys.readouterr().err.splitlines()
+
+
 def test_plan_checks_pi_as_a_windows_run_starts_it(tmp_path, monkeypatch):
     """Windows starts node with the package's bin script (pi_client.pi_program, QA Q7-17): the plan names a missing
     package and a partial install, not npm's .bin/pi, which Windows can't run anyway."""

@@ -72,6 +72,20 @@ class ApiKey(unittest.TestCase):
         with self.assertRaisesRegex(cs.SetupRefused, "DEEPSEEK_API_KEY"):
             cs.api_key_env(self.prof, {}, self.dotenv)
 
+    def test_a_dotenv_that_is_not_utf8_is_refused_with_its_fix(self):
+        # QA Q8-01: Windows PowerShell 5.1's > wrote .env UTF-16LE, and bench plan died in a UnicodeDecodeError
+        self.dotenv.write_bytes("DEEPSEEK_API_KEY=sk-1\r\n".encode("utf-16"))  # FF FE, as PowerShell's >
+        with self.assertRaises(cs.SetupRefused) as e:
+            cs.api_key_env(self.prof, {}, self.dotenv)
+        self.assertEqual(str(e.exception), f"{self.dotenv} is not UTF-8 text (Windows PowerShell's > and >> write "
+                                           "UTF-16): save it as UTF-8, e.g. in Notepad with Save as, Encoding UTF-8")
+        self.assertTrue(e.exception.__suppress_context__)  # from None: no decode error chained to it
+
+    def test_a_utf8_bom_is_read(self):
+        # Notepad's "UTF-8 with BOM" and PowerShell 5.1's -Encoding UTF8: the fix above must give a file that reads
+        self.dotenv.write_bytes(b"\xef\xbb\xbfDEEPSEEK_API_KEY=sk-1\n")
+        self.assertEqual(cs.read_dotenv(self.dotenv), {"DEEPSEEK_API_KEY": "sk-1"})
+
 
 class CodexLogin(unittest.TestCase):
     def setUp(self):

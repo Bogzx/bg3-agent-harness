@@ -231,6 +231,18 @@ def test_a_refusal_from_the_site_is_shown_with_a_next_step(tmp_path, capsys):
         assert code == 1 and "the site refused it (HTTP 403): banned" in err and "\nnext: " in err
 
 
+def test_a_dotenv_that_is_not_utf8_is_an_error_with_its_fix_not_a_traceback(tmp_path, capsys):
+    # QA Q8-01: submit's scrub reads the repo's .env (tickets.literals); PowerShell 5.1's > wrote it UTF-16
+    with Site() as site:
+        env = Env(tmp_path, site.url)
+        (env.repo / ".env").write_bytes(f"SOME_KEY={SECRET}\r\n".encode("utf-16"))
+        code, _ = env.submit()
+        err = capsys.readouterr().err
+        assert code == 1 and f"error: {env.repo / '.env'} is not UTF-8 text" in err
+        assert "next: fix it, then run bg3bench submit again" in err and SECRET not in err
+        assert site.requests == [] and env.renders == []
+
+
 def test_submit_refuses_what_is_not_a_run_dir(tmp_path, capsys):
     assert cli.main(["submit", str(tmp_path)], deps=cli.Deps(environ={}), out=io.StringIO()) == 1
     err = capsys.readouterr().err

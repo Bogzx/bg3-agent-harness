@@ -38,6 +38,7 @@ from typing import Any, TextIO
 from urllib.parse import quote
 
 from bg3harness import steam_paths
+from bg3harness.client_setup import SetupRefused
 
 from bg3bench import __version__, accepted, arena_play, arena_submit, community_arena, saves, suite, tickets
 from bg3bench.adapters import legacy_cli
@@ -809,6 +810,9 @@ def main(argv: Sequence[str] | None = None, *, deps: Deps | None = None, out: Te
         )
     except Refused as e:
         print(f"error: {e}\nnext: {e.next_step}", file=sys.stderr)
+        return 1
+    except SetupRefused as e:  # it says what to fix: a .env that isn't UTF-8 (submit's scrub reads it), ...
+        print(f"error: {e}\nnext: fix it, then run bg3bench {a.cmd} again", file=sys.stderr)
         return 1
 
 
