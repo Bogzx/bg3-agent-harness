@@ -32,7 +32,7 @@ from pathlib import Path
 from typing import Any, Protocol, cast
 from urllib import error as urlerror
 from urllib import request as urlrequest
-from urllib.parse import urlparse
+from urllib.parse import urlencode, urlparse
 
 from bg3harness.client_setup import read_dotenv
 
@@ -45,6 +45,8 @@ Open = Callable[..., Any]
 TICKET_FILE = "ticket.json"
 BEATS_FILE = "ticket.beats.jsonl"
 TIMEOUT_S = 10.0
+# GET /api/me/runs?series=: the account's highest run number of a series (run_numbers); a run's start waits this at most
+RUNS_PATH, RUNS_TIMEOUT_S = "/api/me/runs", 5.0
 MAX_CLOCK_S = 60  # the machine's clock against the site's when the ticket is issued
 JOIN_S = TIMEOUT_S + 5  # how long the end waits for a beat that is still being sent
 SITE_ENV = "BG3BENCH_SITE"
@@ -149,9 +151,9 @@ class Site:
     headers: Mapping[str, str] = field(default_factory=dict[str, str])
     prefix: str = "/api/tickets"  # the routes' root (a community arena match: /api/community-arena/tickets)
 
-    def _send(self, req: urlrequest.Request) -> tuple[int, bytes]:
+    def _send(self, req: urlrequest.Request, timeout: float) -> tuple[int, bytes]:
         try:
-            with self.urlopen(req, timeout=TIMEOUT_S) as r:
+            with self.urlopen(req, timeout=timeout) as r:
                 return r.status, r.read()
         except urlerror.HTTPError as e:
             return e.code, e.read()
@@ -168,11 +170,14 @@ class Site:
                 "Accept": "application/json",
             },
         )
+        return self._answer(req, TIMEOUT_S)
+
+    def _answer(self, req: urlrequest.Request, timeout: float) -> tuple[int, Json]:
         out: list[tuple[int, bytes] | Exception] = []
 
         def send() -> None:
             try:
-                out.append(self._send(req))
+                out.append(self._send(req, timeout))
             except Exception as e:  # noqa: BLE001 - raised below, on the caller's thread
                 out.append(e)
 
@@ -180,9 +185,9 @@ class Site:
         # as it likes
         thread = threading.Thread(target=send, name="ticket-request", daemon=True)
         thread.start()
-        thread.join(TIMEOUT_S)
+        thread.join(timeout)
         if not out:
-            raise TimeoutError(f"no whole answer in {TIMEOUT_S} s")
+            raise TimeoutError(f"no whole answer in {timeout} s")
         if isinstance(out[0], Exception):
             raise out[0]
         status, raw = out[0]
@@ -200,6 +205,13 @@ class Site:
 
     def end(self, token: str, ticket_id: str, doc: Mapping[str, Any]) -> int:
         return self._post(token, f"{self.prefix}/{ticket_id}/end", doc)[0]
+
+    def highest_run(self, token: str, series: str) -> tuple[int, Json]:
+        """GET /api/me/runs?series=<series>: 200 {"series", "highest": the highest N of this account's run ids
+        <series>-r<N> that still hold their id on the site, null: none}. Over in RUNS_TIMEOUT_S."""
+        url = f"{self.base}{RUNS_PATH}?{urlencode({'series': series})}"
+        auth = {**self.headers, "Authorization": f"Bearer {token}", "Accept": "application/json"}
+        return self._answer(urlrequest.Request(url, method="GET", headers=auth), RUNS_TIMEOUT_S)
 
 
 class Tail:
@@ -594,6 +606,45 @@ def view(run_dir: Path) -> Json | None:
 
 def http_site(base: str, environ: Mapping[str, str], urlopen: Open | None = None) -> Site:
     return Site(base, urlopen or open_url, access_headers(environ))
+
+
+def run_numbers(
+    environ: Mapping[str, str], urlopen: Open | None = None, say: Callable[[str], None] = print
+) -> Callable[[str], int | None] | None:
+    """SessionRun's site_highest: the account's highest run number of a series on the site (Site.highest_run, QA
+    Q8-03: a new clone or a wiped runtime/ numbered a series from r001 again, and the site refused the run as one the
+    account had sent already, D01). Only the series is sent; the answer is this account's. None: this machine isn't
+    logged in (no site URL or no token), so nothing is asked. Any problem (no whole answer in RUNS_TIMEOUT_S, a status
+    other than 200, a body that isn't this series' {"series", "highest": int or null}) answers None after one line:
+    the run numbers from this machine's runs, as before. One try, no retry. Not covered: two installs playing the same
+    series at once, or a run sent but not validated yet (it holds no id on the site until then): D01 still refuses
+    the second run, and its next: line says what to do."""
+    try:
+        site = http_site(base_url(site_url(environ)), environ, urlopen)
+    except ValueError:
+        return None
+    path = config_dir(environ) / SITE_TOKEN
+    if read_token(path) is None:
+        return None
+
+    def highest(series: str) -> int | None:
+        token = read_token(path)
+        if token is None:
+            return None
+        try:
+            status, body = site.highest_run(token, series)
+        except Exception as e:  # noqa: BLE001 - a run's start never fails on this
+            why = type(e).__name__
+        else:
+            h = body.get("highest")
+            ok = (h is None and "highest" in body) or (type(h) is int and h >= 0)
+            if status == 200 and body.get("series") == series and ok:
+                return h
+            why = f"HTTP {status}" if status != 200 else "a bad answer"
+        say(f"run numbers: the site's highest run of {series} is unknown ({why}): numbering from this machine's runs")
+        return None
+
+    return highest
 
 
 def from_env(

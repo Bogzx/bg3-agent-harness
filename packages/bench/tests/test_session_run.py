@@ -207,6 +207,47 @@ def test_an_attempt_killed_before_its_record_leaves_its_dir_and_the_rerun_plays_
     assert (killed / "facts.jsonl").read_text().count("\n") == 1  # the killed attempt's file is left as it was
 
 
+def numbered(tmp_path: Path, host: Host, site: dict[str, int | None], asked: list[str]) -> SessionRun:
+    """A SessionRun whose site lookup answers from `site` (series -> the account's highest run) and logs each ask."""
+
+    def highest(series: str) -> int | None:
+        asked.append(series)
+        return site.get(series)
+
+    return SessionRun("m", host, scenarios={"e2e_sell_idol": SC}, sessions=tmp_path / "sessions", site_highest=highest)
+
+
+def test_a_series_numbers_after_the_accounts_highest_run_on_the_site(tmp_path):
+    """QA Q8-03: a new clone (or a wiped runtime/) numbered a series from r001 again, and the site refused the run as
+    one the account had sent already (D01). The number is one after max(this machine's runs, the site's highest)."""
+    j = job()
+    s = series_name("m", j)
+    asked: list[str] = []
+    assert numbered(tmp_path / "a", Host([[("exited", 5)]]), {s: 1}, asked)(j).run_id == f"{s}-r002"
+    # the site has r007, this machine r003: r008
+    local = tmp_path / "b" / "sessions" / s
+    local.mkdir(parents=True)
+    (local / "runs.jsonl").write_text("".join(json.dumps({"series": s, "run": n}) + "\n" for n in (1, 2, 3)))
+    assert numbered(tmp_path / "b", Host([[("exited", 5)]]), {s: 7}, asked)(j).run_id == f"{s}-r008"
+    # this machine ahead of the site (runs not sent yet): this machine's number
+    assert numbered(tmp_path / "b", Host([[("exited", 5)]]), {s: 2}, asked)(j).run_id == f"{s}-r009"
+    # none on the site (null), or the site couldn't tell (the lookup logs that and answers None): this machine's
+    assert numbered(tmp_path / "c", Host([[("exited", 5)]]), {}, asked)(j).run_id == f"{s}-r001"
+    assert asked == [s, s, s, s]  # only the job's own series is asked about
+
+
+def test_the_site_is_asked_once_per_attempt_and_only_about_the_jobs_series(tmp_path):
+    # _next_run runs for the matrix's start record (run_dir), Ticketed's run_dir and the run itself: one answer for all
+    j, other = job(), job(client="claude")
+    s = series_name("m", j)
+    asked: list[str] = []
+    run = numbered(tmp_path, Host([[("exited", 5)], [("exited", 5)]]), {s: 4, series_name("m", other): 40}, asked)
+    planned = run.run_dir(j)
+    assert planned.name == f"{s}-r5" and run.run_dir(j) == planned
+    assert run(j).run_id == f"{s}-r005" and asked == [s]
+    assert run(j).run_id == f"{s}-r006" and asked == [s, s]  # the next attempt asks again
+
+
 def test_a_first_run_plays_where_the_matrix_start_record_says(tmp_path):
     # series.json is in run 1's directory before the run plays: only a played run's facts.jsonl moves the number on
     host, j = Host([[("exited", 5)]]), job()

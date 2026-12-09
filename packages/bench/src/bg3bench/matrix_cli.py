@@ -577,7 +577,13 @@ def main(
             print(f"  {why}", file=sys.stderr)
         return 2
     if run_one is None and args.runner == "session":
-        run_one = session_run.SessionRun(m["name"], host, scenarios=m["scenarios"], sessions=repo / SESSIONS)
+        # a logged-in machine numbers each series after the account's highest run on the site too (QA Q8-03)
+        site_highest = tickets.run_numbers(environ, urlopen, lambda line: print(line, file=out, flush=True))
+        if site_highest is None:
+            print("run numbers: from this machine's runs only (not logged in to the site)", file=out)
+        run_one = session_run.SessionRun(
+            m["name"], host, scenarios=m["scenarios"], sessions=repo / SESSIONS, site_highest=site_highest
+        )
     elif run_one is None:
         try:
             flags, env = play_flags.table(m["conditions"], allow_gaps=m["allow_gaps"])
