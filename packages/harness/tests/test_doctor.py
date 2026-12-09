@@ -269,7 +269,8 @@ class TestDoctor(DoctorFixture):
         self.assertIn("pi 1.3.0 starts", c.detail)
         # QA Q7-17: the file is there but doesn't start (Windows: npm's sh shim, WinError 193): not a PASS
         self.cmds["pi"] = (127, "[WinError 193] %1 is not a valid Win32 application")
-        c = self.checks()["pi"]
+        with mock.patch.object(doctor.hostos, "WINDOWS", False):  # the fix hint is the host's (Windows: below)
+            c = self.checks()["pi"]
         self.assertEqual((c.status, c.fix), (WARN, "cd tools/pi && npm ci --ignore-scripts"))
         self.assertIn("WinError 193", c.detail)
         self.assertIn("needed for pi profiles such as community-v012", c.detail)
