@@ -89,16 +89,16 @@ To take a run back while it is being checked, in review or on the board, use "Wi
 withdrawn run can't be sent again.
 
 A run's id is its series and a number (`<series>-r001`, `<series>-r002`, ...). The next number comes after the runs
-recorded in the checkout's `runtime/sessions/` and, when you are logged in, after the highest number your account
-already has on the site for that series, so a new clone or a deleted `runtime/` doesn't reuse an id; when the site
-can't be asked, `play.py bench run` prints a line saying so and numbers from the checkout alone. Two checkouts playing
-the same series at the same time, or a run sent but not checked yet when its checkout was wiped, can still get an id
-your account already has, and the site rejects that run (D01) even when the run itself is new. To play the same cell
-again, copy the matrix file, change the `name = ` line in the copy to a short name you haven't played under (for
-example `name = "community-v012-b"`), and play the copy: `uv run python runner/play.py bench run --matrix <the copy>`.
-The file's own name doesn't matter. Keep the `name` short, because it starts the run id and the video title. The new
-name gives the run an id the site hasn't seen. A run played in one checkout but never submitted still uses its number
-in that checkout only.
+recorded in the checkout's `runtime/sessions/` and, for a run that takes a site ticket (you are logged in and the
+suite takes tickets), after the highest number your account already has on the site for that series, so a new clone or
+a deleted `runtime/` doesn't reuse an id; when the site can't be asked, `play.py bench run` prints a line saying so
+and numbers from the checkout alone. Two checkouts playing the same series at the same time, or a run sent but not
+checked yet when its checkout was wiped, can still get an id your account already has, and the site rejects that run
+(D01) even when the run itself is new. To play the same cell again, copy the matrix file, change the `name = ` line in
+the copy to a short name you haven't played under (for example `name = "community-v012-b"`), and play the copy: `uv
+run python runner/play.py bench run --matrix <the copy>`. The file's own name doesn't matter. Keep the `name` short,
+because it starts the run id and the video title. The new name gives the run an id the site hasn't seen. A run played
+in one checkout but never submitted still uses its number in that checkout only.
 
 ## What leaves your machine
 
