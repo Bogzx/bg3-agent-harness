@@ -77,8 +77,11 @@ class ApiKey(unittest.TestCase):
         self.dotenv.write_bytes("DEEPSEEK_API_KEY=sk-1\r\n".encode("utf-16"))  # FF FE, as PowerShell's >
         with self.assertRaises(cs.SetupRefused) as e:
             cs.api_key_env(self.prof, {}, self.dotenv)
-        self.assertEqual(str(e.exception), f"{self.dotenv} is not UTF-8 text (Windows PowerShell's > and >> write "
-                                           "UTF-16): save it as UTF-8, e.g. in Notepad with Save as, Encoding UTF-8")
+        self.assertEqual(
+            str(e.exception),
+            f"{self.dotenv} is not UTF-8 text (Windows PowerShell's > and >> write "
+            "UTF-16): save it as UTF-8, e.g. in Notepad with Save as, Encoding UTF-8",
+        )
         self.assertTrue(e.exception.__suppress_context__)  # from None: no decode error chained to it
 
     def test_a_utf8_bom_is_read(self):
@@ -430,6 +433,15 @@ class StartProblem(unittest.TestCase):
         )
         why = cs.start_problem("pi", {}, self.runner(raises=subprocess.TimeoutExpired(["pi"], 60))) or ""
         self.assertIn("pi can't start", why)
+        # QA Q8-02: Windows PowerShell's default policy refuses npm (npm.ps1); npm.cmd runs in cmd and PowerShell
+        with (
+            mock.patch.object(cs.hostos, "WINDOWS", True),
+            mock.patch.object(cs.hostos, "resolve_command", lambda cmd, env: cmd),
+        ):
+            why = cs.start_problem("pi", {}, self.runner(raises=err)) or ""
+        self.assertTrue(
+            why.endswith("; in tools/pi run npm.cmd ci --ignore-scripts, then uv run python -m bg3harness.doctor"), why
+        )
 
     def test_pi_that_exits_nonzero_says_so_without_its_output(self):
         why = cs.start_problem("pi", {}, self.runner(rc=1)) or ""

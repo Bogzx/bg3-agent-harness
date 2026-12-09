@@ -351,7 +351,12 @@ def check_node(ctx: Ctx) -> list[Check]:
         checks.append(Check("pi", PASS, f"pi {out.splitlines()[-1]} starts: {' '.join(argv)}"))
     else:
         why = f"{' '.join(argv)} --version doesn't start pi ({out or f'exit {rc}'})"
-        fix = "cd tools/pi && npm ci --ignore-scripts"
+        # Windows PowerShell 5.1: && is a parse error, and its default policy refuses npm's npm.ps1 (QA Q8-02)
+        fix = (
+            "cd tools/pi, then npm.cmd ci --ignore-scripts"
+            if hostos.WINDOWS
+            else "cd tools/pi && npm ci --ignore-scripts"
+        )
         checks.append(Check("pi", WARN, f"{why}: needed for pi profiles such as community-v012", fix))
     return checks
 
