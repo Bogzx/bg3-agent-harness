@@ -425,7 +425,8 @@ class StartProblem(unittest.TestCase):
 
     def test_pi_the_os_cant_run_names_the_program_and_the_fix(self):
         err = OSError(8, "Exec format error")  # Linux's twin of Windows' WinError 193 on npm's /bin/sh shim
-        why = cs.start_problem("pi", {}, self.runner(raises=err)) or ""
+        with mock.patch.object(cs.hostos, "WINDOWS", False):  # the hint's npm is the host's (Windows: below)
+            why = cs.start_problem("pi", {}, self.runner(raises=err)) or ""
         self.assertEqual(
             why,
             "pi can't start (/r/tools/pi/node_modules/.bin/pi): [Errno 8] Exec format error; in tools/pi run npm ci "
