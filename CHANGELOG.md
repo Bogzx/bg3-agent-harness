@@ -959,17 +959,20 @@ game unless it says so.
   file changed: the suite digest and bg3bench 0.12.0 are unchanged.
 - bench-v0.12, the pinned-code fixes (owner 2026-12-05): travel_to stops the trip when a leg ended done and the
   executor's check right after it saw an interrupt (a conversation, combat, ...); it walked the next leg before, and
-  its door step and read_all went on the same way (the Windows CI flake of `test_interrupt_stops_the_trip`, #164 and
-  #166). A `.env` that isn't UTF-8 (Windows PowerShell 5.1's `>` writes UTF-16) is refused with one line saying to
-  save it as UTF-8, instead of a traceback: `bench plan` names it, `bench run` refuses before its first ticket and
-  `bg3bench` prints it as an error; a UTF-8 BOM is read (QA Q8-01). On Windows the doctor's and the run's pi fix
-  hints say `npm.cmd ci --ignore-scripts`, without `&&` (QA Q8-02). These changed the harness code, so
-  `releases/bench-v0.12.json` pins the new code_sha1 (b15b21be) in `pins` and `platform_pins.windows`; mod_sha1
+  its door step went on the same way (the Windows CI flake of `test_interrupt_stops_the_trip`, #164 and #166).
+  read_all, in the same case, reads the open book as any other (its page taken, the panel closed) and stops before
+  the next; it opened the next one before. A `.env` that isn't UTF-8 (Windows PowerShell 5.1's `>` and `>>` write
+  UTF-16, with or without a BOM) is refused with one line saying to save it as UTF-8, instead of a traceback or keys
+  read with NULs in them: `bench plan` names it, `bench run` and `bg3bench arena` refuse before their first ticket and
+  `bg3bench` prints it as an error; a UTF-8 BOM is read (QA Q8-01). On Windows the doctor's and the run's pi fix hints
+  say `npm.cmd ci --ignore-scripts`, without `&&` (QA Q8-02). These changed the harness code, so
+  `releases/bench-v0.12.json` pins the new code_sha1 (90d146b0) in `pins` and `platform_pins.windows`; mod_sha1
   (2c638770) is unchanged. suite.json lists the old pin, d27b20e6 (main from e4fd394e to 7d9ed0f3), under
   bench-v0.12's `code` next to d61932f9, so runs from those clones still count on Linux and Windows. No suite file
   changed: the suite digest and bg3bench 0.12.0 are unchanged. `releases/arena/community-arena-v1.json` is not
-  edited: it pins d27b20e6 exactly, so a match played from its tag still validates and one played from this code
-  does not, until that release is re-pinned.
+  edited: it pins d27b20e6, its tag's code, exactly, so a match played from the tag still validates and one played
+  from this code would not; `bg3bench arena` now refuses a pairing before its first ticket when the checkout's code
+  isn't the arena release's pin, and says to check out the tag.
 
 ### Playthrough app (`packages/playthrough`)
 
