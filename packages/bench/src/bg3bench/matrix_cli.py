@@ -577,13 +577,7 @@ def main(
             print(f"  {why}", file=sys.stderr)
         return 2
     if run_one is None and args.runner == "session":
-        # a logged-in machine numbers each series after the account's highest run on the site too (QA Q8-03)
-        site_highest = tickets.run_numbers(environ, urlopen, lambda line: print(line, file=out, flush=True))
-        if site_highest is None:
-            print("run numbers: from this machine's runs only (not logged in to the site)", file=out)
-        run_one = session_run.SessionRun(
-            m["name"], host, scenarios=m["scenarios"], sessions=repo / SESSIONS, site_highest=site_highest
-        )
+        run_one = session_run.SessionRun(m["name"], host, scenarios=m["scenarios"], sessions=repo / SESSIONS)
     elif run_one is None:
         try:
             flags, env = play_flags.table(m["conditions"], allow_gaps=m["allow_gaps"])
@@ -592,6 +586,7 @@ def main(
             print(f"refusing: {e}", file=sys.stderr)
             return 2
         run_one = legacy_cli.LegacyCli(m["name"], flags, scenario_files=files, condition_env=env, repo=repo)
+    session = run_one if isinstance(run_one, session_run.SessionRun) else None
     ticketed: tickets.Ticketed | None = None
     if m["ticket"]:
         if getattr(run_one, "run_dir", None) is None:  # the legacy runner: its run dir is play.py's to choose
@@ -604,6 +599,10 @@ def main(
             return 2
     elif auto_tickets(run_one, environ):
         run_one = ticketed = tickets.from_env(cast(tickets.Inner, run_one), repo, environ, urlopen, now, optional=True)
+    if session is not None and ticketed is not None:
+        # QA Q8-03: a job that takes a site ticket numbers its series after the account's highest run on the site too.
+        # Only such a job asks: the series names the matrix, and the site hears of a ticketed attempt anyway.
+        session.site_highest = tickets.run_numbers(environ, urlopen, lambda line: print(line, file=out, flush=True))
     stopped = (lambda: getattr(host, "stopped", False) is True) if host is not None else None  # the live host's stop
     runtime = repo / "runtime" if (repo / "runtime").is_dir() else repo  # where the run's files go
 

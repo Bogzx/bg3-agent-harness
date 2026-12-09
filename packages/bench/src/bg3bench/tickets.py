@@ -45,8 +45,9 @@ Open = Callable[..., Any]
 TICKET_FILE = "ticket.json"
 BEATS_FILE = "ticket.beats.jsonl"
 TIMEOUT_S = 10.0
-# GET /api/me/runs?series=: the account's highest run number of a series (run_numbers); a run's start waits this at most
-RUNS_PATH, RUNS_TIMEOUT_S = "/api/me/runs", 5.0
+# GET /api/me/runs?series=: the account's highest run number of a series (run_numbers); an attempt's start waits this
+# at most, once; a highest past RUNS_MAX is no run of ours (a crafted id), so it doesn't count
+RUNS_PATH, RUNS_TIMEOUT_S, RUNS_MAX = "/api/me/runs", 3.0, 99999
 MAX_CLOCK_S = 60  # the machine's clock against the site's when the ticket is issued
 JOIN_S = TIMEOUT_S + 5  # how long the end waits for a beat that is still being sent
 SITE_ENV = "BG3BENCH_SITE"
@@ -615,7 +616,8 @@ def run_numbers(
     Q8-03: a new clone or a wiped runtime/ numbered a series from r001 again, and the site refused the run as one the
     account had sent already, D01). Only the series is sent; the answer is this account's. None: this machine isn't
     logged in (no site URL or no token), so nothing is asked. Any problem (no whole answer in RUNS_TIMEOUT_S, a status
-    other than 200, a body that isn't this series' {"series", "highest": int or null}) answers None after one line:
+    other than 200, a body that isn't this series' {"series", "highest": an int, not a bool, 0..RUNS_MAX, or null},
+    a series the site's pattern refuses) answers None after one line:
     the run numbers from this machine's runs, as before. One try, no retry. Not covered: two installs playing the same
     series at once, or a run sent but not validated yet (it holds no id on the site until then): D01 still refuses
     the second run, and its next: line says what to do."""
@@ -637,7 +639,7 @@ def run_numbers(
             why = type(e).__name__
         else:
             h = body.get("highest")
-            ok = (h is None and "highest" in body) or (type(h) is int and h >= 0)
+            ok = (h is None and "highest" in body) or (type(h) is int and 0 <= h <= RUNS_MAX)
             if status == 200 and body.get("series") == series and ok:
                 return h
             why = f"HTTP {status}" if status != 200 else "a bad answer"
