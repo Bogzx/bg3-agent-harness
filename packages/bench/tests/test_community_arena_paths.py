@@ -667,7 +667,10 @@ def test_a_dotenv_that_isnt_utf8_and_code_off_the_pin_are_refused_before_the_fir
     rc, _ = arena(tmp_path, *PAIR, "--out", "p", repo=repo, urlopen=site, code="f" * 40)
     err = capsys.readouterr().err
     assert rc == 1 and asked == []
-    assert f"error: this checkout's code ({'f' * 40}) is not community-arena-v1's code pin ({REL.pins['code_sha1']})" in err
+    assert (
+        f"error: this checkout's code ({'f' * 40}) is not community-arena-v1's code pin ({REL.pins['code_sha1']})"
+        in err
+    )
     assert "next: play from the release's tag: git checkout community-arena-v1, then run bg3bench arena again" in err
 
 
