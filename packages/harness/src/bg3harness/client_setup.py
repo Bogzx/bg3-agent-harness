@@ -101,12 +101,20 @@ def kickoff_pace(client: str, environ: Mapping[str, str]) -> str:
 
 
 def read_dotenv(path: Path) -> dict[str, str]:
-    """KEY=VALUE lines of a .env file (`export ` and quotes allowed, # comments); {} when there is none."""
+    """KEY=VALUE lines of a .env file (`export ` and quotes allowed, # comments); {} when there is none. UTF-8, a BOM
+    allowed (Notepad's "UTF-8 with BOM", Windows PowerShell 5.1's -Encoding UTF8); any other encoding is refused, by
+    a line that says how to fix it (QA Q8-01: PowerShell 5.1's > wrote it UTF-16, and bench plan died in a traceback).
+    UTF-16 isn't read: a >> onto a UTF-8 file mixes the two, and the panel writes keys back as UTF-8."""
     out: dict[str, str] = {}
     try:
-        text = path.read_text(encoding="utf-8")
+        text = path.read_text(encoding="utf-8-sig")
     except OSError:
         return out
+    except UnicodeDecodeError:
+        raise SetupRefused(
+            f"{path} is not UTF-8 text (Windows PowerShell's > and >> write UTF-16): save it as UTF-8, e.g. in "
+            "Notepad with Save as, Encoding UTF-8"
+        ) from None
     for ln in text.splitlines():
         ln = ln.strip()
         if not ln or ln.startswith("#") or "=" not in ln:

@@ -300,12 +300,18 @@ def _budget_files(m: dict) -> list[Path]:
     return list(dict.fromkeys([m["budget"], *m["shared"], *(Path(f) for j in m["jobs"] for f in j.get("shared", ()))]))
 
 
-def run_refusals(m: dict, unverified: Sequence[str], runner: str) -> list[str]:
+def run_refusals(m: dict, unverified: Sequence[str], runner: str, dotenv: Path | None = None) -> list[str]:
     """Everything that makes `run` refuse this matrix before its first job, each with the key or file that fixes it:
     profiles that never played live, conditions a session run can't play exactly (the session runner; the legacy
-    one refuses its own gaps through play_flags), and budget files that are missing or broken (QA Q1-16: one
-    refusal per attempt, the budget's without a hint)."""
+    one refuses its own gaps through play_flags), budget files that are missing or broken (QA Q1-16: one
+    refusal per attempt, the budget's without a hint), and a .env file that can't be read (before a ticket is taken:
+    each run reads it)."""
     out = list(unverified)
+    if dotenv is not None:
+        try:
+            client_setup.read_dotenv(dotenv)
+        except client_setup.SetupRefused as e:
+            out.append(str(e))
     if runner == "session" and not m["allow_gaps"]:
         gapped = sorted({j["condition"] for j in m["jobs"] if conditions.session_gaps(j["condition"], j["client"])})
         if gapped:
@@ -340,7 +346,13 @@ def setup_needs(m: dict, repo: Path, environ: Mapping[str, str]) -> list[str]:
                 "install <the zip>"
             )
     dotenv = repo / ".env"
-    for path in dict.fromkeys(j["profile"] for j in m["jobs"] if j["profile"]):
+    try:
+        client_setup.read_dotenv(dotenv)  # a run reads it whatever the env holds (tickets.literals)
+        profs = dict.fromkeys(j["profile"] for j in m["jobs"] if j["profile"])
+    except client_setup.SetupRefused as e:
+        out.append(f"{e}: the run's start fails")
+        profs = {}
+    for path in profs:
         prof = profiles.load(Path(path))
         try:
             client_setup.api_key_env(prof, environ, dotenv)  # the value stays here: only the refusal is shown
@@ -559,7 +571,7 @@ def main(
     if run_one is None and args.runner == "session" and host is None:
         print("refusing: no run_session host (the harness has none yet): use --runner legacy", file=sys.stderr)
         return 2
-    if refusals := run_refusals(m, unverified, args.runner if run_one is None else "given"):
+    if refusals := run_refusals(m, unverified, args.runner if run_one is None else "given", repo / ".env"):
         print("refusing: this matrix can't run yet; each line names its fix:", file=sys.stderr)
         for why in refusals:
             print(f"  {why}", file=sys.stderr)
