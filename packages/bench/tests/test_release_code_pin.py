@@ -14,8 +14,9 @@ from bg3harness import pins as harness_pins
 from bg3bench import suite
 from bg3bench.submission import release
 
-# bench-v0.12's code pin from c89f3a3c until the Windows new-user fixes (main from dce90c49 to da97fc0e)
-EARLIER_V012_CODE = "d61932f9dc18c4a2435b78927f98a6460dcca1b0"
+# bench-v0.12's code pins before this one: from c89f3a3c until the Windows new-user fixes (main from dce90c49 to
+# da97fc0e), then from those until the pinned-code fixes (main from e4fd394e to 7d9ed0f3; community-arena-v1's)
+EARLIER_V012_CODES = ("d61932f9dc18c4a2435b78927f98a6460dcca1b0", "d27b20e60e4300907160d89e84d743547c568082")
 
 
 def test_the_checkouts_code_is_the_code_the_shipped_release_pins():
@@ -32,4 +33,5 @@ def test_the_checkouts_code_is_the_code_the_shipped_release_pins():
 
 def test_the_code_earlier_bench_v012_clones_played_still_counts():
     assert suite.suite_version() == "bench-v0.12"
-    assert EARLIER_V012_CODE in suite.code_exceptions("bench-v0.12")
+    for code in EARLIER_V012_CODES:
+        assert code in suite.code_exceptions("bench-v0.12"), code
