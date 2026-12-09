@@ -1,7 +1,8 @@
 """The matrix's run_one on bg3harness.session.run_session: one job = one more run of a series, no resume.
 
 The bench builds the run: the series (`series_name`: one per scenario, model, client, effort and condition), the run
-number (one after the series' last runs.jsonl record, past any directory already played in), the run directory (runtime/sessions/<series.run_name>/), the
+number (one after the series' last runs.jsonl record and the account's highest run of it on the site, past any directory
+already played in), the run directory (runtime/sessions/<series.run_name>/), the
 SessionSpec (the host's kickoff, the scenario's run_hours, Recovery(max_resumes=0); a maximise scenario's with no
 count on its stop resumes: the host resumes its agent while it acts and at least the minimum is left) and, at the end, the record
 (with a legacy series record's benchmark metrics: run_metrics), its runs.jsonl line (its pins carry the harness,
@@ -152,10 +153,15 @@ class SessionRun:
         scenarios: Mapping[str, JSON],
         sessions: str | Path,
         save_sha1: Callable[[str], str | None] | None = None,
+        site_highest: Callable[[str], int | None] | None = None,
     ):
         self.matrix, self.host, self.scenarios, self.sessions = matrix, host, dict(scenarios), Path(sessions)
         self.save_sha1 = save_sha1 or saves.DirStory(steam_paths.saves_dir()).lsv_sha1
         self.started = False  # a host start succeeded in this process (a LaunchGaveUp before it stops the matrix)
+        # the account's highest run of a series on the site (tickets.run_numbers; None: not logged in), and this
+        # attempt's answers: _next_run runs for the matrix's start record, Ticketed's run_dir and the run, one ask
+        self.site_highest = site_highest
+        self._site: dict[str, int | None] = {}
 
     def _series(self, name: str, job: JSON, sc: JSON) -> JSON:
         """series.json; its scenario's start_save_sha1 is the sha1 of the start save's .lsv in the Story folder as the
@@ -192,11 +198,18 @@ class SessionRun:
         return []
 
     def _next_run(self, job: JSON) -> tuple[int, Path]:
-        """The job's next run: its number in the series and its run directory. A directory with a facts.jsonl has been
-        played in, even with no runs.jsonl line: an attempt killed before its record leaves that, and a rerun sharing it
-        would append to its facts and be rejected as two runs."""
+        """The job's next run: its number in the series and its run directory. The number is one after this machine's
+        runs and after the account's highest on the site (site_highest, asked once per attempt), so a new clone doesn't
+        reuse a run id the site holds (QA Q8-03). A directory with a facts.jsonl has been played in, even with no
+        runs.jsonl line: an attempt killed before its record leaves that, and a rerun sharing it would append to its
+        facts and be rejected as two runs."""
         name = series_name(self.matrix, job)
         k = series.next_run_index(series.series_records(self.sessions / name / "runs.jsonl", name))
+        if self.site_highest is not None:
+            if name not in self._site:
+                self._site[name] = self.site_highest(name)
+            if (highest := self._site[name]) is not None:
+                k = max(k, highest + 1)
         while (self.sessions / series.run_name(name, k) / run_artifacts.FACTS).exists():
             k += 1
         return k, self.sessions / series.run_name(name, k)
@@ -206,6 +219,12 @@ class SessionRun:
         return self._next_run(job)[1]
 
     def __call__(self, job: JSON) -> RunResult:
+        try:
+            return self._play(job)
+        finally:
+            self._site.clear()  # the next attempt asks the site again
+
+    def _play(self, job: JSON) -> RunResult:
         if job["scenario"] not in self.scenarios:
             raise ValueError(f"no scenario {job['scenario']!r}")
         sc = self.scenarios[job["scenario"]]
