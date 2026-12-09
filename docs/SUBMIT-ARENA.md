@@ -10,11 +10,13 @@ machine and your own API keys, and you pay for both.
 
 The release file is
 [packages/bench/releases/arena/community-arena-v1.json](../packages/bench/releases/arena/community-arena-v1.json). It
-fixes the arena, the code and mod pins (the same as bench-v0.12's), the players, the seeds and the money cap.
+fixes the arena, the code and mod pins, the players, the seeds and the money cap. Its pins are bench-v0.12's as they
+were at the release's tag: the mod pin still is, but bench-v0.12's code pin has moved on since (the pinned-code fixes,
+#170), so the arena's code pin is the tag's code, not `main`'s.
 
 Play from the release's tag: `git checkout community-arena-v1` in your clone. The checks compare the code you played
-with against the release's code pin (R05), and a later commit on `main` can change that code, so a match played from
-`main` can fail the pin check where the same match from the tag passes.
+with against the release's code pin (R05), and `main`'s code is no longer that code. `bg3bench arena` checks this before
+the first ticket: from any other code it refuses the pairing and tells you to check out the tag.
 
 ## Pairings
 

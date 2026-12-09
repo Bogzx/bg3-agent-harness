@@ -37,14 +37,15 @@ from pathlib import Path
 from typing import Any, TextIO
 from urllib.parse import quote
 
+from bg3harness import pins as harness_pins
 from bg3harness import steam_paths
-from bg3harness.client_setup import SetupRefused
+from bg3harness.client_setup import SetupRefused, read_dotenv
 
 from bg3bench import __version__, accepted, arena_play, arena_submit, community_arena, saves, suite, tickets
 from bg3bench.adapters import legacy_cli
 from bg3bench.serve import panel, security, settings, submit, video
 from bg3bench.serve.panel import PanelError
-from bg3bench.submission import codes, lookups, pack, ticket_hash
+from bg3bench.submission import arena_pack, codes, lookups, pack, platform_checks, ticket_hash
 
 Json = dict[str, Any]
 
@@ -95,6 +96,7 @@ class Deps:
     getpass: Callable[[str], str] = read_secret
     now: Callable[[], float] = time.time
     environ: Mapping[str, str] = field(default_factory=lambda: dict(os.environ))
+    code_digest: Callable[[Path], str | None] = harness_pins.code_digest  # this checkout's code (bg3harness.pins)
 
 
 # ------------------------------------------------------------------------------------------------------- login
@@ -646,6 +648,17 @@ def arena_cmd(a: argparse.Namespace, deps: Deps, out: TextIO) -> int:
             "no site URL: a community arena match needs a ticket from the site", f"run `bg3bench login`{GIVE_SITE}"
         )
     token_path = a.token_file or tickets.config_dir(deps.environ) / tickets.SITE_TOKEN
+    # before the first ticket: an open ticket counts as started on the site, and either problem ends the pairing
+    # after one (each match reads .env for the scrub; R05 holds the code to the release's pin exactly)
+    read_dotenv(repo / ".env")
+    code = deps.code_digest(repo)
+    pin = rel.pins.get("code_sha1")
+    if code is None or not platform_checks.code_check(code, pin, arena_pack.release_pins_view(rel))[0]:
+        raise Refused(
+            f"this checkout's code ({code or 'not a git checkout'}) is not {rel.name}'s code pin ({pin}): its matches "
+            "would fail the pin check (R05)",
+            f"play from the release's tag: git checkout {rel.name}, then run bg3bench arena again",
+        )
     out_name = a.out or f"arena-{rel.name}-{time.strftime('%Y%m%d-%H%M%S', time.localtime(deps.now()))}"
     run = arena_play.MatchRun(rel, repo, runtime, runtime / "sessions" / out_name, environ=deps.environ)
     site = replace(deps.ticket_site(base, deps.environ), prefix=arena_play.TICKETS_PREFIX)

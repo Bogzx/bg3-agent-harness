@@ -611,13 +611,16 @@ def test_a_run_dir_takes_one_video(tmp_path, capsys):
 # --------------------------------------------------------------------------------------------------------- arena
 
 
-def arena(tmp_path, *args, environ=None):
+def arena(tmp_path, *args, environ=None, repo=REPO, code=REL.pins["code_sha1"], urlopen=None):
+    """bg3bench arena from `repo` whose code digest is `code` (default: the release's, as at its tag)."""
     out = io.StringIO()
+    unreachable = urlopen or (lambda *a, **k: (_ for _ in ()).throw(OSError()))
     deps = cli.Deps(
         environ=environ if environ is not None else {"BG3BENCH_SITE": "http://127.0.0.1:1"},
-        ticket_site=lambda base, env: tickets.Site(base, urlopen=lambda *a, **k: (_ for _ in ()).throw(OSError())),
+        ticket_site=lambda base, env: tickets.Site(base, urlopen=unreachable),
+        code_digest=lambda _repo: code,
     )
-    rc = cli.main(["arena", "--repo", str(REPO), "--runtime", str(tmp_path), *args], deps=deps, out=out)
+    rc = cli.main(["arena", "--repo", str(repo), "--runtime", str(tmp_path), *args], deps=deps, out=out)
     return rc, out.getvalue()
 
 
@@ -639,6 +642,33 @@ def test_arena_without_a_budget_takes_no_ticket_and_an_unreachable_site_plays_no
     rc, out = arena(tmp_path, *PAIR, "--out", "p")
     assert rc == 2 and "refused, nothing played" in out
     assert not (tmp_path / "sessions" / "p~m1" / "arena.json").exists()
+
+
+def test_a_dotenv_that_isnt_utf8_and_code_off_the_pin_are_refused_before_the_first_ticket(tmp_path, capsys):
+    """Review of #170 (findings 2, 3): both refused the pairing only after its match-1 ticket was taken (each match
+    reads .env for the scrub; R05 holds a match's code to the release's pin exactly), and the site counts an open
+    ticket as started. Now neither takes a ticket."""
+    (tmp_path / "budget.json").write_text(json.dumps({"cap": 1.2, "spent": 0}))
+    (tmp_path / "sessions").mkdir()
+    asked = []
+
+    def site(*a, **k):
+        asked.append(a)
+        raise OSError("no site here")
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / "profiles").symlink_to(REPO / "profiles")
+    (repo / ".env").write_bytes("DEEPSEEK_API_KEY=sk-not-a-real-key\r\n".encode("utf-16"))  # PowerShell 5.1's >
+    rc, _ = arena(tmp_path, *PAIR, "--out", "p", repo=repo, urlopen=site)
+    err = capsys.readouterr().err
+    assert rc == 1 and f"error: {repo / '.env'} is not UTF-8 text" in err and asked == []
+    (repo / ".env").unlink()
+    rc, _ = arena(tmp_path, *PAIR, "--out", "p", repo=repo, urlopen=site, code="f" * 40)
+    err = capsys.readouterr().err
+    assert rc == 1 and asked == []
+    assert f"error: this checkout's code ({'f' * 40}) is not community-arena-v1's code pin ({REL.pins['code_sha1']})" in err
+    assert "next: play from the release's tag: git checkout community-arena-v1, then run bg3bench arena again" in err
 
 
 def test_pack_refuses_a_side_served_other_tools(tmp_path):
