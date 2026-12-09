@@ -84,6 +84,18 @@ class ApiKey(unittest.TestCase):
         )
         self.assertTrue(e.exception.__suppress_context__)  # from None: no decode error chained to it
 
+    def test_utf16_without_a_bom_and_a_utf16_line_appended_are_refused(self):
+        # review of #170: UTF-16 of ASCII text without a BOM is valid UTF-8 (a NUL after each byte), so it was read
+        # as NUL-laced keys and the key reported missing; so was a UTF-8 file with such a line appended (>>)
+        line = "DEEPSEEK_API_KEY=sk-1\r\n"
+        cases = {"le": line.encode("utf-16-le"), "be": line.encode("utf-16-be"),
+                 "mixed": b"OTHER=1\n" + line.encode("utf-16-le")}  # fmt: skip
+        for name, raw in cases.items():
+            with self.subTest(name):
+                self.dotenv.write_bytes(raw)
+                with self.assertRaisesRegex(cs.SetupRefused, "is not UTF-8 text"):
+                    cs.read_dotenv(self.dotenv)
+
     def test_a_utf8_bom_is_read(self):
         # Notepad's "UTF-8 with BOM" and PowerShell 5.1's -Encoding UTF8: the fix above must give a file that reads
         self.dotenv.write_bytes(b"\xef\xbb\xbfDEEPSEEK_API_KEY=sk-1\n")
