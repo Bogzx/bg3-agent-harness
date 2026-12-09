@@ -14,10 +14,9 @@ from pathlib import Path
 
 import jsonschema
 import pytest
-from bg3harness import pins as hpins
 from bg3harness import profiles
 
-from bg3bench import arena, arena_play, arena_submit, cli, community_arena, facts, matrix, saves, tickets
+from bg3bench import arena, arena_play, arena_submit, cli, community_arena, facts, matrix, saves, suite, tickets
 from bg3bench.submission import arena_pack, arena_validate, bundle, pack, ticket_hash
 
 HERE = Path(__file__).resolve().parent
@@ -131,9 +130,16 @@ def checks(v):
 # ------------------------------------------------------------------------------------------------------ release
 
 
-def test_the_release_pins_this_checkouts_code_and_bench_v012s_game_and_mod():
-    """D-r: the release's code_sha1 is the CODE_TREE digest of this checkout (the PR moves no CODE_TREE file)."""
-    assert REL.pins["code_sha1"] == hpins.code_digest(REPO)
+# the CODE_TREE digest at the release's tag community-arena-v1 (14e61c9f), bench-v0.12's code pin then
+ARENA_V1_CODE = "d27b20e60e4300907160d89e84d743547c568082"
+
+
+def test_the_release_pins_its_tags_code_and_bench_v012s_game_and_mod():
+    """D-r: the release's code_sha1 is the CODE_TREE digest of its tag. The pinned-code fixes moved bench-v0.12's code
+    pin past it and left this file as released: its pins stay exact (a match from later code fails R05; players play
+    from the tag, SUBMIT-ARENA.md), and bench-v0.12 still counts runs of that code (suite.json `code`)."""
+    assert REL.pins["code_sha1"] == ARENA_V1_CODE == REL.doc["platform_pins"]["windows"]["code_sha1"]
+    assert ARENA_V1_CODE in suite.code_exceptions("bench-v0.12")
     v012 = json.loads((PKG / "releases" / "bench-v0.12.json").read_text())
     assert {k: REL.pins[k] for k in ("game_build", "bg3le_sha256", "mod_sha1")} == {
         k: v012["pins"][k] for k in ("game_build", "bg3le_sha256", "mod_sha1")
