@@ -24,6 +24,7 @@ from test_turn_macros import (  # sets BG3AI_RUNTIME before importing bg3ai
     P2,
     POTION,
     Base,
+    actq,
     batch,
     combat,
     combat_tools,
@@ -512,6 +513,16 @@ class TravelTo(Base):
         self.assertIn("STOPPED: a conversation started", out)
         self.assertEqual(len(self.g.ops("act.move_to")), 1)
 
+    def test_interrupt_seen_after_a_done_leg_stops_the_trip(self):
+        # #164/#166 Windows CI (2 != 1 above): no monitor polled inside leg 1's job, so the leg ended done and only
+        # the executor's post-step check saw the conversation; the trip went on to leg 2. No monitor polls here.
+        actq.WATCH_EVERY_S = 60.0  # Base restores it
+        self.g.on_start = lambda op, a: op == "act.move_to" and self.g.push("dialogue_started", {})
+        out = travel_macro.travel_to(marker="m1", wait=True)
+        self.assertIn("STOPPED: a conversation started", out)
+        self.assertEqual(len(self.g.ops("act.move_to")), 1)
+        self.assertNotIn("leg 2", out)
+
     def test_stalled_legs_end_the_trip(self):
         # S001: after the landing, every leg came back "stopped_short ... path blocked" at the same spot.
         self.g.reach = {"reachable": True, "pos": [20.0, 0.0, 0.0]}
@@ -621,6 +632,19 @@ class ReadAll(Base):
         self.assertEqual(len(self.g.ops("ui.dismiss")), 2)
         self.assertEqual(set(json.loads((self.tmp / "read_items.json").read_text())), {BOOK, LETTER})
         self.assertIn("nothing new to read", travel_macro.read_all())
+
+    def test_combat_seen_after_a_done_use_stops_the_reading(self):
+        # the post-step check of a use that ended done saw the fight start (no monitor polls here): the next book is
+        # not opened, and the one read stays unread (its text was never taken)
+        actq.WATCH_EVERY_S = 60.0  # Base restores it
+        self.g.inv = {"items": [{"uuid": BOOK, "name": "Dusty Book", "owner": P1},
+                                {"uuid": LETTER, "name": "Letter to Edowin", "owner": P2}]}
+        self.g.ui = {"screen": "book", "popup": {"title": "Dusty Book", "text": "The tadpoles must be removed."}}
+        self.g.on_start = lambda op, a: op == "act.interact" and self.g.push("combat_started", {})
+        out = travel_macro.read_all()
+        self.assertEqual([a["target"] for _, a in self.g.ops("act.interact")], [BOOK])
+        self.assertIn("STOPPED: combat started", out)
+        self.assertIn("Letter to Edowin", out)  # left
 
     def test_readable_names(self):
         self.assertTrue(macros.readable({"name": "Necromancy of Thay"}) is False)  # needs a book word

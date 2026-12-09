@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import unittest
 
-from bg3ai import macros
+from bg3ai import actq, macros
 from bg3ai.tools import core, plumbing, travel_macro
 from test_turn_macros import CHEST, P1, P2, Base
 
@@ -239,6 +239,22 @@ class DoorLink(Base):
         self.assertEqual(self.legs(), ([], []))
         self.assertIn(f"STOPPED: used {core.H.get(self.DOOR)} Heavy Oak Doors, but it did not take the party through "
                       "(still @(0,0,0))", out)
+
+    def test_a_conversation_after_a_done_door_interact_stops_the_trip(self):
+        # the interact ended done and only the executor's post-step check saw the conversation (no monitor polls
+        # here): the trip stops at the door instead of walking on from where it let the party out
+        actq.WATCH_EVERY_S = 60.0  # Base restores it
+        door_start = self.g.on_start
+
+        def on_start(op, a):
+            door_start(op, a)
+            if op == "act.interact":
+                self.g.push("dialogue_started", {})
+        self.g.on_start = on_start
+        out = travel_macro.travel_to(x=560.0, y=0.0, z=0.0)
+        self.assertEqual(self.legs(), ([], []))
+        self.assertIn("STOPPED: a conversation started", out)
+        self.assertNotIn("arrived", out)
 
     def test_a_goal_below_behind_the_door_is_not_another_floor(self):
         """Live D2 (T7): travel_to(objective) from the Goblin Camp was refused "likely inside an interior ... Goblin

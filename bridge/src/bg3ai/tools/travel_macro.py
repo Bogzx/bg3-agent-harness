@@ -212,6 +212,11 @@ def travel_to(marker: str = "", objective: str = "", waypoint: str = "", target:
                     continue
                 stop = queueing._label(rep.stopped or "") if rep.stop_kind not in (None, "failed") else f"leg {leg} failed"
                 break
+            if rep.stop_kind is not None:
+                # a leg that ended done, then the executor's post-step check saw a conversation, combat, ...: the trip's
+                # watcher has read that event now, so no later leg would see it (#164/#166 Windows CI: leg 2 went out)
+                stop = queueing._label(rep.stopped or "")
+                break
             here = (aft.get("pos") or res.get("pos") or r["pos"])
             if (macros.leg_stopped_short(res) and blocks < BLOCKER_TRIES and "blocked" in text
                     and macros.dist(here, r["pos"]) > macros.TRAVEL_ARRIVE_M):
@@ -302,7 +307,7 @@ def _through_door(char: str, dl: dict, outer: actq.Executor | None, policy: str)
         w.baseline()
         rep, text = turn_plan._run_one(w, char, actq.Step("interact", {"target": h}), outer)
         lines.append(f"the door: {text}")
-        if not rep.done:
+        if not rep.done or rep.stop_kind is not None:  # also a done interact the post-step check stopped
             return lines, queueing._label(rep.stopped or "") or f"interact {h} failed"
     finally:
         reporting._batch["door_trip"] = saved
@@ -745,7 +750,7 @@ def read_all(who: str | None = None, max_items: int = 6) -> str:
     for it in items[:max(1, min(int(max_items), 12))]:
         h = core.H.get(it["uuid"], it.get("name"))
         rep, text = turn_plan._run_one(watcher, it.get("owner"), actq.Step("manage_inventory", {"op": "use", "item": h}))
-        if not rep.done:
+        if not rep.done or rep.stop_kind is not None:  # also a done use the post-step check stopped
             lines.append(f"{h} {it.get('name')}: {text}")
             if rep.stop_kind not in (None, "failed"):
                 stop = queueing._label(rep.stopped or "")
