@@ -635,16 +635,26 @@ class ReadAll(Base):
 
     def test_combat_seen_after_a_done_use_stops_the_reading(self):
         # the post-step check of a use that ended done saw the fight start (no monitor polls here): the next book is
-        # not opened, and the one read stays unread (its text was never taken)
+        # not opened; the open one is read as any book is (its shown page taken, the panel closed), nothing half-done
         actq.WATCH_EVERY_S = 60.0  # Base restores it
         self.g.inv = {"items": [{"uuid": BOOK, "name": "Dusty Book", "owner": P1},
                                 {"uuid": LETTER, "name": "Letter to Edowin", "owner": P2}]}
         self.g.ui = {"screen": "book", "popup": {"title": "Dusty Book", "text": "The tadpoles must be removed."}}
         self.g.on_start = lambda op, a: op == "act.interact" and self.g.push("combat_started", {})
+        orig = self.g.rpc
+
+        def rpc(op, args=None, context="server", timeout=12.0):
+            if op == "ui.dismiss":
+                self.g.ui["screen"] = "game"
+            return orig(op, args, context, timeout)
+        self.g.rpc = rpc
         out = travel_macro.read_all()
         self.assertEqual([a["target"] for _, a in self.g.ops("act.interact")], [BOOK])
         self.assertIn("STOPPED: combat started", out)
-        self.assertIn("Letter to Edowin", out)  # left
+        self.assertIn("The tadpoles must be removed.", out)
+        self.assertEqual((len(self.g.ops("ui.dismiss")), self.g.ui["screen"]), (1, "game"))  # the panel isn't left open
+        self.assertEqual(json.loads((self.tmp / "read_items.json").read_text()), [BOOK])
+        self.assertIn("Letter to Edowin", out.split("STOPPED", 1)[1])  # left
 
     def test_readable_names(self):
         self.assertTrue(macros.readable({"name": "Necromancy of Thay"}) is False)  # needs a book word
