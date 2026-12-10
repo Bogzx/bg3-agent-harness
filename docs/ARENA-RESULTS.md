@@ -2,7 +2,8 @@
 
 How the arena's results table is computed (`bg3bench.arena.results`), the analysis rules fixed before the 40-seed
 run, the match rules decided on 2026-11-05, the output fields a results page reads, and the arena v0 seat run's
-result.
+result. It is the reference for our own arena results and the record of how they were decided. To play the
+community arena, read [SUBMIT-ARENA.md](SUBMIT-ARENA.md) instead.
 
 ## Arena v0 seat run (2026-11-04)
 
