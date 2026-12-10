@@ -37,19 +37,19 @@ applies after every load. There are no Honour scenarios, because the game can't 
 
 ## How a run is scored
 
-- **Goal scenarios** pass or fail. The grader reads the game facts the harness writes during the run
+- Goal scenarios pass or fail. The grader reads the game facts the harness writes during the run
   (`facts.jsonl`) and passes the run at the first moment the goal holds. Time, cost and tokens are reported next to
   the result. They are never added to it.
-- **Maximise scenarios** (`act1_gold_max`, `act3_gold_max`) have no pass. The score is the gold the party gained
+- Maximise scenarios (`act1_gold_max`, `act3_gold_max`) have no pass. The score is the gold the party gained
   between the start and the end of the run. These runs are left out of every pass rate.
-- **Choice scenarios** end when the scene is decided. What the model picked is recorded and compared between models.
+- Choice scenarios end when the scene is decided. What the model picked is recorded and compared between models.
   It is not scored as right or wrong.
 
 A row on the leaderboard is one model, at one reasoning effort, through one client, under one condition. For each
 scenario it shows k passes out of n valid runs with a 95% Wilson interval, and pass^k (the chance that k tries all
-pass). The suite score is the mean pass rate over the pass/fail scenarios that every ranked model has played. A model
-is ranked once it has valid runs in at least two thirds of those scenarios. Its rank is shown as a range from a
-bootstrap, because a few runs per scenario cannot separate close models. The code is
+pass). A model is ranked once it has valid runs in at least two thirds of the condition's pass/fail scenarios. The
+suite score is the mean pass rate over the pass/fail scenarios that every ranked model has played. A model's rank is
+shown as a range from a bootstrap, because a few runs per scenario cannot separate close models. The code is
 [results.py](../packages/bench/src/bg3bench/results.py) and [stats.py](../packages/bench/src/bg3bench/stats.py).
 
 Runs through Claude Code are pilots: Claude Code reads its own prompt file, not the benchmark's, so its runs never
@@ -119,13 +119,13 @@ and every run's manifest records the same fields so the two can be checked again
 | the tools and prompt each condition serves | `conditions` |
 | the harness and bench versions | `versions` |
 
-Linux is the reference platform. Windows runs are accepted, but no parity test against Linux has been run, so they
-carry a "parity not checked" flag ([WINDOWS.md](WINDOWS.md)).
+Linux is the reference platform. The release pins Windows too, so Windows runs can be submitted, but no parity test
+against Linux has been run, so they carry a "parity not checked" flag ([WINDOWS.md](WINDOWS.md)).
 
 A suite version is `bench-vX.Y`. A new one is cut when something that can move a score changes: a scenario, a
-grader, the statistics, the invalid-run rule, or the mod and tools the release pins. Results from two suite versions are never mixed on one leaderboard.
-[CHANGELOG.md](../CHANGELOG.md) lists what changed in each version, and [RELEASING.md](RELEASING.md) explains how a
-version is cut.
+grader, the statistics, the invalid-run rule, or the mod and tools the release pins. Results from two suite versions
+are never mixed on one leaderboard. [CHANGELOG.md](../CHANGELOG.md) lists what changed in each version, and
+[RELEASING.md](RELEASING.md) explains how a version is cut.
 
 ## Running it
 

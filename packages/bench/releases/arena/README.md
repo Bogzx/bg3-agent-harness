@@ -5,7 +5,8 @@ and the matrix by sha256, and the pins its published matches played with. A chan
 makes a new arena; the release file is not edited.
 
 - `community-arena-v1.json`: the community arena, which anyone can play and submit. It fixes the arena, the code and
-  mod pins, the players, the seeds and the money cap. How to play it: [docs/SUBMIT-ARENA.md](../../../../docs/SUBMIT-ARENA.md).
+  mod pins, the players, the seeds and the money cap. How to play it:
+  [docs/SUBMIT-ARENA.md](../../../../docs/SUBMIT-ARENA.md).
 - `arena-v0.json`: our seat run (matrix `arena-v0-seat-o1`, [docs/ARENA-RESULTS.md](../../../../docs/ARENA-RESULTS.md)).
   `packages/bench/arenas/arena-v0.json` stays byte for byte as that run played it. Today's code wants each kit's
   race part to name its race, so this file validates only with the code its pins name. To re-grade the published
