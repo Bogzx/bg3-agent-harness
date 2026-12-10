@@ -1,5 +1,8 @@
 # Launch gate
 
+**Historical.** The owner's checklist from before the repo and the benchmark went public (October 2026). Both are
+public now. It stays because `tools/ci/scrub_allowlist.txt` cites its section 4.
+
 Nothing goes public (repo visibility, a GitHub release, a Hugging Face dataset, the leaderboard site, videos) until
 the owner has settled all four items below (OVERHAUL-PLAN.md Phase F2.4). This page lists what is known so far for
 each one. It takes no decisions: every box is the owner's to tick.

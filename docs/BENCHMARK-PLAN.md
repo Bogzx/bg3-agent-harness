@@ -1,8 +1,9 @@
 # Benchmark plan: from one Claude run to a multi-model suite
 
-The plan for turning the harness into a benchmark that any model can play through OpenRouter. Decided 2026-10-21
-(user); nothing in it has run yet unless marked. The current protocol is [BENCHMARK.md](BENCHMARK.md), and the bar
-for a fair cross-model result is [BENCHMARK-BIAS.md](BENCHMARK-BIAS.md).
+**Historical.** This is the plan as decided on 2026-10-21. Much of it has been built since, some of it differently,
+and some not at all (there is no puzzle scenario). It stays because code comments and scenario files cite its
+families and rules. How the benchmark works today: [BENCHMARK.md](BENCHMARK.md). The bar
+for a fair cross-model result: [BENCHMARK-BIAS.md](BENCHMARK-BIAS.md).
 
 ## What the benchmark is for
 
