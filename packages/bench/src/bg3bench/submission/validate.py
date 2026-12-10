@@ -453,11 +453,18 @@ def e01_video(b: Loaded, ctx: Context, submission: bool) -> Outcome:
         return (False, "no video") if submission else (None, "no video yet")
     if ctx.oembed is None:
         return None, "no YouTube lookup here"
-    ans = ctx.oembed(video["youtube_id"])
+    return video_rule(ctx.oembed(video["youtube_id"]), b.envelope["run_id"], "the run id")
+
+
+def video_rule(ans: Json | None, needle: str, what: str) -> Outcome:
+    """E01's rule on an oEmbed answer (None: YouTube didn't answer 200): the video resolves, can be embedded, and its
+    title holds `needle` (`what` names it). The site applies it to a run's run id (website src/verdict.ts lookupVideo)
+    and to an arena match's ticket video code (src/arena/internal.ts R53); `bg3bench submit` checks a link with it
+    before the upload (bg3bench.youtube_check)."""
     if ans is None:
         return False, "the video doesn't resolve or can't be embedded"
-    if b.envelope["run_id"] not in str(ans.get("title") or ""):
-        return False, "the video's title doesn't contain the run id"
+    if needle not in str(ans.get("title") or ""):
+        return False, f"the video's title doesn't contain {what}"
     return True, ""
 
 

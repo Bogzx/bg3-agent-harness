@@ -3,8 +3,12 @@
 
     bg3bench login [--site URL]                  save the site token (pasted once, never shown) and the site's URL
     bg3bench submit RUN_DIR                      pack, validate, render the evidence video; print its YouTube text
+                                                 (in a terminal, unless --no-open: open YouTube's upload page and
+                                                 the video's folder, copy the title, ask for the URL, go on as --video)
     bg3bench submit RUN_DIR --video URL [--dry-run] [--model-name N] [--base-model M] [--model-link URL] [--yes]
-                                                 name the video, validate, show what leaves the machine, upload
+                                                 name the video, check it on YouTube as the site will (a failed
+                                                 check stops the upload unless --send-anyway), validate, show what
+                                                 leaves the machine, upload
     bg3bench submit RUN_DIR --repack             pack and render the run again (its prepared bundle was changed)
     bg3bench ticket-code RUN_DIR                 the run's ticket video code (shown on the video's id line)
     bg3bench saves install ZIP|DIR ...           check downloaded start-save zips against saves.json and unzip each
@@ -41,7 +45,18 @@ from bg3harness import pins as harness_pins
 from bg3harness import steam_paths
 from bg3harness.client_setup import SetupRefused, read_dotenv
 
-from bg3bench import __version__, accepted, arena_play, arena_submit, community_arena, saves, suite, tickets
+from bg3bench import (
+    __version__,
+    accepted,
+    arena_play,
+    arena_submit,
+    community_arena,
+    guided,
+    saves,
+    suite,
+    tickets,
+    youtube_check,
+)
 from bg3bench.adapters import legacy_cli
 from bg3bench.serve import panel, security, settings, submit, video
 from bg3bench.serve.panel import PanelError
@@ -97,6 +112,8 @@ class Deps:
     now: Callable[[], float] = time.time
     environ: Mapping[str, str] = field(default_factory=lambda: dict(os.environ))
     code_digest: Callable[[Path], str | None] = harness_pins.code_digest  # this checkout's code (bg3harness.pins)
+    guide: guided.Guide = field(default_factory=guided.Guide)  # the guided submit's browser, folder, clipboard, prompt
+    youtube: youtube_check.Get = field(default_factory=lambda: youtube_check.http_get)  # the video link's oEmbed check
 
 
 # ------------------------------------------------------------------------------------------------------- login
@@ -277,7 +294,13 @@ def submit_cmd(a: argparse.Namespace, deps: Deps, out: TextIO) -> int:
     if declared:
         prepared = _declare(s, prepared, declared)
     if not a.video:
-        return _video_todo(s, prepared)
+        mp4, title = _video_todo(s, prepared)
+        if not deps.guide.wanted(a):
+            return 0
+        prompt = "YouTube URL of the uploaded video (Enter alone stops here; come back with --video): "
+        if (url := deps.guide.url(out, mp4, title, prompt)) is None:
+            return 0
+        a.video = url
     try:
         prepared = submit.add_video(
             s.root, s.run, s.bundler, bundle_sha256=prepared["bundle_sha256"], youtube_url=a.video, literals=s.literals
@@ -285,9 +308,20 @@ def submit_cmd(a: argparse.Namespace, deps: Deps, out: TextIO) -> int:
     except PanelError as e:
         raise Refused(str(e), "pass the video's YouTube URL (youtube.com/watch?v=..., youtu.be/...)") from None
     stop = None if a.yes else _model_stop(prepared)
-    _show(s, prepared, sending=not (a.dry_run or stop))
+    env = json.loads((Path(prepared["bundle_dir"]) / submit.ENVELOPE).read_text(encoding="utf-8"))
+    run_id = str(env["run_id"])
+    checked = youtube_check.check(
+        env["video"]["youtube_id"], run_id, "the run id", submit.video_text(env)[0], deps.youtube
+    )
+    video_stop = checked.ok is False and not a.send_anyway
+    _show(s, prepared, sending=not (a.dry_run or stop or video_stop))
     if not prepared["verdict"].get("accepted"):
         raise Refused("the local validation rejects this bundle; the site would too", _fix_hint(prepared["verdict"]))
+    if refused := youtube_check.gate(
+        checked, s.say, needle=run_id, send_anyway=a.send_anyway,
+        site_then="the site holds the run for review or rejects it, depending on the account",
+    ):  # fmt: skip
+        raise Refused(*refused)
     if a.dry_run:
         if stop:
             fix = "with --base-model corrected, or with --yes added" if _declared_base(prepared) else "with --yes added"
@@ -336,6 +370,7 @@ def _changing_flags(a: argparse.Namespace, submitted: Mapping[str, Any]) -> list
         ("--model-link", bool(a.model_link)),
         ("--repack", a.repack),
         ("--yes", a.yes),
+        ("--send-anyway", a.send_anyway),
     ]
 
 
@@ -422,7 +457,7 @@ def _declare(s: Submitting, prepared: Json, declared: Mapping[str, str]) -> Json
     return view
 
 
-def _video_todo(s: Submitting, prepared: Json) -> int:
+def _video_todo(s: Submitting, prepared: Json) -> tuple[Path, str]:
     bdir = Path(prepared["bundle_dir"])
     env = json.loads((bdir / submit.ENVELOPE).read_text(encoding="utf-8"))
     mp4 = Path(prepared["render"]["dir"]) / video.VIDEO
@@ -434,7 +469,7 @@ def _video_todo(s: Submitting, prepared: Json) -> int:
         f"  description: {description}",
         f"Then: bg3bench submit {s.run_dir} --video <its YouTube URL>",
     )
-    return 0
+    return mp4, title
 
 
 def _show(s: Submitting, prepared: Json, *, sending: bool = True) -> None:
@@ -761,6 +796,16 @@ def parser() -> argparse.ArgumentParser:
     sm.add_argument("--repack", action="store_true", help="pack the run and render its video again")
     sm.add_argument(
         "--yes", action="store_true", help="upload even when the run's log doesn't show the model you declared"
+    )
+    sm.add_argument(
+        "--send-anyway",
+        action="store_true",
+        help="upload even when the video link fails the check the site makes (title, embedding)",
+    )
+    sm.add_argument(
+        "--no-open",
+        action="store_true",
+        help="don't open the browser and the video's folder or ask for the URL: print the next step, as a script sees",
     )
     sm.add_argument("--runtime", type=Path, help="the dir holding sessions/ (default: the run dir's grandparent)")
     sm.add_argument("--repo", type=Path, default=legacy_cli.REPO, help="the checkout whose .env values are scrubbed")
