@@ -121,3 +121,19 @@ def test_a_plumbing_pairing_is_said_as_main_plays_it_and_the_tag_played_it():
         "1. The site takes plumbing pairings only on our test site, lists them as plumbing tests and never counts them."
         in t
     )
+
+
+def test_the_guide_says_main_guides_the_youtube_step_and_stops_a_video_the_site_would_reject():
+    """bg3bench.guided and youtube_check (owner 2026-12-10): in a terminal, main's submit asks one URL per match; a
+    link that fails the site's R53 rule stops that match's upload unless --send-anyway; a check that can't run goes on."""
+    t = text()
+    assert "asks for that video's URL, match 1 first, then match 2" in t
+    assert "Press Enter without a URL to stop there and send by hand with step 4" in t
+    assert "The site rejects a match whose video fails that check, so nothing of that match is uploaded" in t
+    assert (
+        "fix it and run the command again. `--send-anyway` uploads it anyway and says that the site will reject it" in t
+    )
+    assert "it says the link could not be checked and goes on" in t
+    assert "sends only the video's URL to YouTube" in t
+    a = cli.parser().parse_args(["submit", "x", "--send-anyway", "--no-open"])  # the flags it names exist
+    assert a.send_anyway and a.no_open
