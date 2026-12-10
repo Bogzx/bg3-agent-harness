@@ -86,13 +86,14 @@ The agent sees only what a player could see and acts only through the game's own
   gold it had.
 - Any run ends at its time cap. A goal not met by then fails (`timeout`).
 - A paid run ends when its cost reaches its cap (`over_budget`). That counts as a fail.
-- If the model stops calling tools while the run is undecided, the harness restarts it with the time left: a goal
-  run at most 6 times, a maximise run as long as it made at least one acting call since its last restart.
+- If the model stops calling tools while the run is undecided and at least 8 minutes are left, the harness
+  restarts it with the time left: a goal run at most 6 times, a maximise run as long as it made at least one acting
+  call since its last restart. Otherwise the run ends there.
 
 ## Which runs count
 
 A run is invalid when it measures the harness or the operator rather than the model. Invalid runs are listed with
-their cause and played again, and they never enter a pass rate. A run is invalid when:
+their cause, the matrix plays them again (at most twice), and they never enter a pass rate. A run is invalid when:
 
 - the harness failed: the game crashed, hung or ran out of memory, a launch or load failed, the game's settings did
   not match the scenario, or the model's API refused the key;
