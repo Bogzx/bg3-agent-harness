@@ -1,7 +1,7 @@
 # scenarios/: the legacy v1 start points
 
-This folder holds the four v1 scenario files that the older series runner, `runner/play.py run --scenario`, plays.
-Read it only if you use that runner. The benchmark's scenarios are the v2 files in
+This folder holds the four v1 scenario files that the legacy scenario mode of `runner/play.py run` (`--scenario`)
+plays. Read it only if you use that mode. The benchmark's scenarios are the v2 files in
 [packages/bench/scenarios/](../packages/bench/scenarios/), and new scenarios go there
 ([SCENARIOS-AUTHORING.md](../packages/bench/docs/SCENARIOS-AUTHORING.md)), never here.
 
@@ -10,8 +10,9 @@ because older series were frozen on them, and a series refuses an edited file. `
 difficulty fixed to Balanced and the dice seeded, so its digest differs and old series stay on this file.
 `crash_site_grove`, `act1_underdark` and `act2_last_light` are drafts. The v2 set has its own `crash_site_grove` and
 `act2_last_light`, each with a neutral start save, and no Underdark scenario. The v1 code is `bg3bench.scenario_v1`
-(re-exported by `runner/runs.py`). The matrix plays a v1-shaped file only with `--runner legacy`
-([packages/bench/README.md](../packages/bench/README.md)).
+(re-exported by `runner/runs.py`). The matrix never reads this folder: its `--runner legacy` hands `play.py` a v2
+scenario resolved to the v1 shape ([below](#a-resolved-v2-scenario),
+[packages/bench/README.md](../packages/bench/README.md)).
 
 ## Using it
 
@@ -117,19 +118,24 @@ the game) before playing on.
 
 ## Making a start save
 
-None of the three v1 drafts has a start save. The hand recipe this page used to give saved through
-`bg3ai.server.save_game`, which today's bridge no longer has, so it doesn't work any more. The tool that makes start
-saves now is `tools/saves/make_start_save.py` (step 2 of
-[SCENARIOS-AUTHORING.md](../packages/bench/docs/SCENARIOS-AUTHORING.md)). It saves the game that is up as
-`SCN-<name>` under a neutral owner name and registers the folder. To use such a save for a v1 draft, set the draft's
-`start.save` to the folder, `save_sha1` to the `.lsv`'s sha1, `profile.character.name` to the folder's owner, and
-write `start.note` from the game's screens. Check it with `uv run python runner/play.py scenarios`, which should
-show the scenario `ready`. This path has not been tried on a v1 draft. For the same starts, the v2 scenarios
-`crash_site_grove` and `act2_last_light` exist with their own saves.
+None of the three v1 drafts has a start save, and there is no tested way to make one for them. The hand recipe this
+page used to give saved through `bg3ai.server.save_game`, which the bridge no longer has. The tool that makes start
+saves now, `tools/saves/make_start_save.py`, is built for the v2 set: it refuses unless the game is at the v2
+scenario's difficulty (Balanced when there is no v2 file), while the v1 drafts say Explorer, and it registers the
+save under the scenario's name in the start-save store, which refuses a name it already holds (a store with the
+v2 saves holds `crash_site_grove` and `act2_last_light`). For those two starts, play the v2 scenarios. A new start
+point is a new v2 scenario ([SCENARIOS-AUTHORING.md](../packages/bench/docs/SCENARIOS-AUTHORING.md)).
 
-Before you save, check that the `until` milestone hasn't been reached yet (`grove`, `underdark` and `last_light`
-must not be in the area names on screen or done in the journal), and that the party is out of combat with no
-dialogue open.
+Whatever makes a start save, check the game before you save. Launch it straight into the save you start from
+(`runner/launch_game.sh --load <folder>`) and wait until `uv run python runner/play.py status` shows
+`game: up, state Running`. Then check that the `until` milestone hasn't been reached yet (`grove`, `underdark` and
+`last_light` must not be in the area names on screen or done in the journal), and that the party is out of combat
+with no dialogue open.
+
+Once a scenario shows `ready` in `uv run python runner/play.py scenarios`, play its first series supervised with one
+short run: `uv run python runner/play.py run --scenario <name> --runs 1 --session-minutes 30`. Check that the first
+session's kickoff has the `SCENARIO START` note, the runner log says `loading save <folder>`, the agent's first own
+save supersedes the start save, and the run ends at the milestone.
 
 A scenario's runs save under the scenario's character name. A playthrough whose character has the same name takes
 the newest `Sxxx-` save of that name, so after a scenario series, point such a playthrough at its own save before you
