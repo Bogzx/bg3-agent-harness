@@ -6,8 +6,18 @@ build is pinned, the machine stays offline so Steam can't change it, and a new b
 checks below pass on it.
 
 Read this page if the doctor or the launcher says your game is not on the pinned build, or before you update the
-game. The commands are for Linux; on Windows, `uv run python tools/steam_paths.py buildid` prints your build, and
-[WINDOWS.md](WINDOWS.md) covers the rest.
+game. The commands below are for Linux and were run there only. On Windows ([WINDOWS.md](WINDOWS.md)):
+
+- `uv run python tools/steam_paths.py buildid` prints your build, and the doctor's `win-game` row warns when it is
+  not the pin.
+- The Windows launcher runs the same build check (`tools/ci/game_build.py`, below) before every start, and refuses
+  another build unless `BG3AI_ALLOW_OTHER_BUILD=1`.
+- The doctor's `updates` row reads the same Steam settings as on Linux. A bench run refuses to start the game while
+  Steam is online if `%LOCALAPPDATA%\bg3ai\require-steam-offline` exists or `BG3AI_REQUIRE_STEAM_OFFLINE=1` is set
+  (read from the code; not tried on the test machine).
+- Getting the pinned build back on Windows is not covered yet. The depot ids and the file fingerprint on this page
+  are the Linux build's, so the build check can't recognise a `download_depot` copy of the Windows build by its
+  files, and nobody has moved a Windows machine to a new build with this procedure.
 
 The pinned build today: Steam buildid **25605617** (v4.76.31.656, Patch 8 Hotfix 10).
 
@@ -36,12 +46,12 @@ language depot: compare with `steam_paths.py depots` on your machine.
 | the pinned build's file fingerprint | `tools/dev/game_fingerprints.json` (one per buildid); `python3 tools/game_fingerprint.py make` prints the installed game's, `check` compares it |
 | the check of one against the other | `python3 tools/ci/game_build.py` (below) |
 | the build a series played on | `pins.game_build` in `runtime/sessions/<series>/series.json`, and in every run's manifest |
-| the docs that name it | README.md, docs/SETUP.md, docs/WINDOWS.md, docs/BENCHMARK.md, this file |
+| the docs that name it | README.md, docs/SETUP.md, docs/WINDOWS.md, docs/BENCHMARK.md, runner/README.md, this file |
 
 ## Staying on the pinned build
 
-`uv run python -m bg3harness.doctor` runs the build check below with the rest of a new machine's checks (Steam offline, bg3le,
-display, screenshot layer, ffmpeg, ...), each failure with what to do.
+`uv run python -m bg3harness.doctor` runs the build check below with the rest of a new machine's checks (Steam
+offline, bg3le, display, screenshot layer, ffmpeg, ...), each failure with what to do.
 
 - Steam in offline mode on the machine that runs the harness. With
   `touch ~/.config/bg3ai/require-steam-offline` (or `BG3AI_REQUIRE_STEAM_OFFLINE=1`) the launcher refuses to start
