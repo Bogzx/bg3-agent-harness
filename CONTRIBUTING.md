@@ -22,6 +22,8 @@ Everything below runs offline, without the game, a GPU, Steam or an API key. You
 the e2e job).
 The repo root is a uv workspace with one `uv.lock` (the bridge and `packages/harness`, `packages/bench`,
 `packages/playthrough`); run `uv sync --locked` once.
+Run the tests through `uv run`, which uses the repo's Python 3.14: `python3 -m unittest runner/test_play.py` with an
+older system Python fails.
 
 Before you open a pull request, run what CI runs:
 
