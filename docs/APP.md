@@ -8,6 +8,10 @@ memory, a timeline of choices and fights, recorded video next to the session's e
 It reads the files the runner and the agent's tools write (`runtime/`, `playthroughs/`). It never imports the
 benchmark. The code is in `packages/playthrough` (`src/bg3play` for the server, `web/` for the app).
 
+This page is for running the app. Set up the machine first ([SETUP.md](SETUP.md)). To browse a finished run you
+need no game at all ([What needs the game](#what-needs-the-game)). Playthrough runs are not tested on Windows
+yet ([WINDOWS.md](WINDOWS.md)).
+
 ![Watch](img/app-watch.png)
 
 ## Install
@@ -53,7 +57,7 @@ Flags (`bg3play-serve --help` lists all of them):
 | `--video DIR` | `<runtime>/video` | where recordings go |
 | `--capture` | `window` | `window` grabs the game window, `display` the whole X display |
 | `--display` | `$DISPLAY` or `:1` | the X display the game runs on |
-| `--encoder` | `h264_nvenc` | or `libx264` (CPU) |
+| `--encoder` | `h264_nvenc` | `h264_amf` (AMD) or `libx264` (CPU) |
 | `--video-cap-gb` | `20` | delete the oldest segments above this |
 | `--game` | off | poll the game's status and events while someone has the Stats screen open |
 | `--status-interval S` | `3` | seconds between those polls |
@@ -126,8 +130,8 @@ the running session is asked to finish, the keeper pass after it runs, and no ne
 is hard: the agent and a running keeper pass are killed, the session's memory session still ends and it gets its
 history row (`stopped`); the game the app launched stays up. A session that never started (a broken client profile,
 a refused budget, a game that can't be recovered) is in the history as `?` and doesn't count as played, so Start
-still works afterwards. One playthrough runs at a time (one game). Between
-sessions the memory keeper updates the memory and commits it. The run's history and the reason it ended are in
+still works afterwards. One playthrough runs at a time (one game). Between sessions the memory keeper updates the
+memory and commits it. A keeper pass that can't start is logged in `keeper_history.jsonl`, and the run goes on. The run's history and the reason it ended are in
 `runtime/sessions/<pt>/supervisor.json`; the Launcher's top-right corner shows the current state.
 
 Client profiles are the TOML files in the repo's `profiles/` (`claude`, `codex`, `gemini` use their CLI's own login;
