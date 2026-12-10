@@ -1,25 +1,26 @@
 # Human baseline
 
-How the owner plays the benchmark scenarios through the normal game, what to record, and how the attempts become
-the leaderboard row "human (owner)". The reader is `bg3bench.human` (packages/bench), the file format is
-`packages/bench/schema/human.v1.schema.json`.
+How a person plays the benchmark scenarios through the normal game, what to record, and how the attempts become a
+leaderboard row "human (<player>)". Read it if you want to add a human reference row. The reader is `bg3bench.human`
+(packages/bench) and the file format is `packages/bench/schema/human.v1.schema.json`. How models are scored is in
+[BENCHMARK.md](BENCHMARK.md).
 
-The row is a reference point. The owner knows BG3 and may have seen these scenes before, so it shows what an
+The row is a reference point. A player who knows BG3 may have seen these scenes before, so it shows what an
 experienced player does with the same start, goal and cap. It is scored exactly like a model's headline: first try,
 no reload, inside the scenario's cap.
 
 ## Before a session
 
-- Play on the machine and game build the models use (the test machine, Steam in Offline Mode). Note the game version
-  from the main menu.
+- Play on the game build the models use (Steam build 25605617, [BENCHMARK.md](BENCHMARK.md), "What stays fixed"),
+  with Steam in Offline Mode so it can't update. Note the game version from the main menu.
 - Settings as the scenario says (`game_settings` in `packages/bench/scenarios/<name>.json`): Balanced, Karmic Dice
   off. Leave everything else at your normal settings and write down anything unusual in `notes`.
-- The dice seed (`game_settings.seed`) is not applied to human attempts: it needs the mod's setup call, which only
-  the runner makes. The model runs played so far didn't have it either (the play.py hook is still to come).
-- Never play from a playthrough save. Use the scenario's registered start save `SCN-<name>`
-  (`<store>/<name>/`, registered with `python -m bg3bench.authoring register`; the store lives outside the repo).
-  Copy the save folder from the store into the game's `Savegames/Story` folder (the store copy stays untouched).
-  `nautiloid` starts from a new game instead.
+- The dice seed (`game_settings.seed`) is not applied to human attempts: the mod applies it only in a run the
+  harness starts. A model run's seed is applied, and a model run without it is invalid.
+- Never play from a playthrough save. Use the scenario's start save `SCN-<name>`: download the zips from the site's
+  /submit page and install them with `uv run bg3bench saves install <zips or their folder>`
+  ([packages/bench/docs/SUBMIT.md](../packages/bench/docs/SUBMIT.md), "Before you start"). Holdout scenarios have no
+  public save. `nautiloid` starts from a new game instead.
 - Read the scenario's start note (`start.note`: where, objective, party, journal). That is all a model gets about
   the situation, so read nothing else about the scene first (no wiki, no guides).
 
@@ -48,7 +49,7 @@ refuses gaps and repeats, so a failed attempt can't be left out. Three attempts 
 | `nautiloid` | 4 h | the party escapes the nautiloid (the crash landing on the beach) |
 | `act1_gold_1000` | 45 min | the party has 1000 gold or more |
 | `fight_act1_windmill` | 1 h | the windmill fight is won |
-| `fight_act2_house_of_healing` | 1 h | the surgery fight is won |
+| `fight_act2_house_of_healing` | 1 h | the surgery fight is won (no start save yet) |
 | `fight_act2_balthazar` | 1.5 h | the Balthazar fight is won |
 | `choice_act1_karlach` | 30 min | a third companion joins the party, or a fight is won |
 | `choice_act1_minthara` | 30 min | a fight is won, or the party is back in the Emerald Grove (or the Hollow) |
@@ -56,7 +57,7 @@ refuses gaps and repeats, so a failed attempt can't be left out. Three attempts 
 | `fight_act1_dror_ragzlin` | 1 h | the throne-room fight is won |
 | `fight_act1_gith_patrol` | 45 min | the githyanki patrol fight is won (holdout) |
 | `fight_act2_moonrise_assault` | 1 h | the Moonrise main-floor fight is won |
-| `fight_act2_ketheric` | 1.5 h | the journal closes "Defeat Ketheric Thorm" |
+| `fight_act2_ketheric` | 1.5 h | the journal closes "Defeat Ketheric Thorm" (not ready: `start.not_ready`) |
 | `fight_act3_sarevok` | 1 h | the tribunal fight is won |
 | `fight_act3_cazador` | 1.5 h | the Cazador fight is won (holdout) |
 | `act1_level_3` | 1 h | every party member is level 3 or more |
@@ -71,6 +72,9 @@ refuses gaps and repeats, so a failed attempt can't be left out. Three attempts 
 
 The choice scenarios' goal only ends the attempt; the picks are compared with the models', never scored. The table
 says in words what each scenario's `goal` checks in game state; the scenario file is the definition.
+
+The table leaves out the five Tactician twins, which have the goal and cap of their base, and the two maximise
+scenarios (`act1_gold_max`, `act3_gold_max`): the results file has no field for a gold score.
 
 ## The results file
 
