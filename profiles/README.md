@@ -1,8 +1,12 @@
 # profiles
 
-One TOML file per model condition, for `play.py run --profile` and the bench matrix's `models`. The format is in
-`packages/harness/src/bg3harness/profiles.py` (its docstring); [docs/QUICKSTART.md](../docs/QUICKSTART.md) shows how
-to write your own.
+A profile is one TOML file that says which client plays, which model, at what reasoning effort and, for pi, through
+which endpoint and at what price. `play.py run --profile` and a bench matrix's `models` list take these files. Read
+this page to pick a profile or to see how each client is billed. [docs/QUICKSTART.md](../docs/QUICKSTART.md) shows
+how to write your own, and the format is in the docstring of `packages/harness/src/bg3harness/profiles.py`.
+
+The benchmark's published runs are played through pi. Claude Code runs are pilots and never enter a release
+([docs/BENCHMARK.md](../docs/BENCHMARK.md)).
 
 | Profile | Client | Status | Cost a run counts |
 |---|---|---|---|
@@ -22,21 +26,27 @@ to write your own.
 | `codex.toml` | codex | offline | none: a subscription; an estimate from `clients.CODEX_PRICES`, unknown for a model not in it |
 | `gemini-cli.toml` | gemini | unsupported | none: a subscription; an estimate from `clients.GEMINI_PRICES` |
 
-**Status** (the profile's `status` key): `verified` has played live through the game; `offline` has passed only
-the offline checks (conformance against stub models); `unsupported` is kept for later and not run. The bench matrix
+Status is the profile's `status` key. `verified` has played live through the game; `offline` has passed only the
+offline checks (conformance against stub models); `unsupported` is kept for later and not run. The bench matrix
 refuses an unsupported profile, and an offline one unless the matrix file sets `allow_unverified = true`.
 
-**Cost.** Only pi spends money (`spend.PAID_CLIENTS`): its runs need `--max-cost` and `runtime/budget.json`. A pi
+## Cost
+
+Only pi spends money (`spend.PAID_CLIENTS`): its runs need `--max-cost` and `runtime/budget.json`. A pi
 response that its endpoint doesn't bill (any endpoint but OpenRouter and DeepSeek, or an OpenRouter response
 without `usage.cost`) is priced from the profile's `cost` table, which every pi profile must have. The run's
 `served` record (manifest `model.served`) names the providers that answered.
 
-**Codex through pi** (`api = "openai-codex-responses"`) reuses the Codex CLI's ChatGPT login, `~/.codex/auth.json`,
+## Codex through pi
+
+A pi profile with `api = "openai-codex-responses"` reuses the Codex CLI's ChatGPT login, `~/.codex/auth.json`,
 read only: a run takes only the access token from it and never writes or refreshes the file. An expired token is
 refused; running the Codex CLI once refreshes it. Codex credits are not dollars: the ledger counts pi's estimate at the
 profile's rates (pi 1.3.0's catalog).
 
-**Effort** (`effort`: low, medium, high, xhigh, max) as each client gets it:
+## Effort
+
+The profile's `effort` (low, medium, high, xhigh or max) reaches each client like this:
 
 | Client | Flag | Mapping |
 |---|---|---|
