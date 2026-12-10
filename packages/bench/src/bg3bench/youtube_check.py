@@ -6,13 +6,16 @@ it the same way). The site's rule on that answer is validate.video_rule: the vid
 title holds the run id (a bench run, E01) or the ticket's video code (an arena match, R53). Only the video's URL goes
 to youtube.com. Any other answer (no network, a timeout, another status, a body that isn't oEmbed JSON) means the
 link could not be checked here: `submit` says so in one line and goes on, the site checks it. One try, a few seconds.
+
+BG3BENCH_SKIP_OEMBED=1 doesn't ask YouTube (the check can't run), as the staging site's SKIP_OEMBED: for test tools
+that submit a stand-in video to a local site (tests/e2e_community/run_local.py).
 """
 
 from __future__ import annotations
 
 import http.client
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any, cast
 from urllib import request as urlrequest
@@ -22,6 +25,7 @@ from urllib.parse import quote
 from bg3bench.submission import validate
 
 OEMBED = "https://www.youtube.com/oembed?format=json&url="
+SKIP_ENV = "BG3BENCH_SKIP_OEMBED"
 TIMEOUT_S = 5.0
 MAX_BYTES = 64 * 1024
 
@@ -52,9 +56,11 @@ class Check:
     fix: str = ""  # what to change on YouTube (ok False)
 
 
-def check(youtube_id: str, needle: str, what: str, title: str, get: Get) -> Check:
+def check(youtube_id: str, needle: str, what: str, title: str, get: Get, environ: Mapping[str, str]) -> Check:
     """The site's rule for the video `youtube_id` (`needle`: the run id or the video code, `what` names it; `title`:
     the title `bg3bench submit` printed for it)."""
+    if environ.get(SKIP_ENV) == "1":
+        return Check(None, f"{SKIP_ENV}=1: YouTube wasn't asked")
     link = f"https://www.youtube.com/watch?v={youtube_id}"
     try:
         status, body = get(OEMBED + quote(link, safe=""), TIMEOUT_S)

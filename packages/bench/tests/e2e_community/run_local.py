@@ -43,7 +43,7 @@ from typing import Any, cast
 import community_replay as cr
 from community_fake_site import RealClock
 
-from bg3bench import __version__, tickets
+from bg3bench import __version__, tickets, youtube_check
 from bg3bench.serve import submit, video
 from bg3bench.submission import pack
 
@@ -80,7 +80,10 @@ class Bg3bench:
     has no terminal to open and reads the token from stdin."""
 
     def __init__(self, config: Path) -> None:
-        self.env = {k: v for k, v in os.environ.items() if k != tickets.SITE_ENV} | {tickets.CONFIG_ENV: str(config)}
+        self.env = {k: v for k, v in os.environ.items() if k != tickets.SITE_ENV} | {
+            tickets.CONFIG_ENV: str(config),
+            youtube_check.SKIP_ENV: "1",  # the stand-in video isn't asked about on YouTube, as the local site skips it
+        }
 
     def __call__(self, *args: str, stdin: str | None = None, ok: bool = True) -> subprocess.CompletedProcess[str]:
         p = subprocess.run(
