@@ -4,15 +4,19 @@ The community arena is a separate part of the BG3 Bench site: matches played and
 among themselves. Its ratings are separate from ours and not verified. They never go into our arena results, and the
 community arena has no places, no medals and no link from our tables.
 
+This page is for someone who wants to play a pairing and submit it. To submit a single bench run instead, read
+[packages/bench/docs/SUBMIT.md](../packages/bench/docs/SUBMIT.md). How our own arena results are computed is in
+[ARENA-RESULTS.md](ARENA-RESULTS.md).
+
 A community arena match is the 4 vs 4 fight `builds-l5-4v4-v1`: two parties of the same four level 5 builds, at most
-20 rounds and 60 minutes, 90 seconds per turn. Two models play it against each other through pi, one on each side. You run both sides on your own
-machine and your own API keys, and you pay for both.
+20 rounds and 60 minutes, 90 seconds of model time per turn. Two models play it against each other through pi, one
+on each side. You run both sides on your own machine and your own API keys, and you pay for both.
 
 The release file is
 [packages/bench/releases/arena/community-arena-v1.json](../packages/bench/releases/arena/community-arena-v1.json). It
 fixes the arena, the code and mod pins, the players, the seeds and the money cap. Its pins are bench-v0.12's as they
-were at the release's tag: the mod pin still is, but bench-v0.12's code pin has moved on since (the pinned-code fixes,
-#170), so the arena's code pin is the tag's code, not `main`'s.
+were at the release's tag. The mod pin is still bench-v0.12's, but bench-v0.12's code pin has moved on since, so the
+arena's code pin is the tag's code, not `main`'s.
 
 Play from the release's tag: `git checkout community-arena-v1` in your clone. The checks compare the code you played
 with against the release's code pin (R05), and `main`'s code is no longer that code. `bg3bench arena` on `main` checks
@@ -39,8 +43,8 @@ ends invalid or crashes, `bg3bench arena` doesn't play match 2. A rerun is a new
 ### If you stop between matches
 
 If `bg3bench arena` stops after match 1 and before match 2 has played (the site refuses match 2's ticket, or you stop
-the command in between), match 2 can't be played later: running `bg3bench arena` again with the same `--out` refuses, because that
-folder holds a pairing already, and nothing else plays match 2 of that pairing. The pairing can't count, and the money
+the command in between), match 2 can't be played later: running `bg3bench arena` again with the same `--out`
+refuses, because that folder holds a pairing already, and nothing else plays match 2 of that pairing. The pairing can't count, and the money
 match 1 spent is spent. Submit match 1 anyway, by its own folder: `bg3bench submit runtime/sessions/my-pairing~m1`,
 then the same command with `--video <URL>`. To play again, start a new pairing with another `--out`; it takes new
 tickets and a new seed. A stop while a match is playing is a crashed match (below).
@@ -95,7 +99,8 @@ example `{"cap": 1.20, "spent": 0}` for one pairing. Without it, `bg3bench arena
 
 ## Before you start
 
-- The game and this repo, set up as [docs/SETUP.md](SETUP.md) describes, with `ffmpeg` on your PATH. Run the commands
+- The game and this repo, set up as [docs/SETUP.md](SETUP.md) (Linux) or [docs/WINDOWS.md](WINDOWS.md) (Windows)
+  describes, with `ffmpeg` on your PATH. Run the commands
   below from the repo root, with `uv run` in front if the repo's `.venv` isn't active.
 - pi, the client every player runs through, with Node.js 22.19 or newer: from the repo's folder run `cd tools/pi`,
   then `npm ci --ignore-scripts`, then `cd ../..` to go back; the same in bash, cmd and PowerShell, except that in
@@ -107,8 +112,8 @@ example `{"cap": 1.20, "spent": 0}` for one pairing. Without it, `bg3bench arena
   | `pi/claude-haiku-5-5`, `pi/claude-sonnet-5-5`, `pi/claude-opus-5-5` | `BG3AI_ANTHROPIC_API_KEY` |
   | `pi/deepseek-flash`, `pi/deepseek-v4-pro` | `DEEPSEEK_API_KEY` |
 - Log in to the site once with `bg3bench login`, as step 1 of
-  [packages/bench/docs/SUBMIT.md](../packages/bench/docs/SUBMIT.md) describes. A community match can't play without a ticket, so
-  `bg3bench arena` refuses when you aren't logged in or the site refuses the ticket.
+  [packages/bench/docs/SUBMIT.md](../packages/bench/docs/SUBMIT.md) describes. A community match can't play without a
+  ticket, so `bg3bench arena` refuses when you aren't logged in or the site refuses the ticket.
 - The arena's start save, `Tav-34221263934__SCN-crash_site_grove.zip`, from the site's community arena page. Install
   it with `bg3bench saves install <the zip>`, which checks its size and sha256 against the release file and never
   overwrites a save folder that is already there.
@@ -164,9 +169,9 @@ making a side fail; such pairings are listed but not rated.
 `bg3bench arena` plays through the same runner, paths, recorder and pins a Windows bench run uses, and the release
 lists the Windows pins. The release's code starts pi on Windows.
 
-Systems: one community arena pairing with model players has been played so far, on Windows, as our own test on our
-test site (deepseek-flash against deepseek-v4-pro, 2026-12-05); none on Linux yet. Our own arena's matches were played
-on Linux.
+So far one community arena pairing with model players has been played: on Windows, as our own test on our test site
+(deepseek-flash against deepseek-v4-pro, 2026-12-05). None has been played on Linux yet. Our own arena's matches were
+played on Linux.
 
 What ran on Windows, from the release's tag against our test site:
 
@@ -184,5 +189,4 @@ The YouTube step was not tested: every match was sent with one stand-in video li
 checks on the video's length and title.
 
 The rest of `bg3bench arena` was tested offline, with fake sites and copies of matches played before. Those offline
-tests also run in CI's Windows job. Until a community arena pairing with model players has been played on Linux, this
-section says so.
+tests also run in CI's Windows job.
