@@ -36,9 +36,9 @@ matter most:
    For "as much as you can" use `maximise: {"fact": "gold"}` instead of a goal. Such a run has no pass and is scored
    by the gain. Don't dress a maximum up as a high target, or a target as a maximum.
 
-2. **Make the start save (game).** Load a copy of a save at the start moment (a `PROBE-` copy, never the original). Use a neutral
-   character name: one capitalised word such as `Tav`, never the name of a model, a client, a person or a
-   playthrough. Stand out of combat with no dialogue open. Then, with the game started with
+2. **Make the start save (game).** Load a copy of a save at the start moment (a `PROBE-` copy, never the original).
+   Use a neutral character name: one capitalised word such as `Tav`, never the name of a model, a client, a person
+   or a playthrough. Stand out of combat with no dialogue open. Then, with the game started with
    `BG3AI_SCENARIO_SETUP=1`, run
 
    ```bash
