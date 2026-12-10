@@ -69,7 +69,9 @@ uv run python runner/play.py run --scenario nautiloid --runs 3 --playthrough nau
 uv run python runner/play.py runs --playthrough naut-my-model
 ```
 
-The first command checks the machine. The second plays three runs. The third prints their results.
+The first command checks the machine. The second plays three runs. The third prints their results. The block is
+for a Linux shell (bash), and this path has been tested on Linux only. On Windows, the tested run is the bench run
+in [WINDOWS.md](WINDOWS.md) (`community-v012.toml`: the steps at the top and section 6).
 
 Add `--plan` to the `run` line first. It checks the profile and the key, and prints what the series would freeze and
 the first session's pi command. It launches nothing and writes nothing.
