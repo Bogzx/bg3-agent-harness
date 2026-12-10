@@ -29,7 +29,8 @@ There are 30 scenarios in four families:
 
 Six of the 30 are a private holdout: they are played but never published. That leaves 24 public scenarios. Two of
 those cannot be played yet: `fight_act2_house_of_healing` has no start save, and `fight_act2_ketheric` is marked not
-ready in its scenario file. `bench plan` lists both as skipped. `nautiloid` starts from a new game; the other
+ready in its scenario file. A matrix that names one of them gets no run for it, and `bench plan` lists it as
+skipped. `nautiloid` starts from a new game; the other
 scenarios start from a save that you download from the site.
 
 All scenarios play on Balanced, except the Tactician twins, with Karmic Dice off and a fixed dice seed that the mod
@@ -57,8 +58,8 @@ enter a release. Models from Anthropic are compared through pi like every other 
 
 ## What the model is told and given
 
-The run's first message starts with the task and how it is scored, in plain words, from the scenario's `task` and
-`scored_by` fields. For `nautiloid`:
+The run's first message names the scenario, then gives the task and how it is scored, in plain words, from the
+scenario's `task` and `scored_by` fields. For `nautiloid`:
 
 > YOUR TASK: Escape the Nautiloid as fast as you can: create your character from the brief, then get off the ship.
 >
@@ -95,14 +96,23 @@ The agent sees only what a player could see and acts only through the game's own
 A run is invalid when it measures the harness or the operator rather than the model. Invalid runs are listed with
 their cause, the matrix plays them again (at most twice), and they never enter a pass rate. A run is invalid when:
 
-- the harness failed: the game crashed, hung or ran out of memory, a launch or load failed, the game's settings did
-  not match the scenario, or the model's API refused the key;
+- the harness failed. Among other things: the game crashed, hung or ran out of memory; a launch, load or setup
+  failed; the game's settings did not match the scenario; the agent's bg3 tools were missing; a tool raised an
+  error or timed out; the model's API refused or failed (a bad key, no credit, a usage or rate limit); or the
+  runner gave up;
+- a tool showed the agent something a player can't see (a fairness leak, `fairness_leak`). That is a harness failure
+  too, and the run doesn't count for the model either way;
 - the game loaded a save that is neither the run's start save nor one the run made itself;
 - someone acted on the run by hand (an operator stop included);
 - a provider outside the model profile's allowed list served the model;
 - the scenario fixes a dice seed and the game did not apply it.
 
-The rules are in `validity` in [results.py](../packages/bench/src/bg3bench/results.py).
+Failures that are the model's own don't make a run invalid. They count against it: a stall with no progress, a party
+wipe, running out of time or money, or the sandbox stopping one of its own file calls (`fairness_block`).
+
+The rules are in `validity` in [results.py](../packages/bench/src/bg3bench/results.py). Every failure kind and its
+class (harness, agent or unknown) is listed in [runner/README.md](../runner/README.md) (its "Classes" list) and in the
+docstring of [runs.py](../packages/harness/src/bg3harness/runs.py).
 
 ## What stays fixed
 
@@ -115,9 +125,9 @@ and every run's manifest records the same fields so the two can be checked again
 | the game build (Steam build `25605617`) | `pins.game_build` |
 | the mod loader: bg3le on Linux, Norbyte's Script Extender on Windows | `pins.bg3le_sha256`, `platform_pins.windows.extender_digest` |
 | the mod | `pins.mod_sha1` |
-| the harness code and the text the agent reads | `pins.code_sha1` |
+| the harness code, the tool descriptions and the runner | `pins.code_sha1` |
 | each scenario file and its start save | `scenarios.<name>.digest`, `save_sha1` |
-| the tools and prompt each condition serves | `conditions` |
+| the tools and the rules text (prompt) each condition serves | `conditions` |
 | the harness and bench versions | `versions` |
 
 Linux is the reference platform. The release pins Windows too, so Windows runs can be submitted, but no parity test
@@ -159,6 +169,8 @@ run count per scenario is fixed.
 - The agent-facing text was first tuned on Claude's mistakes. The rules text that released suites use has the
   coaching taken out, but read [BENCHMARK-BIAS.md](BENCHMARK-BIAS.md) before you draw cross-model conclusions.
 - A few runs per scenario give wide intervals. Look at the ranges, not only the point values.
-- A model's wall time includes its own API latency. In fights a model's turn takes much longer than a person's.
+- A model's wall time includes its own API latency.
+- In a new-game run (`nautiloid`) the agent starts the game from the main menu itself. If it picks Continue there
+  instead of a new game, the harness doesn't catch it. A load later in any run is caught.
 - Clients: pi is the client the releases use. Claude Code runs are pilots. Codex has passed offline checks only, and
   Gemini is not supported (`status` in each file under [profiles/](../profiles)).

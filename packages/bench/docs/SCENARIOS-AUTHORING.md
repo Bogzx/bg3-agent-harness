@@ -7,7 +7,7 @@ This page is the checklist for adding a scenario to the benchmark. Read it if yo
 A scenario is one JSON file in `packages/bench/scenarios/`: a fixed start (a new game or a start save), a goal read
 from the game's state, a time cap and fixed game settings. The schema is
 [schema/scenario.v2.schema.json](../schema/scenario.v2.schema.json) and `bg3bench.scenario.validate` checks a file.
-Each step below has its code in `bg3bench.authoring`. The steps marked **(game)** need the game running; the rest
+Most steps below have their code in `bg3bench.authoring`. The steps marked **(game)** need the game running; the rest
 run offline.
 
 ## The parts of a scenario file
@@ -65,7 +65,8 @@ matter most:
    `authoring.write_draft(sc, "packages/bench/scenarios")` writes it. Then add by hand what the draft leaves out:
    - `task` and `scored_by`. The task must name what the goal checks, and `scored_by` says what passes the run and
      that nothing else counts. `tests/test_scenario_set.py` checks both against the goal.
-   - `roleplay: "light"` for every family but `choice` (the draft writes `"strict"`).
+   - `roleplay: "light"`, as in every scenario (the draft writes `"strict"`; the test requires `"light"` outside the
+     choice scenes).
    - a brief that names the avatar's race and class as the save has them. Every start save made so far has a
      half-orc paladin, and the test expects a save scenario's brief to start with "A half-orc paladin".
 
@@ -85,9 +86,9 @@ matter most:
 7. **Check the baselines.** A do-nothing agent and a random agent must fail the scenario: each may pass in under 5%
    of at least 5 valid runs. Offline, `tests/test_baseline_validity.py` plays both through the real bridge against a
    fake game. Add the scenario's fake start, a scripted solve and a note on what only a live run can show; the test
-   fails until they are there. Live, `authoring.run_baselines` runs both through the matrix runner on a $0 budget;
-   it needs a runner for the `baseline` client (`bg3bench.baselines.client.BaselineClient`), which the harness does
-   not register by default. A scenario that a baseline passes gets a stronger goal, not more runs.
+   fails until they are there. Live, `authoring.run_baselines` runs both through the matrix runner on a $0 budget.
+   That needs the `baseline` client, which the harness does not register by default (see "Running the baselines
+   live" below). A scenario that a baseline passes gets a stronger goal, not more runs.
 
 8. **Write the quiz.** `scenarios/quizzes/<name>.json` holds closed-book questions that only prior knowledge of the
    game answers (`bg3bench.contamination`). Models take it with no tools, and the score is reported next to the pass
@@ -99,6 +100,23 @@ matter most:
 10. **Add it to the set.** `tests/test_scenario_set.py` lists every scenario and its family, so add yours there.
     A new scenario changes the suite's files: it needs a new suite version, its save packaged for download, and the
     start-state fingerprint recorded. [docs/RELEASING.md](../../../docs/RELEASING.md) has the steps.
+
+## Running the baselines live
+
+`bg3bench.baselines.client.BaselineClient` implements the harness's `Client` protocol (`bg3harness/clients.py`) with
+the model slugs `baseline:donothing` and `baseline:random:<seed>`. The harness may not import the bench
+(import-linter checks it), so the client is registered at run time, in the process that runs the baselines, by
+adding it to the harness's `CLIENTS` table with the harness's own `Event` class:
+
+```python
+from bg3bench.baselines.client import BaselineClient
+from bg3harness import clients
+
+clients.CLIENTS["baseline"] = lambda **kw: BaselineClient(event=clients.Event, **kw)
+```
+
+Each agent process runs as `uv run --project packages/bench --extra baselines python -m bg3bench.baselines.<agent>`.
+It starts the bg3 server from `play/.mcp.json` and reads its deadline from `BG3AI_SESSION_DEADLINE`.
 
 ## Difficulty variants
 

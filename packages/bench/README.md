@@ -72,7 +72,7 @@ runs it. An invalid run is played again, at most twice.
 | `matrix.py`, `matrix_cli.py`, `adapters/` | the matrix runner; each job is one harness `run_session` |
 | `tickets.py`, `cli.py`, `submission/`, `saves.py` | the site's run tickets; the `bg3bench` command (login, submit, saves, arena); packing and checking a bundle |
 | `arena*.py`, `community_arena.py` | two models fighting each other: arena files, the match grader, ratings, the community arena |
-| `serve/`, `web/` | the local benchmark panel ([docs/QUICKSTART.md](../../docs/QUICKSTART.md), "The benchmark panel") |
+| `serve/` and `packages/bench/web/` | the local benchmark panel ([docs/QUICKSTART.md](../../docs/QUICKSTART.md), "The benchmark panel") |
 | `authoring.py`, `baselines/` | the scenario authoring steps; do-nothing and random agents for the baseline check |
 | `human.py` | the human baseline ([docs/HUMAN-BASELINE.md](../../docs/HUMAN-BASELINE.md)) |
 | `series.py`, `records.py`, `pins.py`, `resets.py`, `seriesview.py` | a series of runs: run ids, `runs.jsonl` records, version pins, per-run resets, the runs table and the series view |
