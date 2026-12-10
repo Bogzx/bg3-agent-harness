@@ -973,6 +973,20 @@ game unless it says so.
   edited: it pins d27b20e6, its tag's code, exactly, so a match played from the tag still validates and one played
   from this code would not; `bg3bench arena` now refuses a pairing before its first ticket when the checkout's code
   isn't the arena release's pin, and says to check out the tag.
+- `bg3bench submit` guides the YouTube step (owner 2026-12-10). Run in a terminal without `--video`, after the
+  render it opens YouTube's upload page and the folder holding the video, puts the exact title on the clipboard
+  (wl-copy, xclip or xsel; clip.exe on Windows; it says which, or that none was found) and asks for the video's URL
+  (a pairing: one per match, in order), then goes on as `--video` does; Enter alone stops there. A helper that fails
+  is one line and the submit goes on. With `--no-open`, `--dry-run` or stdin not a terminal nothing is opened or asked,
+  as before. Before any upload, the video link (from `--video` or pasted) is checked on YouTube's public oEmbed page
+  with the site's rule (`validate.video_rule`, which E01 now calls): the video exists, can be embedded, and its title
+  holds the run id (a bench run) or the ticket's video code (an arena match). A link that fails stops the upload with
+  what to change on YouTube and exit 1; `--send-anyway` uploads it and says what the site will do (hold the run for
+  review or reject it; an arena match: reject it). A check that can't run (no answer in 5 s, another status, a body
+  that isn't oEmbed JSON) is one line and the upload goes on. Only the video's URL goes to YouTube.
+  `BG3BENCH_SKIP_OEMBED=1` doesn't ask YouTube, as the staging site's `SKIP_OEMBED`: the website E2E's
+  `tests/e2e_community/run_local.py` sets it for its stand-in video. packages/bench
+  only: the pinned code (code_sha1 90d146b0) and the suite digest are unchanged.
 
 ### Playthrough app (`packages/playthrough`)
 

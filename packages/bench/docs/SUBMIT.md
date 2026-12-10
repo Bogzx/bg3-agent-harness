@@ -81,11 +81,22 @@ You do four things by hand. The rest is automatic.
 3. Upload the evidence video to YouTube. `bg3bench submit runtime/sessions/<run>` packs and checks the run,
    renders its evidence video, and prints the file's path along with the exact title and description to use. Upload
    it to your own channel as unlisted or public, and leave embedding on, because the run's page on the site plays it.
-   The title has to contain the run id, so copy it exactly.
-4. Send it. Run `bg3bench submit runtime/sessions/<run> --video <the YouTube URL>`. It checks the run again, prints the
-   result and the full list of files that will leave your machine, then uploads them and prints the submission's status
-   and its status page, `https://benchmark.bogdantruta.com/submission?id=<submission id>`. Add `--dry-run` if you want
-   to see all of that without uploading anything.
+   The title has to contain the run id, so copy it exactly. Run in a terminal, the command then helps with this: it
+   opens YouTube's upload page in your browser and the folder that holds the video, puts the title on the clipboard
+   (with wl-copy, xclip or xsel on Linux, clip.exe on Windows; it says which, or that it found none and you type the
+   printed title), and waits for you to paste the video's URL. If one of those can't open, it says so in one line and
+   carries on. Press Enter without a URL to stop there and come back later with step 4. `--no-open` skips the browser,
+   the folder and the question; so does running it from a script, where nothing waits for an answer.
+4. Send it. Paste the URL when the command asks, or run `bg3bench submit runtime/sessions/<run> --video <the YouTube
+   URL>`. It checks the video link on YouTube the way the site will: the video exists, can be embedded, and its title
+   contains the run id. If it fails that check, nothing is uploaded: the command says what is wrong and what to change
+   on YouTube (the title, the visibility, or embedding); fix it and run the command again. `--send-anyway` uploads it
+   anyway and says what the site will then do with it (hold it for review or reject it). If YouTube can't be reached
+   or gives an answer the command doesn't expect, it says the link could not be checked and goes on; the site checks
+   it after the upload. It then checks the run again, prints the result and the full list of files that will leave
+   your machine, then uploads them and prints the submission's status and its status page,
+   `https://benchmark.bogdantruta.com/submission?id=<submission id>`. Add `--dry-run` if you want to see all of that
+   without uploading anything.
 
 Running `bg3bench submit <run>` again picks up where it stopped, with the bundle it packed before. If the check finds
 that bundle's files changed or don't match the run (F01, F02 or M02), `bg3bench submit runtime/sessions/<run> --repack`
@@ -132,6 +143,7 @@ in one checkout but never submitted still uses its number in that checkout only.
   because a submitted run can't be changed. If the base model you declared is wrong, correct `--base-model` and run
   the same command again. To send the run as it is, add `--yes`; the site then puts it in review.
 - Your site token goes in the request header. It is never written to the bundle.
+- To check the video link before the upload, `submit` sends only the video's URL to YouTube (its public oEmbed page).
 
 ## Tickets
 
@@ -146,7 +158,8 @@ review instead of onto the board, and it doesn't get the "ticketed" badge.
 ## When a run goes to review instead
 
 The site routes a run with missing evidence to review, where an admin decides: no ticket, a video title without the
-run id, or a check the site is set up for that couldn't run. A check the site isn't set up for (for example the video
+run id, or a check the site is set up for that couldn't run. (`submit` stops before the upload when the video link
+fails its check, unless you add `--send-anyway`.) A check the site isn't set up for (for example the video
 length check, which needs a YouTube API key on the site) shows as not checked on the status page and holds nothing
 back. A run whose evidence contradicts itself is rejected: edited files, hashes that don't match, a ticket that was
 reused or belongs to another run, a tool the condition doesn't allow, or a result that re-grading doesn't reproduce.

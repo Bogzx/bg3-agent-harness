@@ -258,3 +258,20 @@ def test_windows_step_7_says_which_invalid_runs_are_played_again():
         " again, at most twice" in text  # fmt: skip
     assert "A run whose agent's client (pi) can't start is not played again: the matrix stops until you fix it" in text
     assert "for example a harness failure" not in text
+
+
+def test_the_guide_says_submit_guides_the_youtube_step_and_checks_the_link_first():
+    """bg3bench.guided and youtube_check (owner 2026-12-10): the terminal flow, how to do it by hand, the stop on a link
+    the site wouldn't take, --send-anyway, the check that can't run, and what goes to YouTube."""
+    text = _flat(DOC.read_text(encoding="utf-8"))
+    step3, step4 = _flat(_step(3)), _flat(_step(4))
+    assert "opens YouTube's upload page in your browser and the folder that holds the video" in step3
+    assert "puts the title on the clipboard (with wl-copy, xclip or xsel on Linux, clip.exe on Windows" in step3
+    assert "Press Enter without a URL to stop there and come back later with step 4. `--no-open` skips" in step3
+    assert "or run `bg3bench submit runtime/sessions/<run> --video <the YouTube URL>`" in step4
+    assert "If it fails that check, nothing is uploaded" in step4 and "fix it and run the command again" in step4
+    assert "`--send-anyway` uploads it anyway and says what the site will then do with it" in step4
+    assert "it says the link could not be checked and goes on" in step4
+    assert "`submit` sends only the video's URL to YouTube (its public oEmbed page)" in text
+    a = cli.parser().parse_args(["submit", "x", "--send-anyway", "--no-open"])  # the flags it names exist
+    assert a.send_anyway and a.no_open
