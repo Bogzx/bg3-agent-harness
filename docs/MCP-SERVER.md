@@ -2,9 +2,11 @@
 
 The bridge (`bridge/`, package `bg3ai`) is a normal MCP server. It reads the game through the BG3AI mod and acts in
 it, and it is the only thing a playing agent talks to. The runner starts it for every session. This page is for
-running it yourself, with an MCP client of your own.
+running it yourself, with an MCP client of your own, and is the reference for its settings and tool groups. How it
+fits with the mod and the runner is in [ARCHITECTURE.md](ARCHITECTURE.md).
 
-You need the game running with the mod and bg3le ([SETUP.md](SETUP.md)), and uv.
+You need the game running with the mod and its Script Extender (bg3le on Linux, [SETUP.md](SETUP.md); bg3se on
+Windows, [WINDOWS.md](WINDOWS.md)), and uv.
 
 ## Start it
 
@@ -21,7 +23,7 @@ session deadline, the port and the RPC pool). The ones a standalone client may w
 
 | Variable | Default | What |
 |---|---|---|
-| `BG3LE_DEBUG_PORT` | `9998` | bg3le's debug port in the game process, where the server talks to the mod |
+| `BG3LE_DEBUG_PORT` | `9998` | the Script Extender's Lua debugger port in the game process, where the server talks to the mod |
 | `BG3AI_MEMORY_DIR` | `play/memory` | the playthrough's memory, which the memory tools read and write |
 | `BG3_KNOWLEDGE_DIR` | `play/knowledge` | read-only reference notes, shared by every playthrough |
 | `BG3AI_RUNTIME` | `runtime` | where the server writes its logs (`actions.jsonl`, metrics) |
@@ -161,13 +163,15 @@ Some data the mod keeps is for the benchmark's graders only, and no tool can rea
 
 - the referee ring (`ref.*` ops): crimes nobody witnessed, kills out of sight;
 - the roll log (`roll.*`): every die rolled;
-- the scenario setup (`scn.*`): dice and names set up for a seeded run. The mod refuses every `scn.*` op unless
-  the game process was started with `BG3AI_SCENARIO_SETUP=1`. The runner sets it only for a seeded run, and
-  `tools/saves/make_start_save.py` needs it to make a start save; a playthrough never has it.
+- the scenario setup (`scn.*`): dice and names set up for a benchmark run. The mod refuses every `scn.*` op
+  unless the game process was started with `BG3AI_SCENARIO_SETUP=1`. The runner sets it only for a run with a seed
+  or a scenario that fixes the difficulty, Karmic Dice or the avatar's name, and `tools/saves/make_start_save.py`
+  needs it to make a start save; a playthrough never has it.
 - the match setup (`arena.*`): teams, whose turn it is, the result of a two-team match. The mod refuses every
   `arena.*` op unless the game process was started with `BG3AI_ARENA=1`.
 
-Only the harness calls these ops (`bridge/src/bg3ai/referee.py`, `bg3harness/game_settings.py`), and it writes
+Only the harness calls these ops (`bridge/src/bg3ai/referee.py`, `bg3harness/game_settings.py`,
+`bg3harness/arena/match.py`), and it writes
 what it reads to `facts.jsonl` and `rolls.jsonl` in the run's directory, outside the memory and knowledge folders.
 `bridge/tests/test_referee.py` fails if any other bridge module names one of these ops or imports the reader, or if
 a tool is named for them.
