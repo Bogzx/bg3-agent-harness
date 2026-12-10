@@ -10,6 +10,9 @@ site's checks have run, marked "community, not verified". A community run the ad
 and counts in its model's numbers, but gets no place: places come only from the release's ranking of our own runs. The
 submitter doesn't need to do anything for it: the admin decides which runs to check.
 
+How a run is scored and which runs count is in [docs/BENCHMARK.md](../../../docs/BENCHMARK.md). To play the
+community arena instead, where two models fight each other, read [docs/SUBMIT-ARENA.md](../../../docs/SUBMIT-ARENA.md).
+
 ## Before you start
 
 - The game and this repo, set up as [docs/SETUP.md](../../../docs/SETUP.md) (Linux) or
@@ -28,6 +31,8 @@ submitter doesn't need to do anything for it: the admin decides which runs to ch
   `BG3AI_SAVE_DIR` names another folder. Keep one copy of each save: on Windows the run refuses a start save that has
   an identical copy in another save folder, and if Steam Cloud holds such a copy, the game puts it back each time it
   starts. One bench-v0.12 scenario, `fight_act2_house_of_healing`, has no start save yet, so it can't be played.
+  Another, `fight_act2_ketheric`, has a start save, but its scenario file marks it not ready, so a matrix gives it no
+  run (`bench plan` lists it as skipped).
 - A GitHub account at least 30 days old, to sign in to the site. The site's /submit page shows the minimum age it
   asks for.
 - Linux or Windows. We have not played a whole bench run on Windows ourselves, and no parity test against Linux has
@@ -49,28 +54,30 @@ You do four things by hand. The rest is automatic.
    submit (see "What leaves your machine"). The token goes into `~/.config/bg3bench/site-token`, on Windows
    `%USERPROFILE%\.config\bg3bench\site-token` (only your user can read that file), next to the site's URL. The
    panel's Settings use the same file.
-2. Run the bench. First run
-   `uv run python runner/play.py bench plan --matrix packages/bench/matrices/community-v012.toml`: it prints the run
-   it will play, the money it holds back for it and your budget, and names anything still missing, each with its fix.
-   That matrix plays one run you can submit: DeepSeek V4.1 Flash through pi on `fight_act1_windmill`, under the
-   rules condition. It needs the scenario's start save, pi (with Node.js 22.19 or newer: from the repo's folder run
-   `cd tools/pi`, then `npm ci --ignore-scripts`, then `cd ../..` to go back; the same in bash, cmd and PowerShell,
-   except that in Windows PowerShell you type `npm.cmd` instead of `npm`, since its default policy refuses to run
-   `npm.ps1`),
-   a DeepSeek API key as `DEEPSEEK_API_KEY=<your key>` in the repo's `.env` (or in the environment),
-   and a budget file, `runtime/budget.json`, for example `{"cap": 1.5, "spent": 0}`. The run's cap is $0.70, which
-   the budget holds back while it plays; the run stops once its cost reaches the cap, so it can end a little over.
-   A run that ends invalid is played again, at most twice, and each new attempt needs $0.70 free again: a cap of 1.5
-   leaves room for a second attempt after a first one that used its whole cap. The matrix's comments say how to play
-   another model. Then play it: from the panel with Record ticked, or with
-   `uv run python runner/play.py bench run --matrix packages/bench/matrices/community-v012.toml`, which records
-   unless `BG3AI_BENCH_RECORD=0` is set.
-   A run that can't play its condition exactly (Claude Code plays its own prompt file, so its matrix needs
-   `allow_gaps`) is labelled pilot, and `submit` refuses a pilot run. Before you play, know the rule the site's terms
-   (/terms) set: you submit every valid run of a cell (one scenario, one model, one condition) or none of them.
-   Picking the best of several attempts is a false submission. Once you are logged in, a run of a suite that uses
-   tickets gets one from the site on its own (see "Tickets" below). If the site can't be reached, the run plays
-   anyway.
+2. Run the bench.
+   - First run `uv run python runner/play.py bench plan --matrix packages/bench/matrices/community-v012.toml`: it
+     prints the run it will play, the money it holds back for it and your budget, and names anything still missing,
+     each with its fix.
+   - That matrix plays one run you can submit: DeepSeek V4.1 Flash through pi on `fight_act1_windmill`, under the
+     rules condition. The matrix's comments say how to play another model.
+   - It needs:
+     - the scenario's start save;
+     - pi, with Node.js 22.19 or newer: from the repo's folder run `cd tools/pi`, then `npm ci --ignore-scripts`,
+       then `cd ../..` to go back. It is the same in bash, cmd and PowerShell, except that in Windows PowerShell you
+       type `npm.cmd` instead of `npm`, since its default policy refuses to run `npm.ps1`;
+     - a DeepSeek API key as `DEEPSEEK_API_KEY=<your key>` in the repo's `.env` (or in the environment);
+     - a budget file, `runtime/budget.json`, for example `{"cap": 1.5, "spent": 0}`.
+   - The run's cap is $0.70, which the budget holds back while it plays; the run stops once its cost reaches the
+     cap, so it can end a little over. A run that ends invalid is played again, at most twice, and each new attempt
+     needs $0.70 free again: a cap of 1.5 leaves room for a second attempt after a first one that used its whole cap.
+   - Before you play, know the rule the site's terms (/terms) set: you submit every valid run of a cell (one
+     scenario, one model, one condition) or none of them. Picking the best of several attempts is a false submission.
+   - A run that can't play its condition exactly (Claude Code plays its own prompt file, so its matrix needs
+     `allow_gaps`) is labelled pilot, and `submit` refuses a pilot run.
+   - Then play it: from the panel with Record ticked, or with
+     `uv run python runner/play.py bench run --matrix packages/bench/matrices/community-v012.toml`, which records
+     unless `BG3AI_BENCH_RECORD=0` is set. Once you are logged in, a run of a suite that uses tickets gets one from
+     the site on its own (see "Tickets" below). If the site can't be reached, the run plays anyway.
 3. Upload the evidence video to YouTube. `bg3bench submit runtime/sessions/<run>` packs and checks the run,
    renders its evidence video, and prints the file's path along with the exact title and description to use. Upload
    it to your own channel as unlisted or public, and leave embedding on, because the run's page on the site plays it.
