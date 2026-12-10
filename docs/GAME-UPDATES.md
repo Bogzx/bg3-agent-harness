@@ -5,6 +5,10 @@ state whose layout Larian can change, and benchmark runs only compare when they 
 build is pinned, the machine stays offline so Steam can't change it, and a new build is accepted only after the
 checks below pass on it.
 
+Read this page if the doctor or the launcher says your game is not on the pinned build, or before you update the
+game. The commands are for Linux; on Windows, `uv run python tools/steam_paths.py buildid` prints your build, and
+[WINDOWS.md](WINDOWS.md) covers the rest.
+
 The pinned build today: Steam buildid **25605617** (v4.76.31.656, Patch 8 Hotfix 10).
 
 ## The pinned build's depots
@@ -32,11 +36,11 @@ language depot: compare with `steam_paths.py depots` on your machine.
 | the pinned build's file fingerprint | `tools/dev/game_fingerprints.json` (one per buildid); `python3 tools/game_fingerprint.py make` prints the installed game's, `check` compares it |
 | the check of one against the other | `python3 tools/ci/game_build.py` (below) |
 | the build a series played on | `pins.game_build` in `runtime/sessions/<series>/series.json`, and in every run's manifest |
-| the docs that name it | README.md, docs/SETUP.md, docs/BENCHMARK.md, this file |
+| the docs that name it | README.md, docs/SETUP.md, docs/WINDOWS.md, docs/BENCHMARK.md, this file |
 
 ## Staying on the pinned build
 
-`python3 tools/doctor.py` runs the build check below with the rest of a new machine's checks (Steam offline, bg3le,
+`uv run python -m bg3harness.doctor` runs the build check below with the rest of a new machine's checks (Steam offline, bg3le,
 display, screenshot layer, ffmpeg, ...), each failure with what to do.
 
 - Steam in offline mode on the machine that runs the harness. With
@@ -57,8 +61,8 @@ display, screenshot layer, ffmpeg, ...), each failure with what to do.
 `python3 tools/ci/game_build.py [--manifest PATH] [--pin-file PATH] [--game DIR]` compares the installed buildid with
 the pin and prints one line. It reads the appmanifest that `tools/steam_paths.py` finds and `WANT_BUILD` in
 `tools/dev/first_launch.sh`, and when the manifest is missing or names another build, the game's files against the
-pinned build's fingerprint (a download_depot copy, below); it never starts or talks to Steam. Unlike the preflight it has no fallback pin: a
-`WANT_BUILD` line it can't read is an answer of its own.
+pinned build's fingerprint (a download_depot copy, below). It never starts or talks to Steam. Unlike the preflight it
+has no fallback pin: a `WANT_BUILD` line it can't read is an answer of its own.
 
 | Exit | Meaning | What to do |
 |---|---|---|
@@ -91,8 +95,8 @@ its account with one that plays, make sure nobody plays meanwhile).
    The console says where each one finished: on Linux
    `<Steam root>/ubuntu12_32/steamapps/content/app_1086940/depot_<depot>/`.
 4. Put Steam back in offline mode.
-5. Merge the depot folders into one game folder (`cp -a depot_<depot>/. <folder>/` for each) and check that `<folder>/bin/bg3` is there.
-
+5. Merge the depot folders into one game folder (`cp -a depot_<depot>/. <folder>/` for each) and check that
+   `<folder>/bin/bg3` is there.
 6. Point the harness at it: `BG3_DIR=<folder>` (the launcher, the preflight, the doctor and the run pins all read
    it). Check it with `python3 tools/game_fingerprint.py check`.
 
@@ -133,7 +137,7 @@ passes.
    `bridge/src/bg3ai/rpc_record.py`) and compare them with the old
    files: a reply whose shape changed means the mod or the bridge must change, and the fixture is replaced in the
    same commit. `uv run pytest packages/harness/tests/test_fixtures_live4.py` must pass on the new files.
-6. Run the stress-test matrix (docs/OVERHAUL-PLAN.md Phase F; `tools/stress/matrix.toml`): every BG3 situation
+6. Run the stress-test matrix (`tools/stress/matrix.toml`, [STRESS-TEST.md](STRESS-TEST.md)): every BG3 situation
    (game lifecycle, movement, combat, dialogue, trade, stealth, inventory, party, puzzles, UI states, special
    forms) from its start save, with a result for each row. `uv run python tools/stress/run.py --check` (offline)
    first, then `uv run python tools/stress/run.py` (results in `runtime/stress/results.json`, docs/STRESS-TEST.md
@@ -151,8 +155,9 @@ passes.
    CHANGELOG entry, and any bg3le patch or mod fix the checks needed.
    A changed patch also needs a new prebuilt bg3le: `python3 tools/bg3le_prebuilt.py pack` prints the package and
    its sha256; once it is published, its URL and sha256 go into `patches/bg3le-prebuilt.toml` in the same commit
-   (`fetch` refuses a package whose patch list isn't `patches/bg3le`). That commit bumps the harness version, and the next benchmark release gets a new
-   `bench-v` tag: results from before and after the move are not compared on one leaderboard.
+   (`fetch` refuses a package whose patch list isn't `patches/bg3le`). That commit bumps the harness version, and
+   the next benchmark release gets a new `bench-v` tag: results from before and after the move are not compared on
+   one leaderboard.
 
 If a step fails and can't be fixed soon, stay on the old build. Steam has no supported way back to an older build, so
 before updating, keep a copy of the game folder or a second machine on the pinned build.
