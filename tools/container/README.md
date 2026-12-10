@@ -5,6 +5,9 @@ reach only `memory/` and read-only `knowledge/`. A client that has its own file,
 framework, a model you don't want to trust) can still step around that on the host. This recipe puts such a client
 in a container: no repo, game files, saves or logs inside, and a network whose only useful peer is the bg3 server.
 
+Read this if you run a client you don't trust with your machine, through `play.py run --sandbox container` or by
+hand. It needs Docker, and root once per boot for the firewall. A plain bench run through pi doesn't use it.
+
 ```
 host                                              container (bg3ai/mcp-client)
   bg3ai-mcp --transport http                        --network bg3ai-sandbox (docker --internal)
@@ -75,10 +78,10 @@ What `bg3harness/sandbox.py` does:
   log `runtime/sessions/<pt>/<sid>.mcp-http.log`, pid in `runtime/sandbox-server.pid` (a dead runner's stale server
   is stopped first). Then `docker run --rm` of the client's usual command (`clients.make_http`: the bg3 server is its
   only MCP server, at the http URL; claude also gets play/.claude/settings.json as `--settings`). The client's stdout
-  is the stream the runner already parses: log, latency, stop check, caps, RUN-7/RUN-8 all work unchanged. Signals:
+  is the stream the runner already parses: log, latency, stop check, caps and the client checks all work unchanged. Signals:
   the docker CLI forwards SIGINT/SIGTERM to the container (tini); after the process ends the container is
   `docker rm -f`'d (a SIGKILL to the CLI doesn't reach it) and the server stopped. A server that can't start (port
-  taken, crash) is RUN-8's `mcp_failed` setup failure.
+  taken, crash) is an `mcp_failed` setup failure.
 - **Memory keeper**: the same, in a `keeper` container against the keeper-mode server over http (always the MCP
   pass: no file tools in the container, also for claude).
 - **Records**: runs.jsonl gets `sandbox: "container"` (+ `sandbox_unfirewalled`).
@@ -114,8 +117,8 @@ env var name; passed 2026-10-21, docker 29.7.2). **Not yet run:** a real session
 
 `--internal` drops traffic to the outside world, but the host itself is a peer at the gateway address: every host
 service listening on all interfaces (`0.0.0.0`, `::`) is reachable from the container, at the gateway or at any
-other host address. On the dev machines that is sshd (22), Steam (27036, udp too), KDE Connect (1716) and mDNS/other
-udp ports. The game's debug port (127.0.0.1:9998) is loopback-only and is not reachable. `run.sh` runs
+other host address. On the machine it was tested on, that was sshd (22), Steam (27036, udp too), KDE Connect (1716) and
+mDNS and other udp ports. The game's debug port (127.0.0.1:9998) is loopback-only and is not reachable. `run.sh` runs
 `firewall.sh check`, which tries each of those ports from a client container and lists what gets through.
 
 `firewall.sh` closes them. It loads one nftables table, `inet bg3ai_sandbox`, whose input chain takes everything
