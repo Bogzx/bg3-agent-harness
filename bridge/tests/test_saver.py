@@ -78,6 +78,23 @@ class Rig:
         return saver.Saver(self.run_menu, self.can_save, lambda: self.dir)
 
 
+class HeldMenus:
+    """run_menu for a Saver: the menus stay up until release(), then run as `rig`'s with no delay. Tests check the order
+    of what happened (`order`) instead of wall-clock bounds, which a slow runner can break."""
+
+    def __init__(self, rig: Rig):
+        self.rig, self.hold, self.order = rig, threading.Event(), []
+
+    def __call__(self, label):
+        self.hold.wait(10)
+        self.order.append("menus closed")
+        self.rig.menu_s = 0
+        return self.rig.run_menu(label)
+
+    def release(self) -> None:
+        self.hold.set()
+
+
 class SaverTest(unittest.TestCase):
     def setUp(self):
         real_time(self)
@@ -87,30 +104,48 @@ class SaverTest(unittest.TestCase):
                         or setattr(saver, "STABLE_S", saved[2]))
 
     def test_returns_at_once_and_the_next_call_waits_for_the_menus(self):
-        rig = Rig(menu_s=0.3)
-        s = rig.saver()
+        saver.DISK_WAIT_S = 30.0  # the test writes the save itself, after the next tool ran
+        rig = Rig(writes=False)
+        menus = HeldMenus(rig)
+        self.addCleanup(menus.release)
+        s = saver.Saver(menus, rig.can_save, lambda: rig.dir)
         s.enter()  # inside the save_game tool
-        t0 = time.monotonic()
         out = s.save("S010-pre-kagha")
-        self.assertLess(time.monotonic() - t0, 0.1)
+        menus.order.append("save returned")  # the menus are still up
         self.assertIn("saving 'S010-pre-kagha' in the background", out)
         s.leave()
-        waited = s.enter()  # the agent's next tool
-        s.leave()
-        self.assertGreater(waited, 0.15)  # it waited for the menus
-        self.assertLess(waited, 0.6)      # but not for the write
+        ran, busy = threading.Event(), []
+
+        def next_tool():  # the agent's next tool
+            s.enter()
+            busy.append(s.ui_busy)
+            menus.order.append("next tool ran")
+            s.leave()
+            ran.set()
+
+        threading.Thread(target=next_tool, daemon=True).start()
+        self.assertFalse(ran.wait(1.0))  # it waits for the menus (up to UI_WAIT_S)
+        menus.release()
+        self.assertTrue(ran.wait(10))
+        self.assertEqual(menus.order, ["save returned", "menus closed", "next tool ran"])
+        self.assertEqual(busy, [False])  # the menus had closed: not a give-up after UI_WAIT_S
+        self.assertIn("writing", s.status() or "")  # but it didn't wait for the write: nothing is on disk yet
+        write_save(rig.dir, "S010-pre-kagha")
         self.assertTrue(wait_until(lambda: s.pending is None))
         self.assertIn("SAVED 'S010-pre-kagha'", s.take_notes())
         self.assertEqual(s.take_notes(), "")  # shown once
 
     def test_tools_after_the_menus_dont_wait_for_the_write(self):
-        rig = Rig(menu_s=0.05, write_s=0.5)
+        saver.DISK_WAIT_S = 30.0  # the test writes the save itself
+        rig = Rig(menu_s=0, writes=False)
         s = rig.saver()
         s.save("x")
-        time.sleep(0.1)
-        self.assertLess(s.enter(), 0.01)
+        with s.cv:  # the menus are done, the write isn't (nothing is on disk until the test writes it)
+            self.assertTrue(s.cv.wait_for(lambda: not s.ui_busy, timeout=10))
+        s.enter()  # so a tool runs at once
         s.leave()
-        self.assertIn("writing", s.status())
+        self.assertTrue(wait_until(lambda: "writing" in (s.status() or "")))
+        write_save(rig.dir, "x")
         self.assertTrue(wait_until(lambda: s.pending is None))
         self.assertIn("SAVED 'x'", s.take_notes())
 
@@ -121,7 +156,8 @@ class SaverTest(unittest.TestCase):
         out = s.save("S010-end")
         self.assertIn("queued 'S010-end'", out)
         self.assertIn("dialogue on screen", out)
-        self.assertLess(s.enter(), 0.01)  # nothing on screen: tools run freely
+        self.assertFalse(s.ui_busy)  # nothing on screen: tools run freely
+        s.enter()
         rig.can = True
         time.sleep(0.2)
         self.assertEqual(rig.menus, [])   # a tool is running: the save waits for the gap
@@ -256,10 +292,11 @@ class SaverTest(unittest.TestCase):
         s = rig.saver()
         s.save("x")
         s.enter()  # load_game runs inside a tool
-        t0 = time.monotonic()
-        note = s.settle(timeout=3)
+        note = s.settle(timeout=10)
         s.leave()
-        self.assertLess(time.monotonic() - t0, 1.0)
+        assert s.thread is not None
+        self.assertFalse(s.thread.is_alive())  # the dropped save's thread ended: settle didn't wait out its timeout
+        self.assertEqual(rig.menus, [])
         self.assertIn("dropped", note)
         self.assertIsNone(s.pending)
         self.assertEqual(rig.menus, [])
@@ -301,14 +338,19 @@ class ServerSave(Base):
         saving.SAVER, saving._enable_save_gates, saver.STABLE_S = saved
 
     def test_save_game_returns_at_once_and_a_later_result_says_saved(self):
-        t0 = time.monotonic()
+        menus = HeldMenus(self.rig)
+        self.addCleanup(menus.release)
+        saving.SAVER = saver.Saver(menus, self.rig.can_save, lambda: self.rig.dir)
         out = saving.save_game("S010-pre.kagha!")
-        self.assertLess(time.monotonic() - t0, 0.15)
+        menus.order.append("save_game returned")  # the menus are still up
         self.assertIn("saving 'S010-prekagha' in the background", out)  # the mod's name filter, no dots
-        t1 = time.monotonic()
-        session.session_clock()  # ungated: doesn't wait for the menus
-        self.assertLess(time.monotonic() - t1, 0.1)
+        gate = unittest.mock.patch.object(saving.SAVER, "enter", wraps=saving.SAVER.enter)
+        with gate as entered:
+            session.session_clock()  # ungated: doesn't wait for the menus
+        self.assertEqual(entered.call_count, 0)
+        menus.release()
         self.assertTrue(wait_until(lambda: saving.SAVER.pending is None))
+        self.assertEqual(menus.order, ["save_game returned", "menus closed"])
         later = batch.wait_for("idle", timeout_s=0.1)
         self.assertIn("SAVED 'S010-prekagha'", later)
 
