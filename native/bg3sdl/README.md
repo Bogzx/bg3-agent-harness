@@ -1,8 +1,13 @@
 # bg3sdl: SDL2 input shim
 
-An `LD_PRELOAD` library that injects mouse and keyboard input into the game only, through the game's own
-`SDL_PollEvent` (design: `research/05-screen-input.md` §2(d)). It needs no focus, no compositor and no
-permissions, and it doesn't touch the user's real pointer. Python client: `bridge/src/bg3ai/input.py`.
+An `LD_PRELOAD` library for the Linux build of the game. It injects mouse and keyboard input into the game only,
+through the game's own `SDL_PollEvent` (design: `research/05-screen-input.md` §2(d)). It needs no focus, no
+compositor and no permissions, and it doesn't touch the user's real pointer. The bridge's click and key tools use it
+through its Python client, `bridge/src/bg3ai/input.py`. On Windows the bridge uses SendInput instead
+(`bridge/src/bg3ai/input_win.py`).
+
+This page is for working on the shim. To build it as part of a machine's setup, follow
+[docs/SETUP.md](../../docs/SETUP.md).
 
 ## Build and test
 
@@ -57,10 +62,3 @@ space). `status.size` versus `status.drawable` gives the scale to screenshot pix
 
 Environment: `BG3AI_INPUT_SOCKET` (socket name), `BG3AI_INPUT_AGENT=1` (start in agent mode),
 `BG3AI_INPUT_HOLD` (frames, default 2).
-
-## Not yet verified in the game
-
-The shim has only been tested against an SDL2 test program (plain, chained, and inside sniper), not BG3 itself.
-Open questions for the first live run: whether BG3's picking follows `SDL_GetGlobalMouseState` (the
-research's assumption), whether two frames of hold are enough for its UI, how the camera behaves with virtual
-warps (middle-drag rotate), and whether HiDPI scaling ever makes `size != drawable` on this desktop.
