@@ -1,4 +1,4 @@
-<!-- Base branch: `overhaul` while the overhaul runs, `main` after (CONTRIBUTING.md). -->
+<!-- Base branch: `main` (CONTRIBUTING.md). -->
 
 ## Why
 
