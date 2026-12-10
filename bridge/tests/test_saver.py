@@ -424,11 +424,32 @@ class ServerSave(Base):
         self.assertEqual(notes, "")   # shown once
 
     def test_a_gated_tool_waits_for_the_menus(self):
+        # Order, not wall time: the menus stay up until the test lets them close, so the gated tool can only return
+        # after them (a wall-clock bound raced the saver thread's start on the Windows runner: 0.07 s measured).
+        rig, hold, order = self.rig, threading.Event(), []
+
+        def held_menu(label):
+            hold.wait(5)
+            order.append("menus closed")
+            rig.menu_s = 0
+            return rig.run_menu(label)
+
+        saving.SAVER = saver.Saver(held_menu, rig.can_save, lambda: rig.dir)
         saving.save_game("x")
-        t0 = time.monotonic()
-        batch.wait_for("idle", timeout_s=0.1)
-        self.assertGreater(time.monotonic() - t0, 0.1)  # waited for the ~0.2 s of menus
-        self.assertEqual(self.rig.menus, ["x"])
+        returned = threading.Event()
+
+        def tool():
+            batch.wait_for("idle", timeout_s=0.1)
+            order.append("tool returned")
+            returned.set()
+
+        t = threading.Thread(target=tool, daemon=True)
+        t.start()
+        self.assertFalse(returned.wait(1.0))  # held at the gate while the menus are up (it waits up to UI_WAIT_S)
+        hold.set()
+        t.join(10)
+        self.assertEqual(order, ["menus closed", "tool returned"])
+        self.assertEqual(rig.menus, ["x"])
 
 
 class SaveMenusNoShim(unittest.TestCase):
