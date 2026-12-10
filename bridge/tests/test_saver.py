@@ -117,7 +117,7 @@ class SaverTest(unittest.TestCase):
         ran, busy = threading.Event(), []
 
         def next_tool():  # the agent's next tool
-            s.enter()
+            s.enter(timeout=30)  # longer than ran.wait(10): a give-up after the timeout can't pass for the menus closing
             busy.append(s.ui_busy)
             menus.order.append("next tool ran")
             s.leave()
@@ -129,7 +129,7 @@ class SaverTest(unittest.TestCase):
         self.assertTrue(ran.wait(10))
         self.assertEqual(menus.order, ["save returned", "menus closed", "next tool ran"])
         self.assertEqual(busy, [False])  # the menus had closed: not a give-up after UI_WAIT_S
-        self.assertIn("writing", s.status() or "")  # but it didn't wait for the write: nothing is on disk yet
+        self.assertIsNotNone(s.pending)  # but it didn't wait for the write: nothing is on disk yet
         write_save(rig.dir, "S010-pre-kagha")
         self.assertTrue(wait_until(lambda: s.pending is None))
         self.assertIn("SAVED 'S010-pre-kagha'", s.take_notes())
@@ -142,8 +142,9 @@ class SaverTest(unittest.TestCase):
         s.save("x")
         with s.cv:  # the menus are done, the write isn't (nothing is on disk until the test writes it)
             self.assertTrue(s.cv.wait_for(lambda: not s.ui_busy, timeout=10))
-        s.enter()  # so a tool runs at once
-        s.leave()
+        entered = threading.Event()
+        threading.Thread(target=lambda: (s.enter(timeout=30), entered.set(), s.leave()), daemon=True).start()
+        self.assertTrue(entered.wait(10))  # so a tool runs while nothing is on disk yet (no give-up: timeout 30)
         self.assertTrue(wait_until(lambda: "writing" in (s.status() or "")))
         write_save(rig.dir, "x")
         self.assertTrue(wait_until(lambda: s.pending is None))
@@ -157,7 +158,9 @@ class SaverTest(unittest.TestCase):
         self.assertIn("queued 'S010-end'", out)
         self.assertIn("dialogue on screen", out)
         self.assertFalse(s.ui_busy)  # nothing on screen: tools run freely
-        s.enter()
+        entered = threading.Event()
+        threading.Thread(target=lambda: (s.enter(timeout=30), entered.set()), daemon=True).start()
+        self.assertTrue(entered.wait(10))  # at once, not after a give-up (timeout 30)
         rig.can = True
         time.sleep(0.2)
         self.assertEqual(rig.menus, [])   # a tool is running: the save waits for the gap
@@ -296,7 +299,6 @@ class SaverTest(unittest.TestCase):
         s.leave()
         assert s.thread is not None
         self.assertFalse(s.thread.is_alive())  # the dropped save's thread ended: settle didn't wait out its timeout
-        self.assertEqual(rig.menus, [])
         self.assertIn("dropped", note)
         self.assertIsNone(s.pending)
         self.assertEqual(rig.menus, [])
