@@ -65,7 +65,9 @@ The run's first message starts with the task and how it is scored, in plain word
 > How it is scored: Passed when the Nautiloid escape milestone is reached (the ship crashes with you off it). Nothing
 > else counts toward the score: optional rescues, loot and dialogue earn nothing. ...
 
-It then says when the run ends and with what time cap, which save was loaded, and who the character is.
+It then says when the run ends and with what time cap, which save was loaded, and who the character is. Every
+scenario gives a neutral character brief with light roleplay, so that a persona doesn't pull the model away from its
+task. In the choice scenes the brief leaves the character's values to the model and asks it to say why it chose.
 
 Released suites have one condition, `rules`. Under it the model gets the rules text only, with no coaching, no
 memory from earlier runs, no wiki tools and no `load_game`. The release file lists the exact tools (81 in
