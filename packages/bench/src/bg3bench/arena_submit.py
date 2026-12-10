@@ -6,8 +6,11 @@ upload, poll, its state in <runtime>/submissions/<match dir name>/): pack and va
 render the evidence video, print the YouTube title and description, and with the video's URL validate again and upload
 the bundle to `POST /api/community-arena/submissions` with the header `X-Arena-Ticket: <ticket id>` (the site links the
 ticket to the upload at once). A pairing dir's matches take `--video m1=URL --video m2=URL`; a match dir takes
-`--video URL`. Run it again after any step: it goes on from where each match is. A crashed match (no arena.json,
-its ticket ended invalid: D-y) is packed as a minimal invalid bundle and uploaded with no video.
+`--video URL`. Before the upload the video link is checked on YouTube as the site checks it (R53, youtube_check): a
+failed check stops the upload unless --send-anyway. In a terminal without --video, --dry-run or --no-open, each
+match's URL is asked for after its render (bg3bench.guided). Run it again after any step: it goes on from where each
+match is. A crashed match (no arena.json, its ticket ended invalid: D-y) is packed as a minimal invalid bundle and
+uploaded with no video.
 """
 
 from __future__ import annotations
@@ -21,7 +24,7 @@ from typing import Any, TextIO
 from urllib import request as urlrequest
 from urllib.parse import urlparse
 
-from bg3bench import __version__, arena_play, community_arena, tickets
+from bg3bench import __version__, arena_play, community_arena, guided, tickets, youtube_check
 from bg3bench.serve import submit, video
 from bg3bench.serve.panel import PanelError
 from bg3bench.submission import arena_pack, arena_validate, pack, ticket_hash
@@ -170,6 +173,8 @@ class ArenaSubmitting:
     site: Callable[[str, str], submit.Site]  # (base, ticket id)
     out: TextIO
     lines: list[str] = field(default_factory=list)
+    youtube: youtube_check.Get = field(default_factory=lambda: youtube_check.http_get)
+    send_anyway: bool = False
 
     def say(self, *lines: str) -> None:
         for ln in lines:
@@ -278,7 +283,28 @@ def submit_match(s: ArenaSubmitting, d: Path, url: str | None, *, dry_run: bool,
     show(s, name, prepared)
     if not prepared["verdict"].get("accepted"):
         raise Refused(f"{name}: the local validation rejects this match", "see the failed checks above")
+    env = json.loads((Path(prepared["bundle_dir"]) / submit.ENVELOPE).read_text(encoding="utf-8"))
+    code = str(env["video_code"])
+    checked = youtube_check.check(
+        env["video"]["youtube_id"], code, "the ticket's video code", arena_pack.video_text(env)[0], s.youtube,
+        s.environ,
+    )  # fmt: skip
+
+    def say(*lines: str) -> None:
+        s.say(*(f"{name}: {ln}" for ln in lines))
+
+    if refused := youtube_check.gate(
+        checked, say, needle=code, send_anyway=s.send_anyway, site_then="the site rejects the match"
+    ):
+        raise Refused(f"{name}: {refused[0]}", refused[1])
     return send(s, d, name, prepared, dry_run=dry_run, video=True)
+
+
+def video_hint(s: ArenaSubmitting, d: Path) -> tuple[Path, str, int]:
+    """A rendered match's evidence.mp4, the title to upload it with, and its match number."""
+    prepared = submit.state(s.root, d.name)["prepared"]
+    env = json.loads((Path(prepared["bundle_dir"]) / submit.ENVELOPE).read_text(encoding="utf-8"))
+    return Path(prepared["render"]["dir"]) / video.VIDEO, arena_pack.video_text(env)[0], int(env["match"])
 
 
 def send(s: ArenaSubmitting, d: Path, name: str, prepared: Json, *, dry_run: bool, video: bool) -> str:
@@ -345,8 +371,21 @@ def submit_cmd(a: Any, deps: Any, out: TextIO) -> int:
         environ=deps.environ,
         site=deps.arena_site,
         out=out,
+        youtube=deps.youtube,
+        send_anyway=a.send_anyway,
     )
-    states = [submit_match(s, d, urls.get(d), dry_run=a.dry_run, repack=a.repack) for d in dirs]
+    guide: guided.Guide | None = deps.guide if deps.guide.wanted(a) else None
+    states = []
+    for d in dirs:
+        state = submit_match(s, d, urls.get(d), dry_run=a.dry_run, repack=a.repack)
+        if state == "video" and guide is not None:
+            mp4, title, m = video_hint(s, d)
+            prompt = f"{d.name}: YouTube URL of match {m}'s uploaded video (Enter alone stops here): "
+            if (url := guide.url(out, mp4, title, prompt)) is None:
+                guide = None  # stop asking: the rest wait for --video, as without a terminal
+            else:
+                state = submit_match(s, d, url, dry_run=a.dry_run, repack=a.repack)
+        states.append(state)
     if len(dirs) == 2 and states.count("submitted") == 1:
         s.say("Submit the other match too: a pairing counts only when both of its matches are submitted.")
     return 0

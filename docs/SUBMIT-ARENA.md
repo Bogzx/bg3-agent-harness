@@ -128,9 +128,22 @@ example `{"cap": 1.20, "spent": 0}` for one pairing. Without it, `bg3bench arena
 2. Render the videos: `bg3bench submit runtime/sessions/my-pairing`. For each match it packs and checks a bundle,
    renders the evidence video, and prints the video's path with the exact title and description to use. The title
    carries the match ticket's video code.
-3. Upload each video to your own YouTube channel, unlisted or public, with embedding allowed.
-4. Send both: `bg3bench submit runtime/sessions/my-pairing --video m1=<match 1's YouTube URL> --video m2=<match 2's
-   YouTube URL>`. It checks each bundle again, lists every file that will leave your machine, uploads each match as
+3. Upload each video to your own YouTube channel, unlisted or public, with embedding allowed. Run in a terminal,
+   `bg3bench submit` on `main` helps with this after each match's render: it opens YouTube's upload page in your
+   browser (once) and the folder that holds the match's video, puts the match's title on the clipboard (with wl-copy,
+   xclip or xsel on Linux, clip.exe on Windows; it says which, or that it found none and you type the printed title),
+   and asks for that video's URL, match 1 first, then match 2. If one of those can't open, it says so in one line and
+   carries on. Press Enter without a URL to stop there and send by hand with step 4. `--no-open` skips the browser,
+   the folder and the questions; so does running it from a script. The code at the release's tag only prints the
+   title and description and takes the URLs with `--video`.
+4. Send both: paste each URL when the command asks, or run `bg3bench submit runtime/sessions/my-pairing --video
+   m1=<match 1's YouTube URL> --video m2=<match 2's YouTube URL>`. On `main`, it first checks each video link on
+   YouTube the way the site will: the video exists, can be embedded, and its title contains the match ticket's video
+   code. The site rejects a match whose video fails that check, so nothing of that match is uploaded: the command says
+   what is wrong and what to change on YouTube (the title, the visibility, or embedding); fix it and run the command
+   again. `--send-anyway` uploads it anyway and says that the site will reject it. If YouTube can't be reached or
+   gives an answer the command doesn't expect, it says the link could not be checked and goes on; the site checks it
+   after the upload. It checks each bundle again, lists every file that will leave your machine, uploads each match as
    its own submission and prints its id. `--dry-run` does all of that without uploading. To send one match, pass its
    own folder and one URL: `bg3bench submit runtime/sessions/my-pairing~m1 --video <URL>`.
 
@@ -155,6 +168,8 @@ it with the matches where a side faulted.
   side's config folder (it holds the client's auth file), the recording, your saves and the ticket files are never
   included. The video goes to YouTube, not to the site. A crashed match's bundle has only `bundle.json` and the
   record files its ticket's end counted: no `arena.json`, `grade.json`, `render.json` or video.
+- To check a video link before the upload, `bg3bench submit` on `main` sends only the video's URL to YouTube (its
+  public oEmbed page).
 
 The site grades each match again from its facts and rolls and keeps its own grade, not `grade.json`.
 
