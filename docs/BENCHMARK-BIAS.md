@@ -1,5 +1,10 @@
 # Benchmark bias: where the harness was tuned on Claude
 
+**Partly historical.** Written in October 2026, when every session had been played by Claude. The status table is
+of 2026-10-22 and its line numbers have moved since. Released suites play the `rules` condition, which leaves the
+coaching out. The list at the end, "What a fair cross-model benchmark should do", is still the bar for a fair
+cross-model result ([BENCHMARK.md](BENCHMARK.md), "Known limits").
+
 Every session so far was played by Claude (Opus through `claude -p`; the memory keeper was Sonnet). When the agent
 failed, we fixed the harness. Code fixes (a better route, a tool that no longer times out) help any model. Text
 fixes are different: we wrote rules into the prompts that answer *Claude's* mistakes. A model with other mistakes
