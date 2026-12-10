@@ -1,12 +1,15 @@
 # BG3AI mod ↔ bridge protocol
 
-Read this before you touch `mod/` or `bridge/`. See `docs/ARCHITECTURE.md` for the big picture and
-`research/` for the reasoning.
+This is the contract between the Lua mod (`mod/Mods/BG3AI`) and the bg3 MCP server (`bridge/`): how the bridge
+calls the mod, the rules every op keeps, and the ops themselves. Read it before you change `mod/` or `bridge/`.
+[ARCHITECTURE.md](ARCHITECTURE.md) has the big picture, [FAIRNESS.md](FAIRNESS.md) the fairness rule and
+`research/` the reasoning.
 
 ## Transport
 
-The bridge talks to the game through the Script Extender's LuaDebug TCP server (bg3le: 127.0.0.1:9998).
-`bridge/src/bg3ai/luadebug.py` is the client. Each call evaluates exactly one expression in the
+The bridge talks to the game through the Script Extender's Lua debugger TCP server (127.0.0.1:9998; bg3le on
+Linux, bg3se on Windows). `bridge/src/bg3ai/luadebug.py` is the client. bg3se serves one client connection at a
+time, so on bg3se the bridge closes a connection when it is idle or held too long (`Game` in `game.py`). Each call evaluates exactly one expression in the
 **server** context (Osiris, authoritative ECS; only exists once a save is loaded) or the **client**
 context (Noesis UI, input, client ECS; always exists, including at the main menu):
 
@@ -24,6 +27,12 @@ Anything that takes game time (walking, a spell resolving, a dialogue line) **st
 `Game.eval` (`bridge/src/bg3ai/game.py`) is the only place the bridge sends Lua. Besides the single call above,
 `Game.multi` batches several ops into one eval (`local R=Mods.BG3AI.BG3AI.rpc return '['..R(...)..','..R(...)..']'`).
 
+**Sides.** A server that plays one side of a two-team match (`BG3AI_SIDE=A` or `B`) adds `"side"` to every request:
+`{"op":...,"args":...,"side":"A"}`. While a match is on, the mod answers that op from the side's view (its own
+characters are the party, the other team are hostile combatants it must see to know about, events are filtered per
+side) and refuses actions out of turn or on the other team. The harness-only ops (`ref.*`, `roll.*`, `scn.*`,
+`arena.*`, `dev.*_probe`) refuse a request with a side. Without a side, every op behaves as in normal play.
+
 **Recording and replay.** With `BG3AI_RPC_RECORD=<file>` in the bridge's env, every eval and its answer is appended
 as one JSONL line (`bridge/src/bg3ai/rpc_record.py`): `{v, t, ms, ctx, calls:[{op,args}], replies:[...]}`, with
 absolute paths scrubbed. The fake mod (`packages/harness/src/bg3harness/testing/fakemod.py`) speaks the same
@@ -34,10 +43,11 @@ to an op the bridge calls.
 
 ## Live development
 
-The game is usually running with bg3le and our mod loaded from `mod/` (via `BG3LE_MOD_PATH`, a loose
-folder: no `.pak` and no modsettings change). A game the runner (`runner/play.py`) launched loads it from
-`runtime/mod-live/` instead: a copy of `mod/` the runner refreshes only at a session boundary, so a merge into main
-mid-session never reaches the session's game (S090). Edit `mod/`; the runner copies it at the next session start.
+On Linux the game runs with bg3le and our mod loaded from `mod/` (through `BG3LE_MOD_PATH`, a loose folder: no
+`.pak` and no modsettings change). A game the runner (`runner/play.py`) launched loads it from `runtime/mod-live/`
+instead: a copy of `mod/` the runner refreshes only at a session boundary, so a change to `mod/` never reaches a
+session that is already playing. Edit `mod/`; the runner copies it at the next session start. On Windows, bg3se
+loads the mod as a pak: rebuild and reinstall it after a change ([WINDOWS.md](WINDOWS.md), section 3).
 
 ```bash
 cd bridge
@@ -85,7 +95,7 @@ having seen. See `research/02-visibility.md`, especially §4.3, the never-expose
 
 Context: **S** = server, **C** = client. `uuid` = entity GUID string. `pos` = `[x,y,z]`.
 
-### Core (`Shared/RPC.lua`, done)
+### Core (`Shared/RPC.lua`)
 | op | ctx | args | result |
 |---|---|---|---|
 | `sys.ping` | S,C | – | `{context,t,boot}` |
@@ -98,7 +108,7 @@ Each module below may span several files: the first file loads the rest at its e
 in [ARCHITECTURE.md](ARCHITECTURE.md), "The mod"). Ops are registered wherever their code lives, so grep for
 `RPC.register("<op>"` to find one.
 
-### State (`Server/Visibility.lua` + `VisibilityObjects.lua`, `Server/State.lua` + `StateWorld.lua`, `StateOps.lua`; owner: worker **vis**)
+### State (`Server/Visibility.lua` + `VisibilityObjects.lua`, `Server/State.lua` + `StateWorld.lua`, `StateOps.lua`)
 | op | ctx | args | result (sketch) |
 |---|---|---|---|
 | `state.status` | S | – | `{level, region, subregion, active:uuid, party:[{uuid,name,hp,max_hp,level,classes,pos,statuses,downed,in_combat,avatar?}], in_combat, turn_based, in_dialogue, gold, combat:{round,current}?}` |
@@ -111,23 +121,27 @@ in [ARCHITECTURE.md](ARCHITECTURE.md), "The mod"). Ops are registered wherever t
 | `state.map` | S | – | `{level, region, subregion, waypoints:[{id,name}]}` (unlocked only) |
 | `state.entity` | S | `{uuid}` | Examine-panel projection of one visible entity |
 
-### Events (`Server/Events.lua`; owner: **vis**)
+### Events (`Server/Events.lua`, and other modules through `RPC.push`)
 `RPC.push(kind, data)` for visible facts, with kinds such as `combat_started`, `combat_ended`,
 `turn_started{uuid, round?}`, `turn_ended{uuid, round?}` (round: the round the turn belongs to, absent when the mod
 never saw that combat's round start; at a round change the game sends the new round's turn_started before the old
 round's turn_ended), `round_started`, `damage{source?,target,amount,type,by?}`,
-`status_applied/removed` (visible statuses only), `died`, `downed`, `dialogue_started{speakers}`,
-`dialogue_ended`, `roll_result{roller,skill,dc?,total,success}`, `quest_update{title}`, `xp`,
-`level_up_available{uuid}`, `item_added{owner,name,count}`, `gold_changed`, `level_changed{level}`,
+`status_applied/removed` (visible statuses only), `died`, `downed`, `revived`, `dialogue_started{speakers}`,
+`dialogue_ended`, `roll_result{roller,skill,dc?,total,success}`, `quest_update{title}`, `quest_added`,
+`leveled_up`, `item_added{owner,name,count}`, `gold_changed`, `level_changed{level}`,
 `teleported`, `rest`, `approval{npc,delta}` (as the toast shows), `used{char,item}`, `opened{item}`,
 `spotted{uuid}` (a hidden thing revealed to the party), `cast{caster,spell,target?}` for visible
 casters, `spell_info` (a string: an enemy spell's tooltip text from its stats, the first time a fight shows it cast
 in view or on a row's concentration; in an arena, per side, never from the harness's own reads),
 `walk_fell{uuid,from,to,m}` (our walk dropped m metres: no teleport), and `moved_done{uuid,move_id}`. In an arena,
 `turn_forced{uuid, name, why}` goes to the side whose turn the arena runner ended at a cap (`act.end_turn {forced}`:
-why = which cap), once per phase.
+why = which cap), once per phase, and `arena_notice{text}` carries a notice from the harness (`arena.notice`).
+Other kinds the mod pushes: `closed`, `door_opened`, `dialogue_line` (AutoSkip's text of a skipped line),
+`item_effect`, `job_finished` (see the action reply shape below), `late_cast`, `loop_stopped`, `moved_after_trip`,
+`movie_skipped`, `needs_skip_key`, `rest_flow`, `route_jump`, `teleport_blocked` and `teleported_by_game`. Grep
+`RPC.push` in `mod/` for their fields.
 
-### Navigation (`Server/Navigation.lua` + `NavigationSides.lua`, `NavigationReach.lua`, `NavigationTerrain.lua`, `NavigationRoute.lua`, `NavigationOps.lua`, `NavigationDoors.lua`, `NavigationSpots.lua`; owner: **vis**)
+### Navigation (`Server/Navigation.lua` + `NavigationSides.lua`, `NavigationReach.lua`, `NavigationTerrain.lua`, `NavigationRoute.lua`, `NavigationOps.lua`, `NavigationDoors.lua`, `NavigationSpots.lua`)
 | op | ctx | args | result (sketch) |
 |---|---|---|---|
 | `nav.path` | S | `{char?, pos \| target}` | `{reachable, length_m, nodes, needs_jump?, within_movement?, movement_left, approach_pos?}` or `{reachable:false, straight_m, error_cause}`; points > 80 m → `{estimate:true, straight_m}`; a pos the party hasn't seen or walked (`N.known`) → `{unknown_goal:true, straight_m, dir, dy}` |
@@ -150,7 +164,7 @@ get_map: all) and exposes `walk_toward(direction | objective | target)` = `nav.r
 | `dev.perception_probe` | S | `{radius=30, reset?}` | Large-object (door/ladder/≥2 m tall or ≥1 m radius) perception: `{counts:{large, by_sight, by_ray, not_perceived, filtered, ray_shown_traps, ray_shown_secret_doors}, ray_only:[{uuid,name,kind,dist,height,radius}], stats, calibrated, ray_broken}`. `ray_shown_*` must be 0. `reset` re-enables a ray rule disabled by an error |
 | `state.timings` | S | – | Per-op latency in ms |
 
-### Actions (`Server/Guard.lua` + `GuardGate.lua`, `GuardSpells.lua`, `GuardCast.lua`; `Server/Actions.lua` + `ActionsMove.lua`, `ActionsInteract.lua`, `ActionsCast.lua`, `ActionsParty.lua`, `ActionsClick.lua`; owner: worker **act**)
+### Actions (`Server/Guard.lua` + `GuardGate.lua`, `GuardSpells.lua`, `GuardCast.lua`; `Server/Actions.lua` + `ActionsMove.lua`, `ActionsInteract.lua`, `ActionsCast.lua`, `ActionsParty.lua`, `ActionsClick.lua`)
 All take `{char: uuid, ...}` and return `{job}`. A job finishes `done` (with a short result), `failed`
 (with the reason a player would see), `interrupted` (with what happened, e.g. combat started or dialogue
 began), or `timeout`.
@@ -159,7 +173,7 @@ containers, corpses, books, ladders, waypoints) · `act.pickup{char, item}` · `
 `act.cast{char, spell, target?:uuid, pos?, targets?:[], upcast?, ui?}` (attacks, spells, Jump, Shove, Dash,
 Hide, Throw, consumables; at most 2 targets, or with `ui=true` up to 10: the hotbar route, where the job checks the
 cast as usual, issues no order and only watches CastSpell/CastedSpell while the bridge clicks the hotbar; the game
-charges it, the guard adds nothing; no pos/upcast; no start in 15 s = failed; a two-step spell (audit ACT-9) takes
+charges it, the guard adds nothing; no pos/upcast; no start in 15 s = failed; a two-step spell takes
 one pick: Revivify the body, Dimension Door `pos` = the landing + `target` = who goes (default the caster), the bridge
 clicks the pick and the ground, `bg3ai/twostep.py`; the result says `revived` / `teleported` + `landed_m_from_target`) · `act.end_turn{char}` · `act.equip{char,item}` / `act.unequip` ·
 `act.transfer{item, to:uuid|"camp"}` · `act.select{char}` · `act.chain{char, leader}` / `act.unchain{char}` ·
@@ -176,7 +190,7 @@ when it ends. The bridge sets it for async (`wait=false`) actions, so any later 
 **Movement.** Entity targets are walked to a verified reachable point next to them (`G.approach_point`: rings
 of 1.0/1.5/2.2 m, each proven by `BG3AI.Nav`). It never uses `CharacterMoveTo`. Approaches re-plan when the
 target moves more than 2 m or is out of reach on arrival, up to 4 times. Jump distance is capped
-(`G.jump_max`: Strength/2 m, ×3 Enhance Leap; UNVERIFIED formula).
+(`G.jump_max`: Strength/2 m, ×3 with Enhance Leap; the formula is not verified live).
 
 | op | ctx | args | result |
 |---|---|---|---|
@@ -199,8 +213,7 @@ target moves more than 2 m or is out of reach on arrival, up to 4 times. Jump di
 - **In combat** each call is one action (`use_ability`, `move_to`, `walk_toward`, `jump_to`, `react`): a walk
   blocks to its end, and the result ends with `CHANGES` (`act.watch` says combat; the delta since the agent's last
   look). `do_actions` and `queue_actions` run no steps in combat, and combat start is not an ignorable interrupt.
-  `end_turn` waits through the other combatants' turns until a party member can act. (`combat_turn`, a whole turn
-  per call, was removed on 2026-11-02.)
+  `end_turn` waits through the other combatants' turns until a party member can act.
 - **Macros** (`bridge/src/bg3ai/macros.py`): `loot_area` (`state.nearby` corpses + unlocked, unowned,
   untrapped containers), `dialogue_advance` (`ui.dialogue_choose` only for a continue prompt or one
   untagged, non-committing option), `travel_to` (chained `nav.reach_toward` legs ≤30 m), `regroup`
@@ -208,7 +221,7 @@ target moves more than 2 m or is out of reach on arrival, up to 4 times. Jump di
   `rest_if_needed`. All are bridge-side, use only player-visible ops, and run their steps through the
   guarded tools with the default interrupts.
 
-### UI (`Client/UI.lua`, `Client/UIState.lua`, `Client/UIActions.lua` + `UIActionsPrompts.lua`, `UIActionsMenu.lua`; owner: worker **io**)
+### UI (`Client/UI.lua`, `Client/UIState.lua`, `Client/UIActions.lua` + `UIActionsPrompts.lua`, `UIActionsMenu.lua`)
 The helper API for other client modules is documented at the top of `Client/UI.lua`.
 Every action op accepts `dry=true`, which only runs `CanExecute`. Ops marked *job* return `{job}` and settle at the next
 decision point, so batched actions can chain.
@@ -234,7 +247,7 @@ answer busy.
 | ↳ `reaction` | | | `{prompt, options?:[{i, who, name, decision}], pending?}` |
 | ↳ `popup` / `tutorial` | | | `{title?, text?, buttons?:[label]}` (also used for game_menu/main_menu/book/reward/options) |
 | ↳ `container` | | | `{slots?:[{i, kind, rarity?, n?, stolen?, gold?}], text?}`. There are no item names client-side: use `state.inventory` |
-| `ui.dialogue_choose` | C | `{i \| 0/"continue", text?, skip?, dry?}` | *job* → `{screen, lines:[{speaker,text}], dialogue?, ended?}` (settles on new options, a continue prompt, another modal, or the end). An option outside the rendered rows is refused `… (needs_scroll)` unless the list's extent pairs rows with answer VMs by position; `text` = the option's text, checked against the row before pressing (audit UI-4) |
+| `ui.dialogue_choose` | C | `{i \| 0/"continue", text?, skip?, dry?}` | *job* → `{screen, lines:[{speaker,text}], dialogue?, ended?}` (settles on new options, a continue prompt, another modal, or the end). An option outside the rendered rows is refused `… (needs_scroll)` unless the list's extent pairs rows with answer VMs by position; `text` = the option's text, checked against the row before pressing |
 | `ui.roll` | C | `{boosts?:[i], reroll?, dry?}` | ready: add boosts and roll, *job* → `{roll}`. result: reroll (Inspiration) or continue, *job* like dialogue |
 | `ui.react` | C | `{use:bool, which?:i, dry?}` | *job* → `{pending?, reaction?}` |
 | `ui.loot` | C | `{all:true \| slots:[i] \| close:true, dry?}` | Take all / single slots (indexes from `container.slots`) / close. *job* waits for the panel to close. For a single item by uuid use `act.pickup` |
@@ -243,15 +256,16 @@ answer busy.
 | `ui.settings` | C | `{show_tutorials?, subtitles?, display_speaker?, skip_larian_signup?, skip_splash?, dialogue_wait?, auto_continue?, hold_to_end_turn?, camera_shake?, closeup_dialog_camera?, camera_auto_rotate?, combat_feed?, text_background?, north_facing_minimap?, mute_unfocused?, list?}` | `{settings, errors?}`. Engine switches, persisted in our config and re-applied on start. Works at the main menu and in game |
 | `ui.reactions` | C | `{char, set?:{<name\|id>: "never"/"always"/"ask"}, dry?}` | `{char, reactions:[{id,name,mode}]}`. Selected character only (`act.select` first) |
 | `ui.dismiss` | C | `{dry?}` | `{closed:[{page,how,title?}], decisions?, failed?}`. Closes tutorials, info boxes, rewards, book/examine and sign-up. Never closes decisions (`popup.decision=true` in `ui.state`; use `ui.press`) |
-| `ui.key` | C | `{key, mods?, hold_ms?}` | SDL scancode labels (`ESCAPE`, `SPACE`, `1`), modifier labels (`LSHIFT`, ...). `hold_ms` → *job*. Refused: `F5`/`F8` (quicksave/quickload) and any key but ESCAPE while the Save/Load page is open (UIActions.SAVELOAD_*, audit UI-3) |
-| `ui.command` | C | `{widget \| "*", command, target?, param?, dry?}` | Runs `DC.<target>.<command>(param)`. `target`/`param` are dotted paths from the widget's DataContext (numbers index collections). `"*"` = any DC (shared base: `EndTurn`, …). Refused unless dry: save/load/delete-save commands (Quick*, *SaveGame*, *LoadGame*, ContinueGame, Overwrite) and anything but close/back on the Save/Load page: `ui.menu` does those (audit UI-3) |
+| `ui.key` | C | `{key, mods?, hold_ms?}` | SDL scancode labels (`ESCAPE`, `SPACE`, `1`), modifier labels (`LSHIFT`, ...). `hold_ms` → *job*. Refused: `F5`/`F8` (quicksave/quickload) and any key but ESCAPE while the Save/Load page is open (UIActions.SAVELOAD_*) |
+| `ui.command` | C | `{widget \| "*", command, target?, param?, dry?}` | Runs `DC.<target>.<command>(param)`. `target`/`param` are dotted paths from the widget's DataContext (numbers index collections). `"*"` = any DC (shared base: `EndTurn`, …). Refused unless dry: save/load/delete-save commands (Quick*, *SaveGame*, *LoadGame*, ContinueGame, Overwrite) and anything but close/back on the Save/Load page: `ui.menu` does those |
 | `ui.press` | C | `{button, widget?, nth?, dry?}` | Clicks a visible button by its dump `n=` name or a label substring, on `widget` or, if omitted, any visible page. Uses the button's Command + CommandParameter, or, for string-parameter buttons with a BoundEvent, the bound key (UIAccept→RETURN, UICancel/ToggleInGameMenu→ESCAPE). Result `{page, via:"command"/"key:RETURN"}` |
 | `ui.dump` | C | `{root?, depth?, text_only?, max?, hidden?}` | `{widgets:[{w, dc, items:[{t} \| {b,n,off?}]}], ms}`: visible text and buttons per page |
 | `ui.widgets` / `ui.props` | C | – / `{widget, path?, commands?}` | Open pages with DC types / a VM's values, sub-objects and commands (dev) |
 
-Hotbar cast route (`Client/Hotbar.lua`, worker **se**, audit ACT-8; bridge `bg3ai/hotbar.py hotbar_cast`, wired into
-use_ability for more than two targets but off: `HOTBAR_CAST_ENABLED = False`). Built from HotBar.xaml offline; the guesses G1-G10 are listed in both files and
-checked by acceptance se "hotbar widget tree (ACT-8, read-only)" / "hotbar cast: Bless on 3 allies (ACT-8)".
+Hotbar cast route (`Client/Hotbar.lua`; bridge `bg3ai/hotbar.py hotbar_cast`, wired into use_ability for more than
+two targets but switched off: `HOTBAR_CAST_ENABLED = False`). It was built from HotBar.xaml offline; its untested
+guesses are listed in both files and
+checked by the live acceptance probes in `tools/dev/acceptance/hotbar.py`.
 
 | op | ctx | args | result |
 |---|---|---|---|
@@ -259,31 +273,32 @@ checked by acceptance se "hotbar widget tree (ACT-8, read-only)" / "hotbar cast:
 | `ui.cast_state` | C | `{char?}` | `{armed, spell?, remaining?, can_force, counter, targeting?, preview?, upcast_open?, cast?:{spell, phase, picked, index, previewing}}`: the spell in hand, the cursor's target counter, the tick button, the client cast entity |
 | `ui.cast_confirm` | C | `{}` | `{done}`: the multi-target tick button (`ForceCastCommand`), only while armed and enabled |
 | `ui.cast_cancel` | C | `{}` | `{done, was_armed}`: `CancelTaskCommand`, the bridge's last resort after ESCAPE and a right click |
-| `ui.ground_check` | C | `{pos?, tol?=1.0, avoid?:[uuid], no_chars?}` | `{world?, d_m?, near?, hover?, on_avoid, cursor?, overlay?, warning?, at?}`: a ground click's proof before it is made (act, ACT-9 two-step route, `Client/Pick.lua`): the cursor's world point and its flat distance to `pos`, a character under it, the cursor shape (`ecl::CursorControl`: `Cast` / `CastWarning`, GUESS T1) |
+| `ui.ground_check` | C | `{pos?, tol?=1.0, avoid?:[uuid], no_chars?}` | `{world?, d_m?, near?, hover?, on_avoid, cursor?, overlay?, warning?, at?}`: a ground click's proof before it is made (the two-step spell route, `Client/Pick.lua`): the cursor's world point and its flat distance to `pos`, a character under it, the cursor shape (`ecl::CursorControl`: `Cast` / `CastWarning`, a guess) |
 
 `ui.screen_pos` (`Client/Pick.lua`) also takes `{pos:[x,y,z]}` (a ground point) instead of `uuid`, and returns `world`
 (the point projected).
 
 Widget names are the XAML root `x:Name`, e.g. `ContainerWidget`, `Dialog_box` (MessageBox), `ModalTutorial`,
 `NotificationWidget`, `JournalQuest`, `DMSettings`. Character creation, new game and level-up live in `Client/Progression.lua`,
-`ProgressionCC.lua` and `ProgressionLevelUp.lua` (worker **se**). Trade, rests, fast travel and waypoints live in
-`Client/Services.lua`, `ServicesItems.lua`, `ServicesRest.lua` and `ServicesWaypoints.lua` (worker **kb**).
+`ProgressionCC.lua`, `ProgressionLevelUp.lua` and `ProgressionAbilities.lua`. Trade, rests, fast travel and
+waypoints live in `Client/Services.lua`, `ServicesItems.lua`, `ServicesRest.lua` and `ServicesWaypoints.lua`.
 
-bg3le limitations (verified 2026-10-09):
+Script Extender limitations (found on bg3le):
 - `TextBlock` text: use `:ToString()`, because `GetProperty("Text")` is nil. `GetProperty` logs unknown names, so use `GetAllProperties` for optional ones.
 - `ICommand:Execute(arg)` only takes a Noesis object or nil. A boxed string parameter (e.g. GameMenu "Resume" →
   `"CloseGameMenu"`, `CustomEvent "..."`) can't be passed, so use `ui.key`. Raising a routed `Click` doesn't run commands.
 - `ls.VMItem` and `ls.Character` have no `Name`, `ls.EntityRef` has no fields, and `ls.VMWaypoint(Group)` has no properties. Names and uuids
   come from rendered text or the server.
 - Never cache element proxies across calls, because re-templated elements are freed. Cache child-index paths instead (`UI.cachedByName`).
-- `Ext.Debug.Reset()` clears the client job table: poll errors with "no such job" after another worker reloads.
+- `Ext.Debug.Reset()` clears the client job table: polls get "no such job" after someone else reloads the mod.
 - Verified working: `Ext.UI.GetRoot()`, `VisualChild`, `GetProperty`, `GetAllProperties`, `At`/`Count`,
   `ICommand:CanExecute/Execute` (`gui::DCMainMenu.ContinueGameCommand` loaded a save), `Ext.Input.InjectKeyPress`,
   `Ext.IO.SaveFile/LoadFile`, `Ext.Debug.Reset()`.
 
 ### Harness only (`Server/Referee.lua`, `Server/RollLog.lua`, `Server/Scenario.lua`)
-These ops are for the harness and never for the agent: no MCP tool calls them, nothing in them calls `RPC.push`, and
-`bridge/tests/test_referee.py` checks the bridge's top-level modules and tool names for them. The harness reads the
+These ops are for the harness and never for the agent: no MCP tool calls them, nothing in them calls `RPC.push`,
+they refuse a request with a side, and `bridge/tests/test_referee.py` fails if a bridge module (the `tools/`
+subpackage included) or a tool name refers to them. The harness reads the
 rings through `bridge/src/bg3ai/referee.py` (`RingReader`, which turns the mod's monotonic `t` into epoch seconds)
 and calls `scn.*` through `packages/harness/src/bg3harness/game_settings.py` and `tools/saves/make_start_save.py`.
 
@@ -301,10 +316,80 @@ and calls `scn.*` through `packages/harness/src/bg3harness/game_settings.py` and
 | `scn.undo` | S | – | removes the seed record and restores the renames, Karmic Dice and the avatar's name |
 | `scn.status` | S | – | `{seed, applied, reapplied, renames, avatar}` |
 
-Every `scn.*` op fails with `scenario setup is off: the game was not started with BG3AI_SCENARIO_SETUP=1` unless
-the game process has that variable. The runner sets it only for a run with a seed.
+Every `scn.*` op fails with `scenario setup is off: the game was not started with BG3AI_SCENARIO_SETUP=1 (...)`
+unless the game was started with that switch. The runner sets it only for a run with a seed or a scenario that fixes
+the difficulty, Karmic Dice or the avatar's name (`ChecksSide.setup_env`). On Windows the runner passes the switches
+in a file the mod reads (`Shared/Switches.lua`), since bg3se gives the mod no environment.
 
-## Input shim (native, owner: worker **se**)
+### Two-team matches (`Server/Arena.lua`, `ArenaSetup.lua`, `ArenaMirror.lua`, `ArenaSymmetry.lua`, `Client/ArenaCamera.lua`)
+Harness-only like the ops above: every `arena.*` op is refused unless the game was started with `BG3AI_ARENA=1`,
+and refused from a side. `bg3harness/arena/match.py` runs a match with them; `bridge/tests/test_referee.py` keeps
+them out of the bridge's tools.
+
+| op | ctx | what |
+|---|---|---|
+| `arena.setup` | S | `{arena, round_cap?}` → *job*: stands the two teams of an arena file (arena.v1) up at their spawns and begins the match |
+| `arena.status` | S | `{active, teams, round, turn, hp, ended}`: the match now (whose turn, each team's HP left, the result once it ended) |
+| `arena.notice` | S | `{side, text}`: pushes `arena_notice {text}` to that side's events |
+| `arena.end` | S | `{winner?: "A"\|"B", reason?}`: ends the match (reason defaults to `aborted`) and returns the status |
+| `arena.reset` | S | clears the match state and returns the status |
+| `arena.mirror_spawn`, `arena.mirror_kit` | S | the mirror twins for the mirror-save tool (`tools/dev/make_arena_save.py`) |
+| `arena.symmetry`, `arena.profile`, `arena.reference_diff` | S | `{pairs}` / a member: whether each pair of a mirror-team save is the same character in gameplay terms, and the per-member profile that check compares |
+| `arena.camera` | C | keeps the game's camera on the fight (the recording's view); the runner calls it once a second during a match |
+
+## All ops
+
+Every op the mod registers, by file (ctx: **S** server, **C** client). The tables above describe the ones the
+bridge relies on most; for any other op, the comment above its `RPC.register` (or Actions' `reg`, StateOps'
+`timed`, Scenario's and Arena's `op`) in that file is the reference.
+
+| File | ctx | Ops |
+|---|---|---|
+| `Shared/HotbarMap.lua` | S | `hotbar.map` |
+| `Shared/Mem.lua` | S,C | `sys.mem` |
+| `Shared/RPC.lua` | S,C | `events.since`, `job.cancel`, `job.notify`, `job.poll`, `sys.info`, `sys.ping`, `sys.ui_defer` |
+| `Server/ActionsCast.lua` | S | `act.cast`, `act.ui_clicked` |
+| `Server/ActionsClick.lua` | S | `act.disarm`, `act.landing_check`, `act.lockpick`, `act.loot_corpse`, `act.note`, `act.pickpocket`, `act.prepare_plan`, `act.prepared`, `act.scroll_settle`, `act.spell_reach`, `act.target_state`, `act.watch` |
+| `Server/ActionsInteract.lua` | S | `act.interact`, `act.pickup`, `act.talk` |
+| `Server/ActionsMove.lua` | S | `act.move_to`, `act.stop`, `act.trip_arrived` |
+| `Server/ActionsParty.lua` | S | `act.chain`, `act.end_standup`, `act.end_turn`, `act.equip`, `act.go_to_camp`, `act.leave_camp`, `act.mode`, `act.select`, `act.sneak`, `act.standups`, `act.transfer`, `act.turn_based`, `act.unchain`, `act.unequip` |
+| `Server/Arena.lua` | S | `arena.end`, `arena.notice`, `arena.reset`, `arena.status`, `guard.side_gate` |
+| `Server/ArenaMirror.lua` | S | `arena.mirror_kit`, `arena.mirror_spawn` |
+| `Server/ArenaSetup.lua` | S | `arena.setup` |
+| `Server/ArenaSymmetry.lua` | S | `arena.profile`, `arena.reference_diff`, `arena.symmetry` |
+| `Server/Events.lua` | S | `camp.can_rest`, `camp.rest_flow`, `state.open_container` |
+| `Server/NavigationOps.lua` | S | `nav.activity`, `nav.approach`, `nav.hazards`, `nav.landing`, `nav.layout`, `nav.level_guard`, `nav.los_spot`, `nav.reach_toward`, `nav.route`, `nav.safe_spot`, `nav.wedged` |
+| `Server/NavigationReach.lua` | S | `nav.explored`, `nav.frontier`, `nav.path`, `nav.set_subregion` |
+| `Server/NavigationRoute.lua` | S | `nav.markers`, `nav.waypoints` |
+| `Server/Referee.lua` | S | `ref.since`, `ref.snapshot`, `ref.status_fields` |
+| `Server/RollLog.lua` | S | `roll.since`, `roll.snapshot` |
+| `Server/Scenario.lua` | S | `scn.difficulty`, `scn.karmic`, `scn.rename`, `scn.rename_avatar`, `scn.seed`, `scn.status`, `scn.undo` |
+| `Server/StateDialog.lua` | S | `state.dialogue_tags` |
+| `Server/StateOps.lua` | S | `dev.fairness_probe`, `state.actions`, `state.camp`, `state.character`, `state.combat`, `state.entity`, `state.inventory`, `state.journal`, `state.map`, `state.nearby`, `state.preview`, `state.status`, `state.timings` |
+| `Server/VisibilityObjects.lua` | S | `dev.perception_probe` |
+| `Client/ArenaCamera.lua` | C | `arena.camera` |
+| `Client/AutoSkip.lua` | C | `autoskip.status` |
+| `Client/FleeOps.lua` | C | `ui.flee`, `ui.flee_probe` |
+| `Client/Hotbar.lua` | C | `ui.cast_cancel`, `ui.cast_confirm`, `ui.cast_state`, `ui.hotbar_slot`, `ui.hotbar_upcast`, `ui.hotbar_use` |
+| `Client/Pick.lua` | C | `ui.ground_check`, `ui.hover_check`, `ui.screen_pos` |
+| `Client/PickpocketOps.lua` | C | `ui.steal_probe` |
+| `Client/ProgressionCC.lua` | C | `ui.cc_apply`, `ui.cc_finish`, `ui.cc_name`, `ui.cc_options`, `ui.cc_scan`, `ui.new_game` |
+| `Client/ProgressionLevelUp.lua` | C | `ui.level_up`, `ui.level_up_available`, `ui.level_up_buttons`, `ui.level_up_open`, `ui.level_up_options`, `ui.level_up_spell_probe` |
+| `Client/Services.lua` | C | `ui.trade` |
+| `Client/ServicesItems.lua` | C | `ui.donate`, `ui.donate_probe`, `ui.insert`, `ui.pickpocket` |
+| `Client/ServicesRest.lua` | C | `ui.long_rest`, `ui.rest_info`, `ui.short_rest` |
+| `Client/ServicesWaypoints.lua` | C | `ui.fast_travel`, `ui.map_close`, `ui.map_show`, `ui.travel_block`, `ui.waypoints` |
+| `Client/Spellbook.lua` | C | `ui.prepare_spells` |
+| `Client/UI.lua` | C | `ui.dump`, `ui.props`, `ui.widgets` |
+| `Client/UIActions.lua` | C | `ui.box_open`, `ui.command`, `ui.config`, `ui.confirm`, `ui.confirm_probe`, `ui.context_menu`, `ui.dialogue_choose`, `ui.key`, `ui.press` |
+| `Client/UIActionsMenu.lua` | C | `ui.menu` |
+| `Client/UIActionsPrompts.lua` | C | `ui.loot`, `ui.react`, `ui.react_probe`, `ui.react_spent`, `ui.roll` |
+| `Client/UISettings.lua` | C | `ui.dismiss`, `ui.reactions`, `ui.selected`, `ui.settings` |
+| `Client/UIState.lua` | C | `ui.state`, `ui.story_timer` |
+| `Client/UIStateDialogue.lua` | C | `ui.answer_list` |
+
+## Input shim (Linux, native)
 `native/bg3sdl/`: an `LD_PRELOAD` SDL2 shim for mouse and keyboard injection into the game only, controlled
 over the abstract socket `\0bg3ai-input`. It's the fallback for world clicks and anything without a command.
-Python client: `bridge/src/bg3ai/input.py`.
+Python client: `bridge/src/bg3ai/input.py`. On Windows the same client commands become `SendInput` calls
+(`bridge/src/bg3ai/input_win.py`), with the game window brought to the front first.
