@@ -131,8 +131,9 @@ is hard: the agent and a running keeper pass are killed, the session's memory se
 history row (`stopped`); the game the app launched stays up. A session that never started (a broken client profile,
 a refused budget, a game that can't be recovered) is in the history as `?` and doesn't count as played, so Start
 still works afterwards. One playthrough runs at a time (one game). Between sessions the memory keeper updates the
-memory and commits it. A keeper pass that can't start is logged in `keeper_history.jsonl`, and the run goes on. The run's history and the reason it ended are in
-`runtime/sessions/<pt>/supervisor.json`; the Launcher's top-right corner shows the current state.
+memory and commits it. A keeper pass that can't start is logged in `keeper_history.jsonl`, and the run goes on.
+The run's history and the reason it ended are in `runtime/sessions/<pt>/supervisor.json`; the Launcher's top-right
+corner shows the current state.
 
 Client profiles are the TOML files in the repo's `profiles/` (`claude`, `codex`, `gemini` use their CLI's own login;
 `pi` profiles name a provider and the environment variable that holds its key, read from the machine's `.env`). If

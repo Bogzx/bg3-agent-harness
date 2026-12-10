@@ -82,8 +82,8 @@ ffmpeg and the recording encoder, RAM, VRAM, disk, uv, Node and pi. It prints PA
 fix for each failure. Fix every FAIL first. `--json` prints the same as data. It changes one thing: the first time,
 it saves the video encoder that works for bench recordings to `~/.config/bg3ai/record-encoder`.
 
-`--claude-probe` also runs one real play command: claude haiku in `play/` calls `mcp__bg3__session_clock`. It costs
-about $0.005 and needs a logged-in `claude`. It fails when Claude Code can't use the bg3 tools there.
+`--claude-probe` also checks that Claude Code can call the bg3 tools: it starts Claude Haiku once in `play/`, the
+way a run does (about $0.005, needs a logged-in `claude`), and fails when Claude Code can't use the tools there.
 
 The offline tests are in [CONTRIBUTING.md](../CONTRIBUTING.md#running-the-tests).
 
