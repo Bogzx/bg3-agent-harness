@@ -8,6 +8,7 @@ from __future__ import annotations
 import io
 import json
 import threading
+import time
 from email.message import Message
 from pathlib import Path
 from urllib import error as urlerror
@@ -133,6 +134,8 @@ def test_not_logged_in_asks_nothing(tmp_path):
         ((500, b"oops"), "HTTP 500"),
         ((429, {"error": {"code": "rate_limited"}}), "HTTP 429"),
         ((401, {"error": {"code": "unauthorized"}}), "HTTP 401"),
+        ((302, {"series": SERIES, "highest": 7}), "HTTP 302"),  # only a 200 counts, whatever the body says
+        ((201, {"series": SERIES, "highest": 7}), "HTTP 201"),
         ((200, b"<html>"), "a bad answer"),
         ((200, {"series": "another-series", "highest": 7}), "a bad answer"),
         ((200, {"series": SERIES, "highest": "7"}), "a bad answer"),
@@ -157,6 +160,7 @@ def test_any_problem_is_this_machines_numbering_and_one_line(tmp_path, answer, w
 
 def test_a_site_that_holds_the_answer_delays_the_start_by_the_timeout_at_most(tmp_path, monkeypatch):
     monkeypatch.setattr(tickets, "RUNS_TIMEOUT_S", 0.05)
+    monkeypatch.setattr(tickets, "TIMEOUT_S", 60.0)  # the ticket routes' wait: the ask must not wait that long
     held = threading.Event()
 
     def hold(req, timeout=None):  # a site that keeps the connection open
@@ -167,7 +171,9 @@ def test_a_site_that_holds_the_answer_delays_the_start_by_the_timeout_at_most(tm
     ask = tickets.run_numbers(logged_in(tmp_path), hold, said.append)
     assert ask is not None
     try:
+        t0 = time.monotonic()
         assert ask(SERIES) is None and len(said) == 1 and "(TimeoutError)" in said[0]
+        assert time.monotonic() - t0 < 5  # bounded by RUNS_TIMEOUT_S; the site holds until `held` is set
     finally:
         held.set()
 
