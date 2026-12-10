@@ -55,23 +55,23 @@ Screenshots (`screenshot`, `zoom`) are fair by construction: they are the render
 
 ## Known judgment calls
 
-* **Place names.** Places are named as the map names them: get_map lists regions ("Shadow-Cursed Lands") and
+* Places are named as the map names them: get_map lists regions ("Shadow-Cursed Lands") and
   waypoint names ("Last Light Inn"), level_changed carries the region, and fast_travel and travel_to take those
   names. Level ids (WLD_Main_A) and waypoint ids (WAYP_CHA_Top) stay internal.
-* **Perceived by any party member.** This is slightly *stricter* than a human with a free camera, who can pan to
+* "Perceived by any party member" is slightly *stricter* than a human with a free camera, who can pan to
   non-hidden NPCs far away. The screenshot tool covers that gap fairly.
-* **Examine-panel data.** HP, AC, ability scores and resistances are exported for visible creatures, because the
-  game shows them to every player through Examine.
-* **Operator text.** The text the agent reads from us (the prompt files in `packages/harness/prompts/`,
+* Examine-panel data (HP, AC, ability scores, resistances) is exported for visible creatures, because the game
+  shows it to every player through Examine.
+* The text the agent reads from us (the prompt files in `packages/harness/prompts/`,
   `knowledge/harness-news.md`, `tools.md`, tool descriptions) describes tool behaviour only: never a place, route,
   puzzle, item or encounter from a playthrough, and its examples are made up. `bridge/tests/test_tool_docs.py`
   guards the names that leaked once, and `packages/harness/prompts/tests/test_prompts.py` lints the prompt files for
   session anecdotes. Game facts learned in a run go to `research/` or `docs/`.
-* **The Faith-Leap Trial.** Its floor mosaic is only what the screen shows: the agent reads it with screenshot and
+* The Faith-Leap Trial's floor mosaic is only what the screen shows: the agent reads it with screenshot and
   zoom. get_layout draws no picture of it. Navigation never answers from the hidden walkway layer: route,
   path_preview, WAYS, walk_toward and travel_to read it as no floor, the same as the chasm beside it. A move_to or
   jump the agent aims there itself is neither refused nor proven safe: a misstep has its in-game consequence.
-* **Navigation knows only ground the party has seen or walked** (`Navigation.lua` `N.known`). That is the 4 m
+* Navigation knows only ground the party has seen or walked (`Navigation.lua` `N.known`). That is the 4 m
   breadcrumb cell a member stood in, or a point a member sees now, remembered for the session once seen.
   * "Sees now" is what the screen shows: the point is within 16 m of the leader (the member the camera follows;
     `V.CAMERA_M`) or within a member's own Sight stat, and a clear eye ray from a member reaches it. So no ground
@@ -89,10 +89,10 @@ Screenshots (`screenshot`, `zoom`) are fair by construction: they are the render
     known ground, and WAYS, jump solvers, LOWER GROUND, get_layout cells (`?`), hazards on a route and
     teleport-landing floors are limited to it. route prints no floor heights (they came through solid floors).
   * This is stricter than a human in one way: a spot seen from afar and not asked about then is not remembered.
-* **The walkthrough checklist.** `knowledge/walkthrough.md` lists timers, deadlines, points of no return,
+* `knowledge/walkthrough.md` lists timers, deadlines, points of no return,
   game-over traps and irreversible choices, without their solutions. Puzzle and encounter answers are not in
   play/knowledge: the agent looks them up with `wiki_page`, tagged `[wiki]`.
-* **No oath guard.** A paladin's blow that breaks the oath is the agent's choice, and the game's consequence
+* No oath guard: a paladin's blow that breaks the oath is the agent's choice, and the game's consequence
   follows, as for a player.
 
 To propose a new judgment call, see [CONTRIBUTING.md](../CONTRIBUTING.md).
