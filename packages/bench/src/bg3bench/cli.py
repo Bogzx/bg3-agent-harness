@@ -311,7 +311,7 @@ def submit_cmd(a: argparse.Namespace, deps: Deps, out: TextIO) -> int:
     env = json.loads((Path(prepared["bundle_dir"]) / submit.ENVELOPE).read_text(encoding="utf-8"))
     run_id = str(env["run_id"])
     checked = youtube_check.check(
-        env["video"]["youtube_id"], run_id, "the run id", submit.video_text(env)[0], deps.youtube
+        env["video"]["youtube_id"], run_id, "the run id", submit.video_text(env)[0], deps.youtube, deps.environ
     )
     video_stop = checked.ok is False and not a.send_anyway
     _show(s, prepared, sending=not (a.dry_run or stop or video_stop))

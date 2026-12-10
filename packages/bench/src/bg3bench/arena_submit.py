@@ -286,8 +286,9 @@ def submit_match(s: ArenaSubmitting, d: Path, url: str | None, *, dry_run: bool,
     env = json.loads((Path(prepared["bundle_dir"]) / submit.ENVELOPE).read_text(encoding="utf-8"))
     code = str(env["video_code"])
     checked = youtube_check.check(
-        env["video"]["youtube_id"], code, "the ticket's video code", arena_pack.video_text(env)[0], s.youtube
-    )
+        env["video"]["youtube_id"], code, "the ticket's video code", arena_pack.video_text(env)[0], s.youtube,
+        s.environ,
+    )  # fmt: skip
 
     def say(*lines: str) -> None:
         s.say(*(f"{name}: {ln}" for ln in lines))

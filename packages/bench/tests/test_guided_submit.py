@@ -363,3 +363,24 @@ def test_an_arena_link_that_passes_uploads(tmp_path, capsys):
     rc, _ = submit(tmp_path, deps, sessions / "p~m1", "--video", "https://youtu.be/abcdefghijk")
     assert rc == 0, capsys.readouterr().err
     assert sum(len(s.posts) for s in sites.values()) == 1
+
+
+def test_the_test_tools_switch_asks_youtube_nothing_and_the_upload_goes_on(tmp_path, capsys):
+    """BG3BENCH_SKIP_OEMBED=1 (run_local.py's stand-in video against a local site, as the site's SKIP_OEMBED)."""
+    with Site() as site:
+        yt = YouTube(AssertionError("not asked"))
+        (tmp_path / "bench").mkdir()
+        env = bench(tmp_path / "bench", site, youtube=yt, tty=False)
+        env.deps.environ = {**env.deps.environ, youtube_check.SKIP_ENV: "1"}
+        assert env.submit()[0] == 0
+        code, out = env.submit("--video", VIDEO_URL)
+        assert code == 0, capsys.readouterr().err
+        assert "could not be checked here (BG3BENCH_SKIP_OEMBED=1: YouTube wasn't asked)" in out
+        assert yt.asked == [] and len(site.posts("/api/submissions")) == 1
+    sessions = pairing_dir(tmp_path / "arena", played=(1,))
+    sites, deps = arena_deps(tmp_path / "arena", yt)
+    deps.environ = {**deps.environ, youtube_check.SKIP_ENV: "1"}
+    assert submit(tmp_path / "arena", deps, sessions / "p~m1")[0] == 0
+    rc, out = submit(tmp_path / "arena", deps, sessions / "p~m1", "--video", "https://youtu.be/abcdefghijk")
+    assert rc == 0 and "p~m1: The video link could not be checked here (BG3BENCH_SKIP_OEMBED=1" in out
+    assert yt.asked == [] and sum(len(s.posts) for s in sites.values()) == 1
