@@ -66,21 +66,26 @@ save start also needs:
 - a start note with `where` and `objective`;
 - a save label that isn't an agent `Sxxx-` label (re-save it as `SCN-<name>`).
 
-**A resolved v2 scenario.** `python -m bg3bench.scenario resolve packages/bench/scenarios/<name>.json >
-resolved.json` writes a v2 scenario in this shape for `play.py run --scenario-file resolved.json` (and the matrix's
-`--runner legacy`): the v1 keys plus `game_settings` {difficulty (also `profile.difficulty`), karmic_dice (false),
-seed} and `timing` (`realtime` or `turn_based`). A v2 goal that isn't one milestone is refused: this runner stops at
-`until` only.
+### A resolved v2 scenario
 
-**The flags.** `run --scenario` takes `--until`, `--character-brief`, `--roleplay`, `--difficulty` and `--save-owner`
-only when they equal the scenario's (otherwise exit 2: the scenario fixes them). The caps follow the series' caps
+`python -m bg3bench.scenario resolve packages/bench/scenarios/<name>.json > resolved.json` writes a v2 scenario in
+this shape for `play.py run --scenario-file resolved.json` (and the matrix's `--runner legacy`): the v1 keys plus
+`game_settings` {difficulty (also `profile.difficulty`), karmic_dice (false), seed} and `timing` (`realtime` or
+`turn_based`). A v2 goal that isn't one milestone is refused: this runner stops at `until` only.
+
+### The flags
+
+`run --scenario` takes `--until`, `--character-brief`, `--roleplay`, `--difficulty` and `--save-owner` only when
+they equal the scenario's (otherwise exit 2: the scenario fixes them). The caps follow the series' caps
 rule: `--run-hours`, `--max-cost` or `--max-tokens` different from the scenario's is refused unless
 `--allow-cap-change`, and recorded. `--playthrough` names the series (default: the scenario's name), `--runs` the
 number of runs (default: the scenario's), `--hours` the whole series' budget. A scenario that isn't ready is refused.
 
-**Frozen per series** (series.json `scenario`: `name`, `digest`, `start_save_sha1`, `spec` = the whole scenario): a
-later run is refused when the scenario file changed (digest), the start save's `.lsv` changed (sha1), or the series
-belongs to another scenario or none. Run records carry `scenario`.
+### Frozen per series
+
+series.json's `scenario` holds `name`, `digest`, `start_save_sha1` and `spec` (the whole scenario). A later run is
+refused when the scenario file changed (digest), the start save's `.lsv` changed (sha1), or the series belongs to
+another scenario or none. Run records carry `scenario`.
 
 ## Per-run resets
 
@@ -94,7 +99,9 @@ The same for every scenario (`runs.RESETS`; not tunable, so runs stay comparable
 | memory | fresh from `memory-template/` | fresh from `memory-template/`, plus the start note as `HANDOFF.md` |
 | the game process | stopped between runs | same |
 
-**Memory for a mid-game start.** A run never gets a copy of another playthrough's memory: that memory is one model's
+### Memory for a mid-game start
+
+A run never gets a copy of another playthrough's memory: that memory is one model's
 own play history, and giving it to any model, the same one included, contaminates the benchmark. A run gets the
 empty template plus a short, neutral start note that the harness writes: `runs.start_note(scenario)`, a pure function
 of the scenario's `start.note` (fixed text: where the party is, the current objective, the party, the journal's quest
