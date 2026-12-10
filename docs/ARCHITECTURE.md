@@ -77,7 +77,7 @@ contracts (`tools/ci/import_contracts.py`) and a boundary test (`tools/ci/test_b
 | Question | Decision | Why (details in research/) |
 |---|---|---|
 | How does our code get into the game? | On Linux, **bg3le** (github.com/lenonk/bg3le, pinned v0.3.6 as a submodule, built in Docker for the sniper runtime), injected with `LD_PRELOAD` into the **native Linux** build. On Windows, Norbyte's **bg3se** with the Windows build ([WINDOWS.md](WINDOWS.md)). | bg3se has no Linux build. bg3le ports its Lua API (`Ext.*`, `Osi.*`) to the native build, so the same mod runs on both. Writing our own injector would mean months of reverse engineering, since Larian's functions have no symbols. (01, 01b) |
-| How does the agent talk to the mod? | The Script Extender's **Lua debugger TCP server** (127.0.0.1:9998, the same protocol on bg3le and bg3se). The bridge evaluates `return Mods.BG3AI.BG3AI.rpc('<json>')` in the server or client context | No file polling, about one frame of latency. Long actions become jobs that are polled. (01, [PROTOCOL.md](PROTOCOL.md)) |
+| How does the agent talk to the mod? | The Script Extender's **Lua debugger TCP server** (127.0.0.1:9998). bg3le and bg3se speak the same debugger protocol in different versions, and `luadebug.py` handles both. The bridge evaluates `return Mods.BG3AI.BG3AI.rpc('<json>')` in the server or client context | No file polling, about one frame of latency. Long actions become jobs that are polled. (01, [PROTOCOL.md](PROTOCOL.md)) |
 | What state does the agent see? | A **server-side visibility filter** built on the engine's own perception queries (`CanSee`, `HasLineOfSight`, `IsInvisible`, `IsTrapDiscovered`, `GetCanInteract`, ...), then a **UI-mirroring allowlist projection** that exports only fields the hover tooltip, Examine panel, turn-order bar and journal show, honouring the game's Custom Mode HUD toggles | Client-side replicated state is *not* filtered (sneaking enemies exist there with full HP). Rendering state mixes culling and fades. Osiris perception queries are what the game's own story uses. An allowlist makes leaks a code-review problem. (02) |
 | How does the agent act? | In layers: **UI ICommands** (dialogue answers, rolls, reactions, menus, trade, level-up) → **engine cast requests** (spells, attacks) → **guarded Osiris** (movement, interaction, party) → **mouse and key input** (fallback). Every action passes a guard (the target is visible, it is the party's turn, no cheat calls) and is **confirmed by events** | UI commands are fair by construction: they send the same request a button does. Osiris calls skip the costs of spells, so they're guarded. Pixel clicking is the last resort. (03) |
 | How does the benchmark know what happened? | Hidden rings in the mod (`Server/Referee.lua`, `Server/RollLog.lua`) that only the harness reads, plus the progress poller's state reads, written to `facts.jsonl` and `rolls.jsonl`. The agent never sees them | Graders need facts the agent may not see (a theft nobody witnessed, every die rolled). Keeping them in separate ops that no tool calls keeps the agent's side fair |
@@ -194,7 +194,8 @@ real bridge against them.
 
 ### Two-team matches (`bg3harness/arena/`)
 
-In a match, two models fight each other in one turn-based fight in one game. Each side's agent has its own bg3
+In a match, two agents fight each other in one turn-based fight in one game. Each side is a model, except in a
+plumbing test, where one side is scripted (`bg3harness/arena/scripted_client.py`). Each side's agent has its own bg3
 server, started with `BG3AI_SIDE=A` or `B`; the server sends its side with every mod op, and the mod answers from
 that side's view ([MCP-SERVER.md](MCP-SERVER.md#two-team-matches)). `bg3harness/arena/match.py` sets the match up
 and runs it through the harness-only `arena.*` ops, which the mod refuses unless the game runs with
@@ -255,7 +256,13 @@ written) and `lessons.py` (matching lessons to a fight).
   is set). The record holds the grade, rounds, enemies, the party's damage dealt and taken, downs and deaths, kills,
   the abilities used, damage types that did little, unused consumables and key facts. `group`, the sorted,
   lower-cased enemy names (at most 4) joined with `|`, is the retry key: a reload and the same fight again give the
-  same group. `debrief.py` builds the record and is the reference for its fields.
+  same group. `end` says why the record was written: `combat_ended`, `wipe` (every party member down at once; the
+  Game Over screen comes instead of combat end), `reloaded`, or `session_end` (the server stopped with the fight
+  open). `friendly` lists the party's hits on its own members and on allied NPCs, one entry per hit (a made save or
+  a miss is none). The benchmark counts both (`bg3bench/behaviour.py`: fights by end, friendly hits and damage). A
+  damage type "did little" against an enemy when at least 3 of its non-killing hits there did under half of what the
+  same attacks did to other enemies in the fight. `debrief.py` builds the record and is the reference for its
+  fields.
 
 The grade is `wipe` (every party member down at once), `near_wipe` (a party member or an allied NPC died, or at least
 two members were down at once and that was half the party or all but one), `costly` (someone was downed, or the
@@ -267,8 +274,9 @@ failure appear once:
 `- WHEN <trigger>, <trigger>, …: <what failed> → <what to do instead> (S033) [seen]`.
 Triggers are words the game shows: enemy names or name stems, races or creature kinds as the combat read shows
 them, regions and places, or situations such as `ambush`, `escort`, `ranged`, `surrounded`, `boss`. The agent writes
-raw lessons with `note(tag='lesson')` in the same shape. The memory lint's budget for the file is 70 lines and
-12,000 characters (`bg3play/memory/memlib.py`).
+raw lessons with `note(tag='lesson')` in the same shape. The keeper keeps at most 60 lessons
+(`bg3play/memory/keeper_prompt.py`), and the memory lint's budget for the file is 70 lines and 12,000 characters
+(`bg3play/memory/memlib.py`).
 
 **3. Showing lessons.** When a fight starts, or the party enters a region, the bridge shows at most 3 lessons
 whose triggers match, as a case-insensitive whole word or phrase, an enemy name or race in the combat read, or the
