@@ -116,7 +116,7 @@ in [ARCHITECTURE.md](ARCHITECTURE.md), "The mod"). Ops are registered wherever t
 | `state.actions` | S | `{uuid}` | Party member's usable actions as the hotbar shows them: `[{spell, name, level?, cost:{action,bonus,movement,slot}, range?, target:"entity"/"point"/"self"/"aoe", available:true/false, reason?}]` |
 | `state.nearby` | S | `{radius=25, kinds?}` | Visibility-filtered `{characters:[{uuid,name,relation,pos,dist,hp?,max_hp?,statuses,in_combat,can_talk,can_trade? (not hostile, and the Trader tag, traded with, or its dialogue offered Trade this session)}], items:[{uuid,name,kind(door/container/item/lever/ladder/trap/waypoint/book),pos,dist,locked?,opened?,owned?,trap?}], remembered:[...]}` |
 | `state.inventory` | S | `{uuid?, filter?}` | Party inventory: `[{uuid,name,count,type,rarity,equipped_slot?,weight,value,usable?,owner}]`. Also the contents of the container the party currently has open |
-| `state.combat` | S | – | `{round, current, order:[{uuid?,name,relation,hp_pct?,is_current,acted}]}` (visible combatants only) |
+| `state.combat` | S | – | `{round, current, order:[{uuid?,name,relation,hp_pct?,is_current,acted,disabled?}]}` (visible combatants only). `disabled` (party members only, `Guard.disabling`): `[{name, turns, effect, fix}]` for each status that stops the member acting or moving, with what ends it; the bridge prints one `DISABLED eN Name: …` line per such member on every combat read (`turn.disabled_lines`) |
 | `state.journal` | S | – | Journal quests: `[{title, category, steps:[text], done?}]` (unlocked steps only) |
 | `state.map` | S | – | `{level, region, subregion, waypoints:[{id,name}]}` (unlocked only) |
 | `state.entity` | S | `{uuid}` | Examine-panel projection of one visible entity |
@@ -322,8 +322,9 @@ the difficulty, Karmic Dice or the avatar's name (`ChecksSide.setup_env`). On Wi
 in a file the mod reads (`Shared/Switches.lua`), since bg3se gives the mod no environment.
 
 ### Two-team matches (`Server/Arena.lua`, `ArenaSetup.lua`, `ArenaMirror.lua`, `ArenaSymmetry.lua`, `Client/ArenaCamera.lua`)
-Harness-only like the ops above: every `arena.*` op is refused unless the game was started with `BG3AI_ARENA=1`,
-and refused from a side. `bg3harness/arena/match.py` runs a match with them; `bridge/tests/test_referee.py` keeps
+Harness-only like the ops above: every server `arena.*` op is refused unless the game was started with
+`BG3AI_ARENA=1`, `arena.camera` (client) is refused unless a match is active, and all of them are refused from a
+side. `bg3harness/arena/match.py` runs a match with them; `bridge/tests/test_referee.py` keeps
 them out of the bridge's tools.
 
 | op | ctx | what |
