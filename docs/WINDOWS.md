@@ -85,7 +85,9 @@ winget install --id OpenJS.NodeJS.LTS -e
    (section 2), capture not tried while the game is closed, and, without Claude Code, `claude` (needed only for Claude
    Code profiles). For this run the `node` and `pi` rows must say PASS.
    The `pi` row starts pi the way a run does and then reads `pi <version> starts: ...`; a WARN there says why pi
-   doesn't start and that it is "needed for pi profiles such as community-v012".
+   doesn't start and that it is "needed for pi profiles such as community-v012". The first time, the doctor also
+   saves the video encoder that works for recordings to `%LOCALAPPDATA%\bg3ai\record-encoder` (the encoder's name;
+   edit it to use another one).
 7. Give the run its key and its budget. These two commands let Python write the files, so they are the same in cmd
    and PowerShell and the files come out as UTF-8 (PowerShell's `echo` and `>>` would write UTF-16, which the runner
    can't read, and PowerShell doesn't pass `{...}` on as text). The first writes `{"cap": 1.5, "spent": 0}` to
@@ -166,17 +168,19 @@ winget install --id OpenJS.NodeJS.LTS -e
     below).
 
 What has been checked on Windows: on 2026-12-04 and 2026-12-05, on a test machine that already had uv, the Script
-Extender, ffmpeg and Node.js, two fresh clones went through these steps. Each played the run of step 12 to a pass,
-and `bg3bench submit` packed it, rendered its video and uploaded it to a test copy of the site. Steps 5 and 7 were
-also run in Windows PowerShell 5.1. Not tested there: the uv and Script Extender installs, a person signing in with
-GitHub at step 8, and the YouTube upload at step 13 (a stand-in link was used). Checked by the offline tests only:
-the `claude` WARN in step 6, some of step 10's lines and the two stops below.
+Extender, ffmpeg and Node.js, two fresh clones went through these steps (one of them skipped step 11). Each played
+the run of step 12 to a pass, and `bg3bench submit` packed it, rendered its video and uploaded it to a test copy of
+the site. On a third clone, steps 5 and 7 were also run in Windows PowerShell 5.1. The commands ran over ssh and
+through scheduled tasks in the desktop session. Not tested there: a person typing the commands in a desktop
+terminal, the uv and Script Extender installs, a person signing in with GitHub at step 8, and the YouTube upload at
+step 13 (a stand-in link was used). Checked by the offline tests only: the `claude` WARN in step 6, some of step
+10's lines and the two stops below.
 
 If pi can't start, the run stops before it launches the game. The stop is not an attempt, and once you have fixed
 it the same command plays the job. Its last lines are:
 
 ```text
-stopped: refused: start refused: ClientCannotStart: pi can't start (<the pi command>): <the error>; in tools/pi run npm ci --ignore-scripts, then uv run python -m bg3harness.doctor
+stopped: refused: start refused: ClientCannotStart: pi can't start (<the pi command>): <the error>; in tools/pi run npm.cmd ci --ignore-scripts, then uv run python -m bg3harness.doctor
 next: fix what it names on this machine, then run the same command again: the job resumes (a refused start is not an attempt)
 ```
 
@@ -449,9 +453,9 @@ not logged in (<its config folder>): run `claude auth login` with that CLAUDE_CO
 A `try-claude-code.toml` run has been tried on Windows once, before that login check existed: the run host
 started the game, loaded the start save from the main menu and started the agent, which stopped there because
 Claude Code was not logged in. A whole Claude Code run has not been played on Windows yet. Whole runs of
-`community-v012.toml` have (the steps at the top). The run host refuses a start save that has a byte-identical copy in another save folder (the game exited
-loading a save with such a copy beside it). If Steam Cloud holds such a copy, the game puts it back each time it
-starts.
+`community-v012.toml` have been played (the steps at the top). The run host refuses a start save that has a
+byte-identical copy in another save folder (the game exited loading a save with such a copy beside it). If Steam
+Cloud holds such a copy, the game puts it back each time it starts.
 
 With your own MCP client ([MCP-SERVER.md](MCP-SERVER.md)) you can play a save of your own:
 
