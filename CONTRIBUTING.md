@@ -1,16 +1,14 @@
 # Contributing
 
-Bug reports, fixes, new scenarios and runs with other MCP clients are all useful. The project is
-a work in progress, so open an issue first for anything larger than a small fix, and we can agree on the approach
-before you spend time on it.
+Bug reports, fixes, new scenarios and runs with other MCP clients are all useful. This page says how to propose a
+change, how to run the tests, and the rules the code follows. The project is a work in progress, so open an issue
+first for anything larger than a small fix, and we can agree on the approach before you spend time on it.
 
 ## Proposing a change
 
 - For a bug, open an issue with the bug report template: what you ran, what happened, what you expected, and the
-  game build (`python3 tools/steam_paths.py buildid`). Session logs from `runtime/sessions/<run>/` help a lot.
-- Work on a branch and open a pull request. `main` is protected (no direct pushes). While the overhaul runs
-  ([docs/OVERHAUL-PLAN.md](docs/OVERHAUL-PLAN.md)), pull requests go into the `overhaul` branch; `main` takes only
-  critical fixes, each also picked onto `overhaul`. Once `overhaul` has replaced `main`, pull requests go into `main`.
+  doctor's output (`uv run python -m bg3harness.doctor`). Session logs from `runtime/sessions/<run>/` help a lot.
+- Work on a branch and open a pull request into `main`. `main` is protected: no direct pushes.
 - The pull request says why the change is needed, what changed, and how you verified it (the exact commands and their
   results). Keep it focused on one problem.
 - Commit messages are a plain sentence about the behaviour that changed. No AI attribution lines in commits, pull
@@ -20,7 +18,8 @@ before you spend time on it.
 ## Running the tests
 
 Everything below runs offline, without the game, a GPU, Steam or an API key. You need
-[uv](https://docs.astral.sh/uv/), Docker (the Lua suites) and Node 22 (the TypeScript packages and the e2e job).
+[uv](https://docs.astral.sh/uv/), Docker (the Lua suites) and Node.js 22.19 or newer (the TypeScript packages and
+the e2e job).
 The repo root is a uv workspace with one `uv.lock` (the bridge and `packages/harness`, `packages/bench`,
 `packages/playthrough`); run `uv sync --locked` once.
 
@@ -35,11 +34,12 @@ Each task is one CI job (`.github/workflows/ci.yml`) with the same commands; you
 
 | Task | CI job | What it runs |
 | --- | --- | --- |
-| `check` | Lint and types | ruff check, ruff format --check, the legacy lists, pyright, the dependency rule, the line cap |
+| `check` | Lint and types | ruff check, ruff format --check, the legacy lists, pyright, the dependency rule, the line cap, the Windows lint, the scrub for personal paths and keys |
 | `test` | pytest (offline) | `uv run pytest -m "not live and not e2e" --cov`, then the per-package coverage floors |
-| `e2e` | e2e | builds the web app, installs pi, then `uv run pytest -m "e2e and not live"` |
-| `lua` | Lua suites | `bash tools/ci/lua_suites.sh`: every `tools/dev/test_*.sh` and `tools/vis/test_*.sh` in Docker |
-| `ts` | TypeScript | per package (`packages/playthrough/web`, `tools/pi`): npm ci, `tsc --noEmit`, check, lint, vitest |
+| `e2e` | e2e | builds both web apps, installs pi, then `uv run pytest -m "e2e and not live"` |
+| `lua` | Lua lint and suites | `bash tools/ci/lua_suites.sh`: every `tools/dev/test_*.sh` and `tools/vis/test_*.sh` in Docker |
+| `ts` | TypeScript | per package (`packages/bench/web`, `packages/playthrough/web`, `tools/pi`): npm ci, `tsc --noEmit`, check, lint, vitest |
+| `windows` | Windows (imports + portable tests) | on Windows: installs the packages and pi, imports the main modules, runs the portable subset of the tests |
 
 `test` takes about 10 minutes and a few GB of RAM. On a shared machine cap it, for example
 `systemd-run --user --scope -p MemoryMax=8G nice -n 15 uv run tools/ci/task.py test`. The e2e browser tests also
@@ -49,6 +49,7 @@ need chromium's system libraries and ffmpeg, which CI installs with sudo: run
 While you work, run only the tests for what you changed:
 
 ```bash
+uv run tools/ci/task.py quick                       # seconds: ruff, ruff format, pytest's collection
 uv run pytest bridge/tests/test_compact.py          # one file
 uv run pytest -m "not live and not e2e" packages/bench/tests
 bash tools/ci/lua_suites.sh tools/dev/test_save.sh   # one Lua suite
