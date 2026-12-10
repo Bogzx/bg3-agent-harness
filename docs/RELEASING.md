@@ -1,8 +1,9 @@
 # Releasing
 
-How a version is bumped and a benchmark release is tagged. The versioning rules themselves are at the top of
-[CHANGELOG.md](../CHANGELOG.md); this page is the order of the steps. No tag exists yet. The first release,
-`bench-v0.1`, waits for the owner's launch gate (Phase F2 of [OVERHAUL-PLAN.md](OVERHAUL-PLAN.md)).
+This page is for maintainers. It says how a package version is bumped, how a benchmark suite is released, and how
+a released suite's code pin is moved. The versioning rules themselves are at the top of
+[CHANGELOG.md](../CHANGELOG.md). What a release pins, and why, is in [BENCHMARK.md](BENCHMARK.md), "What stays
+fixed".
 
 ## What carries a version
 
@@ -10,12 +11,12 @@ How a version is bumped and a benchmark release is tagged. The versioning rules 
 |---|---|---|---|
 | harness | `packages/harness/pyproject.toml` (`bg3-agent-harness`) | `bg3harness.__version__` | no |
 | benchmark | `packages/bench/pyproject.toml` (`bg3bench`) | `bg3bench.__version__` | no |
-| benchmark suite | derived: `bench-vX.Y` of bg3bench `X.Y.Z` | `bg3bench.suite.suite_version()` | `bench-vX.Y` |
+| benchmark suite | derived: `bench-vX.Y` from bg3bench `X.Y.Z` | `bg3bench.suite.suite_version()` | `bench-vX.Y`, `bench-vX.Y.N` |
 | playthrough app | `packages/playthrough/pyproject.toml` (`bg3play`) | the package metadata | no |
 
-The pyproject is the only place a version is written. Run records, manifests and releases cite the harness, bench
-and suite versions, so a result says what it was measured with even without a tag. The only git tags are the
-benchmark suite's.
+The pyproject is the only place a version is written. Run records, manifests and release files cite the harness,
+bench and suite versions, so a result says what it was measured with even without a tag. The only git tags are the
+suite's (`bench-v0.8`, `bench-v0.12`, `bench-v0.12.3`, ...) and the community arena's (`community-arena-v1`).
 
 ## Bumping a version
 
@@ -24,7 +25,7 @@ benchmark suite's.
      fairness filters), patch for fixes that change none of that;
    - benchmark: minor for anything that can move a score (a scenario file, a grader, the conditions, the
      statistics, the invalid-run rule), patch for anything else;
-   - app: no rule is written yet; its version changes no result.
+   - app: no rule yet; its version changes no result.
 2. Edit the `version` in that package's `pyproject.toml`, then refresh the lock, which records the workspace
    members' versions:
 
@@ -39,29 +40,43 @@ benchmark suite's.
    ```
 
    - minor bump: add the new `bench-vX.Y` with that digest;
-   - patch bump (no score moves): append the digest to the current version's list.
+   - patch bump (no score moves): append the digest to the current version's list;
    - minor bump for a change outside these files (the mod or the bg3 tools a release pins): add the new
-     `bench-vX.Y` with the same digest and name the pair in `shared` (`{"bench-vX.Y": "<previous>"}`); a digest
+     `bench-vX.Y` with the same digest and name the pair in `shared` (`{"bench-vX.Y": "<previous>"}`). A digest
      pinned for two versions fails unless `shared` pairs them.
-
-   A released suite's `packages/bench/releases/<suite>.json` is never rebuilt: the new suite gets its own file
-   (`python -m bg3bench.submission.release --suite bench-vX.Y`) and its saves a `bench-vX.Y` entry in `saves.json`.
-   Add the old file's sha256 to `FROZEN` in `packages/bench/tests/test_submission_release.py`.
 
    Never edit an existing entry: it is what published results were graded with.
    `packages/bench/tests/test_suite.py` fails until the pin matches.
+
+   The new suite gets its own release file, built with
+   `uv run --project packages/bench python -m bg3bench.submission.release --suite bench-vX.Y ...` (its docstring
+   lists the flags), and its start saves get a `bench-vX.Y` entry in `saves.json`
+   (`tools/saves/package_saves.py --suite bench-vX.Y` packages them). The previous suite's release file is then
+   frozen: add its sha256 to `FROZEN` in `packages/bench/tests/test_submission_release.py`.
 4. In CHANGELOG.md, move the finished items from "Unreleased" into a section headed with the new versions and the
    date, and update the version table at the top.
-5. Commit on a branch and open a PR to `main` (`main` is protected: no direct push).
+5. Commit on a branch and open a PR to `main`. `main` is protected: no direct push.
+
+## Moving the current suite's code pin
+
+The current suite's release file pins the harness code (`pins.code_sha1`, a digest of the code the agent and the
+runner use), and every run must cite that pin. So any change to that code, even a fix that moves no score, needs the
+release file rebuilt with the new pin. Otherwise every new run from `main` fails the check.
+
+1. Rebuild the release file for the same suite (`python -m bg3bench.submission.release --suite bench-vX.Y ...`).
+2. Add the old pin under the suite in `suite.json` `code`, with one line on what changed and that it touches no
+   gameplay code. Runs played from an earlier clone keep counting.
+3. `packages/bench/tests/test_release_code_pin.py` checks that the checkout's code is the pinned code and that the
+   earlier pins are listed.
+4. Once merged, the owner tags the commit `bench-vX.Y.N` (for example `bench-v0.12.3`). bg3bench's version does not
+   change.
 
 ## Tagging a benchmark release
 
 A release is the tag `bench-vX.Y` on the commit its runs were played from, with bg3bench at `X.Y.0` there.
 
-1. Check that the commit is on `main` and every CI job is green on it: Lint and types (ruff check and format, the
-   legacy lint lists, pyright, import-linter, package boundaries, the 1000-line cap), pytest (offline, with the
-   per-package coverage floors), e2e (web app in Playwright, bench offline pipeline), Lua lint and suites (Docker),
-   and TypeScript. The suite check runs in the pytest job:
+1. Check that the commit is on `main` and every CI job is green on it ([CONTRIBUTING.md](../CONTRIBUTING.md) lists
+   the jobs). Then check the suite:
 
    ```bash
    gh run list --branch main --limit 1
@@ -87,5 +102,5 @@ A release is the tag `bench-vX.Y` on the commit its runs were played from, with 
    git push origin bench-vX.Y
    ```
 
-There is no uploader yet: `bg3bench.publish` only writes the dry-run tree. A GitHub release and a Hugging Face
-dataset come after the launch gate.
+`bg3bench.publish` only writes the dry-run tree: no uploader is wired in, and no script in this repo makes the
+GitHub release.
