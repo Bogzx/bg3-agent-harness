@@ -1,5 +1,8 @@
 # Overhaul plan: ordered implementation
 
+> **Historical.** This was the ordered plan of the 2026-10 overhaul, kept because code comments cite its decisions
+> (D1-D15) and phases. The overhaul branch replaced `main`; [ARCHITECTURE.md](ARCHITECTURE.md) describes the code as it is now.
+
 The ordered task list for the overhaul on branch `overhaul`. It merges the five research reports of 2026-10-21
 (local notes, not in this repo) into one sequence with one owner per file. The target
 is [TARGET-ARCHITECTURE.md](TARGET-ARCHITECTURE.md); the benchmark design is [BENCHMARK-PLAN.md](BENCHMARK-PLAN.md).

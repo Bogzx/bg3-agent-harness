@@ -1,5 +1,9 @@
 # Target architecture: harness, benchmark, playthrough
 
+> **Historical.** This was the target of the 2026-10 overhaul. The three packages below are now the code on `main`
+> (still in this one repo), and [ARCHITECTURE.md](ARCHITECTURE.md) describes it as it is now. Code comments still cite
+> this file's "Engineering standards", "Tooling" and "CI pipeline" sections, which `tools/ci/` enforces.
+
 Decided 2026-10-21 (user): the repo is reorganised into three packages with one-way dependencies. They live in this
 repo first; each moves to its own repo once its API stops changing (the playthrough app first, the benchmark after
 `bench-v1`). This file is the target; the research for how to get there is in local notes,
