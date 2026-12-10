@@ -1,11 +1,16 @@
 # Playing on Windows
 
-How to run the harness on Windows with the Windows build of Baldur's Gate 3 and Norbyte's Script Extender (bg3se).
-Linux stays the reference platform ([SETUP.md](SETUP.md)); this page lists what differs on Windows.
+This page is for running the harness on Windows, with the Windows build of Baldur's Gate 3 and Norbyte's Script
+Extender (bg3se). Its first part takes you from a Windows PC to a benchmark run submitted to the bench site.
+Sections 1 to 6 explain each part, and the last sections cover Windows security and the known limits. Linux stays
+the reference platform ([SETUP.md](SETUP.md)).
 
-The Windows port is experimental. Everything below was checked on one machine on 2026-12-03 and 2026-12-04
-(Windows, an AMD RX 6900 XT, three monitors, BG3 Steam build 25605617) or by the offline tests. Bug reports with the
-doctor's output are welcome.
+The Windows port is experimental. Everything below was checked on one test machine between 2026-12-03 and
+2026-12-05 (Windows 11, an AMD RX 6900 XT, three monitors, BG3 Steam build 25605617), or by the offline tests. Bug
+reports with the doctor's output are welcome.
+
+For the community arena, read [SUBMIT-ARENA.md](SUBMIT-ARENA.md) after this page's setup: it plays from another
+tag.
 
 The bench scenarios start from saves this repo doesn't ship: download bench-v0.12's from the bench site's /submit page
 ([packages/bench/docs/SUBMIT.md](../packages/bench/docs/SUBMIT.md)). Each zip holds one save folder; it goes directly
@@ -46,10 +51,12 @@ winget install --id OpenJS.NodeJS.LTS -e
 
    ```bat
    cd bg3-agent-harness
+   git checkout bench-v0.12.3
    uv python install 3.14
    uv sync --locked
    ```
 
+   `git checkout` says you are in "detached HEAD" state, which is expected: you are on the benchmark's release.
    `uv sync` ends without an error.
 2. Check the game: `uv run python tools/steam_paths.py buildid` prints `25605617`, and
    `uv run python tools/steam_paths.py saves` prints your Story save folder,
@@ -158,14 +165,12 @@ winget install --id OpenJS.NodeJS.LTS -e
     site's checks pass, the run is listed as "community, not verified" and "parity not checked" (Known limits,
     below).
 
-What has been checked on Windows, on 2026-12-04, on a test machine that already had uv, the Script Extender, ffmpeg and
-Node.js: step 1 from the clone on, and steps 2, 4, 5, 8 (with the site's staging copy), 9 and 11, as written. Steps 6, 7
-and 10 ran in another form: the doctor from an ssh session, the key and the budget file given another way, and the plan
-before its new lines. With the Windows pi fix, the doctor's new `pi` row passed there (`PASS pi pi 1.3.0 starts: ...`),
-`bench plan` printed its `not logged in to the site` line, and a copy of this run (a $0.10 cap, no ticket) launched the
-game, started pi and got the model's first answer before it was stopped. Checked by the offline tests only so far: the
-`claude` WARN in step 6, step 10's other new lines, and the two stops below. A whole run (step 12) and its submission
-(step 13) have not been done on Windows yet.
+What has been checked on Windows: on 2026-12-04 and 2026-12-05, on a test machine that already had uv, the Script
+Extender, ffmpeg and Node.js, two fresh clones went through these steps. Each played the run of step 12 to a pass,
+and `bg3bench submit` packed it, rendered its video and uploaded it to a test copy of the site. Steps 5 and 7 were
+also run in Windows PowerShell 5.1. Not tested there: the uv and Script Extender installs, a person signing in with
+GitHub at step 8, and the YouTube upload at step 13 (a stand-in link was used). Checked by the offline tests only:
+the `claude` WARN in step 6, some of step 10's lines and the two stops below.
 
 If pi can't start, the run stops before it launches the game. The stop is not an attempt, and once you have fixed
 it the same command plays the job. Its last lines are:
@@ -207,16 +212,16 @@ Checked on that machine:
 - A question box answered No with the game's own Escape key: the "Reset Tutorials" box got "Don't Reset" in 3 of 3
   tries, with no mouse input.
 - Screenshots of the game window (DXGI Desktop Duplication) and recording with ffmpeg (h264_amf and libx264).
+- A whole bench run of `community-v012.toml` through the run host, with its recording, then packed, rendered and
+  uploaded with `bg3bench submit` (the steps at the top).
 
 Does not work yet: screenshots and clicks from an ssh session (a shell outside the desktop). The launcher starts
 and stops the game from there, but clicks and the recorder answer that they need the desktop session, a bridge
 started there warns about it at its start (on stderr, which an MCP client may not show the agent), and screenshots
 fail with the capture error (sections 5 and 6). Use a terminal on the desktop.
 
-Not yet tested on Windows: a whole bench run through the run host with its recording and bundle (rehearsed as far as
-the agent's start, section 6); packing a Windows run into a bench bundle and validating it, because no Windows run
-has been packed yet (`try-claude-code.toml`'s runs are pilot runs, which the packer refuses; `community-v012.toml`'s
-are not); playthrough runs; Claude Code running on the Windows machine itself; and NVIDIA's `h264_nvenc`.
+Not yet tested on Windows: playthrough runs, Claude Code running on the Windows machine itself, and NVIDIA's
+`h264_nvenc`.
 
 ## 1. Prerequisites
 
@@ -441,11 +446,10 @@ uv run python runner/play.py bench run --matrix packages/bench/matrices/try-clau
 With Claude Code logged out, the run refuses at once, before it touches the game: "ClientNotLoggedIn: Claude Code is
 not logged in (<its config folder>): run `claude auth login` with that CLAUDE_CONFIG_DIR".
 
-On Windows the run host has been rehearsed once (2026-12-04, `fight_act1_grove_gate`, before that login check
-existed): it started the game, got past the splash screen, loaded the start save from the main menu with the
-cutscene skipper running, applied the game settings and started the agent, which stopped there because Claude Code
-was not logged in. A whole run, its recording and its bundle have not been done on Windows yet, so treat them as
-untested. The run host refuses a start save that has a byte-identical copy in another save folder (the game exited
+A `try-claude-code.toml` run has been tried on Windows once, before that login check existed: the run host
+started the game, loaded the start save from the main menu and started the agent, which stopped there because
+Claude Code was not logged in. A whole Claude Code run has not been played on Windows yet. Whole runs of
+`community-v012.toml` have (the steps at the top). The run host refuses a start save that has a byte-identical copy in another save folder (the game exited
 loading a save with such a copy beside it). If Steam Cloud holds such a copy, the game puts it back each time it
 starts.
 
