@@ -1,7 +1,7 @@
 # pyright: basic
 """A community arena match whose submission the site ended in error is uploaded again by `bg3bench submit` (website
-#55: when YouTube doesn't answer R53's lookup on its last try the match ends in error, "upload the match again to have
-it checked", and the site's submit route takes its ticket and bundle again once no queued, validating or accepted
+#55: when YouTube doesn't answer R53's lookup on its last try the match ends in error, and the site's reason says to
+upload the match again; its submit route takes the ticket and bundle again once no queued, validating or accepted
 submission holds them). Any other status is never sent again. The new submission.json keeps the earlier ids."""
 
 from __future__ import annotations
