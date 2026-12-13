@@ -148,8 +148,22 @@ class _Started:
     signalled: bool = False  # the SIGTERM fallback was sent
 
 
+def setup_needs(repo: Path, matrix_file: Path, environ: Mapping[str, str]) -> list[str]:
+    """What this machine lacks for the matrix file's runs (matrix_cli.setup_needs, each with its fix), as the matrix
+    process would find it with `environ`; [] for a file matrix_cli can't read (the process's log says why)."""
+    from bg3bench import matrix_cli  # the CLI the process runs; imported here, as only a start needs it
+
+    try:  # an unverified profile is the process's own refusal; load returns matrix_cli's untyped dict
+        m = cast(dict[str, Any], matrix_cli.load(matrix_file, repo, []))  # pyright: ignore[reportUnknownMemberType]
+    except ValueError:
+        return []
+    return matrix_cli.setup_needs(m, repo, environ)  # pyright: ignore[reportUnknownMemberType]
+
+
 class MatrixProcess:
-    """The real Runner: play.py bench in a process of its own (its own session, so a Ctrl-C of the panel isn't its)."""
+    """The real Runner: play.py bench in a process of its own (its own session, so a Ctrl-C of the panel isn't its).
+    Before it starts one, `setup_check` (setup_needs) names what the machine lacks: the process would refuse with
+    those lines (exit 2), which the Queue screen showed only as "ended (exit 2)" (review 185 F3)."""
 
     def __init__(
         self,
@@ -160,8 +174,10 @@ class MatrixProcess:
         now: Callable[[], float] = time.time,
         environ: Mapping[str, str] = os.environ,
         runtime: Path | None = None,
+        setup_check: Callable[[Path, Path, Mapping[str, str]], list[str]] = setup_needs,
     ):
         self.repo, self.popen, self.which, self.now, self.environ = repo, popen, which, now, environ
+        self.setup_check = setup_check
         self.runtime = runtime or repo / "runtime"
         self.current: _Started | None = None
 
@@ -189,6 +205,10 @@ class MatrixProcess:
         if self.running():
             raise PanelError(f"matrix {self.current.name if self.current else ''} is running: stop it first")
         argv = self.command(matrix_file)
+        if needs := self.setup_check(self.repo, matrix_file, {**self.environ, RECORD_ENV: "1" if record else "0"}):
+            raise PanelError(
+                "can't start: this machine lacks what the runs need, each with its fix: " + " | ".join(needs)
+            )
         with log.open("ab") as out:
             proc = self.popen(
                 argv, cwd=self.repo, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT,

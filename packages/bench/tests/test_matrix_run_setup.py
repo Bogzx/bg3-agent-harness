@@ -110,12 +110,13 @@ def test_a_job_that_gave_up_says_how_to_play_it_again_and_that_command_plays_it(
         "next: claude-opus-5-5~nautiloid~rules~r1 gave up after 3 invalid attempts (the last one's reason is above); "
         f"the same command again doesn't play it. Fix the cause, then play it again with: {again}"
     )
+    # review 185 F2: a matrix that finished with a job that gave up exits 1, not 0
     code, out = main(repo, "run", "--matrix", str(path), environ=ready(repo), run_one=run_one)
-    assert code == 0 and played == ["nautiloid"] * 3 + ["grove"] and out.rstrip().splitlines()[-1] == want
+    assert code == 1 and played == ["nautiloid"] * 3 + ["grove"] and out.rstrip().splitlines()[-1] == want
     code, out = main(repo, "run", "--matrix", str(path), environ=ready(repo), run_one=run_one)
-    assert code == 0 and len(played) == 4 and out.rstrip().splitlines()[-1] == want  # the same command: nothing
+    assert code == 1 and len(played) == 4 and out.rstrip().splitlines()[-1] == want  # the same command: nothing
     code, out = main(repo, "run", "--matrix", str(path), "--retry-gave-up", environ=ready(repo), run_one=run_one)
-    assert code == 0 and played[4:] == ["nautiloid"] * 3  # grove, done, isn't played again
+    assert code == 1 and played[4:] == ["nautiloid"] * 3  # grove, done, isn't played again
     assert "claude-opus-5-5~nautiloid~rules~r1: played again (it gave up before)" in out
     clock = Clock()
     state = matrix.Matrix(repo / "runtime" / "matrix" / "m", run_one, repo / "runtime" / "budget.json", now=clock.now,
@@ -126,3 +127,98 @@ def test_a_job_that_gave_up_says_how_to_play_it_again_and_that_command_plays_it(
     assert matrix_cli.again_command(matrix_cli.argparse.Namespace(matrix="x.toml", runner="legacy")) == (
         "uv run python runner/play.py bench run --matrix x.toml --runner legacy --retry-gave-up"
     )
+
+
+class StopAfterOne(Host):
+    """A host whose operator stop comes once its first run has started (LiveRunHost.stopped)."""
+
+    def start(self, job, sc, run_dir):
+        st = super().start(job, sc, run_dir)
+        self.stopped = True
+        return st
+
+
+def test_the_refusal_counts_only_the_jobs_still_to_play(tmp_path, monkeypatch):
+    """Review 185 F4: the refusal checked every job of the plan, finished ones too, so a half-played matrix whose
+    finished model's key had left .env was refused although the jobs left don't need it. Only the jobs the queue
+    still plays count (with --retry-gave-up, the ones that gave up as well)."""
+    monkeypatch.setattr(hostos, "WINDOWS", False)
+    repo = fake_repo(tmp_path)
+    body = "name = 'm'\nscenarios = ['nautiloid']\nmodels = ['profiles/pi.toml', 'profiles/claude.toml']\n"
+    body += "conditions = ['rules']\nallow_gaps = true\n[budget]\nmax_cost = { nautiloid = 2.5 }\n"
+    path = matrix_file(tmp_path, body)
+    host = StopAfterOne([[("exited", 5)], [("exited", 5)]])
+    code, _ = main(repo, "run", "--matrix", str(path), environ=ready(repo), host=host)
+    assert code == 1 and [j["client"] for j, _sc, _d in host.started] == ["pi"]  # stopped after the pi job
+    no_key = {k: v for k, v in ready(repo).items() if k != "OPENROUTER_API_KEY"}  # the pi job's key, gone
+    host.stopped = False
+    code, _ = main(repo, "run", "--matrix", str(path), environ=no_key, host=host)
+    assert code == 0 and [j["client"] for j, _sc, _d in host.started] == ["pi", "claude"]
+
+
+def test_a_job_still_to_play_that_needs_the_missing_key_is_refused_on_resume(tmp_path, monkeypatch, capsys):
+    """The other side of F4: the refusal still holds for a job the queue has to play."""
+    monkeypatch.setattr(hostos, "WINDOWS", False)
+    repo = fake_repo(tmp_path)
+    body = "name = 'm'\nscenarios = ['nautiloid']\nmodels = ['profiles/claude.toml', 'profiles/pi.toml']\n"
+    body += "conditions = ['rules']\nallow_gaps = true\n[budget]\nmax_cost = { nautiloid = 2.5 }\n"
+    path = matrix_file(tmp_path, body)
+    host = StopAfterOne([[("exited", 5)]])
+    assert main(repo, "run", "--matrix", str(path), environ=ready(repo), host=host)[0] == 1  # claude played
+    no_key = {k: v for k, v in ready(repo).items() if k != "OPENROUTER_API_KEY"}
+    host.stopped = False
+    code, _ = main(repo, "resume", "--matrix", str(path), environ=no_key, host=host)
+    assert code == 2 and len(host.started) == 1 and "missing: OPENROUTER_API_KEY" in capsys.readouterr().err
+
+
+def test_the_legacy_runner_is_refused_on_a_missing_setup_item_too(tmp_path, monkeypatch, capsys):
+    """Review 185 F5 (P3): the refusal holds for `--runner legacy` as well, before play.py runs."""
+    repo = fake_repo(tmp_path)
+    seen = []
+    kwdefaults = matrix_cli.legacy_cli.LegacyCli.__init__.__kwdefaults__
+    monkeypatch.setitem(kwdefaults, "execute", lambda cmd, env: seen.append(cmd) or 2)
+    environ = {k: v for k, v in ready(repo).items() if k != "OPENROUTER_API_KEY"}  # pi.toml's key
+    code, _ = main(repo, "run", "--matrix", str(matrix_file(tmp_path)), "--runner", "legacy", environ=environ)
+    assert code == 2 and seen == [] and "missing: OPENROUTER_API_KEY" in capsys.readouterr().err
+    assert not (repo / "runtime" / "matrix").exists()
+
+
+def test_a_folder_with_a_manifest_but_no_result_gets_no_submit_line(tmp_path):
+    """Review 185 F5 (P5): finished = manifest.json and result.json, what `bg3bench submit` takes (cli._run_dir)."""
+    run_dir = tmp_path / "runs" / "r"
+
+    class Inner:
+        def run_dir(self, job):
+            return run_dir
+
+        def __call__(self, job):
+            run_dir.mkdir(parents=True)
+            (run_dir / "manifest.json").write_text("{}")
+            return RunResult("r", True, True, 0.0)
+
+    out = io.StringIO()
+    matrix_cli.Announced(Inner(), out)({"id": "j"})
+    assert out.getvalue().splitlines()[-1] == f"j: ended in {run_dir} without a finished run (nothing to submit)"
+
+
+def test_retry_gave_up_leaves_a_job_that_did_not_give_up_alone(tmp_path):
+    """Review 185 F5 (P8): a job with two invalid attempts that a stop left pending isn't given a fresh count."""
+    clock = Clock()
+
+    def run_one(job):
+        return RunResult(None, False, False, 0.0, "runner_error", True)
+
+    budget = tmp_path / "budget.json"
+    budget.write_text('{"cap": 10.0, "spent": 0.0}')
+    attempts = {"n": 0}
+
+    def stopped():
+        attempts["n"] += 1
+        return attempts["n"] > 2  # asked before each run: two attempts, then the operator's stop
+
+    mx = matrix.Matrix(tmp_path / "m", run_one, budget, now=clock.now, sleep=clock.sleep, stopped=stopped)
+    mx.create("m", [{"id": "a", "client": "claude", "max_cost": None}])
+    assert mx.run() == matrix.STOPPED
+    (st,) = mx.state().values()
+    assert (st["status"], len(st["attempts"])) == ("pending", 2)
+    assert mx.retry_gave_up() == [] and '"retry"' not in (tmp_path / "m" / "queue.jsonl").read_text()
