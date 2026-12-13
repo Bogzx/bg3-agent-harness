@@ -137,15 +137,15 @@ example `{"cap": 1.20, "spent": 0}` for one pairing. Without it, `bg3bench arena
    the folder and the questions; so does running it from a script. The code at the release's tag only prints the
    title and description and takes the URLs with `--video`.
 4. Send both: paste each URL when the command asks, or run `bg3bench submit runtime/sessions/my-pairing --video
-   m1=<match 1's YouTube URL> --video m2=<match 2's YouTube URL>`. On `main`, it first checks each video link on
-   YouTube the way the site will: the video exists, can be embedded, and its title contains the match ticket's video
-   code. The site rejects a match whose video fails that check, so nothing of that match is uploaded: the command says
-   what is wrong and what to change on YouTube (the title, the visibility, or embedding); fix it and run the command
-   again. `--send-anyway` uploads it anyway and says that the site will reject it. If YouTube can't be reached or
-   gives an answer the command doesn't expect, it says the link could not be checked and goes on; the site checks it
-   after the upload. It checks each bundle again, lists every file that will leave your machine, uploads each match as
-   its own submission and prints its id. `--dry-run` does all of that without uploading. To send one match, pass its
-   own folder and one URL: `bg3bench submit runtime/sessions/my-pairing~m1 --video <URL>`.
+   m1=<match 1's YouTube URL> --video m2=<match 2's YouTube URL>`. On `main`, it first checks each video link on YouTube
+   the way the site will: the video exists, can be embedded, and its title contains the match ticket's video code. The
+   site rejects a match whose video fails that check, so nothing of that match is uploaded: the command says what is
+   wrong and what to change on YouTube (the title, the visibility, or embedding); fix it and run the command again (with
+   that match's `--video` if you pasted its URL). `--send-anyway` uploads it anyway and says that the site will reject
+   it. If YouTube can't be reached or gives an answer the command doesn't expect, it says the link could not be checked
+   and goes on; the site checks it after the upload. It checks each bundle again, lists every file that will leave your
+   machine, uploads each match as its own submission and prints its id. `--dry-run` does all of that without uploading.
+   To send one match, pass its own folder and one URL: `bg3bench submit runtime/sessions/my-pairing~m1 --video <URL>`.
 
 Running the same `bg3bench submit` command again shows the submissions' status, or picks up where it stopped.
 `--repack` packs a match and renders its video again.

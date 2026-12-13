@@ -293,6 +293,7 @@ def submit_cmd(a: argparse.Namespace, deps: Deps, out: TextIO) -> int:
     declared = {k: v for k, v in (("name", a.model_name), ("base_model", a.base_model), ("link", a.model_link)) if v}
     if declared:
         prepared = _declare(s, prepared, declared)
+    again = "run the same command again"
     if not a.video:
         mp4, title = _video_todo(s, prepared)
         if not deps.guide.wanted(a):
@@ -300,7 +301,7 @@ def submit_cmd(a: argparse.Namespace, deps: Deps, out: TextIO) -> int:
         prompt = "YouTube URL of the uploaded video (Enter alone stops here; come back with --video): "
         if (url := deps.guide.url(out, mp4, title, prompt)) is None:
             return 0
-        a.video = url
+        a.video, again = url, f"run it again with --video {url}"
     try:
         prepared = submit.add_video(
             s.root, s.run, s.bundler, bundle_sha256=prepared["bundle_sha256"], youtube_url=a.video, literals=s.literals
@@ -318,7 +319,7 @@ def submit_cmd(a: argparse.Namespace, deps: Deps, out: TextIO) -> int:
     if not prepared["verdict"].get("accepted"):
         raise Refused("the local validation rejects this bundle; the site would too", _fix_hint(prepared["verdict"]))
     if refused := youtube_check.gate(
-        checked, s.say, needle=run_id, send_anyway=a.send_anyway,
+        checked, s.say, needle=run_id, send_anyway=a.send_anyway, again=again,
         site_then="the site holds the run for review or rejects it, depending on the account",
     ):  # fmt: skip
         raise Refused(*refused)

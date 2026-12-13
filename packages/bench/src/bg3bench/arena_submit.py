@@ -215,7 +215,15 @@ def _sent_plumbing(prepared: Any) -> bool:
     return isinstance(env, dict) and env.get("plumbing") is True
 
 
-def submit_match(s: ArenaSubmitting, d: Path, url: str | None, *, dry_run: bool, repack: bool) -> str:
+def submit_match(
+    s: ArenaSubmitting,
+    d: Path,
+    url: str | None,
+    *,
+    dry_run: bool,
+    repack: bool,
+    again: str = "run the same command again",
+) -> str:
     """One match through the steps; returns its state: "submitted", "video" (waits for its YouTube URL), "dry-run"."""
     from bg3bench.cli import Refused
 
@@ -294,7 +302,7 @@ def submit_match(s: ArenaSubmitting, d: Path, url: str | None, *, dry_run: bool,
         s.say(*(f"{name}: {ln}" for ln in lines))
 
     if refused := youtube_check.gate(
-        checked, say, needle=code, send_anyway=s.send_anyway, site_then="the site rejects the match"
+        checked, say, needle=code, send_anyway=s.send_anyway, site_then="the site rejects the match", again=again
     ):
         raise Refused(f"{name}: {refused[0]}", refused[1])
     return send(s, d, name, prepared, dry_run=dry_run, video=True)
@@ -384,7 +392,8 @@ def submit_cmd(a: Any, deps: Any, out: TextIO) -> int:
             if (url := guide.url(out, mp4, title, prompt)) is None:
                 guide = None  # stop asking: the rest wait for --video, as without a terminal
             else:
-                state = submit_match(s, d, url, dry_run=a.dry_run, repack=a.repack)
+                again = f"run it again with --video {f'm{m}=' if len(dirs) == 2 else ''}{url}"
+                state = submit_match(s, d, url, dry_run=a.dry_run, repack=a.repack, again=again)
         states.append(state)
     if len(dirs) == 2 and states.count("submitted") == 1:
         s.say("Submit the other match too: a pairing counts only when both of its matches are submitted.")

@@ -95,16 +95,23 @@ def check(youtube_id: str, needle: str, what: str, title: str, get: Get, environ
         )
     return Check(
         False,
-        f"YouTube finds no public or unlisted video {link} (it doesn't exist, or it is private)",
-        "check the link, and in YouTube Studio set the video's visibility to Unlisted or Public",
+        f"YouTube finds no public or unlisted video {link} (it doesn't exist, it is private, or it is still processing)",
+        "check the link, and in YouTube Studio set the video's visibility to Unlisted or Public (a video just uploaded"
+        " may need a few minutes)",
     )
 
 
 def gate(
-    c: Check, say: Callable[..., None], *, needle: str, send_anyway: bool, site_then: str
+    c: Check,
+    say: Callable[..., None],
+    *,
+    needle: str,
+    send_anyway: bool,
+    site_then: str,
+    again: str = "run the same command again",
 ) -> tuple[str, str] | None:
     """Say the check's outcome; the (error, next step) that stops the upload when it failed without --send-anyway.
-    `site_then`: what the site does with a video that fails it."""
+    `site_then`: what the site does with a video that fails it; `again`: the command to run once the video is fixed."""
     if c.ok is None:
         say(f"The video link could not be checked here ({c.problem}): going on, the site checks it.")
         return None
@@ -114,5 +121,5 @@ def gate(
     if send_anyway:
         say(f"--send-anyway: sending it although {c.problem}; {site_then}.")
         return None
-    say("Nothing was sent: the site would not take this video.")
-    return c.problem, f"{c.fix}, then run the same command again"
+    say(f"Nothing was sent: with this video {site_then}.")
+    return c.problem, f"{c.fix}, then {again}"
