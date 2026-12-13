@@ -37,6 +37,11 @@ def test_the_guide_shows_play_render_and_send():
         assert want in shown, want
 
 
+def test_every_command_in_the_guide_is_written_with_uv_run():
+    """walk-report minor 1: a fresh clone has no bg3bench on PATH; `uv run bg3bench ...` works as written."""
+    assert commands() and [c for c in commands() if not c.startswith("uv run ")] == []
+
+
 @pytest.mark.parametrize("command", commands())
 def test_every_command_in_the_guide_parses(command: str):
     argv = shlex.split(PLACEHOLDER.sub("x", command.removeprefix("uv run ")))[1:]
@@ -90,7 +95,10 @@ def test_the_rules_are_said_in_the_sites_words():
         "started arena ticket unsubmitted after it expires is left out of the community ratings." in t
     )
     assert "Its ratings are separate from ours and not verified." in t
-    assert "Log in to the site once with `bg3bench login`, as step 1 of" in t
+    assert (
+        "Log in to the site once with `uv run bg3bench login --site https://benchmark.bogdantruta.com`, as step 1 of"
+        in t
+    )
     assert "A submitter can end a match early by making a side fail; such pairings are listed but not rated." in t
 
 

@@ -26,6 +26,11 @@ def test_the_guide_shows_the_commands_a_submitter_types():
         assert want in shown, want
 
 
+def test_every_command_in_the_guide_is_written_with_uv_run():
+    """walk-report minor 1: a fresh clone has no bg3bench on PATH; `uv run bg3bench ...` works as written."""
+    assert commands() and [c for c in commands() if not c.startswith("uv run ")] == []
+
+
 @pytest.mark.parametrize("command", commands())
 def test_every_command_in_the_guide_parses(command: str):
     argv = shlex.split(PLACEHOLDER.sub("x", command.removeprefix("uv run ")))[1:]
@@ -90,7 +95,7 @@ def test_the_guide_names_the_sites_address_and_writes_the_commands_out():
     assert "<the site>" not in text and "isn't public yet" not in text
     before = _flat(DOC.read_text(encoding="utf-8").split("## The four steps", 1)[0])
     assert f"The site is at {SITE}." in before
-    assert f"bg3bench login --site {SITE}" in commands()
+    assert f"uv run bg3bench login --site {SITE}" in commands()
     assert f"`{SITE}/submission?id=<submission id>`" in text
 
 
@@ -136,8 +141,8 @@ def test_the_guide_says_how_to_pack_a_run_again():
     # QA Q2-10: running submit again reuses the prepared bundle; bench/submit-cli-qa1 adds --repack (pack and render
     # again), the next step F01, F02 and M02 give. The command is in commands(), so it must parse with the real CLI.
     text = _flat(DOC.read_text(encoding="utf-8"))
-    assert "`bg3bench submit runtime/sessions/<run> --repack` packs the run and renders its video again" in text
-    assert "bg3bench submit runtime/sessions/<run> --repack" in commands()
+    assert "`uv run bg3bench submit runtime/sessions/<run> --repack` packs the run and renders its video again" in text
+    assert "uv run bg3bench submit runtime/sessions/<run> --repack" in commands()
 
 
 def test_a_model_the_log_doesnt_show_stops_the_upload_unless_yes():
@@ -201,7 +206,7 @@ def test_the_guide_says_where_the_start_saves_go_as_the_harness_finds_them(monke
     assert "Windows: `" + windows.replace("/", "\\") + "`" in text
     windows_doc = _flat((suite.PACKAGE_ROOT.parents[1] / "docs" / "WINDOWS.md").read_text(encoding="utf-8"))
     assert "`" + windows.replace("/", "\\") + "`" in windows_doc and "bg3bench saves install" in windows_doc
-    assert "`bg3bench saves install <zips or their folder>` puts them in the game's Story save folder" in text
+    assert "`uv run bg3bench saves install <zips or their folder>` puts them in the game's Story save folder" in text
     assert "folder sits directly in the Story folder" in text and "Steam Cloud" in text
     assert "`fight_act2_house_of_healing`, has no start save yet, so it can't be played" in text  # QA Q6-17
 
@@ -268,7 +273,7 @@ def test_the_guide_says_submit_guides_the_youtube_step_and_checks_the_link_first
     assert "opens YouTube's upload page in your browser and the folder that holds the video" in step3
     assert "puts the title on the clipboard (with wl-copy, xclip or xsel on Linux, clip.exe on Windows" in step3
     assert "Press Enter without a URL to stop there and come back later with step 4. `--no-open` skips" in step3
-    assert "or run `bg3bench submit runtime/sessions/<run> --video <the YouTube URL>`" in step4
+    assert "or run `uv run bg3bench submit runtime/sessions/<run> --video <the YouTube URL>`" in step4
     assert "If it fails that check, nothing is uploaded" in step4
     assert "fix it and run the command again (with `--video <the URL>` if you pasted it)" in step4
     assert "Run in a terminal, the command on `main` then helps" in step3  # bench-v0.12.3 doesn't (README)

@@ -995,6 +995,13 @@ game unless it says so.
   submit` (`submit.link_check`, new endpoint `/api/v1/submit/check`), and Upload runs it again before it sends: a
   failed check stops the upload unless Send anyway is ticked, a check that can't run goes on. Arena pairings stay in
   the terminal (the panel doesn't list them). packages/bench only.
+- `bg3bench submit` shows the site's `status_reason` for a run or match that waits (received, queued, validating; a
+  run's error too), as the status page does when YouTube didn't answer the video lookup, instead of the generic Pending
+  line: a run prints the reason, then the command that asks again; a match reads "Pending: <reason>". Without a reason
+  the lines are as before. SUBMIT.md and SUBMIT-ARENA.md write every command with `uv run`, show `--site` in the arena's
+  login, say a fresh clone has no `runtime` folder for the budget file, not to run `npm audit fix --force` after `npm
+  ci`, and SUBMIT.md says how a run's folder is named (`runtime/sessions/<series>`, then `<series>-r2`, ...) next to its
+  id (walk report M3 and minors 1, 4, 6, 7).
 
 ### Playthrough app (`packages/playthrough`)
 
