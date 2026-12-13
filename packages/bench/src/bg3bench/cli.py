@@ -32,6 +32,7 @@ import argparse
 import getpass as getpass_mod
 import json
 import os
+import shlex
 import subprocess
 import sys
 import time
@@ -301,7 +302,7 @@ def submit_cmd(a: argparse.Namespace, deps: Deps, out: TextIO) -> int:
         prompt = "YouTube URL of the uploaded video (Enter alone stops here; come back with --video): "
         if (url := deps.guide.url(out, mp4, title, prompt)) is None:
             return 0
-        a.video, again = url, f"run it again with --video {url}"
+        a.video, again = url, f"run it again with --video {shlex.quote(url)}"
     try:
         prepared = submit.add_video(
             s.root, s.run, s.bundler, bundle_sha256=prepared["bundle_sha256"], youtube_url=a.video, literals=s.literals

@@ -1001,7 +1001,10 @@ game unless it says so.
   the lines are as before. SUBMIT.md and SUBMIT-ARENA.md write every command with `uv run`, show `--site` in the arena's
   login, say a fresh clone has no `runtime` folder for the budget file, not to run `npm audit fix --force` after `npm
   ci`, and SUBMIT.md says how a run's folder is named (`runtime/sessions/<series>`, then `<series>-r2`, ...) next to its
-  id (walk report M3 and minors 1, 4, 6, 7).
+  id (walk report M3 and minors 1, 4, 6, 7). After a pasted link fails, the next step quotes it for the shell (a `&t=5s`
+  link) and, for a pairing, names the `--video` of each match not sent yet: the guide asks for both links before it
+  checks and sends either, so a failed match 1 no longer leaves match 2 for a third run (review of #180/#183, N1 and
+  N2).
 
 ### Playthrough app (`packages/playthrough`)
 
