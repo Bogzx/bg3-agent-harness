@@ -5,9 +5,9 @@ version:
 
 | Package | Version lives in | Now |
 |---|---|---|
-| harness (mod, bg3 MCP server, runner, clients) | `packages/harness/pyproject.toml` (`bg3-agent-harness`; `bg3harness.__version__`) | 0.19.0 |
-| benchmark | `packages/bench/pyproject.toml` (`bg3bench`; `bg3bench.__version__`) | 0.12.0 |
-| benchmark suite | derived: `bench-vX.Y` of bg3bench `X.Y.Z` (`bg3bench.suite`), its files pinned in `packages/bench/suite.json` | bench-v0.12 |
+| harness (mod, bg3 MCP server, runner, clients) | `packages/harness/pyproject.toml` (`bg3-agent-harness`; `bg3harness.__version__`) | 0.19.1 |
+| benchmark | `packages/bench/pyproject.toml` (`bg3bench`; `bg3bench.__version__`) | 0.13.0 |
+| benchmark suite | derived: `bench-vX.Y` of bg3bench `X.Y.Z` (`bg3bench.suite`), its files pinned in `packages/bench/suite.json` | bench-v0.13 |
 | playthrough app | `packages/playthrough/pyproject.toml` (`bg3play`) | 0.1.0 |
 
 The pyproject is the only place a version is written; `__version__` reads it (from the source tree, else from the
@@ -1050,6 +1050,14 @@ game unless it says so.
   attempt (it said `attempts 1` above the line saying a refused start is not one). packages/bench only: the pinned
   code (code_sha1 90d146b0) and the suite digest are unchanged.
 
+- bench-v0.13 (bg3bench 0.13.0, harness 0.19.1; round 2026-12-13): bench-v0.12's scenarios, start saves, served tools
+  and prompts and grading on the new game build, Patch 8 Hotfix 11 (27290467). The game build moved, the tasks and
+  the grading did not, so suite.json pins bench-v0.12's digest for it (bench-v0.11's last, so `shared` pairs
+  bench-v0.13 with bench-v0.11), and its start saves are bench-v0.12's zips under `saves/bench-v0.13/`.
+  `releases/bench-v0.13.json` pins game_build 27290467, the code at the move, bg3le_sha256 TODO-BG3LE-SHA256 and
+  mod_sha1 TODO-MOD-SHA1, with tickets, and no Windows pins yet (TODO-WINDOWS: bg3se on Hotfix 11 is unmeasured).
+  `matrices/community-v013.toml` is its submittable run. `releases/bench-v0.12.json` is frozen: bench-v0.12's runs
+  stay on Hotfix 10, and results from the two suites are not on one leaderboard.
 ### Playthrough app (`packages/playthrough`)
 
 - The grade card shows a maximise run's score and how it ended (`+517 gold (ended by agent)`), not "fail": such a run
