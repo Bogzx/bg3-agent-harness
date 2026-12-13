@@ -653,6 +653,59 @@ class QueueAfterCancel(unittest.TestCase):
         self.ends_with_the_new_step_run()
 
 
+class QueueGenWindow(unittest.TestCase):
+    """A cancel or a replace, then an add, between a worker's start and its first run: the new step runs (review-
+    hotfix11-prep H19, the window H9's fix left: the run read the queue generation after the cancel). Holding the
+    manager's lock (an RLock, so add and cancel re-enter it) parks the new worker before its run, as two MCP threads
+    that win the lock first would."""
+
+    def setUp(self) -> None:
+        self.ran: list[str] = []
+        self.reports: list[tuple[int, str | None, list[str]]] = []
+
+        class Quiet(actq.Watcher):  # no game: nothing ever interrupts
+            def baseline(self) -> None:
+                pass
+
+            def check(self, *a, **k) -> None:
+                return None
+
+            def settle(self, *a, **k) -> None:
+                pass
+
+        def call(st: actq.Step, w: object) -> tuple[str, str, None]:
+            self.ran.append(st.tool)
+            return f"{st.tool}: done", "done", None
+
+        self.qm = actq.QueueManager(lambda who: actq.Executor(call, Quiet(None), lambda ctx, jid: None, who=who),
+                                    lambda who, rep: self.reports.append((rep.done, rep.stop_kind, list(rep.left))))
+
+    def ends_with_second_run(self) -> None:
+        q = self.qm.queues[P1]
+        while (t := q.thread) is not None:  # each worker ends once the queue is empty; a later one may follow it
+            t.join(60)
+            self.assertFalse(t.is_alive(), f"worker still running: reports {self.reports}, ran {self.ran}")
+            if q.thread is t:
+                break
+        self.assertIn("second", self.ran, f"reports {self.reports}")
+        self.assertNotIn("second", [s for r in self.reports for s in r[2]])
+        self.assertFalse(self.qm.busy())
+
+    def test_cancel_then_add_before_the_worker_runs(self):
+        with self.qm.lock:
+            self.qm.add(P1, [actq.Step("first", {})])  # the worker starts and waits for the lock
+            self.qm.cancel(P1)
+            self.qm.add(P1, [actq.Step("second", {})])  # the worker is alive: no new one
+        self.ends_with_second_run()
+
+    def test_replace_before_the_worker_runs(self):
+        self.qm._join_locked = lambda q: None  # the worker can't end while the test holds the lock
+        with self.qm.lock:
+            self.qm.add(P1, [actq.Step("first", {})])
+            self.qm.add(P1, [actq.Step("second", {})], replace=True)
+        self.ends_with_second_run()
+
+
 class Parsing(unittest.TestCase):
     def test_conditions(self):
         st = actq.parse_steps('[{"tool":"wait","if":["in_combat","hp_below:40"],"unless":"target_visible:e3"}]',
