@@ -71,6 +71,7 @@ class FakeSite:
         self.issued_at = issued_at
         self.issue_answer: int | Exception = 201
         self.error_code = "nope"  # the code an error answer names
+        self.error_message: str | None = None  # and its sentence (the site's apiError `message`), None: none
         self.beat_answer: int | Exception = 204
         self.end_answer: int | Exception = 200
         self.issued: list[dict] = []
@@ -110,9 +111,13 @@ class FakeSite:
                 answer,
                 "no",
                 Message(),
-                io.BytesIO(json.dumps({"error": {"code": self.error_code}}).encode()),
+                io.BytesIO(json.dumps({"error": self._error()}).encode()),
             )
         return Answer(answer, body)
+
+    def _error(self) -> dict:
+        err = {"code": self.error_code}
+        return err if self.error_message is None else {**err, "message": self.error_message}
 
 
 class FakeRun:

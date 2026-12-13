@@ -8,7 +8,9 @@ Nothing here can stop a run or block the game. Taking the ticket is the one step
 down or refusing, or a clock over MAX_CLOCK_S off give `RunResult(refused=True)`, the matrix's path for a start refused
 before any play (no attempt, $0, the matrix stops and a later `bench run` resumes). An `optional` Ticketed (the
 matrix's automatic tickets, CONTRACT.md revision 2: tickets are optional) plays the run without a ticket instead and
-says why through `warn`: the site takes such a run into review, without the ticketed badge. From then on every failure goes to
+says why through `warn`: the site takes such a run into review, without the ticketed badge. A refusal the site gives
+every run of the cell (FINAL: the suite isn't open, is closed or takes no tickets, or the account is banned) refuses
+the start there too, with the site's sentence: played, the run couldn't be submitted. From then on every failure goes to
 ticket.beats.jsonl: each request has one try and a 10 s timeout, a lost beat is covered by the next (they are
 cumulative), and a 401 or 410 stops the beats while the run plays on. An end that can't be delivered stays in
 ticket.json, and `deliver_end` tries again (a matrix restart, Validate, Upload).
@@ -71,7 +73,26 @@ REASONS = (
     "refused",
 )
 TERMS_NOT_ACCEPTED = "terms_not_accepted"  # the site's refusal while the account is on older terms (/welcome)
+# The site's ticket refusals that hold for every run of the cell (the website's src/tickets.ts issue, src/tokens.ts),
+# each with what to do: a run played without a ticket after one of these can't be submitted (round 2026-12-13: it was
+# played anyway, an hour and its money, and rejected at upload). Anything else, an optional ticket plays without.
+FINAL = {
+    "suite_not_open": "run the same command again once {site}/submit says the suite is open",
+    "suite_closed": "a new run of this suite can't be submitted; {site}/submit names the suite that takes runs",
+    "suite_not_ticketed": "a run of this suite can't be submitted; {site}/submit names the suites that take runs",
+    "banned": "this account can't submit runs",
+}
+SENTENCE_MAX = 300  # the site's sentence as printed: its printable characters, cut to this many
 STOP_BEATS = (401, 410)  # revoked, closed or expired: no later beat can land
+
+
+class Final(str):
+    """Why there is no ticket, when the site refused it for every run of the cell (FINAL): no run plays."""
+
+
+def _sentence(message: object) -> str:
+    """The site's error sentence for a person to read: printable characters only, at most SENTENCE_MAX."""
+    return "".join(c for c in message if c.isprintable())[:SENTENCE_MAX] if isinstance(message, str) else ""
 
 
 class _NoRedirect(urlrequest.HTTPRedirectHandler):
@@ -469,7 +490,7 @@ class Ticketed:
         return self.run_one.run_dir(job)
 
     def _refused(self, why: str, job: dict[str, Any]) -> matrix.RunResult:
-        if self.optional:
+        if self.optional and not isinstance(why, Final):
             self.warn(f"{job.get('id', 'run')}: no ticket ({why}): it plays without a ticket and the site reviews it")
             return self.run_one(job)
         return matrix.RunResult(None, False, False, 0.0, f"ticket refused: {why}", True, refused=True)
@@ -513,7 +534,10 @@ class Ticketed:
                     f"the site answered HTTP {status} ({code}): accept the current terms on {self.site.base}/welcome,"
                     " then start a new run; a run without a ticket can't be submitted as ticketed"
                 )
-            return f"the site answered HTTP {status}{f' ({code})' if code else ''}"
+            said = _sentence(cast(Json, err).get("message") if isinstance(err, dict) else None)
+            why = f"the site answered HTTP {status}{f' ({code})' if code else ''}{f': {said}' if said else ''}"
+            step = FINAL.get(code) if isinstance(code, str) else None
+            return Final(f"{why}; nothing played: {step.format(site=self.site.base)}") if step else why
         return self.accept(body, cell)
 
     def _not_played(self, ticket: Json, token: str, why: str, job: dict[str, Any]) -> matrix.RunResult:
