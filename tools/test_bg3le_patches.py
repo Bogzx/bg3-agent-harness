@@ -4,6 +4,7 @@ Works on a scratch export of the submodule's HEAD (`git archive`), never on the 
 Run: python3 -m unittest tools/test_bg3le_patches.py
 """
 import os
+import re
 import subprocess
 import tempfile
 import unittest
@@ -13,6 +14,15 @@ REPO = Path(__file__).resolve().parent.parent
 SUBMODULE = REPO / "third_party" / "bg3le"
 PATCHES = sorted((REPO / "patches" / "bg3le").glob("*.patch"))
 SCRIPT = REPO / "tools" / "build_bg3le.sh"
+# The externals the released libbg3le.so was built with (2026-11-06, in third_party/bg3le/external/third_party);
+# bg3le's fetch-externals.sh clones them unpinned, and imgui's HEAD stopped compiling on 2026-11-11.
+KNOWN_GOOD = {
+    "imgui": ("https://github.com/Norbyte/imgui", "f0e177b80ed7525cf60fdbd552cebb7c58f8320f"),
+    "lua": ("https://github.com/Norbyte/lua-dos", "4fff4e19954f927a0478055306dadaf71bba02b2"),
+    "rapidjson": ("https://github.com/tencent/rapidjson", "24b5e7a8b27f42fa16b96fc70aade9106cf7102f"),
+    "tinycrypt": ("https://github.com/intel/tinycrypt", "cf24c907a61c01bc2c4e1ee0ae24457c27a840a2"),
+    "optick": ("https://github.com/Norbyte/optick", "a84a9ac6b23a4cf4ab21ac3d98e05aa475dab34c"),
+}
 
 
 def git(*args, cwd):
@@ -144,6 +154,84 @@ class PatchTest(unittest.TestCase):
         self.assertLess(body.index("install_game_allocator();"), body.index("extender_globals_init();"))
         self.assertIn("if (!bg3le_game_allocator_ready()) {", body)
         self.assertIn('logf("extender: globals not stood up: no engine heap");', body)
+
+    def build_with_fake_docker(self, env=None):
+        # Everything up to the build; a fake docker on PATH records that it was reached and stops there.
+        bin_dir = Path(self.tmp.name) / "bin"
+        bin_dir.mkdir(exist_ok=True)
+        (bin_dir / "docker").write_text(f'#!/bin/sh\ntouch "{self.tmp.name}/docker-reached"\nexit 1\n')
+        (bin_dir / "docker").chmod(0o755)
+        env = dict(os.environ, BG3LE_SRC=str(self.src), BG3LE_BUILD_WHILE_GAME="1",
+                   PATH=f"{bin_dir}:{os.environ['PATH']}", **(env or {}))
+        res = subprocess.run(["bash", str(SCRIPT)], env=env, capture_output=True, text=True)
+        return res, (Path(self.tmp.name) / "docker-reached").exists()
+
+    def fake_external(self, name, commit=None):
+        # A checkout whose HEAD names `commit` (no objects needed: the script only reads HEAD), else one real commit.
+        d = self.src / "external" / "third_party" / name
+        d.mkdir(parents=True)
+        git("init", "-q", cwd=d)
+        if commit:
+            (d / ".git" / "HEAD").write_text(commit + "\n")
+            return commit
+        git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "moved", cwd=d)
+        return git("rev-parse", "HEAD", cwd=d).strip()
+
+    def test_externals_are_pinned_to_the_known_good_set(self):
+        text = SCRIPT.read_text()
+        pinned = {m[0]: (m[1], m[2]) for m in re.findall(r'^\s+"(\S+) (\S+) ([0-9a-f]{40})"$', text, re.M)}
+        self.assertEqual(pinned, KNOWN_GOOD)
+        # Every clone bg3le's fetch-externals.sh makes without a tag or branch is one of them.
+        fetch = (SUBMODULE / "tools" / "fetch-externals.sh").read_text()
+        unpinned = dict(re.findall(r"^clone\s+(\S+)\s+(\S+)\s*$", fetch, re.M))
+        self.assertEqual(unpinned, {k: v[0] for k, v in KNOWN_GOOD.items()})
+
+    def test_pinned_externals_reach_the_build(self):
+        for name, (_, commit) in KNOWN_GOOD.items():
+            self.fake_external(name, commit)
+        res, reached = self.build_with_fake_docker()
+        self.assertTrue(reached, res.stderr)
+        self.assertNotIn("external fetched", res.stdout)
+
+    def test_external_at_another_commit_is_refused(self):
+        for name, (_, commit) in KNOWN_GOOD.items():
+            if name != "imgui":
+                self.fake_external(name, commit)
+        moved = self.fake_external("imgui")
+        res, reached = self.build_with_fake_docker()
+        self.assertEqual(res.returncode, 1)
+        self.assertFalse(reached)
+        self.assertIn(f"imgui is at {moved}, not at the pinned {KNOWN_GOOD['imgui'][1]}", res.stderr)
+        self.assertIn("Move that folder aside and rerun", res.stderr)
+
+    def test_external_that_is_not_a_checkout_is_refused(self):
+        for name, (_, commit) in KNOWN_GOOD.items():
+            if name != "optick":
+                self.fake_external(name, commit)
+        (self.src / "external" / "third_party" / "optick").mkdir()
+        res, reached = self.build_with_fake_docker()
+        self.assertFalse(reached)
+        self.assertIn("optick is at not a git checkout, not at the pinned", res.stderr)
+
+    def test_missing_external_is_fetched_at_its_pin_only(self):
+        # Offline: github.com is redirected to a local repo that lacks the pinned commit, so the fetch fails
+        # and nothing is left in place of the missing folder.
+        for name, (_, commit) in KNOWN_GOOD.items():
+            if name != "rapidjson":
+                self.fake_external(name, commit)
+        remote = Path(self.tmp.name) / "remotes" / "tencent" / "rapidjson"
+        remote.mkdir(parents=True)
+        git("init", "-q", cwd=remote)
+        git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "head", cwd=remote)
+        cfg = Path(self.tmp.name) / "gitconfig"
+        cfg.write_text(f'[url "file://{self.tmp.name}/remotes/"]\n\tinsteadOf = https://github.com/\n'
+                       "[protocol \"file\"]\n\tallow = always\n")
+        res, reached = self.build_with_fake_docker({"GIT_CONFIG_GLOBAL": str(cfg), "GIT_CONFIG_NOSYSTEM": "1"})
+        self.assertEqual(res.returncode, 1)
+        self.assertFalse(reached)
+        self.assertIn(f"could not fetch https://github.com/tencent/rapidjson at {KNOWN_GOOD['rapidjson'][1]}",
+                      res.stderr)
+        self.assertFalse((self.src / "external" / "third_party" / "rapidjson").exists())
 
     def test_prefix_applied_gets_the_rest(self):
         # The series up to the newest patch in place (a patch was added since the last build): the
