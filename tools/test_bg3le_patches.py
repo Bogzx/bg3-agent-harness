@@ -104,7 +104,7 @@ class PatchTest(unittest.TestCase):
         # Only the files the patches touch, from the pinned commit (HEAD of the submodule).
         touched = sorted({line[len("+++ b/"):].strip() for p in PATCHES
                           for line in p.read_text().splitlines() if line.startswith("+++ b/")})
-        archive = subprocess.run(["git", "archive", "HEAD", "CMakeLists.txt", *touched],
+        archive = subprocess.run(["git", "archive", "HEAD", "CMakeLists.txt", "tools/build-sniper.sh", *touched],
                                  cwd=SUBMODULE, check=True, capture_output=True).stdout
         subprocess.run(["tar", "-x"], cwd=self.src, input=archive, check=True)
         git("init", "-q", cwd=self.src)
@@ -272,6 +272,9 @@ class PatchTest(unittest.TestCase):
         res, reached = self.build_with_fake_docker()
         self.assertTrue(reached, res.stderr)
         self.assertNotIn("external fetched", res.stdout)
+        # bg3le's CMakeLists.txt needs fetch-externals.sh's ABI stamp, and fetch-externals.sh no longer runs
+        stamp = (self.src / "external" / "third_party" / ".libcxx-abi-flags").read_text().strip()
+        self.assertEqual(stamp, "-D_LIBCPP_ABI_VARIANT_INDEX_TYPE_OPTIMIZATION")
 
     def test_failed_compile_says_where_to_look(self):
         # walk 2 minor 1: six clang errors, then `ninja: build stopped` and nothing on what to do next

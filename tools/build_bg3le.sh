@@ -189,6 +189,16 @@ if [ "$(cat "$NOESIS_STAMP" 2>/dev/null || true)" != "$NOESIS_SHA256" ]; then
     exit 1
 fi
 
+# bg3le's CMakeLists.txt refuses to configure without the stamp fetch-externals.sh writes of the libc++ ABI flags
+# abseil and protobuf were built with. fetch-externals.sh isn't run here; build-sniper.sh builds the abseil and
+# protobuf this library links with its LIBCXX_ABI_FLAGS, so a missing stamp gets those.
+ABI_STAMP="$EXT/.libcxx-abi-flags"
+if [ ! -f "$ABI_STAMP" ]; then
+    flags="$(sed -n 's/^LIBCXX_ABI_FLAGS="\(.*\)"$/\1/p' "$SRC/tools/build-sniper.sh")"
+    [ -n "$flags" ] || { echo "no LIBCXX_ABI_FLAGS in $SRC/tools/build-sniper.sh" >&2; exit 1; }
+    echo "$flags" > "$ABI_STAMP"
+fi
+
 # The sysroot is reused while build/bg3le/sniper/sysroot/.image exists, whatever image it came from.
 if [ -f "$OUT/sniper/sysroot/.image" ] && ! grep -qxF -e "${SNIPER_IDS[0]}" -e "${SNIPER_IDS[1]}" \
         "$OUT/sniper/sysroot/.image"; then
