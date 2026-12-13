@@ -255,6 +255,8 @@ def wants_offline(ctx: Ctx) -> bool | None:
 
 def check_updates(ctx: Ctx) -> list[tuple[str, str, str]]:
     _, st = app_state(ctx)
+    if not st:  # no manifest: nothing Steam could update (the install line says whether the game is there)
+        return [(PASS, "updates", "Steam has no BG3 install to update (no Steam manifest)")]
     behavior = st.get("AutoUpdateBehavior", "0")
     meaning = UPDATE_BEHAVIOR.get(behavior, "unknown value")
     offline, why = ctx.steam.steam_offline(ctx.home)

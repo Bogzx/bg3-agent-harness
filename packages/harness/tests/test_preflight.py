@@ -294,6 +294,17 @@ class TestUpdates(Fixture):
     def test_no_logs_is_not_offline(self):
         self.assertEqual(self.statuses(P.check_updates(self.ctx())), [P.WARN])
 
+    def test_no_steam_install_is_one_short_line(self):
+        # walk 2 minor 8 (2026-12-13): a machine without Steam got ~400 characters on Steam offline mode and
+        # AutoUpdateBehavior while the install line FAILed; Steam can't update a game it has no manifest for
+        (self.lib / "steamapps/appmanifest_1086940.acf").unlink()
+        self.login(offline_log=False, wants="0")
+        ((s, _, d),) = P.check_updates(self.ctx())
+        self.assertEqual(s, P.PASS)
+        self.assertIn("no BG3 install", d)
+        self.assertNotIn("AutoUpdateBehavior", d)
+        self.assertLess(len(d), 120)
+
     def test_wants_offline_most_recent_user(self):
         self.login(offline_log=True, wants="0")
         self.assertFalse(P.wants_offline(self.ctx()))

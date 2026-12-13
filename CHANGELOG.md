@@ -683,6 +683,10 @@ game unless it says so.
   2026-11-11, so every fresh clone's build failed before this. The build container is named and killed when the
   script ends. A run records the sha256 of the library's own bytes (the file `$BG3AI_BG3LE_LIB` names), not
   BUILDINFO's `sha256:` line: a BUILDINFO copied beside another library passed the release's bg3le pin.
+- A root `.python-version` pins the repo to Python 3.14, the one CI tests: a fresh uv 0.13.15 picked 3.15.3. The
+  doctor's `python` line names the version uv runs the repo with and WARNs when it isn't that one. On a machine
+  with no Steam install of the game, the `updates` line is one short PASS: Steam has nothing to update. Before,
+  it was about 400 characters on Steam offline mode and AutoUpdateBehavior (walk 2, M2 and minor 8).
 
 ### Benchmark (`packages/bench`)
 
