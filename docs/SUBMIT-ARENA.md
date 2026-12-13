@@ -25,6 +25,15 @@ Play from the release's tag: `git checkout community-arena-v1` in your clone. Th
 with against the release's code pin (R05), and `main`'s code is no longer that code. `bg3bench arena` on `main` checks
 this before the first ticket: from any other code it refuses the pairing and tells you to check out the tag.
 
+On Linux, a match counts only when it was played with the release's exact bg3le binary: R05 also compares the bg3le
+sha256 the match recorded with the release's pin. A bg3le you build yourself has another sha256, even from the same
+sources. It plays and is fine for local games, but its matches are rejected on submit, and a prebuilt of the
+release's binary is not published yet. So for now a Linux match can't count. bench-v0.13 will make the build
+reproducible ([SETUP.md](SETUP.md#which-bg3le-a-counted-run-needs)). `bg3bench arena` on code newer than the tag
+refuses such a pairing before the first ticket. The tag's own `bg3bench arena` doesn't check it: there, `bg3bench
+submit` refuses the matches after they were played and paid for. A Windows match is pinned by the Script Extender
+digest instead.
+
 Save the repo's `.env` as UTF-8 before you play from the tag (Windows PowerShell 5.1's `>` and `>>` write UTF-16): the
 tag's `bg3bench` reads it only after match 1 has taken its ticket, and it doesn't refuse a file in another encoding.
 

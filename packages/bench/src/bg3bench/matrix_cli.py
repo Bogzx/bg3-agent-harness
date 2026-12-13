@@ -61,7 +61,10 @@ without a ticket into review, without the ticketed badge.
   play.py run --scenario-file (adapters/legacy_cli.py); a condition play.py lacks is refused unless allow_gaps.
   With its own runner (no run_one passed in), run refuses before its first job while setup_needs names anything
   for the jobs it still plays (jobs_to_play: a finished job's key no longer matters), so a start that would fail
-  uses no attempt and no ticket. It prints each run's folder as the run starts and ends,
+  uses no attempt and no ticket. A run that would be submitted (it takes tickets: ticket = "required", or automatic
+  on a logged-in machine) on a bg3le other than the one the suite's release pins is refused the same way, as the
+  site would reject it (P02, bg3bench.bg3le_pin); `--local` plays it as a local run that takes no ticket, with a
+  warning, as a machine that isn't logged in does. It prints each run's folder as the run starts and ends,
   with the `bg3bench submit` command once the run is finished. A job that gave up gets a `next:` line naming the
   command that plays it again: the same with `--retry-gave-up`; a matrix that finishes with a job that gave up
   exits 1.
@@ -89,9 +92,10 @@ from typing import TextIO, cast
 from bg3ai import hostos
 from bg3harness import client_setup, diskguard, pi_client, profiles, steam_paths
 
-from bg3bench import conditions, matrix, saves, scenario, suite, tickets
+from bg3bench import bg3le_pin, conditions, matrix, saves, scenario, suite, tickets
 from bg3bench.adapters import legacy_cli, play_flags, session_run
 from bg3bench.submission import start_states
+from bg3bench.submission.pack import RELEASES
 from bg3bench.submission.pack import requires_ticket as takes_tickets
 
 BUDGET = "runtime/budget.json"
@@ -407,6 +411,24 @@ def login_problem(environ: Mapping[str, str]) -> str | None:
     return None if tickets.read_token(token) is not None else f"no site token in {token}"
 
 
+def submitted(m: dict, environ: Mapping[str, str], local: bool = False) -> bool:
+    """Whether a session run of the matrix would be submitted: it takes tickets (ticket = "required", or automatic:
+    the suite takes them and this machine is logged in, auto_tickets), unless --local plays it as a local run."""
+    if local:
+        return False
+    return bool(m["ticket"]) or (takes_tickets(suite.suite_version()) and login_problem(environ) is None)
+
+
+def bg3le_problem(repo: Path, environ: Mapping[str, str]) -> str | None:
+    """Why the site would reject a run played with this machine's bg3le (P02: not the sha256 the installed suite's
+    release pins), or None (bg3le_pin.mismatch)."""
+    tag = suite.suite_version()
+    return bg3le_pin.mismatch(repo, environ, bg3le_pin.release_sha256(RELEASES / f"{tag}.json"), tag, "P02")
+
+
+LOCAL_FIX = "to play a local run you won't submit, run the same command with --local"
+
+
 def login_line(m: dict, environ: Mapping[str, str], runner: str) -> str | None:
     """The plan's line for a machine not logged in to the site when `runner`'s runs take tickets (the session runner:
     ticket = "required", or the suite takes them, auto_tickets), with what happens to the run; None otherwise."""
@@ -610,6 +632,10 @@ def main(
     ap.add_argument("--matrix", required=True, metavar="TOML")
     ap.add_argument("--runner", choices=("session", "legacy"), default="session")
     ap.add_argument("--retry-gave-up", action="store_true", help="run/resume: play the jobs that gave up again")
+    ap.add_argument(
+        "--local", action="store_true",
+        help="run/resume: a local run you won't submit: it takes no ticket and may play a bg3le the release doesn't pin",
+    )  # fmt: skip
     args = ap.parse_args(argv)
     unverified: list[str] = []
     try:
@@ -623,6 +649,10 @@ def main(
             print(f"missing: {need}", file=out)
         if (line := login_line(m, environ, args.runner)) is not None:
             print(line, file=out)
+        if (why := bg3le_problem(repo, environ)) is not None:
+            sub = args.runner == "session" and submitted(m, environ, args.local)
+            what = f"run refuses to start (its runs take tickets); {LOCAL_FIX}" if sub else "a local run"
+            print(f"bg3le: {why}: {what}; {bg3le_pin.NOT_PUBLISHED}", file=out)
         for why in unverified:
             print(f"refusing: {why}", file=sys.stderr)
         return 2 if unverified else 0  # tools/pi/test_pilot.py: a plan with missing lines is still 0
@@ -659,6 +689,16 @@ def main(
             print(f"missing: {need}", file=sys.stderr)
         print(f"next: {SETUP_FIX}", file=sys.stderr)
         return 2
+    if args.local and m["ticket"]:
+        print('refusing: --local takes no ticket, and this matrix has ticket = "required": drop one of the two',
+              file=sys.stderr)  # fmt: skip
+        return 2
+    if run_one is None and (why := bg3le_problem(repo, environ)) is not None:
+        if args.runner == "session" and submitted(m, environ, args.local):  # before its first ticket and model call
+            print(f"refusing: {why}; nothing played, no ticket was taken", file=sys.stderr)
+            print(f"next: {bg3le_pin.NOT_PUBLISHED}; {LOCAL_FIX}", file=sys.stderr)
+            return 2
+        print(f"warning: {why}; this is a local run: bg3bench submit refuses it", file=sys.stderr)
     if run_one is None and args.runner == "session":
         run_one = session_run.SessionRun(m["name"], host, scenarios=m["scenarios"], sessions=repo / SESSIONS)
     elif run_one is None:
@@ -680,7 +720,7 @@ def main(
         except ValueError as e:
             print(f"refusing: {e}", file=sys.stderr)
             return 2
-    elif auto_tickets(run_one, environ):
+    elif not args.local and auto_tickets(run_one, environ):
         run_one = ticketed = tickets.from_env(cast(tickets.Inner, run_one), repo, environ, urlopen, now, optional=True)
     if session is not None and ticketed is not None:
         # QA Q8-03: a job that takes a site ticket numbers its series after the account's highest run on the site too.

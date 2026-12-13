@@ -41,6 +41,13 @@ it was on the day of the tag, and it can be out of date.
 - Linux or Windows. We have not played a whole bench run on Windows ourselves, and no parity test against Linux has
   been run, so a Windows run carries the `parity_unchecked` flag ("parity not checked",
   [docs/WINDOWS.md](../../../docs/WINDOWS.md)).
+- On Linux, the release's exact bg3le binary: the site rejects a run that recorded another bg3le sha256 (P02). A bg3le
+  you build yourself has another sha256, even from the same sources. It plays and is fine for local runs, but its
+  runs are rejected on submit, and a prebuilt of the release's binary is not published yet. So for now a Linux run
+  can't count. bench-v0.13 will make the build reproducible
+  ([docs/SETUP.md](../../../docs/SETUP.md#which-bg3le-a-counted-run-needs)). On a logged-in machine,
+  `uv run python runner/play.py bench run` from code newer than bench-v0.12.3 refuses such a run before its first
+  ticket; with `--local` it plays it as a local run.
 - A YouTube account. The video goes on your own channel. YouTube lets an account upload videos longer than 15
   minutes only after it is verified by phone ([YouTube's help page](https://support.google.com/youtube/answer/71673)).
   Most bench runs are longer than that, so verify the account before your first run.

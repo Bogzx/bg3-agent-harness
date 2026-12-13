@@ -80,6 +80,29 @@ URL and sha256), and that file is empty until a release carries a package. `fetc
 every file against the package's manifest and its patch list against `patches/bg3le`, and the launcher refuses the
 installed files later if one no longer matches. `pack` makes such a package from a local build of both.
 
+### Which bg3le a counted run needs
+
+On Linux, a benchmark run or a community arena match counts only when it was played with the release's exact bg3le
+binary. The release file pins its sha256 (`bg3le_sha256` in `packages/bench/releases/bench-v0.12.json` and in the
+community arena's release), and the site rejects a run that recorded another one (check P02, R05 for an arena
+match).
+
+A bg3le you build yourself with `tools/build_bg3le.sh` has another sha256, even from the same sources: the binary
+holds the checkout's path and the build's date, and the build pulls a compiler and an SDK image that change over
+time. Your own build plays well and is fine for local runs, but the site rejects a run played on it. A prebuilt
+package of the release's binary is not published yet, so for now a Linux run can't count. bench-v0.13 will make the
+build reproducible, so that a build from its tag gives the release's binary.
+
+`bench run` on a machine logged in to the site (or with `ticket = "required"` in the matrix), the panel's Start and
+`bg3bench arena` compare the two sha256s and refuse such a run before its first ticket and before any model call.
+`bench run --local` plays it as a local run that takes no ticket, and so does a machine that isn't logged in; both
+print a warning, and `bg3bench submit` refuses the run. Only code newer than the tags bench-v0.12.3 and
+community-arena-v1 has this check: at those tags nothing warns before the run, and `bg3bench submit` refuses it
+afterwards.
+
+A Windows run doesn't load bg3le. Its pin is the Script Extender digest ([WINDOWS.md](WINDOWS.md)), and the site
+lists its runs with the `parity_unchecked` flag.
+
 ### Benchmark runs and arena matches
 
 The two use different tags. The checkout above is for benchmark runs. For community arena matches, check out
