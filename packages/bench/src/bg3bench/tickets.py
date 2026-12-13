@@ -9,8 +9,9 @@ down or refusing, or a clock over MAX_CLOCK_S off give `RunResult(refused=True)`
 before any play (no attempt, $0, the matrix stops and a later `bench run` resumes). An `optional` Ticketed (the
 matrix's automatic tickets, CONTRACT.md revision 2: tickets are optional) plays the run without a ticket instead and
 says why through `warn`: the site takes such a run into review, without the ticketed badge. A refusal the site gives
-every run of the cell (FINAL: the suite isn't open, is closed or takes no tickets, or the account is banned) refuses
-the start there too, with the site's sentence: played, the run couldn't be submitted. From then on every failure goes to
+every run of the cell (FINAL: the suite isn't open, is closed or takes no tickets, the account is banned or hasn't
+accepted the current terms; or a 401, the saved token isn't the site's) refuses the start there too, with the site's
+sentence: played, the run couldn't be submitted. From then on every failure goes to
 ticket.beats.jsonl: each request has one try and a 10 s timeout, a lost beat is covered by the next (they are
 cumulative), and a 401 or 410 stops the beats while the run plays on. An end that can't be delivered stays in
 ticket.json, and `deliver_end` tries again (a matrix restart, Validate, Upload).
@@ -81,7 +82,9 @@ FINAL = {
     "suite_closed": "a new run of this suite can't be submitted; {site}/submit names the suite that takes runs",
     "suite_not_ticketed": "a run of this suite can't be submitted; {site}/submit names the suites that take runs",
     "banned": "this account can't submit runs",
+    TERMS_NOT_ACCEPTED: "accept the current terms on {site}/welcome, then run the same command again",
 }
+LOGIN_AGAIN = "run `bg3bench login` again, then the same command"  # a 401 on issue: FINAL too, whatever its code
 SENTENCE_MAX = 300  # the site's sentence as printed: its printable characters, cut to this many
 STOP_BEATS = (401, 410)  # revoked, closed or expired: no later beat can land
 
@@ -524,18 +527,14 @@ class Ticketed:
             status, body = self.site.issue(token, cell)
         except Exception as e:  # noqa: BLE001 - offline or the site down: resume when fixed
             return f"the site didn't answer: {type(e).__name__}"
-        if status == 401:
-            return "the site doesn't know the saved token (HTTP 401): run `bg3bench login` again"
         if status != 201:
             err: Any = body.get("error")
             code = cast(Json, err).get("code") if isinstance(err, dict) else None
-            if code == TERMS_NOT_ACCEPTED:  # the account hasn't accepted the site's current terms version
-                return (
-                    f"the site answered HTTP {status} ({code}): accept the current terms on {self.site.base}/welcome,"
-                    " then start a new run; a run without a ticket can't be submitted as ticketed"
-                )
             said = _sentence(cast(Json, err).get("message") if isinstance(err, dict) else None)
-            why = f"the site answered HTTP {status}{f' ({code})' if code else ''}{f': {said}' if said else ''}"
+            what = f"HTTP {status}{f' ({code})' if code else ''}{f': {said}' if said else ''}"
+            if status == 401:  # the saved token is bad, revoked, expired or another site's: a person logs in again
+                return Final(f"the site doesn't know the saved token ({what}); nothing played: {LOGIN_AGAIN}")
+            why = f"the site answered {what}"
             step = FINAL.get(code) if isinstance(code, str) else None
             return Final(f"{why}; nothing played: {step.format(site=self.site.base)}") if step else why
         return self.accept(body, cell)

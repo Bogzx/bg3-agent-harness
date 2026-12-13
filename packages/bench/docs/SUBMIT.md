@@ -159,9 +159,11 @@ written into the bundle, so a reviewer can check that the video belongs to this 
 A run without a ticket can still be submitted, for example if you weren't logged in or the site was down. It goes to
 review instead of onto the board, and it doesn't get the "ticketed" badge.
 
-When the site refuses the ticket because the suite isn't open yet or takes no new runs, the run doesn't start:
-`play.py bench run` stops before the game launches, prints the site's reason and what to do, and uses none of the job's
-attempts.
+When the site refuses the ticket because the suite isn't open yet or takes no new runs, because your saved token no
+longer works (expired, revoked, or made on another site), or because you haven't accepted the site's current terms, the
+run doesn't start: `play.py bench run` stops before the game launches, prints the site's reason and what to do (for
+example run `bg3bench login` again, or accept the terms on the site's /welcome page), and uses none of the job's
+attempts. Then run the same command again.
 
 ## When a run goes to review instead
 

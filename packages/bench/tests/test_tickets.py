@@ -268,7 +268,7 @@ def test_a_line_the_scrub_can_not_read_holds_its_stream_only(tmp_path):
         (422, "HTTP 422 (nope)"),
         (429, "HTTP 429 (nope)"),
         (403, "HTTP 403 (nope)"),
-        (401, "doesn't know the saved token (HTTP 401): run `bg3bench login` again"),
+        (401, "doesn't know the saved token (HTTP 401 (nope)); nothing played: run `bg3bench login` again"),
         (urlerror.URLError("offline"), "didn't answer: URLError"),
         (TimeoutError(), "didn't answer: TimeoutError"),
     ],
@@ -292,15 +292,17 @@ def test_a_refused_ticket_stops_the_matrix_with_no_attempt(tmp_path, answer, why
     assert mx.run() == matrix.FINISHED and run.calls == 2
 
 
-def test_a_ticket_refused_for_unaccepted_terms_says_to_accept_them_and_start_a_new_run(tmp_path):
+def test_a_ticket_refused_for_unaccepted_terms_stops_the_run_and_says_to_accept_them(tmp_path):
     """The site refuses a ticket with 403 terms_not_accepted when the account hasn't accepted the current terms (the
-    website's tickets.ts after a TERMS_VERSION bump). The line used to say only "HTTP 403 (terms_not_accepted)"; an
-    optional ticket then plays the run without one, so the step must be named: accept the terms, then a new run."""
+    website's tickets.ts after a TERMS_VERSION bump). The line used to say only "HTTP 403 (terms_not_accepted)", and
+    an optional ticket then played the run without one. Decided round 2026-12-13 (main wF:p2R): it stops the job
+    like the FINAL refusals, the optional ticket too, since only a person clears it and the site's upload refuses the
+    same way: nothing plays, and the same command resumes once the terms are accepted."""
     site, run, warned = FakeSite(), FakeRun(tmp_path), []
-    site.issue_answer, site.error_code = 403, "terms_not_accepted"
+    site.issue_answer, site.error_code, site.error_message = 403, "terms_not_accepted", "accept the current terms first"
     step = (
-        "the site answered HTTP 403 (terms_not_accepted): accept the current terms on https://site.test/welcome, then"
-        " start a new run; a run without a ticket can't be submitted as ticketed"
+        "the site answered HTTP 403 (terms_not_accepted): accept the current terms first; nothing played: accept the"
+        " current terms on https://site.test/welcome, then run the same command again"
     )
     r = ticketed(site, run)(JOB)
     assert r.refused and r.invalid_reason == f"ticket refused: {step}" and run.calls == 0
@@ -314,8 +316,8 @@ def test_a_ticket_refused_for_unaccepted_terms_says_to_accept_them_and_start_a_n
         optional=True,
         warn=warned.append,
     )
-    assert optional(JOB).valid and run.calls == 1
-    assert warned == [f"j1: no ticket ({step}): it plays without a ticket and the site reviews it"]
+    r = optional(JOB)
+    assert r.refused and r.invalid_reason == f"ticket refused: {step}" and run.calls == 0 and warned == []
 
 
 def test_a_malformed_answer_is_a_refusal(tmp_path):

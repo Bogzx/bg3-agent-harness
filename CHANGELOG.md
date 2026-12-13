@@ -997,11 +997,13 @@ game unless it says so.
   the terminal (the panel doesn't list them). packages/bench only.
 - A matrix whose automatic ticket the site refuses for every run of the suite no longer plays the job (round
   2026-12-13: it played an hour without a ticket and was rejected at upload). The site's `suite_not_open`,
-  `suite_closed` and `suite_not_ticketed` and a `banned` account (`tickets.FINAL`) refuse the start as a required
-  ticket does: nothing plays, no attempt is used, no run folder is made, the matrix stops with exit 1, and the stop
-  line carries the site's own sentence and what to do. Anything else (no answer, a 5xx, `tickets_paused`, a rate
-  limit, a token the site doesn't know, terms not accepted) plays without a ticket as before, and its warning now
-  carries the site's sentence too. A machine without a site URL or a site token, a suite whose release takes no
+  `suite_closed` and `suite_not_ticketed`, a `banned` account, `terms_not_accepted` (`tickets.FINAL`) and a 401 on
+  the saved token (bad, revoked, expired or another site's) refuse the start as a required ticket does: nothing plays,
+  no attempt is used, no run folder is made, the matrix stops with exit 1, and the stop line carries the site's own
+  sentence and what to do (`bg3bench login` again; accept the terms on the site's /welcome); the same command then
+  resumes. Neither of the last two clears without a person, and the site's upload refuses the same way. Anything else
+  (no answer, a 5xx, `tickets_paused`, a rate limit) plays without a ticket as before, and its warning now carries the
+  site's sentence too. A machine without a site URL or a site token, a suite whose release takes no
   tickets and the legacy runner ask nothing, as before. packages/bench only: the pinned code (code_sha1 90d146b0) and
   the suite digest are unchanged.
 

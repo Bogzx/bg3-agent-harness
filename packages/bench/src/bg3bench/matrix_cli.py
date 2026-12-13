@@ -40,9 +40,9 @@ jobs: plan and run list it as skipped with the reason.
 saved) with the site token from its file. A refused ticket stops the matrix before the run, as a refused start does.
 Without the key, tickets are automatic (CONTRACT.md revision 2: optional): when the suite's release has `tickets`, a
 site token is saved, a site URL is known and the runner names its run dir, each attempt takes a ticket, and one it
-can't get (site down, a rate limit, a token the site doesn't know) plays without, with a warning on stderr. One the site
-refuses for every run of the suite (not open yet, closed, no tickets; a banned account: tickets.FINAL) stops the
-matrix before the run, as a required one does. Otherwise the matrix plays as it always did; the site takes a run
+can't get (site down, a rate limit) plays without, with a warning on stderr. One the site refuses for every run of the
+suite (not open yet, closed, no tickets; a banned account, terms not accepted, a saved token it doesn't take:
+tickets.FINAL) stops the matrix before the run, as a required one does. Otherwise the matrix plays as it always did; the site takes a run
 without a ticket into review, without the ticketed badge.
 
 - plan: a dry run. The jobs as a table, the reserve, the budget left, the skipped scenarios and what a session run
