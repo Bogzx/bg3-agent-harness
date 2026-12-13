@@ -43,7 +43,8 @@ You need 16 GB of RAM, a GPU with 4 GB or more, and a Linux with systemd user se
   `/etc/apt/sources.list.d/`, then run `sudo apt update` and
   `sudo apt install -t trixie-backports mesa-vulkan-drivers`. The layer works on NVIDIA too, under PRIME offload.
   Check it without the game with `tools/dev/check_screenshot_layer.sh` (it runs vkcube).
-- `uv` (https://docs.astral.sh/uv/). It installs the Python the packages need (3.14). The system `python3` only
+- `uv` (https://docs.astral.sh/uv/). It installs the Python the packages need: 3.14, from the repo's
+  `.python-version`, the one CI tests (`uv run python -V` in the repo says which one runs). The system `python3` only
   runs the standard-library tools (`tools/steam_paths.py`, `tools/bg3le_prebuilt.py`, ...).
 - Node.js 22.19 or newer with npm, for the pi client (non-Claude models) and to build the web apps (the bench panel
   and the playthrough app). You don't need it to play with Claude Code.
