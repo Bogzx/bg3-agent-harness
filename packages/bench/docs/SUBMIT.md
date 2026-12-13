@@ -67,7 +67,9 @@ You do four things by hand. The rest is automatic.
 2. Run the bench.
    - First run `uv run python runner/play.py bench plan --matrix packages/bench/matrices/community-v012.toml`: it
      prints the run it will play, the money it holds back for it and your budget, and names anything still missing,
-     each with its fix.
+     each with its fix: the game, its native build, bg3le and the input shim (the same checks as `tools/doctor.py`),
+     the start save (missing, empty, or holding another save), the API key, pi and the site login. The run command
+     below refuses with the same lines before it makes a run folder or takes a ticket.
    - That matrix plays one run you can submit: DeepSeek V4.1 Flash through pi on `fight_act1_windmill`, under the
      rules condition. The matrix's comments say how to play another model.
    - It needs:
