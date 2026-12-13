@@ -594,6 +594,65 @@ class QueueHandover(unittest.TestCase):
         self.assertFalse(qm.busy())
 
 
+
+class QueueAfterCancel(unittest.TestCase):
+    """A step queued after a cancel, or by a replace, while the cancelled step's call is still returning runs in a
+    run of its own: the cancelled run's report doesn't take it as its leftover (review-hotfix11-prep H9: it was
+    reported in queue_interrupted's left and never ran, after the agent was told it was queued)."""
+
+    def setUp(self) -> None:
+        self.ran: list[str] = []
+        self.reports: list[tuple[int, str | None, list[str], threading.Thread]] = []
+        self.in_call, self.release, self.second = threading.Event(), threading.Event(), threading.Event()
+
+        class Quiet(actq.Watcher):  # no game: nothing ever interrupts
+            def baseline(self) -> None:
+                pass
+
+            def check(self, *a, **k) -> None:
+                return None
+
+            def settle(self, *a, **k) -> None:
+                pass
+
+        def call(st: actq.Step, w: object) -> tuple[str, str, None]:
+            self.ran.append(st.tool)
+            if st.tool == "slow":  # the game answers the cancel only once the test lets it
+                self.in_call.set()
+                self.release.wait(60)
+                return f"{st.tool}: interrupted", "interrupted", None
+            return f"{st.tool}: done", "done", None
+
+        def on_report(who: str, rep: actq.Report) -> None:
+            self.reports.append((rep.done, rep.stop_kind, list(rep.left), threading.current_thread()))
+            if len(self.reports) == 2:
+                self.second.set()
+
+        self.qm = actq.QueueManager(lambda who: actq.Executor(call, Quiet(None), lambda ctx, jid: None, who=who),
+                                    on_report)  # fmt: skip
+        self.qm.add(P1, [actq.Step("slow", {})])
+        self.assertTrue(self.in_call.wait(60))
+
+    def ends_with_the_new_step_run(self) -> None:
+        self.release.set()
+        self.assertTrue(self.second.wait(60), f"the new step never ran: reports {self.reports}, ran {self.ran}")
+        for *_, t in self.reports:
+            t.join(60)
+        self.assertEqual(self.ran, ["slow", "pick_up"])
+        self.assertEqual([r[:3] for r in self.reports], [(0, "cancel", []), (1, None, [])])
+        self.assertFalse(self.qm.busy())
+
+    def test_a_step_queued_after_a_cancel_runs(self):
+        self.qm.cancel(P1)
+        self.qm.add(P1, [actq.Step("pick_up", {})])  # the agent's next queue, right after its cancel
+        self.ends_with_the_new_step_run()
+
+    def test_a_replace_whose_halted_call_outlasts_the_join_runs_the_new_steps(self):
+        self.qm._join_locked = lambda q: None  # the halted call is still returning when add() gives up its join
+        self.qm.add(P1, [actq.Step("pick_up", {})], replace=True)
+        self.ends_with_the_new_step_run()
+
+
 class Parsing(unittest.TestCase):
     def test_conditions(self):
         st = actq.parse_steps('[{"tool":"wait","if":["in_combat","hp_below:40"],"unless":"target_visible:e3"}]',
