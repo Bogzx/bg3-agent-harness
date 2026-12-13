@@ -20,6 +20,7 @@ Folders, under <runtime>/sessions/: `<out>/` holds pairing.json and the arena fi
 from __future__ import annotations
 
 import json
+import math
 import os
 import subprocess
 import sys
@@ -116,8 +117,9 @@ def budget_refusal(seats: Sequence[Seat], cap: float, runtime: Path) -> str | No
     left = round(budget["cap"] - budget["spent"], 6)
     if left < need:
         return (
-            f"the global budget in {runtime / 'budget.json'} has ${max(left, 0):.2f} left, less than the ${need:.2f} a "
-            f"pairing's two matches need (2 x ${cap:g}): raise its cap by ${need - left:.2f}"
+            f"the global budget in {runtime / 'budget.json'} has ${math.floor(round(max(left, 0) * 100, 6)) / 100:.2f} left, less "
+            f"than the ${need:.2f} a pairing's two matches need (2 x ${cap:g}): raise its cap by "
+            f"${math.ceil(round((need - left) * 100, 6)) / 100:.2f}"
         )
     return None
 

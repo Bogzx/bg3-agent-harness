@@ -914,6 +914,12 @@ def test_a_pairing_needs_both_matches_caps_in_the_budget_before_a_ticket(tmp_pat
     )
     (tmp_path / "budget.json").write_text(json.dumps({"cap": 1.5, "spent": 0.3}))
     assert arena_play.budget_refusal((flash, flash), REL.max_cost_per_match, tmp_path) is None
+    # review-194 S1: a shortfall under half a cent printed "$1.20 left, less than the $1.20 ...: raise its cap by $0.00"
+    for cap, spent, left in ((1.2, 0.004, "1.19"), (1.5, 0.3049, "1.19"), (0.6, 0.31, "0.29")):
+        (tmp_path / "budget.json").write_text(json.dumps({"cap": cap, "spent": spent}))
+        got = arena_play.budget_refusal((flash, flash), REL.max_cost_per_match, tmp_path) or ""
+        assert f"has ${left} left, less than the $1.20" in got, got
+        assert got.endswith(f"raise its cap by ${1.2 - float(left):.2f}"), got
 
 
 def _windows_pins(**over):
