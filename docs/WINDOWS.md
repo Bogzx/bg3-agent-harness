@@ -30,8 +30,9 @@ it worked.
 
 Since 2026-12-10, Steam installs a newer build (Patch 8 Hotfix 11) than the pinned 25605617, and the launcher refuses
 it. We are moving the pin to Hotfix 11; until then, getting the pinned build back on Windows is untested: read
-[GAME-UPDATES.md](GAME-UPDATES.md) first. A Windows bench run can't be submitted until the pin moves; sections 1-4
-(prerequisites, bg3se, the mod, the doctor) work now.
+[GAME-UPDATES.md](GAME-UPDATES.md) first. A Windows bench run can't be submitted until the pin moves. Section 1, the
+installs of sections 2 and 3, and the doctor (section 4) work now. The game's first start with bg3se v33 on Hotfix 11
+is untested, and section 4's acceptance run and everything after it need the pinned build.
 
 You need: the game on Steam at build 25605617, Git, ffmpeg 6.1 or newer (section 1), Node.js 22.19 or newer, a
 DeepSeek API key with about $3 of credit (the run's cap is $0.70, and three attempts cost about $2.10, step 7), a
