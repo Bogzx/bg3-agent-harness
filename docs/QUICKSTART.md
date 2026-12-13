@@ -30,7 +30,8 @@ pi installed once in the repo (pinned, never globally):
 ```
 
 On Windows, type `cd tools\pi`, then `npm.cmd ci --ignore-scripts`, then `cd ..\..` ([WINDOWS.md](WINDOWS.md),
-step 5).
+step 5). If `npm ci` ends by counting vulnerabilities and suggesting `npm audit fix --force`, don't run that: it
+replaces the versions that `package-lock.json` pins.
 
 ### 1. A profile
 

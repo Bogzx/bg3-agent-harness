@@ -13,6 +13,9 @@ submitter doesn't need to do anything for it: the admin decides which runs to ch
 How a run is scored and which runs count is in [docs/BENCHMARK.md](../../../docs/BENCHMARK.md). To play the
 community arena instead, where two models fight each other, read [docs/SUBMIT-ARENA.md](../../../docs/SUBMIT-ARENA.md).
 
+Read this guide here on GitHub, on the main branch, also when you play from a tag: a tag checkout holds the guide as
+it was on the day of the tag, and it can be out of date.
+
 ## Before you start
 
 - The game and this repo, set up as [docs/SETUP.md](../../../docs/SETUP.md) (Linux) or
