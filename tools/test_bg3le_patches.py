@@ -248,22 +248,33 @@ class PatchTest(unittest.TestCase):
             out = subprocess.run(["cmake", "-P", str(script)], cwd=self.src, capture_output=True, text=True,
                                  env={k: v for k, v in dict(os.environ, **env).items() if v is not None},
                                  check=True).stdout
-            return re.search(r"version=(.*)", out).group(1)
+            m = re.search(r"version=(.*)", out)
+            assert m is not None, out
+            return m.group(1)
 
         self.assertEqual(version(BG3LE_VERSION="3728a68ef4a9+bg3ai.0123456789ab"), "3728a68ef4a9+bg3ai.0123456789ab")
         self.assertRegex(version(BG3LE_VERSION=None), r"^[0-9a-f]{7,}-dirty$")  # upstream's describe without it
 
     def test_the_version_is_the_same_for_every_clone_shape(self):
         # build_bg3le.sh passes a constant from the pinned sources (the bg3le commit and the patch series), not
-        # git describe: a clone with the tag and one without it, patched or not, get the same one.
-        self.fake_all()
+        # git describe, which says "v0.3.6" in a plain clone, an abbreviated sha in a shallow one and depends on
+        # where a worktree's git dir lives (rev H20): a plain clone, a shallow clone and a worktree of the pinned
+        # commit, each built once (which patches it), get the same one.
+        git("tag", "v0.3.6", cwd=self.src)
+        git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "past the tag",
+            cwd=self.src)  # a depth-1 clone then has no tag
         commit = git("rev-parse", "HEAD", cwd=self.src).strip()
         series = hashlib.sha256(b"".join(p.read_bytes() for p in PATCHES)).hexdigest()
-        want = f"{commit[:12]}+bg3ai.{series[:12]}"
-        got = [self.version_passed()]
-        git("tag", "v0.3.6", cwd=self.src)
-        got.append(self.version_passed())  # the tag, and the tree patched by the first run (describe: -dirty)
-        self.assertEqual(got, [want, want])
+        tmp = Path(self.tmp.name)
+        git("clone", "-q", str(self.src), str(tmp / "plain"), cwd=tmp)
+        git("clone", "-q", "--depth", "1", f"file://{self.src}", str(tmp / "shallow"), cwd=tmp)
+        git("worktree", "add", "-q", "--detach", str(tmp / "worktree"), cwd=self.src)
+        got = {}
+        for shape in ("plain", "shallow", "worktree"):
+            self.src = tmp / shape
+            self.fake_all()
+            got[shape] = self.version_passed()
+        self.assertEqual(got, dict.fromkeys(got, f"{commit[:12]}+bg3ai.{series[:12]}"))
 
     def version_passed(self):
         """The BG3LE_VERSION the script passes to the build container (a fake docker records the run and stops)."""
@@ -278,7 +289,9 @@ class PatchTest(unittest.TestCase):
         run = [c for c in calls.read_text().splitlines() if c.startswith("run ")]
         self.assertTrue(run, res.stderr)
         calls.unlink()
-        return re.search(r"-e BG3LE_VERSION=(\S+)", run[-1]).group(1)
+        m = re.search(r"-e BG3LE_VERSION=(\S+)", run[-1])
+        assert m is not None, run[-1]
+        return m.group(1)
 
     def build_with_fake_docker(self, env=None, docker="exit 1", script=SCRIPT):
         # Everything up to the build; a fake docker on PATH records that it was reached, then runs `docker` (sh).
