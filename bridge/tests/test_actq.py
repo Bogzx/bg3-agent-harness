@@ -551,6 +551,49 @@ class Queue(Base):
         self.assertIn(f"queue {core.H.get(P1)} Claude: interact {self.door} then pick_up {self.door}", out)
 
 
+class QueueHandover(unittest.TestCase):
+    """A step added while the worker is past its last step (writing its report) still runs."""
+
+    def test_step_added_while_the_worker_reports_runs(self):
+        ran: list[str] = []
+        reports: list[tuple[int, threading.Thread]] = []
+        reporting_now, go_on, second_report = threading.Event(), threading.Event(), threading.Event()
+
+        class Quiet(actq.Watcher):  # no game: nothing ever interrupts
+            def baseline(self) -> None:
+                pass
+
+            def check(self, *a, **k) -> None:
+                return None
+
+            def settle(self, *a, **k) -> None:
+                pass
+
+        def make(who: str) -> actq.Executor:
+            return actq.Executor(lambda st, w: (ran.append(st.tool) or f"{st.tool}: done", "done", None), Quiet(None),
+                                 lambda ctx, jid: None, who=who)
+
+        def on_report(who: str, rep: actq.Report) -> None:
+            reports.append((rep.done, threading.current_thread()))
+            if len(reports) == 1:
+                reporting_now.set()
+                go_on.wait(60)
+            else:
+                second_report.set()
+
+        qm = actq.QueueManager(make, on_report)
+        qm.add(P1, [actq.Step("interact", {})])
+        self.assertTrue(reporting_now.wait(60))  # the first run took its last step and is reporting
+        qm.add(P1, [actq.Step("pick_up", {})])
+        go_on.set()
+        self.assertTrue(second_report.wait(60), f"the appended step never ran: ran {ran}, busy {qm.busy()}")
+        for _, t in reports:
+            t.join(60)
+        self.assertEqual(ran, ["interact", "pick_up"])
+        self.assertEqual([d for d, _ in reports], [1, 1])
+        self.assertFalse(qm.busy())
+
+
 class Parsing(unittest.TestCase):
     def test_conditions(self):
         st = actq.parse_steps('[{"tool":"wait","if":["in_combat","hp_below:40"],"unless":"target_visible:e3"}]',

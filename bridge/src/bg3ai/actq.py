@@ -711,6 +711,17 @@ class QueueManager:
                 self.lock.acquire()
 
     def _work(self, q: CharQueue, ex: Executor) -> None:
+        while True:
+            self._run_once(q, ex)
+            # add() starts no worker while this thread is alive, so steps added after the run took its last one
+            # (while it reported) are this thread's: run them, or give up the queue under the same lock
+            with self.lock:
+                if not q.steps:
+                    q.thread = None
+                    return
+                ex = q.executor = self.make_executor(q.who)
+
+    def _run_once(self, q: CharQueue, ex: Executor) -> None:
         q.ran = 0
 
         def nxt() -> Step | None:
