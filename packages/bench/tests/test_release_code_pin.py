@@ -15,8 +15,13 @@ from bg3bench import suite
 from bg3bench.submission import release
 
 # bench-v0.12's code pins before this one: from c89f3a3c until the Windows new-user fixes (main from dce90c49 to
-# da97fc0e), then from those until the pinned-code fixes (main from e4fd394e to 7d9ed0f3; community-arena-v1's)
-EARLIER_V012_CODES = ("d61932f9dc18c4a2435b78927f98a6460dcca1b0", "d27b20e60e4300907160d89e84d743547c568082")
+# da97fc0e), then until the pinned-code fixes (main from e4fd394e to 7d9ed0f3; community-arena-v1's), then until the
+# LuaDebug connect fix (main from e29f9e86 to 5ff1b61d; bench-v0.12.3's)
+EARLIER_V012_CODES = (
+    "d61932f9dc18c4a2435b78927f98a6460dcca1b0",
+    "d27b20e60e4300907160d89e84d743547c568082",
+    "90d146b01560a7ccb629da0586bb0f66e84cef35",
+)
 
 
 def test_the_checkouts_code_is_the_code_the_shipped_release_pins():
