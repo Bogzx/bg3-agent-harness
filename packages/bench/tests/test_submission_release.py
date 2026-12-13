@@ -31,6 +31,7 @@ FROZEN = {
     "bench-v0.9.json": "04762bdbb27d7cb991386cf63c8644f20fe9d6653cffd2423c7fa44ac91b5d06",
     "bench-v0.10.json": "904f43f778436f7c1e8c20a159bb8027af3bfca24c80f725d0106aaeade37c25",
     "bench-v0.11.json": "673bcbdfeb40407c61b2def27a1595cb8a9aa65c3d1f748ec31e4eea475ca07c",
+    "bench-v0.12.json": "f6c4190990fd2cba2ba1f163afa1e71c61da4be37fe73de3b5018b87a5cfb452",
 }
 
 
