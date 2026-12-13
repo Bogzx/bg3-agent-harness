@@ -27,7 +27,8 @@ the matrix: the budget can't be enforced past it until a person fixes `spent`. A
 not even one that crashed or was interrupted.
 
 Invalid runs (results.validity: runner error, harness failure, operator) are rerun, at most `max_reruns` (2) times
-per job; then the job is `gave_up`. Order: the plan's (repeat 1 of every (model, scenario, condition) first, then
+per job; then the job is `gave_up` until a person retries it (`retry_gave_up`: bench run --retry-gave-up; a
+`retry` record, after which its earlier attempts don't count). Order: the plan's (repeat 1 of every (model, scenario, condition) first, then
 repeat 2, ... so a stopped matrix has even coverage; or cell by cell, matrix_cli's `order = "cell"`), a rerun at once. `run_one(job) -> RunResult` does one run (adapters/legacy_cli.py today).
 `stopped()` (the host's operator stop: a signal or runtime/STOP) is asked before each run: once it says so, no new
 run starts and the matrix stops (`stopped`); the run it interrupted is recorded by its own result.
@@ -203,19 +204,30 @@ class Matrix:
         """job id -> {"job", "attempts": [{"attempt", "result" or None}], "status"}."""
         recs = self._records()
         jobs = {j["id"]: {"job": j, "attempts": []} for j in self._plan()["jobs"]}
+        retried: dict[str, int] = {}  # job id -> its attempts before its last retry record (they no longer count)
         for rec in recs[1:]:
             st = jobs.get(rec.get("job"))
             if st is None:
                 continue
-            if rec["type"] == "start":
+            if rec["type"] == "retry":
+                retried[rec["job"]] = len(st["attempts"])
+            elif rec["type"] == "start":
                 st["attempts"].append(
                     {"attempt": rec["attempt"], "result": None, "t": rec.get("t"), "run_dir": rec.get("run_dir")}
                 )
             elif rec["type"] == "end" and st["attempts"] and st["attempts"][-1]["attempt"] == rec["attempt"]:
                 st["attempts"][-1]["result"] = rec["result"]
-        for st in jobs.values():
-            st["status"] = self._status(st["attempts"])
+        for jid, st in jobs.items():
+            st["status"] = self._status(st["attempts"][retried.get(jid, 0) :])
         return jobs
+
+    def retry_gave_up(self) -> list[str]:
+        """Gives every gave_up job a fresh `max_reruns`: a retry record, after which its earlier attempts don't count
+        toward giving up (they stay in the queue). Returns the jobs retried."""
+        ids = [jid for jid, st in self.state().items() if st["status"] == "gave_up"]
+        for jid in ids:
+            self._append({"type": "retry", "job": jid, "t": self.now()})
+        return ids
 
     def _status(self, attempts: list[dict]) -> str:
         if attempts and attempts[-1]["result"] is None:

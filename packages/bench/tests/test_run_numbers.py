@@ -16,7 +16,7 @@ from urllib.parse import parse_qs, urlparse
 
 import pytest
 from bg3harness import diskguard
-from test_matrix_cli import Clock, fake_repo, matrix_file
+from test_matrix_cli import Clock, fake_repo, matrix_file, ready
 from test_session_run import SC, Host, job
 
 from bg3bench import matrix_cli, tickets
@@ -211,7 +211,8 @@ def test_bench_run_on_a_logged_in_machine_numbers_after_the_sites_highest(tmp_pa
 
     out, clock, host = io.StringIO(), Clock(), Host([[("exited", 5)]])
     matrix_cli.main(["run", "--matrix", str(matrix_file(tmp_path, body))], repo=repo, host=host, now=clock.now,
-                    sleep=clock.sleep, out=out, environ=logged_in(tmp_path), urlopen=site)  # fmt: skip
+                    sleep=clock.sleep, out=out, environ={**ready(repo), **logged_in(tmp_path)},
+                    urlopen=site)  # fmt: skip
     queue = [json.loads(ln) for ln in (repo / "runtime" / "matrix" / "m" / "queue.jsonl").read_text().splitlines()]
     (start,) = [r for r in queue if r["type"] == "start"]
     ((job,),) = [r["jobs"] for r in queue if r["type"] == "plan"]
@@ -226,9 +227,9 @@ def test_bench_run_asks_only_for_a_job_that_takes_a_site_ticket(tmp_path, monkey
     no ticket (here: a suite without tickets)."""
     repo = fake_repo(tmp_path)
     out, clock, host = io.StringIO(), Clock(), Host([[("exited", 5)]])
-    environ = logged_in(tmp_path)
+    environ = {**ready(repo), **logged_in(tmp_path)}  # set up: run refuses a machine setup_needs names a gap on
     if why == "not logged in":
-        environ = {tickets.CONFIG_ENV: str(tmp_path / "none")}
+        environ = {**ready(repo), tickets.CONFIG_ENV: str(tmp_path / "none")}
     else:
         monkeypatch.setattr(matrix_cli, "takes_tickets", lambda suite: False)
 

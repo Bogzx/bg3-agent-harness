@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 from bg3ai import hostos
-from bg3harness import diskguard
+from bg3harness import diskguard, pi_client
 
 from bg3bench import conditions, matrix, matrix_cli, saves, scenario, suite, tickets
 from bg3bench.matrix import RunResult
@@ -86,9 +86,33 @@ def fake_node(environ: dict[str, str]) -> None:
         (bin_dir / name).chmod(0o755)
 
 
+def ready(repo: Path) -> dict[str, str]:
+    """An environment where everything setup_needs checks is in place: every profile's key, node and pi (npm's
+    .bin/pi, and the package's bin script a Windows run starts), a Story folder holding the repo's start saves."""
+    environ = no_setup(repo)
+    keys = ("BG3AI_ANTHROPIC_API_KEY", "BG3AI_CODEX_ACCESS_TOKEN", "DEEPSEEK_API_KEY", "OPENROUTER_API_KEY")
+    environ.update(dict.fromkeys(keys, "k"))
+    fake_node(environ)
+    story = Path(environ["BG3AI_SAVE_DIR"])
+    story.mkdir(exist_ok=True)
+    for f in (repo / "packages" / "bench" / "scenarios").glob("*.json"):
+        start = json.loads(f.read_text()).get("start") or {}
+        if start.get("kind") == "save" and start.get("save"):
+            (story / start["save"]).mkdir(exist_ok=True)
+    pkg = repo / "tools" / "pi" / "node_modules" / pi_client.PI_PACKAGE
+    pkg.mkdir(parents=True, exist_ok=True)
+    (pkg / "package.json").write_text(json.dumps({"bin": {"pi": "dist/cli.js"}}))
+    (pkg / "dist").mkdir(exist_ok=True)
+    (pkg / "dist" / "cli.js").write_text("")
+    (repo / "tools" / "pi" / "node_modules" / ".bin").mkdir(exist_ok=True)
+    (repo / "tools" / "pi" / "node_modules" / ".bin" / "pi").write_text("")
+    return environ
+
+
 def cli(repo, *argv, run_one=None, host=None, environ=None):
+    """matrix_cli.main on `repo`; by default on a machine with everything set up (ready)."""
     out, clock = io.StringIO(), Clock()
-    environ = no_setup(repo) if environ is None else environ
+    environ = ready(repo) if environ is None else environ
     code = matrix_cli.main(
         list(argv), repo=repo, run_one=run_one, host=host, now=clock.now, sleep=clock.sleep, out=out, environ=environ
     )

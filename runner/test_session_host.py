@@ -192,6 +192,10 @@ class Bench(unittest.TestCase):
         stack = contextlib.ExitStack()
         self.addCleanup(stack.close)
         stack.enter_context(mock.patch.object(client_setup, "run_files", lambda *a, **k: dumped))
+        from bg3bench import matrix_cli  # play puts packages/bench/src on sys.path
+
+        # bench run's own setup check (setup_needs) finds pi as start_problem does: the stub repo has none (CI: no pi)
+        stack.enter_context(mock.patch.object(matrix_cli, "pi_problem", lambda *a, **k: None))
         rc, out = self.bench("run")
         self.assertEqual(rc, 0, out)
         [play] = StubRunner.played
