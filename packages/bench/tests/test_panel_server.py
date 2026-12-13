@@ -56,7 +56,7 @@ class FakeBundler:
         self.literals = list(literals)
         b = out_dir / "bundle"
         b.mkdir(parents=True)
-        (b / "bundle.json").write_text(json.dumps({"files": [], "run_hash": RUN_HASH}))
+        (b / "bundle.json").write_text(json.dumps({"files": [], "run_hash": RUN_HASH, "run_id": "s1-r001"}))
         write_archive(b)
         return SHA, b
 
@@ -67,7 +67,9 @@ class FakeBundler:
         self.added = (render_dir, out_dir, list(literals))
         b = out_dir / "bundle"
         (b / "render.json").write_text("{}")
-        (b / "bundle.json").write_text(json.dumps({"files": [{"name": "render.json"}], "run_hash": RUN_HASH}))
+        (b / "bundle.json").write_text(
+            json.dumps({"files": [{"name": "render.json"}], "run_hash": RUN_HASH, "run_id": "s1-r001"})
+        )
         write_archive(b)
         return "ef" * 32, b
 

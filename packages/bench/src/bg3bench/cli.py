@@ -311,17 +311,14 @@ def submit_cmd(a: argparse.Namespace, deps: Deps, out: TextIO) -> int:
     stop = None if a.yes else _model_stop(prepared)
     env = json.loads((Path(prepared["bundle_dir"]) / submit.ENVELOPE).read_text(encoding="utf-8"))
     run_id = str(env["run_id"])
-    checked = youtube_check.check(
-        env["video"]["youtube_id"], run_id, "the run id", submit.video_text(env)[0], deps.youtube, deps.environ
-    )
+    checked = submit.link_check(env, deps.youtube, deps.environ)
     video_stop = checked.ok is False and not a.send_anyway
     _show(s, prepared, sending=not (a.dry_run or stop or video_stop))
     if not prepared["verdict"].get("accepted"):
         raise Refused("the local validation rejects this bundle; the site would too", _fix_hint(prepared["verdict"]))
     if refused := youtube_check.gate(
-        checked, s.say, needle=run_id, send_anyway=a.send_anyway, again=again,
-        site_then="the site holds the run for review or rejects it, depending on the account",
-    ):  # fmt: skip
+        checked, s.say, needle=run_id, send_anyway=a.send_anyway, again=again, site_then=submit.SITE_THEN
+    ):
         raise Refused(*refused)
     if a.dry_run:
         if stop:

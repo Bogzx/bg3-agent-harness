@@ -16,6 +16,10 @@ Four steps, each a request of its own so the user sees what goes out before it g
    check, so the answer is "queued" and a bad bundle shows in `poll`, not at upload. submission.json keeps the id.
 4. `poll`: the submission's status from the site, saved to submission.json.
 
+Between 2 and 3, `check` asks YouTube about the linked video as `bg3bench submit` does (bg3bench.youtube_check, the
+site's rule E01): the panel shows the same lines, and the panel's upload runs it again just before the POST, where a
+failed check stops it unless the user ticks Send anyway (a check that can't run goes on).
+
 Prepare validates the record only (the validator's submission=False: no render yet). Render video (video.py)
 renders from the prepared bundle; once the render has ended well, `add_render` puts its render.json and frames into
 that bundle (bg3bench.submission.pack's add_render), validates it again as a submission (render and frames required)
@@ -43,7 +47,7 @@ from typing import Any, Protocol
 from urllib import error as urlerror
 from urllib import request as urlrequest
 
-from bg3bench import tickets
+from bg3bench import tickets, youtube_check
 from bg3bench.serve.panel import PanelError
 from bg3bench.serve.video import VIDEO
 
@@ -53,6 +57,8 @@ SUBMISSION = "submission.json"
 ENVELOPE = "bundle.json"
 ARCHIVE = "bundle.tar.gz"  # beside the bundle dir: what Upload sends
 YOUTUBE_ID = re.compile(r"[A-Za-z0-9_-]{11}")
+SITE_THEN = "the site holds the run for review or rejects it, depending on the account"  # a video that fails E01
+PANEL_AGAIN = "press Check link, then Upload"  # the panel's step once the video is fixed (bg3bench submit: run again)
 TIMEOUT_S = 60.0
 
 
@@ -395,6 +401,44 @@ def video_text(env: Mapping[str, Any]) -> tuple[str, str]:
     return title, f"BG3 Bench run {run_id}: {env.get('scenario')}, {model}. Evidence video of the recorded run."
 
 
+def link_check(env: Mapping[str, Any], get: youtube_check.Get, environ: Mapping[str, str]) -> youtube_check.Check:
+    """The site's rule (E01) on the YouTube video bundle.json `env` names: its title must hold the run id."""
+    run_id = str(env["run_id"])
+    return youtube_check.check(env["video"]["youtube_id"], run_id, "the run id", video_text(env)[0], get, environ)
+
+
+def video_check(
+    bundle_dir: Path, get: youtube_check.Get, environ: Mapping[str, str], *, send_anyway: bool
+) -> dict[str, Any]:
+    """link_check and youtube_check.gate on a bundle with its video: {"ok" (None: it couldn't run), "lines" (what
+    `bg3bench submit` says), "refused": [error, next step] when it stops the upload (failed, no send_anyway)}."""
+    env = _read_json(bundle_dir / ENVELOPE)
+    if not isinstance(env, dict) or bundle_video(bundle_dir) is None:
+        raise PanelError(f"{bundle_dir}: add the YouTube link of its evidence video first")
+    c, lines = link_check(env, get, environ), list[str]()
+    refused = youtube_check.gate(
+        c, lambda *ln: lines.extend(ln), needle=str(env["run_id"]), send_anyway=send_anyway, site_then=SITE_THEN,
+        again=PANEL_AGAIN,
+    )  # fmt: skip
+    return {"ok": c.ok, "lines": lines, "refused": list(refused) if refused else None}
+
+
+def check(
+    root: Path, run: str, *, bundle_sha256: Any, get: youtube_check.Get, environ: Mapping[str, str]
+) -> dict[str, Any]:
+    """video_check on the prepared bundle the user saw last (they name its hash); nothing is sent to the site."""
+    if not isinstance(run, str):
+        raise PanelError("run must be a finished run's dir name")
+    prepared = _prepared(root / _safe_name(run), run, bundle_sha256)
+    return video_check(Path(prepared["bundle_dir"]), get, environ, send_anyway=False)
+
+
+def refusal(checked: Mapping[str, Any]) -> str:
+    """A video_check that stops the upload, as one message: what it said, what is wrong and what to do."""
+    error, next_step = checked["refused"]
+    return " ".join([*checked["lines"], f"{error[:1].upper()}{error[1:]}.", f"Next: {next_step}."])
+
+
 def save_prepared(root: Path, run: str, view: Mapping[str, Any]) -> None:
     """Write a run's prepared view (what prepare, add_render and add_video keep) after another step changed it."""
     _write_json(root / _safe_name(run) / PREPARED, view)
@@ -431,8 +475,10 @@ def upload(
     site: Site,
     resend_end: Callable[[str], object] = lambda run: None,
     video: bool = True,
+    before_send: Callable[[Path], object] = lambda bundle_dir: None,
 ) -> dict[str, Any]:
-    """Send the prepared bundle; `video` False for a bundle that has none (a crashed arena match, D-y)."""
+    """Send the prepared bundle; `video` False for a bundle that has none (a crashed arena match, D-y). `before_send`
+    gets the bundle dir once every local refusal has passed, before the POST: a PanelError there stops the upload."""
     base = root / _safe_name(run)
     prepared = _prepared(base, run, bundle_sha256)
     resend_end(run)
@@ -452,6 +498,7 @@ def upload(
     archive = bdir.parent / ARCHIVE
     if not archive.is_file():
         raise PanelError(f"{run}: {archive} is missing: validate again")
+    before_send(bdir)
     status, body = site.post_submission(token, archive.read_bytes())
     if status != 202 or not isinstance(body.get("id"), str):
         raise PanelError(site_error(status, body))
