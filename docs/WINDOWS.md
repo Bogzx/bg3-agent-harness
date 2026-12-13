@@ -12,7 +12,7 @@ reports with the doctor's output are welcome.
 For the community arena, read [SUBMIT-ARENA.md](SUBMIT-ARENA.md) after this page's setup: it plays from another
 tag.
 
-The bench scenarios start from saves this repo doesn't ship: download bench-v0.12's from the bench site's /submit page
+The bench scenarios start from saves this repo doesn't ship: download bench-v0.13's from the bench site's /submit page
 ([packages/bench/docs/SUBMIT.md](../packages/bench/docs/SUBMIT.md)). Each zip holds one save folder; it goes directly
 into `%LOCALAPPDATA%\Larian Studios\Baldur's Gate 3\PlayerProfiles\Public\Savegames\Story`, the folder the
 harness reads (`uv run python tools/steam_paths.py saves` prints it).
@@ -28,13 +28,12 @@ terminal on the desktop, in the checkout's folder unless a step says otherwise. 
 (cmd) and in Windows PowerShell, the shell Windows 11's Terminal opens by default. Each step says what it prints when
 it worked.
 
-Since 2026-12-10, Steam installs a newer build (Patch 8 Hotfix 11) than the pinned 25605617, and the launcher refuses
-it. We are moving the pin to Hotfix 11; until then, getting the pinned build back on Windows is untested: read
-[GAME-UPDATES.md](GAME-UPDATES.md) first. A Windows bench run can't be submitted until the pin moves. Section 1, the
-installs of sections 2 and 3, and the doctor (section 4) work now. The game's first start with bg3se v33 on Hotfix 11
-is untested, and section 4's acceptance run and everything after it need the pinned build.
+The harness is pinned to Patch 8 Hotfix 11 (Steam buildid 27290467), the build Steam installs. On Windows that build
+has not been checked with the Script Extender yet: TODO-WINDOWS (either "bench-v0.13's release has Windows pins with
+parity unchecked: a Windows run is listed, not counted", or "bench-v0.13's release has no Windows pins: the site
+refuses a Windows run at upload", and the bg3se version these steps pin).
 
-You need: the game on Steam at build 25605617, Git, ffmpeg 6.1 or newer (section 1), Node.js 22.19 or newer, a
+You need: the game on Steam at build 27290467, Git, ffmpeg 6.1 or newer (section 1), Node.js 22.19 or newer, a
 DeepSeek API key with about $3 of credit (the run's cap is $0.70, and three attempts cost about $2.10, step 7), a
 GitHub account at least 30 days old and a YouTube account verified by phone
 ([SUBMIT.md](../packages/bench/docs/SUBMIT.md), "Before you start"). Claude Code is not needed: this run plays
@@ -57,22 +56,22 @@ winget install --id OpenJS.NodeJS.LTS -e
 
    ```bat
    cd bg3-agent-harness
-   git checkout bench-v0.12.4
+   git checkout bench-v0.13
    uv python install 3.14
    uv sync --locked
    ```
 
    `git checkout` says you are in "detached HEAD" state, which is expected: you are on the benchmark's release.
    `uv sync` ends without an error.
-2. Check the game: `uv run python tools/steam_paths.py buildid` prints `25605617`, and
+2. Check the game: `uv run python tools/steam_paths.py buildid` prints `27290467`, and
    `uv run python tools/steam_paths.py saves` prints your Story save folder,
    `C:\Users\<you>\AppData\Local\Larian Studios\Baldur's Gate 3\PlayerProfiles\Public\Savegames\Story`.
 3. Install the Script Extender (section 2): its `DWrite.dll` and two settings files in the game's `bin` folder
    (`uv run python tools/steam_paths.py game` prints the game's folder). Start the game once from Steam, wait for
    the main menu and close it.
-4. Install the mod (section 3): `uv run python tools/install_mod.py`. It prints `built BG3AI.pak from ...`, a
-   `copying` line, `writing BG3AI.pak.json: mod_sha1 2c638770...` (bench-v0.12's mod pin) and a line saying it added
-   BG3AI to `modsettings.lsx` (or that BG3AI is listed already).
+4. Install the mod (section 3): `uv run python tools/install_mod.py`. It prints `built BG3AI.pak from ...`, a `copying`
+   line, `writing BG3AI.pak.json: mod_sha1 TODO-MOD-SHA1...` (bench-v0.13's mod pin) and a line saying it added BG3AI to
+   `modsettings.lsx` (or that BG3AI is listed already).
 5. Install pi, the agent client this run uses:
 
    ```bat
@@ -91,7 +90,7 @@ winget install --id OpenJS.NodeJS.LTS -e
    (section 2), capture not tried while the game is closed, and, without Claude Code, `claude` (needed only for Claude
    Code profiles). For this run the `node` and `pi` rows must say PASS.
    The `pi` row starts pi the way a run does and then reads `pi <version> starts: ...`; a WARN there says why pi
-   doesn't start and that it is "needed for pi profiles such as community-v012". The first time, the doctor also
+   doesn't start and that it is "needed for pi profiles such as community-v013". The first time, the doctor also
    saves the video encoder that works for recordings to `%LOCALAPPDATA%\bg3ai\record-encoder` (the encoder's name;
    edit it to use another one).
 7. Give the run its key and its budget. These two commands let Python write the files, so they are the same in cmd
@@ -117,7 +116,7 @@ winget install --id OpenJS.NodeJS.LTS -e
    With a cap of 1, a rerun starts only if the first run spent $0.30 or less; otherwise the run ends with
    `stopped: budget`. Three attempts cost about $2.10.
 8. Log in to the site: `uv run bg3bench login --site https://benchmark.bogdantruta.com`. It tells you that while this
-   computer is logged in every bench-v0.12 run reports to the site, and asks you to open the site's Account page, sign
+   computer is logged in every bench-v0.13 run reports to the site, and asks you to open the site's Account page, sign
    in with GitHub, create a token and paste it (you won't see it). Then it prints `The site accepts this token.` and
    `Saved: the token in C:\Users\<you>\.config\bg3bench\site-token (only you can read it), ...`.
 9. Get the start save. On the site's /submit page, download `Tav-26221264947__SCN-fight_act1_windmill.zip` (15 MB):
@@ -134,7 +133,7 @@ winget install --id OpenJS.NodeJS.LTS -e
 10. Check what the run still needs:
 
     ```bat
-    uv run python runner/play.py bench plan --matrix packages/bench/matrices/community-v012.toml
+    uv run python runner/play.py bench plan --matrix packages/bench/matrices/community-v013.toml
     ```
 
     When everything is in place it prints one job (`deepseek-flash~fight_act1_windmill~rules~r1`, client `pi`),
@@ -158,13 +157,13 @@ winget install --id OpenJS.NodeJS.LTS -e
     condition) or none of them. Then play the run, with the game closed:
 
     ```bat
-    uv run python runner/play.py bench run --matrix packages/bench/matrices/community-v012.toml
+    uv run python runner/play.py bench run --matrix packages/bench/matrices/community-v013.toml
     ```
 
     It starts the game, loads the save, lets the agent play for up to an hour and records the game window. Don't use
     the PC meanwhile: the game must stay visible, and some tools move the real mouse. At the end it prints a table
     whose last column reads `pass $<cost> <run id>` (or `fail ...`), then `stopped: finished`. The run's folder,
-    `<run>` below, is `runtime\sessions\community-v012-fight_act1_windmill-deepseek-flash-pi-high-rules` (a second
+    `<run>` below, is `runtime\sessions\community-v013-fight_act1_windmill-deepseek-flash-pi-high-rules` (a second
     run of it gets `-r2` at the end).
 13. Submit it, as steps 3 and 4 of [SUBMIT.md](../packages/bench/docs/SUBMIT.md) say: `uv run bg3bench submit <run>`
     packs and checks the run, renders the evidence video and prints the title and description to use. Upload the
@@ -222,7 +221,7 @@ Checked on that machine:
 - A question box answered No with the game's own Escape key: the "Reset Tutorials" box got "Don't Reset" in 3 of 3
   tries, with no mouse input.
 - Screenshots of the game window (DXGI Desktop Duplication) and recording with ffmpeg (h264_amf and libx264).
-- A whole bench run of `community-v012.toml` through the run host, with its recording, then packed, rendered and
+- A whole bench run of `community-v013.toml` through the run host, with its recording, then packed, rendered and
   uploaded with `bg3bench submit` (the steps at the top).
 
 Does not work yet: screenshots and clicks from an ssh session (a shell outside the desktop). The launcher starts
@@ -237,8 +236,8 @@ Not yet tested on Windows: playthrough runs, Claude Code running on the Windows 
 
 - Windows with a logged-in desktop session. The game, the screenshots and the mouse and keyboard tools all need the
   desktop: they don't work from a service or from an ssh session.
-- Baldur's Gate 3 bought on Steam and installed through it. The harness is pinned to Steam build 25605617 (Patch
-  8 Hotfix 10, game version 4.76.31.656); `uv run python tools/steam_paths.py buildid` prints yours. On another build
+- Baldur's Gate 3 bought on Steam and installed through it. The harness is pinned to Steam build 27290467 (Patch
+  8 Hotfix 11, game version 4.1.1.7854485); `uv run python tools/steam_paths.py buildid` prints yours. On another build
   the launcher refuses to start unless `BG3AI_ALLOW_OTHER_BUILD=1`.
 - Git. The repo's `.gitattributes` checks text files out with LF on every OS, so a pak built on Windows matches the
   Linux one, and no git setting is needed. A clone made before the repo had a `.gitattributes` keeps its CRLF files,
@@ -266,12 +265,12 @@ Not yet tested on Windows: playthrough runs, Claude Code running on the Windows 
 - ffmpeg, if you record (every bench run is recorded): a full build, version 6.1 or newer, because the recorder uses
   its `ddagrab` filter. The gyan.dev 9.1 build was tested (`winget install Gyan.FFmpeg`). AMD's `h264_amf` and the
   CPU's `libx264` both worked; NVIDIA's `h264_nvenc` is not yet tested on Windows.
-- For a run you can submit (`community-v012.toml`, section 6): Node.js 22.19 or newer, pi installed from the
+- For a run you can submit (`community-v013.toml`, section 6): Node.js 22.19 or newer, pi installed from the
   checkout with `cd tools\pi` then `npm.cmd ci --ignore-scripts`, and a DeepSeek API key in the repo's `.env` as
   `DEEPSEEK_API_KEY=<your key>` (step 7 at the top writes it) or in the environment. The doctor's `node` and `pi`
   rows must pass for this run: the `pi` row starts pi the way a run does.
 - An agent. The harness starts Claude Code for its own runs; any MCP client can use the bridge
-  ([MCP-SERVER.md](MCP-SERVER.md)). Claude Code is not needed for `community-v012.toml`, which plays through pi.
+  ([MCP-SERVER.md](MCP-SERVER.md)). Claude Code is not needed for `community-v013.toml`, which plays through pi.
   Install Claude Code with its native installer, which needs no admin rights and puts `claude.exe` in
   `%USERPROFILE%\.local\bin` ([Claude Code setup](https://code.claude.com/docs/en/setup.md)). This one command is
   for PowerShell only:
@@ -439,7 +438,7 @@ test machine (section 4).
 ## 6. Run an agent
 
 The bench run host is started the same way as on Linux, from a terminal on the desktop, with the game closed (it
-launches the game and records the run). `packages/bench/matrices/community-v012.toml` is the run you can submit to
+launches the game and records the run). `packages/bench/matrices/community-v013.toml` is the run you can submit to
 the bench site: DeepSeek V4.1 Flash through pi on the windmill fight, capped at $0.70. The steps at the top of this
 page play it; it needs pi and a DeepSeek key in `.env` (section 1) and `runtime\budget.json` (step 7 at the top).
 
@@ -459,7 +458,7 @@ not logged in (<its config folder>): run `claude auth login` with that CLAUDE_CO
 A `try-claude-code.toml` run has been tried on Windows once, before that login check existed: the run host
 started the game, loaded the start save from the main menu and started the agent, which stopped there because
 Claude Code was not logged in. A whole Claude Code run has not been played on Windows yet. Whole runs of
-`community-v012.toml` have been played (the steps at the top). The run host refuses a start save that has a
+`community-v013.toml` have been played (the steps at the top). The run host refuses a start save that has a
 byte-identical copy in another save folder (the game exited loading a save with such a copy beside it). If Steam
 Cloud holds such a copy, the game puts it back each time it starts.
 
@@ -545,5 +544,7 @@ recorder.
 - Windows runs don't count like Linux runs yet. bench-v0.12's release has Windows pins (the game build, bg3se's
   digest, the mod and the code; not the game executable, since Vulkan and DX11 start different ones and the release
   holds one hash), but no parity test against Linux has been run, so the bench
-  validator gives a Windows run of bench-v0.12 the `parity_unchecked` flag ("parity not checked").
-  Earlier suites have no Windows pins, and the validator refuses their Windows runs as "not a counted run".
+  validator gives a Windows run of bench-v0.12 the `parity_unchecked` flag ("parity not checked"). bench-v0.13:
+  TODO-WINDOWS (the same, once its release has Windows pins measured on Hotfix 11; without them its Windows runs are
+  refused as "not a counted run"). Earlier suites have no Windows pins, and the validator refuses their Windows runs
+  as "not a counted run".

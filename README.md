@@ -23,10 +23,11 @@ that scores models on short scenarios and an app for watching an agent play the 
 
 Which version to check out:
 
-- Benchmark runs: the tag `bench-v0.12.4`. Its
-  [release](https://github.com/Bogzx/bg3-agent-harness/releases/tag/bench-v0.12.4) lists which other code also
-  counts.
-  bench-v0.12 is the first suite that takes community runs, and its start saves are on the bench site's
+- Benchmark runs: the tag `bench-v0.13`. Its
+  [release](https://github.com/Bogzx/bg3-agent-harness/releases/tag/bench-v0.13) lists which other code also counts.
+  bench-v0.13 is the current community suite: bench-v0.12's scenarios on Patch 8 Hotfix 11. It opens on the bench site
+  when its release is published, and bench-v0.12 (on Hotfix 10, [docs/GAME-UPDATES.md](docs/GAME-UPDATES.md)) stays
+  open until then; its start saves are on the bench site's
   [/submit page](https://benchmark.bogdantruta.com/submit).
 - Community arena matches: the tag `community-arena-v1`. A match played from other code fails the site's check.
 

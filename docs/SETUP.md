@@ -56,7 +56,7 @@ played with the release's own bg3le, which is not published yet, so a Linux run 
 
 ```bash
 git clone https://github.com/Bogzx/bg3-agent-harness.git && cd bg3-agent-harness
-git checkout bench-v0.12.4           # the benchmark's release; stay on main for development
+git checkout bench-v0.13             # the benchmark's release; stay on main for development
 git submodule update --init --recursive
 tools/build_bg3le.sh                 # ~11 min the first time with BG3LE_JOBS=2 (below) -> build/bg3le/dist/libbg3le.so
 native/bg3sdl/build.sh               # -> build/bg3sdl/libbg3sdl.so (the input shim; needs the bg3le build's sysroot)

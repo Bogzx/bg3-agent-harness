@@ -21,6 +21,11 @@ fixes the arena, the code and mod pins, the players, the seeds and the money cap
 were at the release's tag. The mod pin is still bench-v0.12's, but bench-v0.12's code pin has moved on since, so the
 arena's code pin is the tag's code, not `main`'s.
 
+community-arena-v1 plays on the game build bench-v0.12 pins, Patch 8 Hotfix 10 (Steam buildid 25605617). Steam no
+longer installs that build: until community-arena-v2, get it with `download_depot`
+([GAME-UPDATES.md](GAME-UPDATES.md#getting-the-pinned-build-with-download_depot)), with the depot ids of the 25605617
+rows.
+
 Play from the release's tag: `git checkout community-arena-v1` in your clone. The checks compare the code you played
 with against the release's code pin (R05), and `main`'s code is no longer that code. `bg3bench arena` on `main` checks
 this before the first ticket: from any other code it refuses the pairing and tells you to check out the tag.

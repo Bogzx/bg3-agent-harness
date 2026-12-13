@@ -53,14 +53,15 @@ def _flat(text: str) -> str:
 
 
 def test_the_guide_says_first_which_suite_takes_runs_and_where_its_start_saves_are():
-    """bench-v0.12 (released with tickets) is the suite the site takes community runs of; bench-v0.11 has no tickets.
+    """bench-v0.13 (released with tickets) is the current community suite; bench-v0.11 has no tickets.
     Its start saves are downloaded from the site's /submit page, and no saves address is named (none is public)."""
     intro = _flat(DOC.read_text(encoding="utf-8").split("\n## ", 1)[0])  # what a newcomer reads first
     assert intro.startswith(
-        "# Submitting a run to the BG3 Bench site bench-v0.12 is the first suite the site takes community runs of."
+        "# Submitting a run to the BG3 Bench site bench-v0.13 is the current community suite. It opens on the bench"
+        " site when its release is published, and bench-v0.12 stays open until then."
     )
     assert "bench-v0.11 doesn't" in intro and "planned" not in intro
-    assert "same scenarios and grading as bench-v0.11" in intro
+    assert "same scenarios and grading as bench-v0.12" in intro
     before = _flat(DOC.read_text(encoding="utf-8").split("## The four steps", 1)[0])
     assert "Download them from the site's /submit page" in before
     assert not re.search(r"https?://[^ <]*saves", before)
@@ -225,15 +226,15 @@ def test_step_2_names_a_matrix_whose_run_can_be_submitted_and_the_all_or_none_ru
     """QA Q6-05: step 2 named `<file>.toml` and the README the pilot matrix, whose runs can't be submitted. QA Q6-06:
     /terms' all-or-none rule came nowhere in the steps; it comes before the run is played."""
     step2 = _step(2)
-    assert "--matrix packages/bench/matrices/community-v012.toml" in step2 and "<file>.toml" not in step2
-    assert (suite.PACKAGE_ROOT / "matrices" / "community-v012.toml").is_file()
+    assert "--matrix packages/bench/matrices/community-v013.toml" in step2 and "<file>.toml" not in step2
+    assert (suite.PACKAGE_ROOT / "matrices" / "community-v013.toml").is_file()
     assert (
         "Before you play, know the rule the site's terms (/terms) set: you submit every valid run of a cell (one"
         " scenario, one model, one condition) or none of them. Picking the best of several attempts is a false"
         " submission." in step2
     )
     readme = (suite.PACKAGE_ROOT / "README.md").read_text(encoding="utf-8")
-    assert "`matrices/community-v012.toml` is an example" in readme and "pilot-2026-10-22.toml" not in readme
+    assert "`matrices/community-v013.toml` is an example" in readme and "pilot-2026-10-22.toml" not in readme
 
 
 def test_step_1_says_login_tells_about_ticket_reports_before_the_token():
@@ -248,7 +249,7 @@ def test_the_quickstart_status_is_current():
 
     quick = _flat((suite.PACKAGE_ROOT.parents[1] / "docs" / "QUICKSTART.md").read_text(encoding="utf-8"))
     status = quick.split("Status on ", 1)[1].split("## ", 1)[0]
-    assert "bench-v0.12 (`packages/bench/releases/bench-v0.12.json`)" in status and "community runs" in status
+    assert "bench-v0.13 (`packages/bench/releases/bench-v0.13.json`)" in status and "community suite" in status
     importlib.import_module("bg3bench.submission.pack")
     assert "until the bench has that module" not in quick
 

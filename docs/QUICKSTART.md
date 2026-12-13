@@ -11,12 +11,12 @@ Windows, and `uv run python -m bg3harness.doctor` shows no FAIL line. It covers 
 To submit a benchmark run to the bench site, read
 [packages/bench/docs/SUBMIT.md](../packages/bench/docs/SUBMIT.md) instead.
 
-Status on 2026-12-14: bench-v0.12 (`packages/bench/releases/bench-v0.12.json`) is the suite the bench site takes
-community runs of ([SUBMIT.md](../packages/bench/docs/SUBMIT.md)). Play it from the tag `bench-v0.12.4`, made on
-2026-12-14 with the same suite as bench-v0.12.3. On Linux a run counts only on the release's own bg3le, and a prebuilt
-of it is not published yet ([SETUP.md](SETUP.md#which-bg3le-a-counted-run-needs)). bench-v0.11
-(`packages/bench/releases/bench-v0.11.json`) has the same scenarios and grading but an older harness, so the results
-of the two are not directly comparable.
+Status on TODO-DATE: bench-v0.13 (`packages/bench/releases/bench-v0.13.json`) is the current community suite
+([SUBMIT.md](../packages/bench/docs/SUBMIT.md)). It opens on the bench site when its release is published, and
+bench-v0.12 stays open until then (play it from the tag `bench-v0.12.4`). Play bench-v0.13 from the tag
+`bench-v0.13`. On Linux a run counts only on the release's own bg3le, which a build at the tag gives
+([SETUP.md](SETUP.md#which-bg3le-a-counted-run-needs)). bench-v0.12 (`packages/bench/releases/bench-v0.12.json`)
+has the same scenarios and grading on the previous game build (Patch 8 Hotfix 10) and an older harness, so the results of the two are not directly comparable.
 
 ## Test your own model
 
@@ -75,7 +75,7 @@ uv run python runner/play.py runs --playthrough naut-my-model
 The first command checks the machine (the same doctor as in SETUP.md; the bench preflight,
 `tools/bench_preflight.py`, runs a subset of its checks). The second plays three runs. The third prints their
 results. The block is for a Linux shell (bash), and this path has been tested on Linux only. On Windows, the tested
-run is the bench run in [WINDOWS.md](WINDOWS.md) (`community-v012.toml`: the steps at the top and section 6).
+run is the bench run in [WINDOWS.md](WINDOWS.md) (`community-v013.toml`: the steps at the top and section 6).
 
 Add `--plan` to the `run` line first. It checks the profile and the key, and prints what the series would freeze and
 the first session's pi command. It launches nothing and writes nothing.
