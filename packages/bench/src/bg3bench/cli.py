@@ -568,6 +568,8 @@ def status_view(doc: Mapping[str, Any], run_dir: object = "<run_dir>") -> tuple[
     raw = doc.get("flags")
     flags: list[Any] = raw if isinstance(raw, list) else []
     if status in PENDING:
+        if isinstance(reason, str) and reason.strip():  # the site says why it waits (status.js shows it too)
+            return "Pending", f"{reason.strip()} Run bg3bench submit {run_dir} again to see the result."
         return (
             "Pending",
             f"We are checking the run. That usually takes a few minutes: run bg3bench submit {run_dir} again to see the result.",

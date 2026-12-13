@@ -192,8 +192,9 @@ class ArenaSubmitting:
 def arena_status(doc: Mapping[str, Any], base: str | None, d: Path, *, plumbing: bool = False) -> str:
     """A submitted match's status as the site has it (website src/arena/submissions.ts, counting.ts): an accepted match
     is listed on /community-arena, not on a run board (AB-13), a plumbing match as a plumbing test that never counts,
-    and an error is the site's check giving up, not pending; the other statuses read as a run's (cli.status_view)."""
-    from bg3bench.cli import status_view
+    an error is the site's check giving up, not pending, and a waiting match with a status_reason says the site's why;
+    the other statuses read as a run's (cli.status_view)."""
+    from bg3bench.cli import PENDING, status_view
 
     if doc.get("status") == "accepted":
         listed = f"accepted: listed on {base or 'the site'}/community-arena"
@@ -203,6 +204,8 @@ def arena_status(doc: Mapping[str, Any], base: str | None, d: Path, *, plumbing:
     if doc.get("status") == "error":
         why = doc.get("status_reason")
         return "error: the site's check gave no verdict" + (f" ({why})" if why else "")
+    if isinstance(why := doc.get("status_reason"), str) and why.strip() and doc.get("status") in PENDING:
+        return f"Pending: {why.strip().removesuffix('.')}"  # the site says why the match waits (videoWaitReason)
     return status_view(doc, d)[0]
 
 
