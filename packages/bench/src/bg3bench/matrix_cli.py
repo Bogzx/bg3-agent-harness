@@ -75,6 +75,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import shlex
 import shutil
 import sys
 import time
@@ -538,7 +539,8 @@ def jobs_to_play(m: dict, root: Path, retry: bool, now: Callable[[], float], sle
 def again_command(args: argparse.Namespace) -> str:
     """The command that plays the matrix's gave_up jobs again, as the docs run it (from the repo's folder)."""
     runner = " --runner legacy" if args.runner == "legacy" else ""
-    return f"uv run python runner/play.py bench run --matrix {args.matrix}{runner} --retry-gave-up"
+    matrix_arg = args.matrix if hostos.WINDOWS else shlex.quote(str(args.matrix))  # cmd has no '...' quoting
+    return f"uv run python runner/play.py bench run --matrix {matrix_arg}{runner} --retry-gave-up"
 
 
 def shown(path: Path) -> str:

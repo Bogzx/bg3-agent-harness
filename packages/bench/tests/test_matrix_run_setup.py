@@ -4,6 +4,7 @@
 import io
 from pathlib import Path
 
+import pytest
 from bg3ai import hostos
 from test_matrix_cli import Clock, community_repo, fake_repo, matrix_file, ready
 from test_session_run import Host
@@ -91,7 +92,7 @@ def test_run_prints_each_runs_folder_as_submit_takes_it(tmp_path, monkeypatch):
     assert f"claude-opus-5-5~nautiloid~rules~r1: ended in {folder} without a finished run (nothing to submit)" in out
 
 
-def test_a_job_that_gave_up_says_how_to_play_it_again_and_that_command_plays_it(tmp_path):
+def test_a_job_that_gave_up_says_how_to_play_it_again_and_that_command_plays_it(tmp_path, monkeypatch):
     """The walk: a job that gave up said nothing more, and the same command again played nothing. It gets a `next:`
     line with the command that plays it again (--retry-gave-up), which plays only the jobs that gave up."""
     repo = fake_repo(tmp_path)
@@ -126,6 +127,12 @@ def test_a_job_that_gave_up_says_how_to_play_it_again_and_that_command_plays_it(
     # the legacy runner's command names it
     assert matrix_cli.again_command(matrix_cli.argparse.Namespace(matrix="x.toml", runner="legacy")) == (
         "uv run python runner/play.py bench run --matrix x.toml --runner legacy --retry-gave-up"
+    )
+    # review 185 N1: a path with a space is quoted for the shell (not on Windows: cmd has no '...' quoting)
+    monkeypatch.setattr(hostos, "WINDOWS", False)
+    spaced = matrix_cli.argparse.Namespace(matrix="my matrices/x.toml", runner="session")
+    assert matrix_cli.again_command(spaced) == (
+        "uv run python runner/play.py bench run --matrix 'my matrices/x.toml' --retry-gave-up"
     )
 
 
@@ -169,6 +176,67 @@ def test_a_job_still_to_play_that_needs_the_missing_key_is_refused_on_resume(tmp
     host.stopped = False
     code, _ = main(repo, "resume", "--matrix", str(path), environ=no_key, host=host)
     assert code == 2 and len(host.started) == 1 and "missing: OPENROUTER_API_KEY" in capsys.readouterr().err
+
+
+def pi_then_claude(tmp_path):
+    repo = fake_repo(tmp_path)
+    body = "name = 'm'\nscenarios = ['nautiloid']\nmodels = ['profiles/pi.toml', 'profiles/claude.toml']\n"
+    body += "conditions = ['rules']\nallow_gaps = true\n[budget]\nmax_cost = { nautiloid = 2.5 }\n"
+    no_key = {k: v for k, v in ready(repo).items() if k != "OPENROUTER_API_KEY"}  # the pi job's key
+    return repo, matrix_file(tmp_path, body), no_key
+
+
+def test_an_interrupted_job_whose_key_is_gone_is_refused_on_resume(tmp_path, monkeypatch, capsys):
+    """Review 189 G1 (Q3): a job left interrupted (a crash mid-run) is played again, so its missing key refuses the
+    resume before a start: the walk's M2 otherwise (failed starts, a ticket each, then gave_up)."""
+    monkeypatch.setattr(hostos, "WINDOWS", False)
+    repo, path, no_key = pi_then_claude(tmp_path)
+
+    def crash(job):  # the start record is written, the end never is
+        raise KeyboardInterrupt
+
+    with pytest.raises(KeyboardInterrupt):
+        main(repo, "run", "--matrix", str(path), environ=ready(repo), run_one=crash)
+    clock = Clock()
+    state = matrix.Matrix(repo / "runtime" / "matrix" / "m", crash, repo / "runtime" / "budget.json", now=clock.now,
+                          sleep=clock.sleep).state()  # fmt: skip
+    assert [st["status"] for st in state.values()] == ["interrupted", "pending"]  # pi crashed, claude not started
+    host = Host([[("exited", 5)], [("exited", 5)]])
+    code, _ = main(repo, "resume", "--matrix", str(path), environ=no_key, host=host)
+    assert code == 2 and host.started == [] and "missing: OPENROUTER_API_KEY" in capsys.readouterr().err
+
+
+def gave_up_pi(repo, path):
+    def run_one(job):  # the pi job's runs end invalid, claude's pass
+        if job["client"] == "pi":
+            return RunResult(None, False, False, 0.0, "runner_error", True)
+        return RunResult("r", True, True, 0.0, None, True)
+
+    assert main(repo, "run", "--matrix", str(path), environ=ready(repo), run_one=run_one)[0] == 1
+
+
+def test_retry_gave_up_with_the_gave_up_jobs_key_missing_refuses(tmp_path, monkeypatch, capsys):
+    """Review 189 G1 (Q4): --retry-gave-up plays the gave-up job again, so its missing key refuses."""
+    monkeypatch.setattr(hostos, "WINDOWS", False)
+    repo, path, no_key = pi_then_claude(tmp_path)
+    gave_up_pi(repo, path)
+    capsys.readouterr()
+    host = Host([[("exited", 5)]])
+    code, _ = main(repo, "run", "--matrix", str(path), "--retry-gave-up", environ=no_key, host=host)
+    assert code == 2 and host.started == [] and "missing: OPENROUTER_API_KEY" in capsys.readouterr().err
+
+
+def test_without_retry_a_gave_up_jobs_missing_key_refuses_nothing(tmp_path, monkeypatch, capsys):
+    """Review 189 G1 (Q5): without --retry-gave-up nothing plays the gave-up job, so its missing key isn't a refusal
+    (F4's other half): the run plays nothing and exits 1 for the job that gave up."""
+    monkeypatch.setattr(hostos, "WINDOWS", False)
+    repo, path, no_key = pi_then_claude(tmp_path)
+    gave_up_pi(repo, path)
+    capsys.readouterr()
+    host = Host([[("exited", 5)]])
+    code, out = main(repo, "run", "--matrix", str(path), environ=no_key, host=host)
+    assert code == 1 and host.started == [] and "missing:" not in capsys.readouterr().err
+    assert "gave up after 3 invalid attempts" in out
 
 
 def test_the_legacy_runner_is_refused_on_a_missing_setup_item_too(tmp_path, monkeypatch, capsys):
