@@ -64,6 +64,35 @@ def test_run_with_a_missing_setup_item_refuses_before_its_first_attempt_and_tick
     assert main(repo, "plan", "--matrix", str(path), environ={**environ, "DEEPSEEK_API_KEY": "k"})[0] == 0
 
 
+def test_run_on_a_machine_without_the_game_refuses_before_anything_is_made(tmp_path, monkeypatch, capsys):
+    """Walk 2 M4: with no game, bg3le or shim, `bench run` made the run's session and playthrough folders and a mod
+    snapshot, started a movie skipper, and the launch then refused with "Steam isn't running". It refuses first,
+    naming each with the doctor's fix: no queue, no run folder, no host start, no ticket."""
+    monkeypatch.setattr(hostos, "WINDOWS", False)
+    repo, path, _save = community_repo(tmp_path)
+    environ = {**ready(repo), "DEEPSEEK_API_KEY": "k"}
+    logged_in(environ)
+    game = Path(environ["BG3AI_GAME_DIR"])
+    (game.parent.parent / "appmanifest_1086940.acf").unlink()
+    (game / "bin" / "bg3").unlink()
+    Path(environ["BG3AI_INPUT_LIB"]).unlink()
+    asked: list = []
+
+    def urlopen(*a, **k):
+        asked.append(a)
+        raise OSError("no site in a test")
+
+    host = Host([[("exited", 5)]])
+    code, out = main(repo, "run", "--matrix", str(path), environ=environ, host=host, urlopen=urlopen)
+    err = capsys.readouterr().err.splitlines()
+    assert code == 2 and out == "" and "nothing played, no attempt was used" in err[0]
+    assert [ln.split(":")[0] for ln in err[1:]] == ["missing", "missing", "missing", "next"]
+    assert err[1].startswith("missing: no Steam manifest at") and "install Baldur's Gate 3 through Steam" in err[1]
+    assert err[2].startswith(f"missing: no {game / 'bin' / 'bg3'}") and err[3].startswith("missing: no input shim")
+    assert host.started == [] and asked == []
+    assert not (repo / "runtime" / "matrix").exists() and not (repo / "runtime" / "sessions").exists()
+
+
 def test_run_prints_each_runs_folder_as_submit_takes_it(tmp_path, monkeypatch):
     """The walk: bench run never named a run's folder, and SUBMIT.md's `<series>-r001` didn't match the folders
     (run 1 has no suffix). Each run's folder is printed as it starts and ends, relative to the folder the command
