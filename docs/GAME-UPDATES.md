@@ -18,10 +18,13 @@ Which checks of "When a new build comes out" this move ran:
   reads, the action latency and the script extender hooks at one save, not the acceptance's play sections.
 - Not run: the live `acceptance.py`. It plays from 7 acceptance saves (`Claude-*`, S026 to S069) that no machine of
   ours has any more, so it can't run until they are made again (2026-12-13).
-- Not run (owner, 2026-12-13): step 5 (the fake-mod fixtures were not recorded again on Hotfix 11), step 6 (the
-  stress matrix) and step 7 (the 24 scenarios' start saves were not loaded on Hotfix 11, and their oracle and baseline
-  runs were not played again). A start save that no longer loads or starts in the wrong place would show up first in
-  a bench-v0.13 run.
+- Not run (owner, 2026-12-13): step 5 (the fake-mod fixtures were not recorded again on Hotfix 11), step 6 (the stress
+  matrix) and step 7: none of the 21 start saves, which cover 22 scenarios, nor nautiloid's new-game start was loaded on
+  Hotfix 11, and their oracle and baseline runs were not played again. A save that starts in the wrong place is rejected
+  at upload: the validator's X01 holds a run's first snapshot to the scenario's start-state fingerprint (party, gold,
+  region, area, difficulty). Those fingerprints are bench-v0.12's, recorded on Hotfix 10, so if Hotfix 11 changed one of
+  those fields for a save, every run of that scenario is rejected. A save that starts in the right place but plays
+  differently (its oracle no longer passes) is not caught: it would show up first in a bench-v0.13 run.
 
 ## About the pin
 

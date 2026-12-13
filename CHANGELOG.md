@@ -1080,11 +1080,14 @@ game unless it says so.
   mod_sha1 TODO-MOD-SHA1, with tickets, and no Windows pins yet (TODO-WINDOWS: bg3se on Hotfix 11 is unmeasured).
   `matrices/community-v013.toml` is its submittable run. `releases/bench-v0.12.json` is frozen: bench-v0.12's runs
   stay on Hotfix 10, and results from the two suites are not on one leaderboard.
-  Released with GAME-UPDATES.md step 3 and step 4's offline part run on Hotfix 11 (bg3le resolve, acceptance
-  --check, the Lua and offline suites), and in place of the live acceptance, whose saves are missing, a bench start
-  save with smoke.py, check_vis.py, check_act.py and check_se.py. Not run (owner, 2026-12-13): the fixtures, the stress matrix, and the start saves' check: none of the 24 start saves was loaded on
-  Hotfix 11 and no oracle or baseline run was played on it, so a start save that doesn't work on this build would
-  show up first in a submitted run.
+  Released with GAME-UPDATES.md step 3 and step 4's offline part run on Hotfix 11 (bg3le resolve, acceptance --check,
+  the Lua and offline suites), and in place of the live acceptance, whose saves are missing, a bench start save with
+  smoke.py, check_vis.py, check_act.py and check_se.py. Not run (owner, 2026-12-13): the fixtures, the stress matrix,
+  and the start saves' check: none of the 21 start saves, which cover 22 scenarios, nor nautiloid's new-game start was
+  loaded on Hotfix 11, and no oracle or baseline run was played on it. A save that starts in the wrong place is rejected
+  at upload by X01, against bench-v0.12's start-state fingerprints recorded on Hotfix 10: if Hotfix 11 changed a
+  fingerprinted field for a save, every run of that scenario is rejected. A save that starts right but plays differently
+  would show up first in a submitted run.
 ### Playthrough app (`packages/playthrough`)
 
 - The grade card shows a maximise run's score and how it ended (`+517 gold (ended by agent)`), not "fail": such a run

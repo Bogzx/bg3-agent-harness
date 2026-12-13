@@ -5,7 +5,10 @@ stays open until then. The site takes runs only of suites that use tickets (see 
 doesn't, so the submit command refuses its runs. bench-v0.13 has the same scenarios and grading as bench-v0.12, played
 on a newer game build (Patch 8 Hotfix 11) with a newer harness, so its results are not directly comparable with
 bench-v0.12's. Its start saves were not loaded on Hotfix 11 before the release
-([GAME-UPDATES.md](../../../docs/GAME-UPDATES.md) lists which checks it was released with).
+([GAME-UPDATES.md](../../../docs/GAME-UPDATES.md) lists which checks it was released with). The site rejects a run
+whose start differs from the one the release recorded for its scenario (party, gold, region, area, difficulty: check
+X01), and those were recorded on Hotfix 10: if Hotfix 11 changed one of them for a save, every run of that scenario is
+rejected. A save that starts right but plays differently is not caught by that check.
 
 You play a bench run on your own machine and send it to the site. A run that passes shows on the board after the
 site's checks have run, marked "community, not verified". A community run the admin checks by hand is marked verified

@@ -382,6 +382,26 @@ def test_bench_v012_is_bench_v011s_tasks_with_tickets_and_unchecked_windows_pins
     assert "digest, the mod and the code; not the game executable" in windows_doc
 
 
+def test_the_bench_v013_docs_count_its_start_saves_and_name_x01():
+    # review-hotfix11-prep H12: the docs said "24 start saves"; the release has 24 scenarios, 22 of them with a save,
+    # and two share one; a wrong-place start is X01's to reject, which the docs left out
+    v13 = json.loads((suite.PACKAGE_ROOT / "releases" / "bench-v0.13.json").read_text("utf-8"))
+    with_save = [s["save_sha1"] for s in v13["scenarios"].values() if s["save_sha1"]]
+    want = (str(len(set(with_save))), str(len(with_save)))
+    repo = suite.PACKAGE_ROOT.parents[1]
+    docs = {
+        "GAME-UPDATES.md": (repo / "docs" / "GAME-UPDATES.md").read_text("utf-8"),
+        "CHANGELOG.md": (repo / "CHANGELOG.md").read_text("utf-8").split("- bench-v0.13 (", 1)[1].split("\n- ", 1)[0],
+        "SUBMIT.md": (suite.PACKAGE_ROOT / "docs" / "SUBMIT.md").read_text("utf-8"),
+    }
+    for name, text in docs.items():
+        text = re.sub(r"\s+", " ", text)
+        assert "X01" in text, name
+        assert "24 start saves" not in text and "24 scenarios' start saves" not in text, name
+        if name != "SUBMIT.md":
+            assert re.findall(r"(\d+) start saves, which cover (\d+) scenarios", text) == [want], name
+
+
 def test_bench_v013_is_bench_v012s_tasks_on_the_pinned_game_build():
     """bench-v0.13 (round 2026-12-13, owner: "we need to move to the newer version"): bench-v0.12's scenarios, start
     saves, served tools and prompts, on the game build the harness pins now (Patch 8 Hotfix 11), with the harness code
