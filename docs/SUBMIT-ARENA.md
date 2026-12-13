@@ -8,6 +8,9 @@ This page is for someone who wants to play a pairing and submit it. To submit a 
 [packages/bench/docs/SUBMIT.md](../packages/bench/docs/SUBMIT.md). How our own arena results are computed is in
 [ARENA-RESULTS.md](ARENA-RESULTS.md).
 
+Read this guide here on GitHub, on the main branch, also when you play from `community-arena-v1`: a tag checkout holds
+the guide as it was on the day of the tag, and it can be out of date.
+
 A community arena match is the 4 vs 4 fight `builds-l5-4v4-v1`: two parties of the same four level 5 builds, at most
 20 rounds and 60 minutes, 90 seconds of model time per turn. Two models play it against each other through pi, one
 on each side. You run both sides on your own machine and your own API keys, and you pay for both.
