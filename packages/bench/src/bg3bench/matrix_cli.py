@@ -510,7 +510,9 @@ def print_status(mx: matrix.Matrix, out: TextIO) -> None:
             else:
                 verdict = "pass" if last["passed"] else "fail"
             text = f"{verdict} {_usd(last['cost_usd'])} {last['run_id']}"
-        rows.append([jid, st["status"], str(len(st["attempts"])), text])
+        # a refused start (matrix.RunResult.refused) is in the queue but is not an attempt (NEXT says so)
+        runs = sum(not (a["result"] or {}).get("refused") for a in st["attempts"])
+        rows.append([jid, st["status"], str(runs), text])
     _table(rows, out)
 
 
