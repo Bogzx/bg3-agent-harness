@@ -247,8 +247,9 @@ def _write_json(path: Path, doc: Mapping[str, Any]) -> None:
     path.write_text(json.dumps(doc, indent=1, sort_keys=True) + "\n", encoding="utf-8")
 
 
-def _safe_name(run_dir: str) -> str:
-    if not re.fullmatch(r"[A-Za-z0-9_.+@~-]{1,200}", run_dir) or run_dir in (".", ".."):
+def _safe_name(run_dir: Any) -> str:
+    """A run dir's bare name from a request body: anything else (a missing "run", a number, a path) is refused."""
+    if not isinstance(run_dir, str) or not re.fullmatch(r"[A-Za-z0-9_.+@~-]{1,200}", run_dir) or run_dir in (".", ".."):
         raise PanelError(f"bad run {run_dir!r}")
     return run_dir
 
@@ -427,8 +428,6 @@ def check(
     root: Path, run: str, *, bundle_sha256: Any, get: youtube_check.Get, environ: Mapping[str, str]
 ) -> dict[str, Any]:
     """video_check on the prepared bundle the user saw last (they name its hash); nothing is sent to the site."""
-    if not isinstance(run, str):
-        raise PanelError("run must be a finished run's dir name")
     prepared = _prepared(root / _safe_name(run), run, bundle_sha256)
     return video_check(Path(prepared["bundle_dir"]), get, environ, send_anyway=False)
 

@@ -80,7 +80,6 @@ def test_check_asks_youtube_with_the_sites_rule_and_sends_nothing(server):
 
 def test_check_needs_the_bundle_the_user_saw_with_its_video(server):
     server.youtube = FakeYouTube()
-    assert "run must be" in post(server, "/api/v1/submit/check", {"bundle_sha256": SHA})[1]["error"]
     post(server, "/api/v1/submit/prepare", {"run": "s1"})
     code, r = post(server, "/api/v1/submit/check", {"run": "s1", "bundle_sha256": SHA})
     assert code == 400 and "add the YouTube link" in r["error"]
@@ -159,3 +158,13 @@ def test_the_panel_by_default_uses_the_guided_submits_helpers(app, monkeypatch, 
     app.youtube(guided.UPLOAD_PAGE, 1.0)
     app.open_folder(tmp_path)
     assert asked == [guided.UPLOAD_PAGE] and opened == [tmp_path]
+
+
+@pytest.mark.parametrize(
+    "path", ["/api/v1/submit/video", "/api/v1/submit/upload", "/api/v1/submit/status", "/api/v1/submit/check"]
+)
+@pytest.mark.parametrize("run", [None, 7, ["s1"]])
+def test_a_write_without_a_run_name_is_refused_400(server, path, run):
+    body = {"bundle_sha256": SHA} if run is None else {"run": run, "bundle_sha256": SHA}
+    code, r = post(server, path, body)
+    assert code == 400 and r["error"] == f"bad run {run!r}"
