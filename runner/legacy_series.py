@@ -253,7 +253,7 @@ def current_pins() -> dict:
     lib = Path(os.environ.get("BG3AI_BG3LE_LIB", bg3le_buildinfo.DIST / "libbg3le.so"))
     build, how = game_fingerprint.machine_build(os.environ, renv.REPO)
     pins = bpins.version_pins(renv.REPO, build, lib.parent, rcode.MOD_DIR / "Mods" / "BG3AI" / "meta.lsx",
-                              rcode.mod_tree_hashes(), game=steam_paths.game_dir(os.environ))
+                              rcode.mod_tree_hashes(), game=steam_paths.game_dir(os.environ), lib=lib)
     return {**pins, "game_build_by": how}
 
 
