@@ -663,7 +663,7 @@ game unless it says so.
   errors (`ui.settings` lists a switch it could not set in its reply instead of failing the call), so a run log says
   whether tutorials were turned off (QA Q7-24).
 - The game build pin moves to Patch 8 Hotfix 11: Steam buildid 27290467, game version 4.1.1.7854485 (owner,
-  2026-12-13: "we need to move to the newer version"). Steam has installed it since 2026-12-10, with no patch notes.
+  2026-12-13: "we need to move to the newer version"). Steam has installed it since 2026-12-10; we found no patch notes.
   `WANT_BUILD` in `tools/dev/first_launch.sh`, `PINNED_BUILD` in `bg3harness.preflight`, the build's fingerprint in
   `tools/dev/game_fingerprints.json` (TODO-FINGERPRINT), its depots in docs/GAME-UPDATES.md, and the build named in
   README.md, docs/SETUP.md, docs/BENCHMARK.md, docs/HUMAN-BASELINE.md and runner/README.md. The checks of
