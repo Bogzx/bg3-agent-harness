@@ -116,10 +116,11 @@ def budget_refusal(seats: Sequence[Seat], cap: float, runtime: Path) -> str | No
         )
     left = round(budget["cap"] - budget["spent"], 6)
     if left < need:
+        # cents: what is left rounded down, the raise rounded up, so a shortfall under half a cent still shows
+        has, short = math.floor(round(max(left, 0) * 100, 6)) / 100, math.ceil(round((need - left) * 100, 6)) / 100
         return (
-            f"the global budget in {runtime / 'budget.json'} has ${math.floor(round(max(left, 0) * 100, 6)) / 100:.2f} left, less "
-            f"than the ${need:.2f} a pairing's two matches need (2 x ${cap:g}): raise its cap by "
-            f"${math.ceil(round((need - left) * 100, 6)) / 100:.2f}"
+            f"the global budget in {runtime / 'budget.json'} has ${has:.2f} left, less than the ${need:.2f} a "
+            f"pairing's two matches need (2 x ${cap:g}): raise its cap by ${short:.2f}"
         )
     return None
 
