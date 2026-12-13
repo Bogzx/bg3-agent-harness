@@ -11,8 +11,9 @@ a digest pinned for the current version. The fix is one of:
   version's list, and bump only the patch version.
 
 A new version whose score moves outside these files (the mod or the bg3 tools its release pins changed) pins the
-same digest as the version before it; suite.json's `shared` names that pair ({new: old}), and only a named pair may
-share a digest.
+same digest as the version before it; suite.json's `shared` names, for the new version, the version that first
+pinned that digest ({new: first}: bench-v0.13 names bench-v0.11, whose digest bench-v0.12 also pins), and only a
+named pair may share a digest.
 
 Never edit an existing entry: an entry is what a published result was graded with.
 """
