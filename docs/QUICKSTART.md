@@ -17,7 +17,7 @@ community runs of ([SUBMIT.md](../packages/bench/docs/SUBMIT.md)). Play it from 
 of the two are not directly comparable.
 
 Since 2026-12-10, Steam installs a newer game build than the pinned one: the doctor flags it and the launcher
-refuses it. [GAME-UPDATES.md](GAME-UPDATES.md) says what to do until the pin moves.
+refuses it. We are moving the pin to Hotfix 11; until then, [GAME-UPDATES.md](GAME-UPDATES.md) says what to do.
 
 ## Test your own model
 

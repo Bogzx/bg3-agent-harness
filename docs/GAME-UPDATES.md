@@ -8,6 +8,10 @@ notes for it. The pin is still the build before it: buildid 25605617, game versi
 which bg3le shows as v4.76.31.656. bench-v0.12 and community-arena-v1 pin the same build. A new install gets the
 newer build, and so does an older install the next time Steam updates it.
 
+We are moving the pin to Hotfix 11 (decided 2026-12-13), with a new benchmark release. This page will say when, with
+the date and the release tag. Until then, getting the old build with `download_depot` (below) is the only way to play
+on the pinned build, and once the pin has moved you won't need it.
+
 On the newer build:
 
 - `tools/ci/game_build.py` exits 1, the doctor's build row says the game is not on the pinned build, and the
@@ -16,7 +20,7 @@ On the newer build:
   the mod on this build. The run records buildid 27290467, and the bench's check (P02) refuses a run whose build is
   not the release's, so the bench site won't take such a run.
 
-What to do today:
+What to do until the pin moves:
 
 - Linux: download the pinned build with Steam's `download_depot`
   ([below](#getting-the-pinned-build-with-download_depot)). It takes about 155 GB of free disk on top of the
@@ -32,8 +36,6 @@ The launcher refuses to start the game (exit 6) when Steam's manifest names 2729
 has no manifest. With `BG3AI_ALLOW_OTHER_BUILD=1` the run records buildid 27290467 (or none), and the bench refuses
 it. Setup, the doctor's other rows, the mod install and the offline tools don't depend on the build and work as
 before. A bench run on Windows waits for that fingerprint or for the pin move.
-
-We are moving the pin to the new build. This page will say when, with the date and the release tag that carries it.
 
 ## About the pin
 

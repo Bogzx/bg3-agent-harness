@@ -33,8 +33,8 @@ Which version to check out:
 You need a copy of the game bought on Steam, at build 25605617 (Patch 8 Hotfix 10), 16 GB of RAM and a GPU with
 4 GB or more. Linux with the game's native build is the reference platform. Windows works but is experimental.
 
-Since 2026-12-10, Steam installs a newer build (Patch 8 Hotfix 11) than the pinned one, and the harness refuses it:
-[docs/GAME-UPDATES.md](docs/GAME-UPDATES.md) says what to do until the pin moves.
+Since 2026-12-10, Steam installs a newer build (Patch 8 Hotfix 11) than the pinned one, and the harness refuses it.
+We are moving the pin to Hotfix 11; until then, [docs/GAME-UPDATES.md](docs/GAME-UPDATES.md) says what to do.
 
 ![The playthrough app replaying a recorded session: the game on the left, the agent's tool calls on the right](docs/img/cover.jpg)
 
