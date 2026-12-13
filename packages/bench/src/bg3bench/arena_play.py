@@ -340,16 +340,5 @@ def _read_json(path: Path) -> Json | None:
     return doc if isinstance(doc, dict) else None
 
 
-def read_pairing(pairing_dir: Path) -> Json:
-    """A pairing dir's pairing.json; ArenaPlayError when it has none."""
-    try:
-        doc = json.loads((pairing_dir / PAIRING).read_text(encoding="utf-8"))
-    except (OSError, ValueError) as e:
-        raise ArenaPlayError(f"{pairing_dir} is not a pairing dir ({PAIRING}: {e})") from None
-    if not isinstance(doc, dict) or doc.get("schema") != PAIRING_SCHEMA:
-        raise ArenaPlayError(f"{pairing_dir}/{PAIRING} is not a {PAIRING_SCHEMA} file")
-    return doc
-
-
 def is_match_dir(d: Path) -> bool:
     return (d / "arena.json").is_file() or ((d / "facts.jsonl").is_file() and (d / "A.events.jsonl").is_file())

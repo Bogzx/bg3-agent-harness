@@ -165,14 +165,6 @@ def test_an_answer_that_isnt_a_ticket_and_a_pairing_dir_in_use(tmp_path):
         arena_play.play_pairing(t, x, y, "p", say=lambda m: None)
 
 
-def test_read_pairing_refuses_what_isnt_one(tmp_path):
-    with pytest.raises(arena_play.ArenaPlayError, match="is not a pairing dir"):
-        arena_play.read_pairing(tmp_path)
-    (tmp_path / "pairing.json").write_text(json.dumps({"schema": "other"}))
-    with pytest.raises(arena_play.ArenaPlayError, match="is not a bg3bench.arena_pairing.v1"):
-        arena_play.read_pairing(tmp_path)
-
-
 # ---------------------------------------------------------------------------------------------------------- pack
 
 
@@ -599,6 +591,37 @@ def test_submit_refuses_a_pairing_json_that_isnt_utf8(tmp_path, capsys):
     _, deps = deps_for(tmp_path)
     assert submit(tmp_path, deps, sessions / "p")[0] == 1
     assert "pairing.json is not JSON (" in capsys.readouterr().err
+
+
+def test_submit_says_a_pairing_json_it_cant_open_is_not_readable(tmp_path, capsys, monkeypatch):
+    # review-191 F2: a file it can't open (permissions) was reported as "not JSON"
+    sessions = pairing_dir(tmp_path)
+    real = Path.read_text
+
+    def denied(self, *a, **k):
+        if self.name == "pairing.json":
+            raise PermissionError(13, "Permission denied", str(self))
+        return real(self, *a, **k)
+
+    monkeypatch.setattr(Path, "read_text", denied)
+    _, deps = deps_for(tmp_path)
+    assert submit(tmp_path, deps, sessions / "p")[0] == 1
+    err = capsys.readouterr().err
+    assert "pairing.json is not readable ([Errno 13] Permission denied" in err
+    assert "not JSON" not in err
+
+
+def test_the_next_step_names_only_the_match_folders_beside_it(tmp_path, capsys):
+    # review-191 F3: next: named p~m2 when only p~m1 was played
+    sessions = pairing_dir(tmp_path, played=(1,))
+    (sessions / "p" / "pairing.json").write_text("not json", encoding="utf-8")
+    _, deps = deps_for(tmp_path)
+    assert submit(tmp_path, deps, sessions / "p")[0] == 1
+    assert "\nnext: submit one played match folder instead (p~m1 beside it)" in capsys.readouterr().err
+    (sessions / "p~m1").rename(sessions / "q~m1")
+    assert submit(tmp_path, deps, sessions / "p")[0] == 1
+    err = capsys.readouterr().err
+    assert "\nnext: play the pairing again from the arena release's tag (no p~m* match folder is beside it)" in err
 
 
 def test_submit_when_the_render_or_the_video_fails(tmp_path, capsys):
