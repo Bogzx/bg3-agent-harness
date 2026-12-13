@@ -85,6 +85,14 @@ a stale build (exit 4) unless `BG3AI_ALLOW_STALE_BG3LE=1`. It also refuses a gam
 prints the paths of the game log and the bg3le log, and after a crash the first `crash:` and `WARNING: resolve`
 lines.
 
+From bench-v0.13 on, the build is reproducible: building a release's tag gives the `libbg3le.so` whose sha256 the
+release pins (`bg3le_sha256` in `packages/bench/releases/<suite>.json`), whatever path the repo is cloned to. The
+script pins what it builds with: the toolchain image (`tools/bg3le-builder`), the Steam Runtime sniper SDK by
+digest, bg3le's externals by commit and the Noesis SDK zip by sha256. It stops with a sentence when it finds
+something else: an external at another commit or a Noesis folder it did not unpack (move that folder aside and
+rerun, it fetches the pinned one), or a sysroot from another SDK image (rerun with `--clean`). A run records the
+sha256 of the library's own bytes.
+
 Instead of the two builds, `python3 tools/bg3le_prebuilt.py fetch` can install a prebuilt package: bg3le into
 `build/bg3le/dist` and the input shim into `build/bg3sdl`. It needs `patches/bg3le-prebuilt.toml` to name one (its
 URL and sha256), and that file is empty until a release carries a package. `fetch` checks the download's sha256,
