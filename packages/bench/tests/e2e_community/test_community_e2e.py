@@ -102,13 +102,17 @@ def test_the_replay_beats_like_a_live_run(world):
 
 @pytest.mark.parametrize("optional", [False, True])
 def test_a_suite_the_site_does_not_ticket(world, optional):
-    """The matrix's automatic tickets are optional (CONTRACT.md revision 2): a site that won't ticket the suite gets a
-    run without a ticket. A required ticket refuses the start and nothing plays."""
+    """A site that won't ticket the suite refuses the start, a required ticket or the matrix's optional one (round
+    2026-12-13: suite_not_ticketed holds for every run of the suite, so a run played without a ticket could never be
+    submitted): nothing plays, and the reason is the site's own sentence and what to do."""
     world.site.ticket_suites = set()
     r = world.replay(fixture_run(world, "src"), "run", optional=optional)
     assert r.ticket is None and world.site.tickets == {}
-    assert r.result.refused is not optional
-    assert any(ticket_hash.is_stream(p.name) for p in r.run_dir.iterdir()) is optional
+    assert r.result.refused
+    assert not any(ticket_hash.is_stream(p.name) for p in r.run_dir.iterdir())
+    why = str(r.result.invalid_reason)
+    assert "HTTP 422 (suite_not_ticketed): this suite doesn't use tickets; nothing played: " in why
+    assert why.endswith("/submit names the suites that take runs")
 
 
 # ------------------------------------------------------------------------------------------------ happy path
