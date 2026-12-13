@@ -25,7 +25,7 @@ this adds what a first install misses:
   windows    on Windows only, instead of screenshot/shim/display: bg3harness.doctor_windows (bg3.exe + build,
              bg3se + pin + debugger, mod pak + modsettings, desktop session, a capture of the game)
   node/pi    Node.js >= 22.19 and tools/pi's pinned pi, started with --version as a run starts it
-             (pi_client.pi_program); needed for pi profiles such as community-v012: WARN, never FAIL
+             (pi_client.pi_program); needed for pi profiles such as community-v013: WARN, never FAIL
 and, only with --claude-probe (it spends about $0.005 and needs a logged-in claude):
   claude-probe  the real play command (clients.ClaudeClient, same flags and --settings) with haiku in play/, asked
              to call mcp__bg3__session_clock (it answers without the game): FAIL when claude is missing, rejects the
@@ -328,7 +328,7 @@ def check_python(ctx: Ctx) -> list[Check]:
 
 def check_node(ctx: Ctx) -> list[Check]:
     why = (
-        "needed for pi profiles such as community-v012 (the matrix a run is submitted from) and to build the web "
+        "needed for pi profiles such as community-v013 (the matrix a run is submitted from) and to build the web "
         "apps (the bench panel, the playthrough app)"
     )
     node = ctx.which("node")
@@ -357,7 +357,7 @@ def check_node(ctx: Ctx) -> list[Check]:
             if hostos.WINDOWS
             else "cd tools/pi && npm ci --ignore-scripts"
         )
-        checks.append(Check("pi", WARN, f"{why}: needed for pi profiles such as community-v012", fix))
+        checks.append(Check("pi", WARN, f"{why}: needed for pi profiles such as community-v013", fix))
     return checks
 
 

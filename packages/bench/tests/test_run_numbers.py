@@ -22,7 +22,7 @@ from test_session_run import SC, Host, job
 from bg3bench import matrix_cli, tickets
 from bg3bench.adapters.session_run import SessionRun, series_name
 
-SERIES = "community-v012-fight_act1_windmill-deepseek-flash-pi-high-rules"
+SERIES = "community-v013-fight_act1_windmill-deepseek-flash-pi-high-rules"
 TOKEN = "bgb_" + "t" * 40
 
 

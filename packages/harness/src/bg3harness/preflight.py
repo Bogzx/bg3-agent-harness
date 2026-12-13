@@ -342,7 +342,7 @@ def check_mod(ctx: Ctx) -> list[tuple[str, str, str]]:
 
 def check_claude(ctx: Ctx) -> list[tuple[str, str, str]]:
     path = ctx.which("claude")
-    if not path:  # QA Q7 review: a pi-only machine (community-v012) was NOT READY for a client it never runs
+    if not path:  # QA Q7 review: a pi-only machine (community-v013) was NOT READY for a client it never runs
         why = "needed only for Claude Code profiles (try-claude-code, playthroughs; also the keeper and the judge)"
         return [(WARN, "claude", f"no claude CLI on PATH: {why}")]
     rc, out = ctx.run([path, "--version"])

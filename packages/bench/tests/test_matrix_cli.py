@@ -606,13 +606,13 @@ def test_the_community_v013_matrix_plans_one_countable_submittable_run(tmp_path)
 
 
 def community_repo(tmp_path: Path) -> tuple[Path, Path, str]:
-    """A repo of this checkout's packages and profiles, a budget for community-v012.toml; (repo, matrix, start save)."""
+    """A repo of this checkout's packages and profiles, a budget for community-v013.toml; (repo, matrix, start save)."""
     repo = tmp_path / "repo"
     (repo / "runtime").mkdir(parents=True)
     for d in ("packages", "profiles"):
         (repo / d).symlink_to(REPO / d)
     (repo / "runtime" / "budget.json").write_text(json.dumps({"cap": 1, "spent": 0}))
-    path = REPO / "packages" / "bench" / "matrices" / "community-v012.toml"
+    path = REPO / "packages" / "bench" / "matrices" / "community-v013.toml"
     sc = scenario.load(REPO / "packages" / "bench" / "scenarios" / "fight_act1_windmill.json")
     return repo, path, sc["start"]["save"]
 

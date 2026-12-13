@@ -273,7 +273,7 @@ class TestDoctor(DoctorFixture):
             c = self.checks()["pi"]
         self.assertEqual((c.status, c.fix), (WARN, "cd tools/pi && npm ci --ignore-scripts"))
         self.assertIn("WinError 193", c.detail)
-        self.assertIn("needed for pi profiles such as community-v012", c.detail)
+        self.assertIn("needed for pi profiles such as community-v013", c.detail)
         # QA Q8-02: in Windows PowerShell 5.1 && is a parse error and npm (npm.ps1) is refused by the default policy
         with (
             mock.patch.object(doctor.hostos, "WINDOWS", True),
