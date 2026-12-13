@@ -402,9 +402,12 @@ class GameSide:
         renv.log(game.take_input())
         for op, args in rpolicy.play_settings(self.environ):
             try:
-                game.rpc(op, args, context="client")
+                reply = game.rpc(op, args, context="client")
             except Exception as e:
                 renv.log(f"play settings: {op} {args} failed: {e}")
+                continue
+            if isinstance(reply, dict) and reply.get("errors"):  # ui.settings answers ok with what it couldn't set
+                renv.log(f"play settings: {op} {args} failed: {'; '.join(map(str, reply['errors']))}")
         self.apply_ui_strict()
         name = None
         if not self.new_game:
