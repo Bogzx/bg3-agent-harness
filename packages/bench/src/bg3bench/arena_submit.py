@@ -117,8 +117,39 @@ def match_dirs(p: Path) -> list[Path]:
     p = p.resolve()
     if not (p / arena_play.PAIRING).is_file():
         return [p]
-    doc = arena_play.read_pairing(p)
+    doc = pairing(p)
     return [p.parent / name for m, name in sorted(doc["matches"].items()) if (p.parent / name).is_dir()]
+
+
+JSON_TYPES = {list: "array", str: "string", int: "number", float: "number", bool: "boolean", type(None): "null"}
+
+
+def pairing(p: Path) -> Json:
+    """p's pairing.json as bg3bench arena --pair writes it; Refused naming what the file holds otherwise."""
+    from bg3bench.cli import Refused
+
+    f = p / arena_play.PAIRING
+    v1 = arena_play.PAIRING_SCHEMA
+    try:
+        doc = json.loads(f.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:  # UnicodeDecodeError is a ValueError
+        found = f"not JSON ({e})"
+    else:
+        if not isinstance(doc, dict):
+            found = f"a JSON {JSON_TYPES.get(type(doc), type(doc).__name__)}, not an object"
+        elif "schema" not in doc:
+            found = "a JSON object with no schema"
+        elif doc["schema"] != v1:
+            found = f"a {doc['schema']!r} file"
+        elif not (isinstance(m := doc.get("matches"), dict) and all(isinstance(n, str) for n in m.values())):
+            found = f"a {v1} file without its matches"
+        else:
+            return doc
+    raise Refused(
+        f"{f} is {found}: bg3bench submit reads a {v1} pairing.json, as bg3bench arena --pair writes it",
+        f"submit one played match folder instead ({p.name}~m1, {p.name}~m2 beside it), "
+        "or play the pairing again from the arena release's tag",
+    )
 
 
 def videos(given: Sequence[str] | None, dirs: Sequence[Path]) -> dict[Path, str]:
