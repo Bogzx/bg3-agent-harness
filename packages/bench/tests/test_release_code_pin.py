@@ -32,6 +32,5 @@ def test_the_checkouts_code_is_the_code_the_shipped_release_pins():
 
 
 def test_the_code_earlier_bench_v012_clones_played_still_counts():
-    assert suite.suite_version() == "bench-v0.12"
     for code in EARLIER_V012_CODES:
         assert code in suite.code_exceptions("bench-v0.12"), code

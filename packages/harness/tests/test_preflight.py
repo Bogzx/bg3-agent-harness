@@ -77,7 +77,7 @@ class Fixture(unittest.TestCase):
         self.install()
 
     # ---- fixture builders
-    def install(self, build="25605617", flags=4, target=None, behavior="0", native=True, sniper=True):
+    def install(self, build=P.PINNED_BUILD, flags=4, target=None, behavior="0", native=True, sniper=True):
         (self.steam / "steamapps").mkdir(parents=True, exist_ok=True)
         (self.steam / "config").mkdir(parents=True, exist_ok=True)
         (self.steam / "config/libraryfolders.vdf").write_text(
@@ -259,7 +259,7 @@ class TestBuild(Fixture):
         (d / "series.json").write_text(json.dumps({"series": "s1", **({"pins": pins} if pins else {})}))
 
     def test_series_pins(self):
-        self.series({"game_build": "25605617"})
+        self.series({"game_build": P.PINNED_BUILD})
         self.assertEqual(self.statuses(P.check_build(self.ctx(), "s1")), [P.PASS, P.PASS])
 
     def test_series_drift_fails(self):
@@ -446,7 +446,7 @@ class TestMemory(Fixture):
         ctx = self.ctx()
         ctx.platform = "win32"
         ((s, _, d),) = P.check_build(ctx)
-        self.assertEqual((s, d), (P.PASS, "buildid 25605617 = the pinned build"))
+        self.assertEqual((s, d), (P.PASS, f"buildid {P.PINNED_BUILD} = the pinned build"))
         self.assertIn("first_launch.sh", P.check_build(self.ctx())[0][2])  # Linux keeps its source
         with mock.patch.dict(os.environ, {"LOCALAPPDATA": str(self.tmp / "Local")}), \
                 mock.patch.object(hostos, "WINDOWS", True):  # fmt: skip
