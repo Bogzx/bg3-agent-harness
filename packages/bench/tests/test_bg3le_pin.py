@@ -12,12 +12,12 @@ import pytest
 from bg3ai import hostos
 from test_community_arena import REL  # pyright: ignore[reportMissingImports]
 from test_community_arena_paths import PAIR, arena  # pyright: ignore[reportMissingImports]
-from test_matrix_cli import community_repo, matrix_file, ready  # pyright: ignore[reportMissingImports]
+from test_matrix_cli import community_repo, fake_repo, matrix_file, ready  # pyright: ignore[reportMissingImports]
 from test_matrix_run_setup import logged_in, main  # pyright: ignore[reportMissingImports]
 from test_panel_launch import FakePopen  # pyright: ignore[reportMissingImports]
 from test_session_run import Host  # pyright: ignore[reportMissingImports]
 
-from bg3bench import bg3le_pin, suite
+from bg3bench import bg3le_pin, matrix, matrix_cli, suite
 from bg3bench.serve import launch, panel
 from bg3bench.submission.pack import RELEASES
 
@@ -156,6 +156,58 @@ def test_local_and_a_required_ticket_contradict(tmp_path, linux, capsys):
     code, _ = main(repo, "run", "--matrix", str(matrix_file(tmp_path, body)), "--local", environ=environ, host=host)
     assert code == 2 and host.started == []
     assert '--local takes no ticket, and this matrix has ticket = "required"' in capsys.readouterr().err
+
+
+def test_resume_refuses_like_run(tmp_path, linux, capsys):
+    """review-195: resume goes through run's check: a matrix begun with --local isn't resumed for submission."""
+    repo, path, environ = own_build(tmp_path)
+    asked, urlopen = site_down()
+    host = Host([[("exited", 5)]])
+    code, _ = main(repo, "run", "--matrix", str(path), "--local", environ=environ, host=host, urlopen=urlopen)
+    assert code == 0 and len(host.started) == 1
+    capsys.readouterr()
+    code, _ = main(repo, "resume", "--matrix", str(path), environ=environ, host=host, urlopen=urlopen)
+    err = capsys.readouterr().err
+    assert code == 2 and len(host.started) == 1 and asked == []
+    assert err.startswith("refusing: this machine's bg3le") and "nothing played, no ticket was taken" in err
+
+
+def test_the_legacy_runner_only_warns(tmp_path, linux, monkeypatch, capsys):
+    """review-195: a legacy run takes no ticket, so it is a local run: a warning, not a refusal."""
+    repo = fake_repo(tmp_path)
+    environ = {**ready(repo), bg3le_pin.LIB_ENV: str(dist(tmp_path, OWN))}
+    logged_in(environ)
+    asked, urlopen = site_down()
+    played: list[str] = []
+
+    class Legacy:
+        def __init__(self, name, flags, **kw):
+            pass
+
+        def __call__(self, job):
+            played.append(job["id"])
+            return matrix.RunResult("r", True, True, 0.0, None, True)
+
+    monkeypatch.setattr(matrix_cli.legacy_cli, "LegacyCli", Legacy)
+    body = "name = 'm'\nscenarios = ['nautiloid']\nmodels = ['profiles/claude.toml']\nconditions = ['rules']"
+    mfile = matrix_file(tmp_path, body + "\nallow_gaps = true")
+    code, _ = main(repo, "run", "--matrix", str(mfile), "--runner", "legacy", environ=environ, urlopen=urlopen)
+    err = capsys.readouterr().err
+    assert code == 0 and len(played) == 1 and asked == [], err
+    assert "warning: this machine's bg3le" in err and "this is a local run" in err and "refusing" not in err
+
+
+def test_a_required_ticket_is_for_submission_even_when_not_logged_in(tmp_path, linux, capsys):
+    """review-195: ticket = "required" makes the runs submitted ones: refused with the bg3le line, not warned as a
+    local run and then refused for the missing login."""
+    repo, path, _save = community_repo(tmp_path)
+    environ = {**ready(repo), "DEEPSEEK_API_KEY": "k", bg3le_pin.LIB_ENV: str(dist(tmp_path, OWN))}
+    body = path.read_text().replace("[budget]", 'ticket = "required"\n\n[budget]')
+    host = Host([[("exited", 5)]])
+    code, _ = main(repo, "run", "--matrix", str(matrix_file(tmp_path, body)), environ=environ, host=host)
+    err = capsys.readouterr().err
+    assert code == 2 and host.started == []
+    assert err.startswith("refusing: this machine's bg3le") and "this is a local run" not in err
 
 
 # ------------------------------------------------------------------------------------------------------- panel
