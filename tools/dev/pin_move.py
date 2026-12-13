@@ -17,7 +17,9 @@ It writes: WANT_BUILD in tools/dev/first_launch.sh (every mention of the old bui
 bg3harness/preflight.py, the fingerprint under its pin_key in tools/dev/game_fingerprints.json, the build's rows in
 GAME-UPDATES.md's depot table (Linux only; the release name cell is left as a TODO- marker), and in the docs that name
 the build the markers for bg3le's version string and the fingerprint. It refuses, and writes nothing, when a value
-can't be derived or contradicts one already recorded (another fingerprint or other manifest ids for the same build).
+can't be derived or contradicts one already recorded: another fingerprint, other manifest ids or another game version
+for the same build, files or a game version already recorded as another build's, a build older than the pin or than
+the depot table's newest, or a --values fingerprint that isn't the set `make` takes.
 It never touches a release file: bench releases are built by bg3bench.submission.release (the command is printed).
 A second run finds nothing to change. Exit 0: done (or nothing to do), 1: refused, 64: bad arguments.
 """
@@ -191,10 +193,27 @@ def from_file(path: Path) -> tuple[Values | None, list[str]]:
         refused.append(f"the fingerprint in {path} is missing or malformed (its sha256 isn't its files' digest)")
     elif platform in PLATFORMS and game_fingerprint.exe_for(PLATFORMS[platform]) not in {f["path"] for f in files}:
         refused.append(f"the fingerprint in {path} has no {game_fingerprint.exe_for(PLATFORMS[platform])}")
+    elif platform in PLATFORMS and (odd := fingerprint_problem({f["path"] for f in files}, PLATFORMS[platform])):
+        refused.append(f"the fingerprint in {path} isn't one the tool makes (the executable, the main data paks and "
+                       f"every Patch*.pak): {odd}")  # fmt: skip
     refused += depot_problems(depots, str(path)) if len(depots) == len(got) else [f"a depot in {path} is not an object"]
     if refused:
         return None, refused
     return Values(build, platform, version, fp, depots), []
+
+
+def fingerprint_problem(paths: set[str], platform: str) -> str:
+    """What makes a fingerprint's paths other than game_fingerprint.default_files' set ("": nothing)."""
+    lacks = sorted(set(game_fingerprint.DATA_PAKS) - paths)
+    other = sorted(p for p in paths - {game_fingerprint.exe_for(platform), *game_fingerprint.DATA_PAKS}
+                   if not re.fullmatch(r"Data/Patch[^/]*\.pak", p))  # fmt: skip
+    return "; ".join([*([f"no {', '.join(lacks)}"] if lacks else []), *([f"other files {', '.join(other)}"] if other
+                                                                         else [])])  # fmt: skip
+
+
+def recorded_as(pins: dict[str, Any], sha256: str, key: str) -> list[str]:
+    """The keys other than `key` whose fingerprint has this sha256."""
+    return [k for k, fp in pins.items() if k != key and isinstance(fp, dict) and cast(Any, fp).get("sha256") == sha256]
 
 
 def depot_table(text: str) -> tuple[int, int, dict[str, tuple[str, dict[str, str]]], list[str]] | None:
@@ -237,6 +256,9 @@ def plan(repo: Path, v: Values) -> Plan:
     old = m.group(1) if m else ""
     if not m:
         p.refused.append(f"no WANT_BUILD=<digits> line in {PIN_FILE}")
+    elif int(v.build) < int(old):  # Steam buildids only grow
+        p.refused.append(f"build {v.build} is older than the pinned {old}: the pin never moves back (a stale values "
+                         "file, or an install still on the old build)")  # fmt: skip
     elif old != v.build:
         n = len(re.findall(rf"\b{old}\b", pin_text))
         p.texts[PIN_FILE] = re.sub(rf"\b{old}\b", v.build, pin_text)
@@ -260,6 +282,10 @@ def plan(repo: Path, v: Values) -> Plan:
         had, got = str(pins[key].get("sha256"))[:16], v.fingerprint["sha256"][:16]
         p.refused.append(f"{FINGERPRINTS} already has another fingerprint for {key} (sha256 {had}, this install's "
                          f"{got}): a person checks which copy is the build before either is used")  # fmt: skip
+    elif pins is not None and (same := recorded_as(pins, v.fingerprint["sha256"], key)):
+        p.refused.append(f"{FINGERPRINTS} already records these files as {same[0]}'s: the install holds that "
+                         f"build's files, not {v.build}'s (a kept copy of the old folder with the new "
+                         "appmanifest?)")  # fmt: skip
     elif pins is not None and key not in pins:
         p.texts[FINGERPRINTS] = json.dumps({**pins, key: v.fingerprint}, indent=1) + "\n"
         p.what.append(f"{FINGERPRINTS}: the fingerprint of {key} ({v.fingerprint['sha256'][:16]})")
@@ -274,6 +300,17 @@ def plan(repo: Path, v: Values) -> Plan:
         if not prev and v.build in order and order.index(v.build) > 0:
             prev = order[order.index(v.build) - 1]  # a second run: the pin already moved
         manifests = {d: x["manifest"] for d, x in v.depots.items()}
+        recorded = builds[v.build][0].split()[:1] if v.build in builds else []
+        others = [b for b, (cell, _) in builds.items() if b != v.build and cell.split()[:1] == [v.version]]
+        if later := [b for b in order if b.isdigit() and int(b) > int(v.build)]:
+            p.refused.append(f"{GAME_UPDATES}'s depot table records a later build than {v.build} ({later[-1]}): the "
+                             "pin moves only to the newest build")  # fmt: skip
+        if recorded and recorded != [v.version]:
+            p.refused.append(f"{GAME_UPDATES}'s depot table records {v.build} as game version {recorded[0]}, not "
+                             f"{v.version}: a person checks which is right")  # fmt: skip
+        if others:
+            p.refused.append(f"game version {v.version} is {others[0]}'s in the depot table, not {v.build}'s: the "
+                             "files are that build's")  # fmt: skip
         if v.platform != "linux":
             p.person.append(f"the Windows depots of {v.build} ({manifests}): the table is the Linux build's; record "
                             "them in GAME-UPDATES.md's Windows section")  # fmt: skip

@@ -299,3 +299,89 @@ def test_a_values_file_that_is_wrong_is_refused(
 def test_json_with_values_is_bad_usage(tmp_path: Path, capsys: pytest.CaptureFixture[str]):
     assert run(capsys, "--values", tmp_path / "v.json", "--json")[0] == pm.USAGE
     assert run(capsys, "--write")[0] == pm.USAGE
+
+
+# Review of the prep branch, H13-H15: values that would write a wrong pin are refused, and nothing is written.
+LATER = "27300000"
+OLD_VALUES = {"buildid": OLD, "platform": "linux", "version": "4.1.1.7631656",
+              "depots": {"2330359": {"manifest": "1591643763935820945", "size": "334039056"},
+                         "2378501": {"manifest": "3452110053832236087", "size": "154860000000"},
+                         "2378503": {"manifest": "1723944792970805542", "size": "573"}}}  # fmt: skip
+
+
+def _refused(capsys: pytest.CaptureFixture[str], repo: Path, *argv: str | Path) -> str:
+    before = snapshot(repo)
+    code, _, err = run(capsys, *argv, "--repo", repo, "--write")
+    assert code == pm.REFUSED and "refused, nothing written" in err
+    assert snapshot(repo) == before
+    return err
+
+
+def test_values_of_an_older_build_never_move_the_pin_back(
+    game: Path, repo: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+):
+    """H13: with the pin on NEW, a stale values file of OLD (or an install still on OLD) moved it back to OLD."""
+    assert run(capsys, "--game", game, "--repo", repo, "--write")[0] == pm.DONE
+    fp = pm.game_fingerprint.make(game, pm.game_fingerprint.default_files(game, "linux"))
+    files = [{**f, "sha256": "d" * 64} for f in fp["files"]]  # OLD's own files
+    old_fp = {"sha256": pm.game_fingerprint.digest(files), "files": files}
+    pins = json.loads((repo / pm.FINGERPRINTS).read_text())
+    (repo / pm.FINGERPRINTS).write_text(json.dumps({**pins, OLD: old_fp}, indent=1) + "\n")  # as the real repo has
+    (tmp_path / "v.json").write_text(json.dumps({**OLD_VALUES, "fingerprint": old_fp}))
+    err = _refused(capsys, repo, "--values", tmp_path / "v.json")
+    assert f"build {OLD} is older than the pinned {NEW}" in err
+
+
+def test_a_build_that_isnt_the_tables_newest_is_refused(game: Path, repo: Path, capsys: pytest.CaptureFixture[str]):
+    """H13: the depot table already records a later build than the install's."""
+    later = [f"| {LATER} | 4.1.1.7900000 (v4.79.0.0 in bg3le, Patch 8 Hotfix 12) | 2330359 | 5 | 334 MB |"]
+    table = TABLE.replace("573 B |", "573 B |\n" + "\n".join(NEW_ROWS + later), 1)
+    (repo / pm.GAME_UPDATES).write_text(table.replace(f"{T}-RELEASE-NAME", "Patch 8 Hotfix 11"))
+    err = _refused(capsys, repo, "--game", game)
+    assert f"records a later build than {NEW} ({LATER})" in err
+    (repo / pm.PIN_FILE).write_text(f"WANT_BUILD={LATER}\n")  # the pin itself is later
+    assert f"build {NEW} is older than the pinned {LATER}" in _refused(capsys, repo, "--game", game)
+
+
+def test_a_version_the_table_contradicts_is_refused(
+    game: Path, repo: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+):
+    """H14: the table records NEW as 4.1.1.7854485; values saying NEW is 4.1.1.7900001 filled the bg3le marker."""
+    (repo / pm.GAME_UPDATES).write_text(TABLE.replace("573 B |", "573 B |\n" + "\n".join(NEW_ROWS), 1))
+    d = json.loads(run(capsys, "--game", game, "--json")[1])
+    (tmp_path / "v.json").write_text(json.dumps({**d, "version": "4.1.1.7900001", "bg3le_version": "v4.79.0.1"}))
+    err = _refused(capsys, repo, "--values", tmp_path / "v.json")
+    assert f"records {NEW} as game version 4.1.1.7854485, not 4.1.1.7900001" in err
+
+
+def test_a_version_already_another_builds_is_refused(
+    game: Path, repo: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+):
+    """H14/H15: NEW with OLD's game version 4.1.1.7631656 (the real-repo repro): the files are OLD's."""
+    d = json.loads(run(capsys, "--game", game, "--json")[1])
+    (tmp_path / "v.json").write_text(json.dumps({**d, "version": "4.1.1.7631656", "bg3le_version": "v4.76.31.656"}))
+    err = _refused(capsys, repo, "--values", tmp_path / "v.json")
+    assert f"game version 4.1.1.7631656 is {OLD}'s in the depot table" in err
+
+
+def test_a_fingerprint_with_only_the_executable_is_refused(
+    game: Path, repo: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+):
+    """H14: make() always takes the executable, the main data paks and the Patch*.pak files; a fingerprint of the
+    executable alone (or with other files) isn't one."""
+    d = json.loads(run(capsys, "--game", game, "--json")[1])
+    full, other = d["fingerprint"]["files"], {"path": "Data/Other.pak", "bytes": 1, "sha256": "e" * 64}
+    for files in ([f for f in full if f["path"] == "bin/bg3"], [*full, other]):
+        fp = {"sha256": pm.game_fingerprint.digest(files), "files": files}
+        (tmp_path / "v.json").write_text(json.dumps({**d, "fingerprint": fp}))
+        err = _refused(capsys, repo, "--values", tmp_path / "v.json")
+        assert "isn't one the tool makes" in err
+
+
+def test_an_old_builds_files_under_the_new_key_are_refused(game: Path, repo: Path, capsys: pytest.CaptureFixture[str]):
+    """H15: --game on a kept copy of OLD's folder with --manifest from the updated library: OLD's fingerprint was
+    recorded again under NEW, and game_build.py would then take OLD's files as NEW."""
+    fp = pm.game_fingerprint.make(game, pm.game_fingerprint.default_files(game, "linux"))
+    (repo / pm.FINGERPRINTS).write_text(json.dumps({OLD: fp}, indent=1) + "\n")
+    err = _refused(capsys, repo, "--game", game)
+    assert f"already records these files as {OLD}'s" in err
