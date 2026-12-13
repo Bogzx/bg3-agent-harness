@@ -1021,6 +1021,18 @@ game unless it says so.
   site's sentence too. A machine without a site URL or a site token, a suite whose release takes no
   tickets and the legacy runner ask nothing, as before. packages/bench only: the pinned code (code_sha1 90d146b0) and
   the suite digest are unchanged.
+- `bench plan`, `bench run` and the panel's Start name a machine's missing game before anything is made (walk 2 M4).
+  On a machine without the game, bg3le or the input shim, `bench run` made the run's session and playthrough folders
+  and a mod snapshot and started a movie skipper, then the launch refused with "Steam isn't running", and plan had
+  named none of them. setup_needs now adds the doctor's own FAIL lines and fixes (bg3harness.preflight's install,
+  native, sniper and bg3le checks, doctor's shim check; on Windows the install only), so run refuses with them before
+  its first job: no queue, no run folder, no ticket, no launch. A stale bg3le is named unless
+  `BG3AI_ALLOW_STALE_BG3LE=1`, as the launcher allows. A start-save folder that holds no single .lsv, or an .lsv
+  other than the scenario's `save_sha1` (saves.json's), is named too: the runner found no save in an empty one and
+  left the game at the main menu as for a new game before the start-save check stopped the run, and another save's
+  .lsv would load and play from the wrong start. `bench status` no longer counts a start the host refused as an
+  attempt (it said `attempts 1` above the line saying a refused start is not one). packages/bench only: the pinned
+  code (code_sha1 90d146b0) and the suite digest are unchanged.
 
 ### Playthrough app (`packages/playthrough`)
 

@@ -149,8 +149,9 @@ uv run python runner/play.py bench run --matrix packages/bench/matrices/communit
 ```
 
 `bench plan` changes nothing. It prints the runs it would play and the money it holds back, and names anything still
-missing, each with its fix, on `missing:` lines (it exits 0 either way, so a script checks for those lines).
-`bench run` refuses to start while a job it still has to play needs something missing: it
+missing, each with its fix, on `missing:` lines: the game, bg3le and the input shim as the doctor checks them, a start
+save that is missing or isn't the published one, an API key, pi, the site login. It exits 0 either way, so a script
+checks for those lines. `bench run` refuses to start while a job it still has to play needs something missing: it
 prints the same lines and plays nothing, so no attempt and no site ticket is used. As each run starts and ends, `bench
 run` prints the run's folder, `runtime/sessions/<run>`, and once the run is finished the `uv run bg3bench submit
 runtime/sessions/<run>` line to submit it. A run that ends invalid is played again, at most twice; after the third
