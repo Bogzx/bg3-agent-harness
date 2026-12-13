@@ -7,11 +7,12 @@ it. Offline: it reads the game dir, Steam's appmanifest and this repo, never Ste
     python3 tools/dev/pin_move.py --game DIR --json > values.json   # on the machine that has the game
     python3 tools/dev/pin_move.py --values FILE [--write]           # anywhere, from that output
 
-From the install it takes the buildid (AppState.buildid; refused while Steam has an update pending), the game version
-(the first "4.x.y.z" literal in the executable whose last part is over 100000, the scan bg3le does at start;
-bg3le shows 4.1.1.7854485 as v4.78.54.485), the file fingerprint (bg3harness.game_fingerprint make) and the depots
-with their manifest ids and sizes (AppState.InstalledDepots). --values reads the same values back from --json's
-output, or from the first ```json block of a Markdown file.
+From the install it takes the buildid (AppState.buildid; refused unless the install is fully installed and idle:
+StateFlags 4, no update pending, the byte counters done), the game version (the first "4.x.y.z" literal in the
+executable whose last part is over 100000, the scan bg3le does at start; bg3le shows 4.1.1.7854485 as v4.78.54.485), the
+file fingerprint (bg3harness.game_fingerprint make) and the depots with their manifest ids and sizes
+(AppState.InstalledDepots). --values reads the same values back from --json's output, or from the first ```json block of
+a Markdown file.
 
 It writes: WANT_BUILD in tools/dev/first_launch.sh (every mention of the old buildid in that file), PINNED_BUILD in
 bg3harness/preflight.py, the fingerprint under its pin_key in tools/dev/game_fingerprints.json, the build's rows in
@@ -62,6 +63,7 @@ DOCS = (
 )
 PLATFORMS = {"linux": "linux", "windows": "win32"}  # --platform -> sys.platform's name (game_fingerprint takes that)
 STATE_UPDATE_REQUIRED = 2  # EAppState bit (tools/ci/game_build.py)
+STATE_FULLY_INSTALLED = "4"  # StateFlags of an install with every file in place and nothing pending or running
 TABLE_HEAD = "| buildid | game version | depot | manifest id | size |"
 VERSION = re.compile(rb"4\.(\d{1,9})\.(\d{1,9})\.(\d{1,10})")
 MARKER = re.compile("TODO" + r"-[A-Z][A-Z0-9-]*")  # split so this file holds no marker (tools/ci/test_no_todo_markers)
@@ -132,6 +134,15 @@ def from_install(game: Path, manifest: Path, platform: str) -> tuple[Values | No
     if (int(flags) if flags.isdigit() else 0) & STATE_UPDATE_REQUIRED or target not in ("", "0", build):
         refused.append(f"Steam has an update pending (StateFlags {flags}, TargetBuildID {target}): the files may not "
                        f"be build {build}'s; let it finish or take Steam offline, then run again")  # fmt: skip
+    # missing or corrupt files, a paused or started update: first_launch.sh's install step refuses them too
+    elif flags != STATE_FULLY_INSTALLED:
+        refused.append(f"Steam's install is not fully installed and idle (StateFlags {flags}, not 4): the files may "
+                       "not be the build's; let Steam finish or verify the files, then run again")  # fmt: skip
+    for done, total, what in (("BytesDownloaded", "BytesToDownload", "downloaded"),
+                              ("BytesStaged", "BytesToStage", "staged")):  # fmt: skip
+        have, want = str(state.get(done, "0") or "0"), str(state.get(total, "0") or "0")
+        if have != want and want != "0":
+            refused.append(f"Steam has {what} {have} of {want} bytes ({done}, {total}): let it finish, then run again")
     got = state.get("InstalledDepots")
     depots: dict[str, dict[str, str]] = {}
     for d, v in cast(dict[str, Any], got if isinstance(got, dict) else {}).items():

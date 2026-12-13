@@ -25,7 +25,7 @@ ACF = """"AppState"
 \t"StateFlags"\t\t"{flags}"
 \t"buildid"\t\t"{build}"
 \t"TargetBuildID"\t\t"{target}"
-\t"InstalledDepots"
+{extra}\t"InstalledDepots"
 \t{{
 {depots}\t}}
 }}
@@ -50,10 +50,16 @@ NEW_ROWS = [
 EXE = b"\x7fELF junk 14.0.2.33 4.2.0.12 more 4.1.1.7854485\x00 later 4.1.1.9999999\x00"
 
 
-def acf(build: str = NEW, target: str = "0", flags: str = "4", depots: dict[str, tuple[str, str]] = DEPOTS) -> str:
+def acf(
+    build: str = NEW,
+    target: str = "0",
+    flags: str = "4",
+    depots: dict[str, tuple[str, str]] = DEPOTS,
+    extra: str = "",
+) -> str:
     rows = "".join(f'\t\t"{d}"\n\t\t{{\n\t\t\t"manifest"\t\t"{m}"\n\t\t\t"size"\t\t"{s}"\n\t\t}}\n'
                    for d, (m, s) in depots.items())  # fmt: skip
-    return ACF.format(build=build, target=target, flags=flags, depots=rows)
+    return ACF.format(build=build, target=target, flags=flags, depots=rows, extra=extra)
 
 
 @pytest.fixture
@@ -237,6 +243,14 @@ def _other_fingerprint(g: Path, r: Path) -> None:
         (_acf(build=""), "no buildid in"),
         (_acf(target="27300000"), "Steam has an update pending"),
         (_acf(flags="6"), "Steam has an update pending"),
+        # review-hotfix11-prep H16: first_launch.sh's install step refuses these too
+        (_acf(flags="36"), "not fully installed and idle (StateFlags 36"),  # FilesMissing
+        (_acf(flags="132"), "not fully installed and idle (StateFlags 132"),  # FilesCorrupt
+        (_acf(flags="516"), "not fully installed and idle (StateFlags 516"),  # UpdatePaused
+        (_acf(flags="1028"), "not fully installed and idle (StateFlags 1028"),  # UpdateStarted
+        (_acf(flags="0"), "not fully installed and idle (StateFlags 0"),
+        (_acf(extra='\t"BytesToDownload"\t\t"200"\n\t"BytesDownloaded"\t\t"100"\n'), "downloaded 100 of 200 bytes"),
+        (_acf(extra='\t"BytesToStage"\t\t"200"\n\t"BytesStaged"\t\t"100"\n'), "staged 100 of 200 bytes"),
         (_acf(depots={}), "no InstalledDepots"),
         (_acf(depots={"2330359": ("7214081855074270273", "")}), "depot 2330359 in"),
         (_exe(b"no version here 4.1.1.42"), "no 4.x.y.z game version string"),
