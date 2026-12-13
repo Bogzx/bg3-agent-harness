@@ -8,11 +8,11 @@ from pathlib import Path
 import pytest
 from bg3ai import hostos
 from bg3harness import diskguard, pi_client
+from story_stand_in import PUBLISHED  # pyright: ignore[reportMissingImports]
 
 from bg3bench import bg3le_pin, conditions, matrix, matrix_cli, saves, scenario, suite, tickets
 from bg3bench.matrix import RunResult
 from bg3bench.submission.pack import RELEASES
-from conftest import PUBLISHED  # pyright: ignore[reportMissingImports]
 
 REPO = Path(__file__).resolve().parents[3]
 PI = (REPO / "profiles" / "opus-5.5-pi.toml").read_text().replace('status = "offline"', 'status = "verified"')
@@ -117,7 +117,7 @@ def fake_node(environ: dict[str, str]) -> None:
 def ready(repo: Path) -> dict[str, str]:
     """An environment where everything setup_needs checks is in place: the game (fake_game), every profile's key,
     node and pi (npm's .bin/pi, and the package's bin script a Windows run starts), a Story folder holding the repo's
-    start saves (their .lsv stands in for the published one: conftest.PUBLISHED)."""
+    start saves (their .lsv stands in for the published one: story_stand_in.PUBLISHED)."""
     environ = no_setup(repo)
     fake_game(repo, environ)
     keys = ("BG3AI_ANTHROPIC_API_KEY", "BG3AI_CODEX_ACCESS_TOKEN", "DEEPSEEK_API_KEY", "OPENROUTER_API_KEY")
