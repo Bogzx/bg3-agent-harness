@@ -385,7 +385,8 @@ def test_bench_v012_is_bench_v011s_tasks_with_tickets_and_unchecked_windows_pins
 def test_bench_v013_is_bench_v012s_tasks_on_the_pinned_game_build():
     """bench-v0.13 (round 2026-12-13, owner: "we need to move to the newer version"): bench-v0.12's scenarios, start
     saves, served tools and prompts, on the game build the harness pins now (Patch 8 Hotfix 11), with the harness code
-    at the move. No Windows pins until bg3se has been measured on that build."""
+    at the move. Windows pins only once bg3se has been measured on that build (`--windows-pins`), with parity
+    unchecked; without them P02 refuses a Windows run of the suite."""
     from bg3harness import preflight
 
     v12, v13 = (json.loads((release.RELEASES / f"bench-v0.{n}.json").read_text(encoding="utf-8")) for n in (12, 13))
@@ -396,7 +397,9 @@ def test_bench_v013_is_bench_v012s_tasks_on_the_pinned_game_build():
     pinned = preflight.pinned_build(suite.PACKAGE_ROOT.parents[1])
     assert v13["pins"]["game_build"] == pinned != v12["pins"]["game_build"]
     assert suite.load_pins()["bench-v0.13"] == suite.load_pins()["bench-v0.12"]
-    assert "platform_pins" not in v13
+    if win := (v13.get("platform_pins") or {}).get("windows"):
+        assert win["parity"] == "unchecked" and win["game_build"] == v13["pins"]["game_build"]
+        assert (win["mod_sha1"], win["code_sha1"]) == (v13["pins"]["mod_sha1"], v13["pins"]["code_sha1"])
 
 
 @pytest.mark.integration  # the real server dump (tools/pi/dump_server.py in the bridge's env), offline
