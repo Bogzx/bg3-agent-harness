@@ -54,6 +54,9 @@ SITE_ENV = "BG3BENCH_SITE"
 CONFIG_ENV = "BG3BENCH_CONFIG_DIR"  # where the panel keeps the site token (its --config-dir)
 SITE_TOKEN = "site-token"
 SITE_FILE = "site"  # the site's URL, saved by `bg3bench login`: $BG3BENCH_SITE wins
+GIVE_SITE = ", the address your browser shows on the site"
+# the one next step for a computer that knows no site, wherever it is refused or planned (walk-1213 m3, m4)
+LOGIN_STEP = f"run `bg3bench login --site <address>`, <address> being the site's https:// address{GIVE_SITE}"
 ACCESS_ID_ENV, ACCESS_SECRET_ENV = "CF_ACCESS_CLIENT_ID", "CF_ACCESS_CLIENT_SECRET"
 UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 HEX64 = re.compile(r"[0-9a-f]{64}")

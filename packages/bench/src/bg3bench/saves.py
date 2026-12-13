@@ -36,6 +36,13 @@ ZIP_NAME = re.compile(r"[A-Za-z0-9_.-]+\.zip")
 FILE_NAME = re.compile(r"[A-Za-z0-9_. -]{1,120}")
 MAX_ZIP_BYTES = 40 * 1024 * 1024
 MAX_UNZIPPED_BYTES = 200 * 1024 * 1024
+SAVE_DIR_ENV = "BG3AI_SAVE_DIR"  # steam_paths.saves_dir's override
+# what to do about a missing Story folder: on a computer where the game never started, setting the variable names a
+# folder that isn't there either (walk-1213 m8)
+NO_STORY_STEP = (
+    "if the game never started on this computer, start it once from Steam, wait for its main menu, close it and try "
+    f"again; else set {SAVE_DIR_ENV} to your game's Story save folder"
+)
 STATUSES = ("installed", "missing", "wrong_hash", "stray", "unknown", "none")
 INSTALLED, ALREADY = "installed", "already installed"  # what Saves.install did
 

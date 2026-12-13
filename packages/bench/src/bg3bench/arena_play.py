@@ -107,11 +107,18 @@ def budget_refusal(seats: Sequence[Seat], cap: float, runtime: Path) -> str | No
         budget = spend.read_budget(runtime / "budget.json")
     except spend.BudgetError as e:
         return str(e)
+    need = round(2 * cap, 6)
     if budget is None:
-        return f'a paid side needs a global budget: {runtime / "budget.json"} with {{"cap": USD, "spent": 0}}'
+        return (
+            f"a paid side needs a global budget with ${need:.2f} left (a pairing's two matches, 2 x ${cap:g}): write "
+            f'{{"cap": {need:.2f}, "spent": 0}} to {runtime / "budget.json"}'
+        )
     left = round(budget["cap"] - budget["spent"], 6)
-    if left < round(2 * cap, 6):
-        return f"the global budget has ${max(left, 0):.2f} left, less than a pairing's two matches need (2 x ${cap:g})"
+    if left < need:
+        return (
+            f"the global budget in {runtime / 'budget.json'} has ${max(left, 0):.2f} left, less than the ${need:.2f} a "
+            f"pairing's two matches need (2 x ${cap:g}): raise its cap by ${need - left:.2f}"
+        )
     return None
 
 

@@ -346,7 +346,7 @@ def setup_needs(m: dict, repo: Path, environ: Mapping[str, str]) -> list[str]:
             continue
         if not story.exists():
             out.append(f"no Story save folder at {story.root} (start save {start['save']}): the run's start fails; "
-                       f"set BG3AI_SAVE_DIR to your game's Story save folder")  # fmt: skip
+                       f"{saves.NO_STORY_STEP}")  # fmt: skip
         elif start["save"] not in story.folders():
             out.append(
                 f"start save {start['save']} (scenario {name}) is not in the Story save folder {story.root}: the run's "
@@ -414,7 +414,7 @@ def login_line(m: dict, environ: Mapping[str, str], runner: str) -> str | None:
         return None
     what = ('run refuses to start (ticket = "required")' if m["ticket"]
             else "the run plays without a ticket and the site takes it into review")  # fmt: skip
-    return f"not logged in to the site ({why}): {what}; run bg3bench login --site <the site's URL>"
+    return f"not logged in to the site ({why}): {what}; {tickets.LOGIN_STEP}"
 
 
 def print_plan(m: dict, out: TextIO, runner: str = "session") -> None:
