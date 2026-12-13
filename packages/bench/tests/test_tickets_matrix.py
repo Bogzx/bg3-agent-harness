@@ -252,14 +252,96 @@ def test_an_optional_ticket_that_can_not_be_had_plays_the_run_without_one(tmp_pa
     assert len(warned) == 1 and why in warned[0] and "plays without a ticket" in warned[0]
 
 
-def test_a_token_the_site_does_not_know_says_to_log_in_again(tmp_path):
-    """QA Q2-04: a wrong or revoked token used to give only "HTTP 401" while the run played without a ticket."""
+@pytest.mark.parametrize(
+    ("code", "sentence"),
+    [  # the website's src/tokens.ts requireToken at fd930c8; a token for another site is its "unknown token"
+        ("bad_token", "unknown token"),
+        ("token_revoked", "this token was revoked"),
+        ("token_expired", "this token expired"),
+    ],
+)
+def test_a_saved_token_the_site_does_not_take_stops_the_run_and_says_to_log_in_again(tmp_path, code, sentence):
+    """QA Q2-04: a wrong or revoked token used to give only "HTTP 401" while the run played without a ticket. Decided
+    round 2026-12-13 (main wF:p2R): a 401 on a saved token stops the job like the FINAL refusals. It doesn't clear
+    without a person, and the site refuses the upload with the same 401, so the played run would be wasted."""
     site, run = FakeSite(), FakeRun(tmp_path)
-    site.issue_answer = 401
+    site.issue_answer, site.error_code, site.error_message = 401, code, sentence
     t, warned = optional(site, run)
-    assert not t(JOB).refused and run.calls == 1
-    assert len(warned) == 1 and "the site doesn't know the saved token" in warned[0]
-    assert "run `bg3bench login` again" in warned[0]
+    r = t(JOB)
+    assert r.refused and run.calls == 0 and not (tmp_path / "j1-r1").exists() and warned == []
+    assert r.invalid_reason == (
+        f"ticket refused: the site doesn't know the saved token (HTTP 401 ({code}): {sentence}); nothing played: run"
+        " `bg3bench login` again, then the same command"
+    )
+
+
+# The website's refusals at fd930c8 (src/tickets.ts issue, src/tokens.ts requireToken): code, status, sentence
+NOT_OPEN = "bench-v0.13 opens when its release is published (the move to Patch 8 Hotfix 11 is being tested)"
+CLOSED = "bench-v0.12 takes no new tickets: bench-v0.13 replaced it; a run that already has a ticket is still validated"
+FINAL = [
+    (
+        "suite_not_open",
+        422,
+        NOT_OPEN,
+        "run the same command again once https://site.test/submit says the suite is open",
+    ),
+    ("suite_closed", 422, CLOSED, "https://site.test/submit names the suite that takes runs"),
+    ("suite_not_ticketed", 422, "this suite doesn't use tickets", "https://site.test/submit names the suites"),
+    ("banned", 403, "this account can't use the site", "this account can't submit runs"),
+    (
+        "terms_not_accepted",
+        403,
+        "accept the current terms first",
+        "accept the current terms on https://site.test/welcome, then run the same command again",
+    ),
+]
+
+
+@pytest.mark.parametrize(("code", "status", "sentence", "step"), FINAL)
+def test_an_optional_ticket_the_site_refuses_for_the_suite_or_account_stops_the_run(
+    tmp_path, code, status, sentence, step
+):
+    """Round 2026-12-13: an automatic ticket the site refused played the run anyway (an hour and its money), and the
+    run was rejected at upload. A refusal that holds for every run of the cell stops the job, as a required one does:
+    nothing plays, no run dir, and the site's own sentence says why."""
+    site, run = FakeSite(), FakeRun(tmp_path)
+    site.issue_answer, site.error_code, site.error_message = status, code, sentence
+    t, warned = optional(site, run)
+    r = t(JOB)
+    assert r.refused and run.calls == 0 and not (tmp_path / "j1-r1").exists()
+    assert warned == [] and site.ends == []
+    assert f"HTTP {status} ({code}): {sentence}" in str(r.invalid_reason)
+    assert step in str(r.invalid_reason)
+
+
+@pytest.mark.parametrize(
+    ("status", "code", "sentence"),
+    [
+        (503, "tickets_paused", "tickets are paused; try again later"),
+        (429, "rate_limited", "too many requests; retry in 60 s"),
+        (500, "internal", "internal error"),
+    ],
+)
+def test_an_optional_ticket_the_site_can_not_give_now_plays_the_run_and_says_the_sites_sentence(
+    tmp_path, status, code, sentence
+):
+    """Kept as it was (round 2026-12-13): a paused site, a rate limit or a server error isn't a refusal of the run, which
+    plays without a ticket and goes to review; the warning now carries the site's sentence."""
+    site, run = FakeSite(), FakeRun(tmp_path)
+    site.issue_answer, site.error_code, site.error_message = status, code, sentence
+    t, warned = optional(site, run)
+    assert t(JOB).valid and run.calls == 1
+    said = f"the site answered HTTP {status} ({code}): {sentence}"
+    assert warned == [f"j1: no ticket ({said}): it plays without a ticket and the site reviews it"]
+
+
+def test_the_sites_sentence_is_printed_without_control_characters_and_cut_short(tmp_path):
+    site, run = FakeSite(), FakeRun(tmp_path)
+    site.issue_answer, site.error_code = 422, "suite_closed"
+    site.error_message = "a\x1bb\nc" + "x" * 1000
+    t, _ = optional(site, run)
+    why = str(t(JOB).invalid_reason)
+    assert f"(suite_closed): abc{'x' * (tickets.SENTENCE_MAX - 3)}; nothing played: " in why
 
 
 def test_an_optional_ticket_that_is_issued_is_used(tmp_path):
@@ -298,6 +380,50 @@ def test_a_matrix_without_the_key_plays_without_a_ticket_otherwise(tmp_path, mon
     assert not (run.dirs[0] / tickets.TICKET_FILE).exists()
     if what != "site down":
         assert site.issued == []  # nothing asked of the site
+
+
+@pytest.mark.parametrize(
+    ("status", "err", "sentence", "said"),
+    [
+        (422, "suite_closed", CLOSED, f"the site answered HTTP 422 (suite_closed): {CLOSED}; nothing played: "),
+        (
+            401,
+            "token_expired",
+            "this token expired",
+            (
+                "the site doesn't know the saved token (HTTP 401 (token_expired): this token expired); nothing played:"
+                " run `bg3bench login` again, then the same command"
+            ),
+        ),
+        (
+            403,
+            "terms_not_accepted",
+            "accept the current terms first",
+            (
+                "the site answered HTTP 403 (terms_not_accepted): accept the current terms first; nothing played:"
+                " accept the current terms on https://site.test/welcome, then run the same command again"
+            ),
+        ),
+    ],
+)
+def test_a_matrix_whose_automatic_ticket_the_site_refuses_plays_nothing_and_uses_no_attempt(
+    tmp_path, monkeypatch, status, err, sentence, said
+):
+    monkeypatch.setattr(matrix_cli, "takes_tickets", lambda tag: True)
+    repo = fake_repo(tmp_path)
+    save_token(tmp_path)
+    site, run = FakeSite(), FakeRun(tmp_path / "runs")
+    site.issue_answer, site.error_code, site.error_message = status, err, sentence
+    code, out = cli(repo, tmp_path, "run", body=AUTO_TOML, run_one=run, site=site)
+    assert code == 1 and run.calls == 0 and not (tmp_path / "runs").exists()
+    assert f"stopped: refused: ticket refused: {said}" in out
+    root = repo / "runtime" / "matrix" / "night1"
+    state = matrix_cli.matrix.Matrix(root, run, root / "budget.json", now=lambda: T0, sleep=lambda s: None).state()
+    [(jid, st)] = state.items()
+    assert st["status"] == "pending" and all(a["result"]["refused"] for a in st["attempts"])
+    site.issue_answer = 201  # the site takes tickets again: the same command plays the job's first attempt
+    code, out = cli(repo, tmp_path, "run", body=AUTO_TOML, run_one=run, site=site)
+    assert code == 0 and run.calls == 1 and run.dirs == [tmp_path / "runs" / f"{jid}-r1"]
 
 
 def test_the_site_url_comes_from_the_environment_else_the_saved_one(tmp_path):

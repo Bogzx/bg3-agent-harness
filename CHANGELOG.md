@@ -1010,6 +1010,17 @@ game unless it says so.
   ticket and bundle again). The new `submission.json` keeps the earlier ids under `earlier`; a refused upload leaves the
   old record as it was; `--dry-run` sends nothing; a match in any other status is never sent again. A bench run in error
   is unchanged (it waits for the admin).
+- A matrix whose automatic ticket the site refuses for every run of the suite no longer plays the job (round
+  2026-12-13: it played an hour without a ticket and was rejected at upload). The site's `suite_not_open`,
+  `suite_closed` and `suite_not_ticketed`, a `banned` account, `terms_not_accepted` (`tickets.FINAL`) and a 401 on
+  the saved token (bad, revoked, expired or another site's) refuse the start as a required ticket does: nothing plays,
+  no attempt is used, no run folder is made, the matrix stops with exit 1, and the stop line carries the site's own
+  sentence and what to do (`bg3bench login` again; accept the terms on the site's /welcome); the same command then
+  resumes. Neither of the last two clears without a person, and the site's upload refuses the same way. Anything else
+  (no answer, a 5xx, `tickets_paused`, a rate limit) plays without a ticket as before, and its warning now carries the
+  site's sentence too. A machine without a site URL or a site token, a suite whose release takes no
+  tickets and the legacy runner ask nothing, as before. packages/bench only: the pinned code (code_sha1 90d146b0) and
+  the suite digest are unchanged.
 
 ### Playthrough app (`packages/playthrough`)
 
