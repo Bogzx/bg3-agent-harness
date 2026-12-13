@@ -15,6 +15,7 @@ uploaded with no video.
 
 from __future__ import annotations
 
+import glob
 import json
 import re
 import shlex
@@ -132,7 +133,9 @@ def pairing(p: Path) -> Json:
     v1 = arena_play.PAIRING_SCHEMA
     try:
         doc = json.loads(f.read_text(encoding="utf-8"))
-    except (OSError, ValueError) as e:  # UnicodeDecodeError is a ValueError
+    except OSError as e:
+        found = f"not readable ({e})"
+    except ValueError as e:  # UnicodeDecodeError is a ValueError
         found = f"not JSON ({e})"
     else:
         if not isinstance(doc, dict):
@@ -145,10 +148,13 @@ def pairing(p: Path) -> Json:
             found = f"a {v1} file without its matches"
         else:
             return doc
+    beside = sorted(d.name for d in p.parent.glob(f"{glob.escape(p.name)}~m*") if arena_play.is_match_dir(d))
+    again = "play the pairing again from the arena release's tag"
     raise Refused(
         f"{f} is {found}: bg3bench submit reads a {v1} pairing.json, as bg3bench arena --pair writes it",
-        f"submit one played match folder instead ({p.name}~m1, {p.name}~m2 beside it), "
-        "or play the pairing again from the arena release's tag",
+        f"submit one played match folder instead ({', '.join(beside)} beside it), or {again}"
+        if beside
+        else f"{again} (no {p.name}~m* match folder is beside it)",
     )
 
 
