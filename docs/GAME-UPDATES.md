@@ -1,12 +1,52 @@
 # Game updates
 
-The harness is tied to one BG3 build. bg3le finds the engine's functions by address, the mod reads UI and engine
-state whose layout Larian can change, and benchmark runs only compare when they played on the same build. So the
-build is pinned, the machine stays offline so Steam can't change it, and a new build is accepted only after the
-checks below pass on it.
+## Steam now installs a newer build (2026-12-13)
+
+Since 2026-12-10, Steam installs a newer build of BG3 than the one the harness is pinned to. The new build is Patch 8
+Hotfix 11, game version 4.1.1.7854485, Steam buildid 27290467 (going by api.steamcmd.net). We found no patch notes from
+Larian for it. The pin is still the build before it: buildid 25605617, game version 4.1.1.7631656 (Patch 8 Hotfix 10),
+which bg3le shows as v4.76.31.656. bench-v0.12 and community-arena-v1 pin the same build. A new install gets the newer
+build, and so does an older install the next time Steam updates it.
+
+We are moving the pin to Hotfix 11 (decided 2026-12-13), with a new benchmark release. This page will say when, with
+the date and the release tag. Until then, getting the old build with `download_depot` (below) is the only way to play
+on the pinned build, and once the pin has moved you won't need it.
+
+On the newer build:
+
+- `tools/ci/game_build.py` exits 1, the doctor's build row says the game is not on the pinned build, and the
+  launcher refuses to start the game (exit 6 on Linux and on Windows).
+- `BG3AI_ALLOW_OTHER_BUILD=1` makes the launcher start it anyway, but we haven't tested bg3le, the Script Extender or
+  the mod on this build. The run records buildid 27290467, and the bench's check (P02) refuses a run whose build is
+  not the release's, so the bench site won't take such a run.
+
+What to do until the pin moves:
+
+- Linux: download the pinned build with Steam's `download_depot`
+  ([below](#getting-the-pinned-build-with-download_depot)). It takes about 155 GB of free disk on top of the
+  installed game, and a download of that size with Steam online (about 3.5 hours at 100 Mbit/s, 25 minutes at
+  1 Gbit/s: computed from the size, not measured).
+- Windows: the same console command with the Windows depot ids ([below](#on-windows-not-run-by-us)), with the same
+  disk and download. **We have not run these commands on Windows, and we haven't checked the folder the console
+  downloads into.**
+
+On Windows the harness can't yet tell that a downloaded copy is the pinned build: `tools/dev/game_fingerprints.json`
+holds only the Linux fingerprint of 25605617. On such a copy the doctor's `win-game` row warns with Steam's buildid
+(`buildid ?` for a copy without Steam's manifest). The launcher refuses to start the game (exit 6) when Steam's manifest
+names 27290467, and only warns when the folder has no manifest. With `BG3AI_ALLOW_OTHER_BUILD=1` the run records buildid
+27290467 (or none), and the bench refuses it. Setup, the doctor's other rows, the mod install and the offline tools
+don't depend on the build and work as before. A bench run on Windows waits for the pin move.
+
+## About the pin
+
+The harness is tied to one BG3 build. A new build can move or change the engine functions bg3le finds in it (by
+symbol, by byte pattern, or through the code that calls them) and the UI and engine state the mod reads, and
+benchmark runs only compare when they played on the same build. So the build is pinned, the machine stays offline so
+Steam can't change it, and a new build is accepted only after the checks below pass on it.
 
 Read this page if the doctor or the launcher says your game is not on the pinned build, or before you update the
-game. The commands below are for Linux and were run there only. On Windows ([WINDOWS.md](WINDOWS.md)):
+game. The commands below are for Linux and were run there only, except the Windows part of the download_depot
+section, which nobody has run. On Windows ([WINDOWS.md](WINDOWS.md)):
 
 - `uv run python tools/steam_paths.py buildid` prints your build, and the doctor's `win-game` row warns when it is
   not the pin.
@@ -15,11 +55,11 @@ game. The commands below are for Linux and were run there only. On Windows ([WIN
 - The doctor's `updates` row reads the same Steam settings as on Linux. A bench run refuses to start the game while
   Steam is online if `%LOCALAPPDATA%\bg3ai\require-steam-offline` exists or `BG3AI_REQUIRE_STEAM_OFFLINE=1` is set
   (read from the code; not tried on the test machine).
-- Getting the pinned build back on Windows is not covered yet. The depot ids and the file fingerprint on this page
-  are the Linux build's, so the build check can't recognise a `download_depot` copy of the Windows build by its
-  files, and nobody has moved a Windows machine to a new build with this procedure.
+- The only file fingerprint is the Linux build's, so the build check can't recognise a `download_depot` copy of the
+  Windows build by its files. Nobody has moved a Windows machine to a new build with this procedure.
 
-The pinned build today: Steam buildid **25605617** (v4.76.31.656, Patch 8 Hotfix 10).
+The pinned build today: Steam buildid **25605617** (game version 4.1.1.7631656, shown by bg3le as v4.76.31.656,
+Patch 8 Hotfix 10).
 
 ## The pinned build's depots
 
@@ -29,12 +69,16 @@ be fetched again after Steam has moved on. `python3 tools/steam_paths.py depots`
 
 | buildid | game version | depot | manifest id | size |
 |---|---|---|---|---|
-| 25605617 | v4.76.31.656 (Patch 8 Hotfix 10) | 2330359 | 1591643763935820945 | 334 MB |
+| 25605617 | 4.1.1.7631656 (v4.76.31.656 in bg3le, Patch 8 Hotfix 10) | 2330359 | 1591643763935820945 | 334 MB |
 | | | 2378501 | 3452110053832236087 | 154.9 GB |
 | | | 2378503 | 1723944792970805542 | 573 B |
+| 27290467 | 4.1.1.7854485 (Patch 8 Hotfix 11), from api.steamcmd.net, not installed by us | 2330359 | 7214081855074270273 | 334 MB |
+| | | 2378501 | 2237837045496325922 | 155.0 GB |
+| | | 2378503 | 1723944792970805542 | 573 B |
 
-Recorded on the reference machine (native Linux build, English). Another game language may install another
-language depot: compare with `steam_paths.py depots` on your machine.
+The 25605617 rows were recorded on the reference machine (native Linux build, English). The 27290467 rows were read
+from https://api.steamcmd.net/v1/info/1086940 on 2026-12-13, and 27290467 is not the pin. Another game language may
+install another language depot: compare with `steam_paths.py depots` on your machine.
 
 ## Where the pin lives
 
@@ -119,6 +163,34 @@ the preflight's `install` and `build` lines pass, `tools/ci/game_build.py --game
 record `game_build` = the pin with `game_build_by: "fingerprint"` (`"appmanifest"` for a Steam install). Copying the
 depots over the Steam install works the same way, since the files then match while Steam's manifest names the newer
 build; Steam may replace them when it next updates, so keep it offline.
+
+### On Windows (not run by us)
+
+Nobody on the project has run the steps in this section. The depot and manifest ids are the Windows depots of build
+25605617 as api.steamcmd.net listed them on 2026-12-03. The folder in step 2 is where Steam usually puts them, and we
+haven't checked it. We don't know which of the two 300-400 MB depots holds `bin\bg3.exe`, so download all four.
+
+1. Check the disk: about 155 GB free on top of the installed game, as on Linux.
+2. With Steam online, open its console (`steam://open/console` in the Run box, Win+R) and run:
+
+       download_depot 1086940 1086941 8253106406752983615
+       download_depot 1086940 1419652 1625295449847783523
+       download_depot 1086940 1419653 3221749745104422496
+       download_depot 1086940 1086942 17875152607970122
+
+   The last one is the English depot. Another game language has its own depot, and its 25605617 manifest id is not
+   recorded here. The console says where each depot finished, probably
+   `<Steam>\steamapps\content\app_1086940\depot_<depot>\`.
+3. Put Steam back in offline mode.
+4. Copy the four folders into one game folder of its own, not over the Steam install
+   (`robocopy <depot folder> <game folder> /E` for each), and check that `<game folder>\bin\bg3.exe` is there.
+5. Point the harness at it: set `BG3_DIR=<game folder>` (the Windows launcher, the doctor and the run pins read it).
+
+The harness can't confirm this copy yet, because `tools/dev/game_fingerprints.json` has no `25605617/windows` entry.
+The top of this page says what the doctor, the launcher and a run do with it. If you run these steps, please open an
+issue with the console's output, the time and disk they took, and the output of
+`uv run python tools/game_fingerprint.py make --game <game folder>` (it reads about 2 GB). That output is the Windows
+fingerprint the launcher and the run pins need to recognise the copy.
 
 ## When a new build comes out
 
