@@ -57,7 +57,7 @@ winget install --id OpenJS.NodeJS.LTS -e
 
    ```bat
    cd bg3-agent-harness
-   git checkout bench-v0.12.3
+   git checkout bench-v0.12.4
    uv python install 3.14
    uv sync --locked
    ```
