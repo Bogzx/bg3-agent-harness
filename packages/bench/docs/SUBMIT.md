@@ -87,7 +87,9 @@ You do four things by hand. The rest is automatic.
    title), and waits for you to paste the video's URL. If one of those can't open, it says so in one line and carries
    on. Press Enter without a URL to stop there and come back later with step 4. `--no-open` skips the browser, the
    folder and the question; so does running it from a script, where nothing waits for an answer. The code at the tag
-   `bench-v0.12.3` only prints the title and description and takes the URL with `--video`.
+   `bench-v0.12.3` only prints the title and description and takes the URL with `--video`. The benchmark panel on
+   `main` does the same from its Results screen, with the same link check before Upload
+   ([QUICKSTART.md](../../../docs/QUICKSTART.md#the-benchmark-panel)).
 4. Send it. Paste the URL when the command asks, or run `bg3bench submit runtime/sessions/<run> --video <the YouTube
    URL>`. On `main`, it first checks the video link on YouTube the way the site will: the video exists, can be embedded,
    and its title contains the run id. If it fails that check, nothing is uploaded: the command says what is wrong and

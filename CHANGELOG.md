@@ -989,6 +989,12 @@ game unless it says so.
   to YouTube. `BG3BENCH_SKIP_OEMBED=1` doesn't ask YouTube, as the staging site's `SKIP_OEMBED`: the website E2E's
   `tests/e2e_community/run_local.py` sets it for its stand-in video. packages/bench only: the pinned code (code_sha1
   90d146b0) and the suite digest are unchanged.
+- The benchmark panel's Results screen does the same YouTube step (owner 2026-12-10): once a run's video is rendered,
+  the Submit box shows its title and description, copies the title, links YouTube's upload page and opens the video's
+  folder (on the computer running the panel). After Add video it checks the link with the same check as `bg3bench
+  submit` (`submit.link_check`, new endpoint `/api/v1/submit/check`), and Upload runs it again before it sends: a
+  failed check stops the upload unless Send anyway is ticked, a check that can't run goes on. Arena pairings stay in
+  the terminal (the panel doesn't list them). packages/bench only.
 
 ### Playthrough app (`packages/playthrough`)
 
