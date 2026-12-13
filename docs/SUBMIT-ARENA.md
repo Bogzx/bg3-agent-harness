@@ -152,7 +152,9 @@ runtime`). Without it, `bg3bench arena` refuses before it takes a ticket.
    bg3bench submit runtime/sessions/my-pairing~m1 --video <URL>`.
 
 Running the same `bg3bench submit` command again shows the submissions' status, or picks up where it stopped.
-`--repack` packs a match and renders its video again.
+`--repack` packs a match and renders its video again. On `main`, when the site's check of a match ends in error (for
+example, YouTube didn't answer its video lookup), running the command again uploads that match again, and its record
+keeps the earlier submission's id; a match in any other status is never sent again.
 
 A match that crashed (the game runner stopped without writing `arena.json`) is still submitted, without a video:
 `bg3bench submit` packs the lines its ticket's end counted, checks them against that end, and uploads the bundle

@@ -147,3 +147,12 @@ def test_the_guide_says_main_guides_the_youtube_step_and_stops_a_video_the_site_
     assert "sends only the video's URL to YouTube" in t
     a = cli.parser().parse_args(["submit", "x", "--send-anyway", "--no-open"])  # the flags it names exist
     assert a.send_anyway and a.no_open
+
+
+def test_the_guide_says_a_match_in_error_is_uploaded_again_and_nothing_else_is():
+    """arena_submit.resend (website #55: a match the site's check ended in error goes again)."""
+    assert (
+        "when the site's check of a match ends in error (for example, YouTube didn't answer its video lookup), running"
+        " the command again uploads that match again, and its record keeps the earlier submission's id; a match in any"
+        " other status is never sent again." in text()
+    )

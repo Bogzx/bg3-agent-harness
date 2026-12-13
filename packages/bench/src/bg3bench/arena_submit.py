@@ -35,6 +35,7 @@ Json = dict[str, Any]
 SUBMISSIONS = "/api/community-arena/submissions"
 TICKET_HEADER = "X-Arena-Ticket"
 MATCH_VIDEO = re.compile(r"(m[12])=(.+)")
+RESEND = "submission.resend.json"  # a submission in error's record while its match is uploaded again (resend)
 
 
 class ArenaSubmission:
@@ -243,6 +244,8 @@ def submit_match(
                 raise Refused(str(e), "try again later: bg3bench submit shows the status") from None
         plumbing = s.bundler.plumbing or _sent_plumbing(st["prepared"])
         s.say(f"{name}: submitted ({doc.get('id')}), {arena_status(doc, s.base, d, plumbing=plumbing)}.")
+        if doc.get("status") == "error" and s.token and s.base:
+            return resend(s, d, name, st["prepared"], dry_run=dry_run)
         return "submitted"
     prepared = st["prepared"]
     final = isinstance(prepared, dict) and prepared.get("final") and "added" in (prepared.get("render") or {})
@@ -319,6 +322,26 @@ def video_hint(s: ArenaSubmitting, d: Path) -> tuple[Path, str, int]:
     return Path(prepared["render"]["dir"]) / video.VIDEO, arena_pack.video_text(env)[0], int(env["match"])
 
 
+def resend(s: ArenaSubmitting, d: Path, name: str, prepared: Json, *, dry_run: bool) -> str:
+    """Upload again a match whose submission the site ended in error (its check gave no verdict, e.g. YouTube didn't
+    answer R53's lookup on its last try: website src/arena/internal.ts videoUnanswered). The site's submit route takes
+    the ticket and the same bundle again once no queued, validating or accepted submission holds them. The old
+    submission.json waits aside (RESEND) until the upload is in, then its id joins the new one's "earlier"; a refused
+    upload puts it back. Never for any other status."""
+    s.say(f"{name}: the site checks a match whose check ended in error when it comes again: uploading it again.")
+    bdir = Path(prepared["bundle_dir"])
+    crashed = json.loads((bdir / submit.ENVELOPE).read_text(encoding="utf-8")).get("crashed") is True
+    if dry_run:
+        return send(s, d, name, prepared, dry_run=True, video=not crashed)
+    record = s.root / name / submit.SUBMISSION
+    record.replace(s.root / name / RESEND)
+    try:
+        return send(s, d, name, prepared, dry_run=False, video=not crashed)
+    finally:
+        if (aside := s.root / name / RESEND).is_file() and not record.is_file():
+            aside.replace(record)
+
+
 def send(s: ArenaSubmitting, d: Path, name: str, prepared: Json, *, dry_run: bool, video: bool) -> str:
     """Upload a match's accepted bundle with its ticket's id (dry_run: say so and stop)."""
     from bg3bench.cli import Refused
@@ -336,6 +359,13 @@ def send(s: ArenaSubmitting, d: Path, name: str, prepared: Json, *, dry_run: boo
         )  # fmt: skip
     except (PanelError, KeyError) as e:
         raise Refused(str(e), "fix what the site names, or try again later (the bundle stays prepared)") from None
+    if (aside := s.root / name / RESEND).is_file():  # an upload again (resend): the new record keeps the earlier ids
+        old = json.loads(aside.read_text(encoding="utf-8"))
+        doc = {**doc, "earlier": [*old.get("earlier", []), old["id"]]}
+        (s.root / name / submit.SUBMISSION).write_text(
+            json.dumps(doc, indent=1, sort_keys=True) + "\n", encoding="utf-8"
+        )
+        aside.unlink()
     s.say(f"{name}: uploaded, submission {doc['id']}.")
     return "submitted"
 

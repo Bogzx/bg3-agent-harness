@@ -1005,6 +1005,11 @@ game unless it says so.
   link) and, for a pairing, names the `--video` of each match not sent yet: the guide asks for both links before it
   checks and sends either, so a failed match 1 no longer leaves match 2 for a third run (review of #180/#183, N1 and
   N2).
+- `bg3bench submit` uploads a community arena match again when the site says its submission is in error (website #55:
+  YouTube didn't answer the match's video lookup on its last try, or the check gave no verdict; the site then takes its
+  ticket and bundle again). The new `submission.json` keeps the earlier ids under `earlier`; a refused upload leaves the
+  old record as it was; `--dry-run` sends nothing; a match in any other status is never sent again. A bench run in error
+  is unchanged (it waits for the admin).
 
 ### Playthrough app (`packages/playthrough`)
 
