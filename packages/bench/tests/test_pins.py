@@ -4,6 +4,7 @@ runner/test_runs.py)."""
 
 from __future__ import annotations
 
+import hashlib
 import json
 import shutil
 import subprocess
@@ -68,6 +69,7 @@ class Pins(TmpDir):
         dist = self.tmp / "dist"
         dist.mkdir()
         (dist / "BUILDINFO").write_text("bg3le commit: abc\npatch: 0001-x.patch 1\nsha256: feed\n")
+        (dist / "libbg3le.so").write_bytes(b"the library")
         meta = self.tmp / "meta.lsx"
         meta.write_text('<attribute id="Version64" type="int64" value="36028797018963968"/>')
         git = _git(
@@ -82,7 +84,13 @@ class Pins(TmpDir):
         self.assertEqual(pins["game_build"], "25605617")
         self.assertEqual(
             pins["bg3le"],
-            {"source": "v0.3.6-dirty", "local_changes": True, "commit": "abc", "sha256": "feed", "patches": 1},
+            {
+                "source": "v0.3.6-dirty",
+                "local_changes": True,
+                "commit": "abc",
+                "patches": 1,
+                "sha256": hashlib.sha256(b"the library").hexdigest(),
+            },  # the bytes, not BUILDINFO's "feed" (review-195)
         )
         self.assertEqual(pins["mod"]["version"], "1.0.0.0")
         self.assertEqual((pins["repo"]["commit"], pins["repo"]["dirty"]), ("92634f4", True))
@@ -109,6 +117,10 @@ class Pins(TmpDir):
         )
         (dist / "libbg3le.so").unlink()  # nothing built: no sha256
         self.assertIsNone(R.bg3le_pin(dist, self.tmp, _git({}))["sha256"])
+        other = self.tmp / "elsewhere.so"  # $BG3AI_BG3LE_LIB naming another file: that file's bytes
+        other.write_bytes(b"other")
+        got = harness_pins.run_pins(self.tmp, "", dist, self.tmp / "missing.lsx", {}, _git({}), lib=other)
+        self.assertEqual(got["bg3le"]["sha256"], hashlib.sha256(b"other").hexdigest())
 
     def test_code_digest_hashes_the_code_blobs_not_the_tests(self):
         # REVIEW-4 2.1: the release pins the code a run plays with besides the mod (bridge, runner, harness, play,
