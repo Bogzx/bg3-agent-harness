@@ -46,7 +46,7 @@ from typing import Any
 
 from bg3harness import game_fingerprint
 
-PINNED_BUILD = "25605617"  # fallback only: tools/dev/first_launch.sh's WANT_BUILD is the source
+PINNED_BUILD = "27290467"  # fallback only: tools/dev/first_launch.sh's WANT_BUILD is the source
 UPDATE_BEHAVIOR = {
     "0": "always keep this game updated (background updates)",
     "1": "only update this game when I launch it (through Steam)",

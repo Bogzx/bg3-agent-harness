@@ -122,7 +122,7 @@ and every run's manifest records the same fields so the two can be checked again
 
 | What | Where it is pinned |
 |---|---|
-| the game build (Steam build `25605617`) | `pins.game_build` |
+| the game build (Steam build `27290467`) | `pins.game_build` |
 | the mod loader: bg3le on Linux, Norbyte's Script Extender on Windows | `pins.bg3le_sha256`, `platform_pins.windows.extender_digest` |
 | the mod | `pins.mod_sha1` |
 | the harness code, the tool descriptions and the runner | `pins.code_sha1` |

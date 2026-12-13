@@ -33,16 +33,11 @@ Which version to check out:
 Read the guides here on GitHub, on the main branch, also when you play from a tag: a tag checkout holds the guides
 as they were on the day of the tag, and they can be out of date.
 
-You need a copy of the game bought on Steam, at build 25605617 (Patch 8 Hotfix 10), 16 GB of RAM and a GPU with
+You need a copy of the game bought on Steam, at build 27290467 (Patch 8 Hotfix 11), 16 GB of RAM and a GPU with
 4 GB or more. Linux with the game's native build is the reference platform. Windows works but is experimental.
 On Linux, a run counts on the site only when it was played with the release's exact bg3le binary: a bg3le you build
 yourself plays and is fine for local runs but is rejected on submit, and a prebuilt of the release's binary is not
 published yet ([docs/SETUP.md](docs/SETUP.md#which-bg3le-a-counted-run-needs)).
-
-Since 2026-12-10, Steam installs a newer build (Patch 8 Hotfix 11) than the pinned one, and the harness refuses it.
-We are moving the pin to Hotfix 11. Until then, getting the pinned build back on Linux takes about 155 GB of extra
-disk and a download of that size ([docs/GAME-UPDATES.md](docs/GAME-UPDATES.md)). A Windows bench run waits until
-the pin has moved.
 
 ![The playthrough app replaying a recorded session: the game on the left, the agent's tool calls on the right](docs/img/cover.jpg)
 

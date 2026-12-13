@@ -18,9 +18,6 @@ of it is not published yet ([SETUP.md](SETUP.md#which-bg3le-a-counted-run-needs)
 (`packages/bench/releases/bench-v0.11.json`) has the same scenarios and grading but an older harness, so the results
 of the two are not directly comparable.
 
-Since 2026-12-10, Steam installs a newer game build than the pinned one: the doctor flags it and the launcher
-refuses it. We are moving the pin to Hotfix 11; until then, [GAME-UPDATES.md](GAME-UPDATES.md) says what to do.
-
 ## Test your own model
 
 Every model on the benchmark's ranked track plays through pi, one pinned client, so changing the model means

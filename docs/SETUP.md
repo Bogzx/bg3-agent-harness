@@ -13,18 +13,13 @@ with an NVIDIA RTX 3050 4 GB under PRIME offload.
 Install Baldur's Gate 3 through Steam. Use the **native Linux build** (Larian's Vulkan port, `bin/bg3`), not the
 Windows build under Proton. Steam installs **Steam Linux Runtime 3.0 (sniper)** with it.
 
-The harness is pinned to Steam buildid **25605617** (v4.76.31.656, Patch 8 Hotfix 10). Check yours with
+The harness is pinned to Steam buildid **27290467** (game version 4.1.1.7854485, Patch 8 Hotfix 11). Check yours with
 `python3 tools/ci/game_build.py`: it says whether the installed build is the pinned one and, when it can't tell, why
 (`python3 tools/steam_paths.py buildid` prints only the number, and nothing when it finds no install). The scripts
 find the install through `$BG3_DIR`, else Steam's `libraryfolders.vdf` (any library), else `~/.local/share/Steam`.
 On another build, bg3le may need its addresses re-resolved (it logs `WARNING: resolve:` lines when they don't
-match), and the launcher refuses to start the game.
-
-Since 2026-12-10, Steam installs a newer build (Patch 8 Hotfix 11, buildid 27290467 by api.steamcmd.net) than the pinned
-one. We are moving the pin to Hotfix 11. Until then, getting the pinned build back takes about 155 GB of extra disk, a
-download of that size with Steam online (about 3.5 hours at 100 Mbit/s), and merging three folders by hand.
-[GAME-UPDATES.md](GAME-UPDATES.md) has the steps ("Getting the pinned build with download_depot"), how to keep Steam
-from updating the game ("Staying on the pinned build"), and how to move to a new build.
+match), and the launcher refuses to start the game. [GAME-UPDATES.md](GAME-UPDATES.md) says how to get the pinned
+build and how to move to a new one.
 
 If the same Steam account plays on another machine, keep Steam in offline mode on this one: an online launch here
 kicks the other session. `touch ~/.config/bg3ai/require-steam-offline` (or `BG3AI_REQUIRE_STEAM_OFFLINE=1`) makes

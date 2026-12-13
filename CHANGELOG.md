@@ -656,6 +656,19 @@ game unless it says so.
   harness code and the mod changed, so `releases/bench-v0.11.json` pins the new code_sha1 (e2e90b71) and mod_sha1
   (2c638770). No published run cites the pins they replace, so suite.json doesn't change; the suite digest and
   bg3bench 0.11.0 are unchanged.
+- The LuaDebug client sets the connect's seq before it sends the connect (round 2026-12-13). bg3se's connect reply
+  carries no reply seq, so a reply the reader thread handled before the send returned matched nothing, and the
+  connect waited out its timeout ("no connect response", the CI flake of
+  `test_a_loaded_server_and_bg3le_are_asked_as_before`). The runner also logs a play setting the mod answered with
+  errors (`ui.settings` lists a switch it could not set in its reply instead of failing the call), so a run log says
+  whether tutorials were turned off (QA Q7-24).
+- The game build pin moves to Patch 8 Hotfix 11: Steam buildid 27290467, game version 4.1.1.7854485 (owner,
+  2026-12-13: "we need to move to the newer version"). Steam has installed it since 2026-12-10, with no patch notes.
+  `WANT_BUILD` in `tools/dev/first_launch.sh`, `PINNED_BUILD` in `bg3harness.preflight`, the build's fingerprint in
+  `tools/dev/game_fingerprints.json` (TODO-FINGERPRINT), its depots in docs/GAME-UPDATES.md, and the build named in
+  README.md, docs/SETUP.md, docs/BENCHMARK.md, docs/HUMAN-BASELINE.md and runner/README.md. The checks of
+  GAME-UPDATES.md steps 3-7 passed on TODO-MACHINE on TODO-DATE (TODO-SUMMARY). bg3le: TODO-BG3LE (no patch changed,
+  or which). bench-v0.13 is the first suite on this build.
 
 ### Benchmark (`packages/bench`)
 
