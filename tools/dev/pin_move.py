@@ -375,9 +375,10 @@ def left_for_person(repo: Path, p: Plan, v: Values, prev: str, prev_version: str
         "GAME-UPDATES.md step 3: tools/dev/first_launch.sh -- --continue on the new build, no 'WARNING: resolve:' "
         "line in bg3le's log (else bg3le's patches change, and patches/bg3le-prebuilt.toml with them)",
         "GAME-UPDATES.md step 4: python3 tools/dev/acceptance.py --check, bash tools/ci/lua_suites.sh, the offline "
-        "suite, then the live python3 tools/dev/acceptance.py",
-        "GAME-UPDATES.md steps 5-7 (fixtures, stress matrix, start saves), or the top of that page and the CHANGELOG "
-        "say they were not run",
+        "suite, then the live python3 tools/dev/acceptance.py (without its saves: the substitute check, named at the "
+        "top of that page, the CHANGELOG and the release notes)",
+        "GAME-UPDATES.md steps 5-7 (fixtures, stress matrix, start saves), or the owner's decision to leave them out, "
+        "named at the top of that page, in the CHANGELOG and in the release notes",
         "python3 tools/ci/game_build.py --game <the install> exits 0 after --write",
     ]
     if v.platform == "linux":

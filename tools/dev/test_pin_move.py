@@ -385,3 +385,28 @@ def test_an_old_builds_files_under_the_new_key_are_refused(game: Path, repo: Pat
     (repo / pm.FINGERPRINTS).write_text(json.dumps({OLD: fp}, indent=1) + "\n")
     err = _refused(capsys, repo, "--game", game)
     assert f"already records these files as {OLD}'s" in err
+
+
+def game_updates_problems(text: str) -> list[str]:
+    """What GAME-UPDATES.md gets wrong about the Hotfix 11 move's checks and the rule (review H10, H11)."""
+    flat = " ".join(text.split())
+    top = flat.split("## About the pin", 1)[0]
+    rule = flat.split("## When a new build comes out", 1)[-1].split(" 1. ", 1)[0]
+    out = []
+    ran = top.split("- Not run", 1)[0]
+    if "live `acceptance.py`" in ran.split("Run in place of", 1)[0]:
+        out.append("the live acceptance is listed as run: its 7 Claude-* saves exist nowhere (H10)")
+    if "smoke.py" not in ran or "check_se.py" not in ran:
+        out.append("the substitute check (a bench start save, smoke, check_vis/act/se) isn't named (H10)")
+    if "Not run: the live `acceptance.py`" not in top:
+        out.append("the live acceptance isn't listed under not run, with its reason (H10)")
+    if "every step you run" in rule or "only when every step passes" not in rule:
+        out.append("the rule lets a move run any subset of the steps (H11)")
+    if "only by the owner's decision" not in rule:
+        out.append("the rule doesn't say who may leave steps 5 to 7 out (H11)")
+    return out
+
+
+def test_game_updates_says_which_checks_the_move_ran_and_the_rule_still_binds():
+    text = (pm.ROOT / pm.GAME_UPDATES).read_text(encoding="utf-8")
+    assert game_updates_problems(text) == []

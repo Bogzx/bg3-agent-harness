@@ -9,8 +9,15 @@ reproduce one, get that build with `download_depot` (below).
 
 Which checks of "When a new build comes out" this move ran:
 
-- Run, and passed on TODO-MACHINE: step 3 (bg3le resolves every engine function, no `WARNING: resolve:` line) and
-  step 4 (`acceptance.py --check`, the Lua suites, the offline suite, and the live `acceptance.py`).
+- Run, and passed on TODO-MACHINE: step 3 (bg3le resolves every engine function, no `WARNING: resolve:` line), and
+  from step 4 the offline part: `acceptance.py --check` (its 8 checks that need no save; the other 7 name the
+  acceptance saves below), the Lua suites and the offline suite.
+- Run in place of step 4's live `acceptance.py`, and compared with the same checks on Hotfix 10: one bench start save
+  loaded, then `tools/dev/smoke.py`, `tools/dev/check_vis.py`, `tools/dev/check_act.py` and `tools/dev/check_se.py`
+  on it (TODO-SUMMARY). This is a smaller check than the live acceptance: it covers the tools, the visible-object
+  reads, the action latency and the script extender hooks at one save, not the acceptance's play sections.
+- Not run: the live `acceptance.py`. It plays from 7 acceptance saves (`Claude-*`, S026 to S069) that no machine of
+  ours has any more, so it can't run until they are made again (2026-12-13).
 - Not run (owner, 2026-12-13): step 5 (the fake-mod fixtures were not recorded again on Hotfix 11), step 6 (the
   stress matrix) and step 7 (the 24 scenarios' start saves were not loaded on Hotfix 11, and their oracle and baseline
   runs were not played again). A start save that no longer loads or starts in the wrong place would show up first in
@@ -179,8 +186,10 @@ fingerprint a bench-v0.12 checkout needs to recognise the copy.
 ## When a new build comes out
 
 Don't update the harness machine first. Do it on purpose, in this order, and move the pin only when every step
-you run passes. A move that leaves a step out says which, at the top of this page and in its CHANGELOG entry and
-release notes (the Hotfix 11 move left out steps 5 to 7).
+passes. Steps 1 to 4 and 8 are always run. Steps 5 to 7 may be left out only by the owner's decision, and step 4's
+live `acceptance.py` only when its saves are missing, with the substitute check run instead. Either way, the top of
+this page, the move's CHANGELOG entry and its release notes name what was left out, who decided it, and what ran
+instead (the Hotfix 11 move left out steps 5 to 7 and the live acceptance).
 
 1. Finish or stop the running series. A series' results stay tied to the old pin.
 2. Keep the old build: its depots and manifest ids are in the table above, so `download_depot` can fetch it again
