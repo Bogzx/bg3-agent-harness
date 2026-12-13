@@ -168,3 +168,11 @@ def test_a_write_without_a_run_name_is_refused_400(server, path, run):
     body = {"bundle_sha256": SHA} if run is None else {"run": run, "bundle_sha256": SHA}
     code, r = post(server, path, body)
     assert code == 400 and r["error"] == f"bad run {run!r}"
+
+
+@pytest.mark.parametrize("anyway", ["yes", "true", 1, [True], {"v": True}])
+def test_only_json_true_counts_as_send_anyway(server, anyway):
+    sha = linked(server)
+    server.youtube = FakeYouTube((200, "my run"))
+    code, r = post(server, "/api/v1/submit/upload", {"run": "s1", "bundle_sha256": sha, "send_anyway": anyway})
+    assert code == 400 and r["error"].startswith("Nothing was sent:") and server.fake_site.calls == []
