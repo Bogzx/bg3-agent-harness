@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 import re
+import shlex
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -34,6 +35,7 @@ Json = dict[str, Any]
 SUBMISSIONS = "/api/community-arena/submissions"
 TICKET_HEADER = "X-Arena-Ticket"
 MATCH_VIDEO = re.compile(r"(m[12])=(.+)")
+RESEND = "submission.resend.json"  # a submission in error's record while its match is uploaded again (resend)
 
 
 class ArenaSubmission:
@@ -192,8 +194,9 @@ class ArenaSubmitting:
 def arena_status(doc: Mapping[str, Any], base: str | None, d: Path, *, plumbing: bool = False) -> str:
     """A submitted match's status as the site has it (website src/arena/submissions.ts, counting.ts): an accepted match
     is listed on /community-arena, not on a run board (AB-13), a plumbing match as a plumbing test that never counts,
-    and an error is the site's check giving up, not pending; the other statuses read as a run's (cli.status_view)."""
-    from bg3bench.cli import status_view
+    an error is the site's check giving up, not pending, and a waiting match with a status_reason says the site's why;
+    the other statuses read as a run's (cli.status_view)."""
+    from bg3bench.cli import PENDING, status_view
 
     if doc.get("status") == "accepted":
         listed = f"accepted: listed on {base or 'the site'}/community-arena"
@@ -203,6 +206,8 @@ def arena_status(doc: Mapping[str, Any], base: str | None, d: Path, *, plumbing:
     if doc.get("status") == "error":
         why = doc.get("status_reason")
         return "error: the site's check gave no verdict" + (f" ({why})" if why else "")
+    if isinstance(why := doc.get("status_reason"), str) and why.strip() and doc.get("status") in PENDING:
+        return f"Pending: {why.strip().removesuffix('.')}"  # the site says why the match waits (videoWaitReason)
     return status_view(doc, d)[0]
 
 
@@ -239,6 +244,8 @@ def submit_match(
                 raise Refused(str(e), "try again later: bg3bench submit shows the status") from None
         plumbing = s.bundler.plumbing or _sent_plumbing(st["prepared"])
         s.say(f"{name}: submitted ({doc.get('id')}), {arena_status(doc, s.base, d, plumbing=plumbing)}.")
+        if doc.get("status") == "error" and s.token and s.base:
+            return resend(s, d, name, st["prepared"], dry_run=dry_run)
         return "submitted"
     prepared = st["prepared"]
     final = isinstance(prepared, dict) and prepared.get("final") and "added" in (prepared.get("render") or {})
@@ -315,6 +322,26 @@ def video_hint(s: ArenaSubmitting, d: Path) -> tuple[Path, str, int]:
     return Path(prepared["render"]["dir"]) / video.VIDEO, arena_pack.video_text(env)[0], int(env["match"])
 
 
+def resend(s: ArenaSubmitting, d: Path, name: str, prepared: Json, *, dry_run: bool) -> str:
+    """Upload again a match whose submission the site ended in error (its check gave no verdict, e.g. YouTube didn't
+    answer R53's lookup on its last try: website src/arena/internal.ts videoUnanswered). The site's submit route takes
+    the ticket and the same bundle again once no queued, validating or accepted submission holds them. The old
+    submission.json waits aside (RESEND) until the upload is in, then its id joins the new one's "earlier"; a refused
+    upload puts it back. Never for any other status."""
+    s.say(f"{name}: the site checks a match whose check ended in error when it comes again: uploading it again.")
+    bdir = Path(prepared["bundle_dir"])
+    crashed = json.loads((bdir / submit.ENVELOPE).read_text(encoding="utf-8")).get("crashed") is True
+    if dry_run:
+        return send(s, d, name, prepared, dry_run=True, video=not crashed)
+    record = s.root / name / submit.SUBMISSION
+    record.replace(s.root / name / RESEND)
+    try:
+        return send(s, d, name, prepared, dry_run=False, video=not crashed)
+    finally:
+        if (aside := s.root / name / RESEND).is_file() and not record.is_file():
+            aside.replace(record)
+
+
 def send(s: ArenaSubmitting, d: Path, name: str, prepared: Json, *, dry_run: bool, video: bool) -> str:
     """Upload a match's accepted bundle with its ticket's id (dry_run: say so and stop)."""
     from bg3bench.cli import Refused
@@ -332,6 +359,13 @@ def send(s: ArenaSubmitting, d: Path, name: str, prepared: Json, *, dry_run: boo
         )  # fmt: skip
     except (PanelError, KeyError) as e:
         raise Refused(str(e), "fix what the site names, or try again later (the bundle stays prepared)") from None
+    if (aside := s.root / name / RESEND).is_file():  # an upload again (resend): the new record keeps the earlier ids
+        old = json.loads(aside.read_text(encoding="utf-8"))
+        doc = {**doc, "earlier": [*old.get("earlier", []), old["id"]]}
+        (s.root / name / submit.SUBMISSION).write_text(
+            json.dumps(doc, indent=1, sort_keys=True) + "\n", encoding="utf-8"
+        )
+        aside.unlink()
     s.say(f"{name}: uploaded, submission {doc['id']}.")
     return "submitted"
 
@@ -383,18 +417,25 @@ def submit_cmd(a: Any, deps: Any, out: TextIO) -> int:
         send_anyway=a.send_anyway,
     )
     guide: guided.Guide | None = deps.guide if deps.guide.wanted(a) else None
-    states = []
+    states: dict[Path, str] = {}
+    pasted: dict[Path, tuple[str, str]] = {}  # each match's pasted URL and its --video value
     for d in dirs:
-        state = submit_match(s, d, urls.get(d), dry_run=a.dry_run, repack=a.repack)
-        if state == "video" and guide is not None:
+        states[d] = submit_match(s, d, urls.get(d), dry_run=a.dry_run, repack=a.repack)
+        if states[d] == "video" and guide is not None:
             mp4, title, m = video_hint(s, d)
             prompt = f"{d.name}: YouTube URL of match {m}'s uploaded video (Enter alone stops here): "
             if (url := guide.url(out, mp4, title, prompt)) is None:
                 guide = None  # stop asking: the rest wait for --video, as without a terminal
             else:
-                again = f"run it again with --video {f'm{m}=' if len(dirs) == 2 else ''}{url}"
-                state = submit_match(s, d, url, dry_run=a.dry_run, repack=a.repack, again=again)
-        states.append(state)
-    if len(dirs) == 2 and states.count("submitted") == 1:
+                pasted[d] = url, f"m{m}={url}" if len(dirs) == 2 else url
+    # every link is asked before any is checked, so a link that fails names the --video of each match not sent yet: a
+    # re-run with --video isn't guided, and the other match would wait for a third run
+    for i, d in enumerate(dirs):
+        if d in pasted:
+            again = "run it again with " + " ".join(
+                f"--video {shlex.quote(pasted[e][1])}" for e in dirs[i:] if e in pasted
+            )
+            states[d] = submit_match(s, d, pasted[d][0], dry_run=a.dry_run, repack=a.repack, again=again)
+    if len(dirs) == 2 and list(states.values()).count("submitted") == 1:
         s.say("Submit the other match too: a pairing counts only when both of its matches are submitted.")
     return 0

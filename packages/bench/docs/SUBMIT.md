@@ -16,15 +16,15 @@ community arena instead, where two models fight each other, read [docs/SUBMIT-AR
 ## Before you start
 
 - The game and this repo, set up as [docs/SETUP.md](../../../docs/SETUP.md) (Linux) or
-  [docs/WINDOWS.md](../../../docs/WINDOWS.md) (Windows) describes, with `ffmpeg` on your PATH
-  (it renders the evidence video). Run the commands below from the repo root. If the repo's `.venv` isn't active,
-  put `uv run` in front of them, for example `uv run bg3bench login ...`.
+  [docs/WINDOWS.md](../../../docs/WINDOWS.md) (Windows) describes, with `ffmpeg` on your PATH (it renders the evidence
+  video). Run the commands below from the repo root as they are written: `uv run` runs each one in the repo's
+  environment, whether or not its `.venv` is active.
 - The site is at https://benchmark.bogdantruta.com. The commands below are written out with that address.
 - The start saves. The scenarios start from saves this repo doesn't ship. Download them from the site's /submit page.
-  Each zip holds one folder named after the save, `<Name>-<n>__SCN-<scenario>`. `bg3bench saves install <zips or
+  Each zip holds one folder named after the save, `<Name>-<n>__SCN-<scenario>`. `uv run bg3bench saves install <zips or
   their folder>` puts them in the game's Story save folder: it checks each zip's size and sha256 against
-  `packages/bench/saves.json` and never overwrites a folder that is already there. To do it by hand, unzip each zip
-  so that its folder sits directly in the Story folder:
+  `packages/bench/saves.json` and never overwrites a folder that is already there. To do it by hand, unzip each zip so
+  that its folder sits directly in the Story folder:
   - Linux: `~/.local/share/Larian Studios/Baldur's Gate 3/PlayerProfiles/Public/Savegames/Story`
   - Windows: `%LOCALAPPDATA%\Larian Studios\Baldur's Gate 3\PlayerProfiles\Public\Savegames\Story`
 
@@ -46,14 +46,14 @@ community arena instead, where two models fight each other, read [docs/SUBMIT-AR
 
 You do four things by hand. The rest is automatic.
 
-1. Log in once. Run `bg3bench login --site https://benchmark.bogdantruta.com`. It tells you to open the site's Account
-   page, sign in with GitHub and create a token. Paste the token when it asks. You won't see it as you paste, and the
-   command never prints it. The command checks the token with the site before it saves it: if the site doesn't accept
-   it, nothing is saved and the error says why and what to do. Before it asks for the token, it tells you that while
-   this computer is logged in, every run of a suite that uses tickets reports to the site, also a run you never
+1. Log in once. Run `uv run bg3bench login --site https://benchmark.bogdantruta.com`. It tells you to open the site's
+   Account page, sign in with GitHub and create a token. Paste the token when it asks. You won't see it as you paste,
+   and the command never prints it. The command checks the token with the site before it saves it: if the site doesn't
+   accept it, nothing is saved and the error says why and what to do. Before it asks for the token, it tells you that
+   while this computer is logged in, every run of a suite that uses tickets reports to the site, also a run you never
    submit (see "What leaves your machine"). The token goes into `~/.config/bg3bench/site-token`, on Windows
-   `%USERPROFILE%\.config\bg3bench\site-token` (only your user can read that file), next to the site's URL. The
-   panel's Settings use the same file.
+   `%USERPROFILE%\.config\bg3bench\site-token` (only your user can read that file), next to the site's URL. The panel's
+   Settings use the same file.
 2. Run the bench.
    - First run `uv run python runner/play.py bench plan --matrix packages/bench/matrices/community-v012.toml`: it
      prints the run it will play, the money it holds back for it and your budget, and names anything still missing,
@@ -62,11 +62,14 @@ You do four things by hand. The rest is automatic.
      rules condition. The matrix's comments say how to play another model.
    - It needs:
      - the scenario's start save;
-     - pi, with Node.js 22.19 or newer: from the repo's folder run `cd tools/pi`, then `npm ci --ignore-scripts`,
-       then `cd ../..` to go back. It is the same in bash, cmd and PowerShell, except that in Windows PowerShell you
-       type `npm.cmd` instead of `npm`, since its default policy refuses to run `npm.ps1`;
+     - pi, with Node.js 22.19 or newer: from the repo's folder run `cd tools/pi`, then `npm ci --ignore-scripts`, then
+       `cd ../..` to go back. It is the same in bash, cmd and PowerShell, except that in Windows PowerShell you type
+       `npm.cmd` instead of `npm`, since its default policy refuses to run `npm.ps1`. If `npm ci` ends by counting
+       vulnerabilities and suggesting `npm audit fix --force`, don't run that: it replaces the versions that
+       `package-lock.json` pins;
      - a DeepSeek API key as `DEEPSEEK_API_KEY=<your key>` in the repo's `.env` (or in the environment);
-     - a budget file, `runtime/budget.json`, for example `{"cap": 1.5, "spent": 0}`.
+     - a budget file, `runtime/budget.json`, for example `{"cap": 1.5, "spent": 0}`. A fresh clone has no `runtime`
+       folder: make it first (`mkdir runtime`, the same in bash, cmd and PowerShell).
    - The run's cap is $0.70, which the budget holds back while it plays; the run stops once its cost reaches the
      cap, so it can end a little over. A run that ends invalid is played again, at most twice, and each new attempt
      needs $0.70 free again: a cap of 1.5 leaves room for a second attempt after a first one that used its whole cap.
@@ -78,48 +81,52 @@ You do four things by hand. The rest is automatic.
      `uv run python runner/play.py bench run --matrix packages/bench/matrices/community-v012.toml`, which records
      unless `BG3AI_BENCH_RECORD=0` is set. Once you are logged in, a run of a suite that uses tickets gets one from
      the site on its own (see "Tickets" below). If the site can't be reached, the run plays anyway.
-3. Upload the evidence video to YouTube. `bg3bench submit runtime/sessions/<run>` packs and checks the run, renders its
-   evidence video, and prints the file's path along with the exact title and description to use. Upload it to your own
-   channel as unlisted or public, and leave embedding on, because the run's page on the site plays it. The title has to
-   contain the run id, so copy it exactly. Run in a terminal, the command on `main` then helps with this: it opens
-   YouTube's upload page in your browser and the folder that holds the video, puts the title on the clipboard (with
-   wl-copy, xclip or xsel on Linux, clip.exe on Windows; it says which, or that it found none and you type the printed
-   title), and waits for you to paste the video's URL. If one of those can't open, it says so in one line and carries
-   on. Press Enter without a URL to stop there and come back later with step 4. `--no-open` skips the browser, the
-   folder and the question; so does running it from a script, where nothing waits for an answer. The code at the tag
-   `bench-v0.12.3` only prints the title and description and takes the URL with `--video`. The benchmark panel on
-   `main` does the same from its Results screen, with the same link check before Upload
+3. Upload the evidence video to YouTube. `uv run bg3bench submit runtime/sessions/<run>` packs and checks the run,
+   renders its evidence video, and prints the file's path along with the exact title and description to use. Upload it
+   to your own channel as unlisted or public, and leave embedding on, because the run's page on the site plays it. The
+   title has to contain the run id, so copy it exactly. Run in a terminal, the command on `main` then helps with this:
+   it opens YouTube's upload page in your browser and the folder that holds the video, puts the title on the clipboard
+   (with wl-copy, xclip or xsel on Linux, clip.exe on Windows; it says which, or that it found none and you type the
+   printed title), and waits for you to paste the video's URL. If one of those can't open, it says so in one line and
+   carries on. Press Enter without a URL to stop there and come back later with step 4. `--no-open` skips the browser,
+   the folder and the question; so does running it from a script, where nothing waits for an answer. The code at the tag
+   `bench-v0.12.3` only prints the title and description and takes the URL with `--video`. The benchmark panel on `main`
+   does the same from its Results screen, with the same link check before Upload
    ([QUICKSTART.md](../../../docs/QUICKSTART.md#the-benchmark-panel)).
-4. Send it. Paste the URL when the command asks, or run `bg3bench submit runtime/sessions/<run> --video <the YouTube
-   URL>`. On `main`, it first checks the video link on YouTube the way the site will: the video exists, can be embedded,
-   and its title contains the run id. If it fails that check, nothing is uploaded: the command says what is wrong and
-   what to change on YouTube (the title, the visibility, or embedding); fix it and run the command again (with `--video
-   <the URL>` if you pasted it). `--send-anyway` uploads it anyway and says what the site will then do with it (hold it
-   for review or reject it). If YouTube can't be reached or gives an answer the command doesn't expect, it says the link
-   could not be checked and goes on; the site checks it after the upload. It then checks the run again, prints the
-   result and the full list of files that will leave your machine, then uploads them and prints the submission's status
-   and its status page, `https://benchmark.bogdantruta.com/submission?id=<submission id>`. Add `--dry-run` if you want
-   to see all of that without uploading anything.
+4. Send it. Paste the URL when the command asks, or run `uv run bg3bench submit runtime/sessions/<run> --video <the
+   YouTube URL>`. On `main`, it first checks the video link on YouTube the way the site will: the video exists, can be
+   embedded, and its title contains the run id. If it fails that check, nothing is uploaded: the command says what is
+   wrong and what to change on YouTube (the title, the visibility, or embedding); fix it and run the command again (with
+   `--video <the URL>` if you pasted it). `--send-anyway` uploads it anyway and says what the site will then do with it
+   (hold it for review or reject it). If YouTube can't be reached or gives an answer the command doesn't expect, it says
+   the link could not be checked and goes on; the site checks it after the upload. It then checks the run again, prints
+   the result and the full list of files that will leave your machine, then uploads them and prints the submission's
+   status and its status page, `https://benchmark.bogdantruta.com/submission?id=<submission id>`. Add `--dry-run` if you
+   want to see all of that without uploading anything.
 
-Running `bg3bench submit <run>` again picks up where it stopped, with the bundle it packed before. If the check finds
-that bundle's files changed or don't match the run (F01, F02 or M02), `bg3bench submit runtime/sessions/<run> --repack`
-packs the run and renders its video again. Once a run is submitted, the same command shows its status. If something
-goes wrong, the error ends with a line starting `next:` that says what to do.
+Running `uv run bg3bench submit <run>` again picks up where it stopped, with the bundle it packed before. If the check
+finds that bundle's files changed or don't match the run (F01, F02 or M02), `uv run bg3bench submit
+runtime/sessions/<run> --repack` packs the run and renders its video again. Once a run is submitted, the same command
+shows its status. If something goes wrong, the error ends with a line starting `next:` that says what to do.
 
 To take a run back while it is being checked, in review or on the board, use "Withdraw this run" on its status page. A
 withdrawn run can't be sent again.
 
-A run's id is its series and a number (`<series>-r001`, `<series>-r002`, ...). The next number comes after the runs
-recorded in the checkout's `runtime/sessions/` and, for a run that takes a site ticket (you are logged in and the
-suite takes tickets), after the highest number your account already has on the site for that series, so a new clone or
-a deleted `runtime/` doesn't reuse an id; when the site can't be asked, `play.py bench run` prints a line saying so
-and numbers from the checkout alone. Two checkouts playing the same series at the same time, or a run sent but not
-checked yet when its checkout was wiped, can still get an id your account already has, and the site rejects that run
-(D01) even when the run itself is new. To play the same cell again, copy the matrix file, change the `name = ` line in
-the copy to a short name you haven't played under (for example `name = "community-v012-b"`), and play the copy: `uv
-run python runner/play.py bench run --matrix <the copy>`. The file's own name doesn't matter. Keep the `name` short,
-because it starts the run id and the video title. The new name gives the run an id the site hasn't seen. A run played
-in one checkout but never submitted still uses its number in that checkout only.
+A run's id is its series and a number (`<series>-r001`, `<series>-r002`, ...). Its folder, the `<run>` of steps 3 and 4,
+is named another way: `runtime/sessions/<series>` for run 1 and `runtime/sessions/<series>-r<N>` for run N (`-r2`,
+`-r3`, ..., without zeros). The series is the matrix file's `name`, the scenario, the model, the client, the effort and
+the condition, joined by `-` in lower case and cut at 100 characters, for example
+`community-v012-fight_act1_windmill-deepseek-flash-pi-high-rules`. The next number comes after the runs recorded in the
+checkout's `runtime/sessions/` and, for a run that takes a site ticket (you are logged in and the suite takes tickets),
+after the highest number your account already has on the site for that series, so a new clone or a deleted `runtime/`
+doesn't reuse an id; when the site can't be asked, `play.py bench run` prints a line saying so and numbers from the
+checkout alone. Two checkouts playing the same series at the same time, or a run sent but not checked yet when its
+checkout was wiped, can still get an id your account already has, and the site rejects that run (D01) even when the run
+itself is new. To play the same cell again, copy the matrix file, change the `name = ` line in the copy to a short name
+you haven't played under (for example `name = "community-v012-b"`), and play the copy: `uv run python runner/play.py
+bench run --matrix <the copy>`. The file's own name doesn't matter. Keep the `name` short, because it starts the run id
+and the video title. The new name gives the run an id the site hasn't seen. A run played in one checkout but never
+submitted still uses its number in that checkout only.
 
 ## What leaves your machine
 
@@ -151,10 +158,10 @@ in one checkout but never submitted still uses its number in that checkout only.
 
 ## Tickets
 
-A ticket is the site's record that a run started at a certain time. You never handle it: the run takes one when you
-are logged in. The ticket's video code (for example `T-hhgrrqk6`) is drawn on the evidence video's id line and
-written into the bundle, so a reviewer can check that the video belongs to this run. You don't type it anywhere.
-`bg3bench ticket-code <run>` prints it.
+A ticket is the site's record that a run started at a certain time. You never handle it: the run takes one when you are
+logged in. The ticket's video code (for example `T-hhgrrqk6`) is drawn on the evidence video's id line and written into
+the bundle, so a reviewer can check that the video belongs to this run. You don't type it anywhere. `uv run bg3bench
+ticket-code <run>` prints it.
 
 A run without a ticket can still be submitted, for example if you weren't logged in or the site was down. It goes to
 review instead of onto the board, and it doesn't get the "ticketed" badge.

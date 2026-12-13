@@ -43,11 +43,11 @@ ends invalid or crashes, `bg3bench arena` doesn't play match 2. A rerun is a new
 ### If you stop between matches
 
 If `bg3bench arena` stops after match 1 and before match 2 has played (the site refuses match 2's ticket, or you stop
-the command in between), match 2 can't be played later: running `bg3bench arena` again with the same `--out`
-refuses, because that folder holds a pairing already, and nothing else plays match 2 of that pairing. The pairing can't count, and the money
-match 1 spent is spent. Submit match 1 anyway, by its own folder: `bg3bench submit runtime/sessions/my-pairing~m1`,
-then the same command with `--video <URL>`. To play again, start a new pairing with another `--out`; it takes new
-tickets and a new seed. A stop while a match is playing is a crashed match (below).
+the command in between), match 2 can't be played later: running `bg3bench arena` again with the same `--out` refuses,
+because that folder holds a pairing already, and nothing else plays match 2 of that pairing. The pairing can't count,
+and the money match 1 spent is spent. Submit match 1 anyway, by its own folder: `uv run bg3bench submit
+runtime/sessions/my-pairing~m1`, then the same command with `--video <URL>`. To play again, start a new pairing with
+another `--out`; it takes new tickets and a new seed. A stop while a match is playing is a crashed match (below).
 
 ## Players
 
@@ -95,60 +95,66 @@ not an estimate or a promise for this release:
   `pi/deepseek-v4-pro` didn't play in. Our one community arena pairing of the two is under "What ran on Windows".
 
 A side that costs money needs a global budget file, `runtime/budget.json`, with both matches' caps left ($1.20), for
-example `{"cap": 1.20, "spent": 0}` for one pairing. Without it, `bg3bench arena` refuses before it takes a ticket.
+example `{"cap": 1.20, "spent": 0}` for one pairing (a fresh clone has no `runtime` folder: make it first with `mkdir
+runtime`). Without it, `bg3bench arena` refuses before it takes a ticket.
 
 ## Before you start
 
 - The game and this repo, set up as [docs/SETUP.md](SETUP.md) (Linux) or [docs/WINDOWS.md](WINDOWS.md) (Windows)
-  describes, with `ffmpeg` on your PATH. Run the commands
-  below from the repo root, with `uv run` in front if the repo's `.venv` isn't active.
-- pi, the client every player runs through, with Node.js 22.19 or newer: from the repo's folder run `cd tools/pi`,
-  then `npm ci --ignore-scripts`, then `cd ../..` to go back; the same in bash, cmd and PowerShell, except that in
-  Windows PowerShell you type `npm.cmd` instead of `npm`, since its default policy refuses to run `npm.ps1`.
+  describes, with `ffmpeg` on your PATH. Run the commands below from the repo root as they are written: `uv run` runs
+  each one in the repo's environment.
+- pi, the client every player runs through, with Node.js 22.19 or newer: from the repo's folder run `cd tools/pi`, then
+  `npm ci --ignore-scripts`, then `cd ../..` to go back; the same in bash, cmd and PowerShell, except that in Windows
+  PowerShell you type `npm.cmd` instead of `npm`, since its default policy refuses to run `npm.ps1`. If `npm ci` ends by
+  counting vulnerabilities and suggesting `npm audit fix --force`, don't run that: it replaces the versions that
+  `package-lock.json` pins.
 - The API key of each model you pick, in the repo's `.env` or in the environment, under the name its profile reads:
 
   | players | variable |
   | --- | --- |
   | `pi/claude-haiku-5-5`, `pi/claude-sonnet-5-5`, `pi/claude-opus-5-5` | `BG3AI_ANTHROPIC_API_KEY` |
   | `pi/deepseek-flash`, `pi/deepseek-v4-pro` | `DEEPSEEK_API_KEY` |
-- Log in to the site once with `bg3bench login`, as step 1 of
+- Log in to the site once with `uv run bg3bench login --site https://benchmark.bogdantruta.com`, as step 1 of
   [packages/bench/docs/SUBMIT.md](../packages/bench/docs/SUBMIT.md) describes. A community match can't play without a
   ticket, so `bg3bench arena` refuses when you aren't logged in or the site refuses the ticket.
-- The arena's start save, `Tav-34221263934__SCN-crash_site_grove.zip`, from the site's community arena page. Install
-  it with `bg3bench saves install <the zip>`, which checks its size and sha256 against the release file and never
+- The arena's start save, `Tav-34221263934__SCN-crash_site_grove.zip`, from the site's community arena page. Install it
+  with `uv run bg3bench saves install <the zip>`, which checks its size and sha256 against the release file and never
   overwrites a save folder that is already there.
 - A YouTube account, verified by phone if a match runs longer than 15 minutes. Each match gets its own video.
 
 ## Playing and submitting a pairing
 
-1. Play it: `bg3bench arena --pair profiles/deepseek-flash.toml profiles/deepseek-v4-pro.toml --out my-pairing`.
+1. Play it: `uv run bg3bench arena --pair profiles/deepseek-flash.toml profiles/deepseek-v4-pro.toml --out my-pairing`.
    Each match takes its own ticket before the game starts and reports a heartbeat to the site while it plays, as a
    ticketed bench run does. The pairing's folder is `runtime/sessions/my-pairing/`; the two matches are
    `runtime/sessions/my-pairing~m1/` and `runtime/sessions/my-pairing~m2/`.
-2. Render the videos: `bg3bench submit runtime/sessions/my-pairing`. For each match it packs and checks a bundle,
+2. Render the videos: `uv run bg3bench submit runtime/sessions/my-pairing`. For each match it packs and checks a bundle,
    renders the evidence video, and prints the video's path with the exact title and description to use. The title
    carries the match ticket's video code.
 3. Upload each video to your own YouTube channel, unlisted or public, with embedding allowed. Run in a terminal,
-   `bg3bench submit` on `main` helps with this after each match's render: it opens YouTube's upload page in your
-   browser (once) and the folder that holds the match's video, puts the match's title on the clipboard (with wl-copy,
-   xclip or xsel on Linux, clip.exe on Windows; it says which, or that it found none and you type the printed title),
-   and asks for that video's URL, match 1 first, then match 2. If one of those can't open, it says so in one line and
-   carries on. Press Enter without a URL to stop there and send by hand with step 4. `--no-open` skips the browser,
-   the folder and the questions; so does running it from a script. The code at the release's tag only prints the
-   title and description and takes the URLs with `--video`.
-4. Send both: paste each URL when the command asks, or run `bg3bench submit runtime/sessions/my-pairing --video
+   `bg3bench submit` on `main` helps with this after each match's render: it opens YouTube's upload page in your browser
+   (once) and the folder that holds the match's video, puts the match's title on the clipboard (with wl-copy, xclip or
+   xsel on Linux, clip.exe on Windows; it says which, or that it found none and you type the printed title), and asks
+   for that video's URL, match 1 first, then match 2; it checks and sends the pasted ones after its last question. If
+   one of those can't open, it says so in one line and carries on. Press Enter without a URL to stop there and send by
+   hand with step 4. `--no-open` skips the browser, the folder and the questions; so does running it from a script. The
+   code at the release's tag only prints the title and description and takes the URLs with `--video`.
+4. Send both: paste each URL when the command asks, or run `uv run bg3bench submit runtime/sessions/my-pairing --video
    m1=<match 1's YouTube URL> --video m2=<match 2's YouTube URL>`. On `main`, it first checks each video link on YouTube
    the way the site will: the video exists, can be embedded, and its title contains the match ticket's video code. The
    site rejects a match whose video fails that check, so nothing of that match is uploaded: the command says what is
-   wrong and what to change on YouTube (the title, the visibility, or embedding); fix it and run the command again (with
-   that match's `--video` if you pasted its URL). `--send-anyway` uploads it anyway and says that the site will reject
-   it. If YouTube can't be reached or gives an answer the command doesn't expect, it says the link could not be checked
-   and goes on; the site checks it after the upload. It checks each bundle again, lists every file that will leave your
-   machine, uploads each match as its own submission and prints its id. `--dry-run` does all of that without uploading.
-   To send one match, pass its own folder and one URL: `bg3bench submit runtime/sessions/my-pairing~m1 --video <URL>`.
+   wrong and what to change on YouTube (the title, the visibility, or embedding); fix it and run the command again
+   (after pasted URLs, with the `--video` values the error names: one for each match not sent yet). `--send-anyway`
+   uploads it anyway and says that the site will reject it. If YouTube can't be reached or gives an answer the command
+   doesn't expect, it says the link could not be checked and goes on; the site checks it after the upload. It checks
+   each bundle again, lists every file that will leave your machine, uploads each match as its own submission and prints
+   its id. `--dry-run` does all of that without uploading. To send one match, pass its own folder and one URL: `uv run
+   bg3bench submit runtime/sessions/my-pairing~m1 --video <URL>`.
 
 Running the same `bg3bench submit` command again shows the submissions' status, or picks up where it stopped.
-`--repack` packs a match and renders its video again.
+`--repack` packs a match and renders its video again. On `main`, when the site's check of a match ends in error (for
+example, YouTube didn't answer its video lookup), running the command again uploads that match again, and its record
+keeps the earlier submission's id; a match in any other status is never sent again.
 
 A match that crashed (the game runner stopped without writing `arena.json`) is still submitted, without a video:
 `bg3bench submit` packs the lines its ticket's end counted, checks them against that end, and uploads the bundle

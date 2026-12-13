@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import io
 import json
+import shlex
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -282,14 +283,16 @@ def test_a_check_that_cannot_run_is_one_line_and_the_upload_goes_on(tmp_path, ca
         assert len(site.posts("/api/submissions")) == 1
 
 
-def test_a_pasted_link_that_fails_stops_too_and_says_to_come_back_with_it(tmp_path, capsys):
+@pytest.mark.parametrize("url", [VIDEO_URL, f"https://www.youtube.com/watch?v={VIDEO_ID}&t=5s"])
+def test_a_pasted_link_that_fails_stops_too_and_says_to_come_back_with_it(tmp_path, capsys, url):
     with Site() as site:
-        env = bench(tmp_path, site, youtube=YouTube(titled("other")), helpers=Helpers(answers=[VIDEO_URL]))
+        env = bench(tmp_path, site, youtube=YouTube(titled("other")), helpers=Helpers(answers=[url]))
         code, _ = env.submit()
         err = capsys.readouterr().err
         assert code == 1 and site.posts("/api/submissions") == []
         assert "it doesn't contain the run id" in err  # not the guide again (a second upload tab): the URL is known
-        assert err.rstrip().endswith(f", then run it again with --video {VIDEO_URL}")
+        again = err.rstrip().rsplit(", then run it again with ", 1)[1]
+        assert again == f"--video {shlex.quote(url)}" and shlex.split(again) == ["--video", url]  # review N1: & quoted
 
 
 def test_a_title_one_character_short_of_the_run_id_stops_the_upload(tmp_path, capsys):
@@ -375,14 +378,33 @@ def test_enter_alone_on_match_1_leaves_match_2_unasked_and_sends_nothing(tmp_pat
     assert not any(s.posts for s in sites.values())
 
 
-def test_a_pasted_arena_link_that_fails_says_to_come_back_with_that_match_s_link(tmp_path, capsys):
+def test_a_pasted_match_1_link_that_fails_names_both_matches_links_for_the_next_run(tmp_path, capsys):
+    """review-180-183 N2: both links are asked before either is checked, so the next step can name both: a re-run with
+    --video isn't guided, and naming only m1= left match 2 for a third run. A shell-breaking link is quoted (N1)."""
     sessions = pairing_dir(tmp_path)
-    h = Helpers(answers=["https://youtu.be/abcdefghijk", "https://youtu.be/bbcdefghijk"])
+    m1 = "https://www.youtube.com/watch?v=abcdefghijk&t=5s"
+    h = Helpers(answers=[m1, "https://youtu.be/bbcdefghijk"])
     sites, deps = arena_deps(tmp_path, YouTube(titled("wrong")), h, tty=True)
     rc, _ = submit(tmp_path, deps, sessions / "p")
     err = capsys.readouterr().err
-    assert rc == 1 and not any(s.posts for s in sites.values()) and len(h.prompts) == 1
-    assert err.rstrip().endswith(", then run it again with --video m1=https://youtu.be/abcdefghijk")
+    assert rc == 1 and not any(s.posts for s in sites.values())
+    assert [p.split(":")[0] for p in h.prompts] == ["p~m1", "p~m2"]
+    again = "run it again with --video 'm1=https://www.youtube.com/watch?v=abcdefghijk&t=5s' --video m2=https://youtu.be/bbcdefghijk"
+    assert err.rstrip().endswith(f", then {again}")
+    assert shlex.split(again)[-4:] == ["--video", f"m1={m1}", "--video", "m2=https://youtu.be/bbcdefghijk"]
+
+
+def test_a_pasted_match_2_link_that_fails_after_match_1_was_sent_names_match_2_s_link_only(tmp_path, capsys):
+    sessions = pairing_dir(tmp_path)
+    h = Helpers(answers=["https://youtu.be/abcdefghijk", "https://youtu.be/bbcdefghijk"])
+    own = own_titles(sessions)
+    yt = YouTube(lambda vid: own.answer(vid) if vid == "abcdefghijk" else titled("wrong"))
+    sites, deps = arena_deps(tmp_path, yt, h, tty=True)
+    rc, out = submit(tmp_path, deps, sessions / "p")
+    err = capsys.readouterr().err
+    assert rc == 1 and "p~m1: uploaded" in out and sorted(len(s.posts) for s in sites.values()) == [1]
+    assert err.startswith("error: p~m2: ")
+    assert err.rstrip().endswith(", then run it again with --video m2=https://youtu.be/bbcdefghijk")
 
 
 def test_a_pairing_with_two_video_flags_checks_each_link(tmp_path, capsys):

@@ -995,6 +995,21 @@ game unless it says so.
   submit` (`submit.link_check`, new endpoint `/api/v1/submit/check`), and Upload runs it again before it sends: a
   failed check stops the upload unless Send anyway is ticked, a check that can't run goes on. Arena pairings stay in
   the terminal (the panel doesn't list them). packages/bench only.
+- `bg3bench submit` shows the site's `status_reason` for a run or match that waits (received, queued, validating; a
+  run's error too), as the status page does when YouTube didn't answer the video lookup, instead of the generic Pending
+  line: a run prints the reason, then the command that asks again; a match reads "Pending: <reason>". Without a reason
+  the lines are as before. SUBMIT.md and SUBMIT-ARENA.md write every command with `uv run`, show `--site` in the arena's
+  login, say a fresh clone has no `runtime` folder for the budget file, not to run `npm audit fix --force` after `npm
+  ci`, and SUBMIT.md says how a run's folder is named (`runtime/sessions/<series>`, then `<series>-r2`, ...) next to its
+  id (walk report M3 and minors 1, 4, 6, 7). After a pasted link fails, the next step quotes it for the shell (a `&t=5s`
+  link) and, for a pairing, names the `--video` of each match not sent yet: the guide asks for both links before it
+  checks and sends either, so a failed match 1 no longer leaves match 2 for a third run (review of #180/#183, N1 and
+  N2).
+- `bg3bench submit` uploads a community arena match again when the site says its submission is in error (website #55:
+  YouTube didn't answer the match's video lookup on its last try, or the check gave no verdict; the site then takes its
+  ticket and bundle again). The new `submission.json` keeps the earlier ids under `earlier`; a refused upload leaves the
+  old record as it was; `--dry-run` sends nothing; a match in any other status is never sent again. A bench run in error
+  is unchanged (it waits for the admin).
 - A matrix whose automatic ticket the site refuses for every run of the suite no longer plays the job (round
   2026-12-13: it played an hour without a ticket and was rejected at upload). The site's `suite_not_open`,
   `suite_closed` and `suite_not_ticketed`, a `banned` account, `terms_not_accepted` (`tickets.FINAL`) and a 401 on

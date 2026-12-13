@@ -37,6 +37,11 @@ def test_the_guide_shows_play_render_and_send():
         assert want in shown, want
 
 
+def test_every_command_in_the_guide_is_written_with_uv_run():
+    """walk-report minor 1: a fresh clone has no bg3bench on PATH; `uv run bg3bench ...` works as written."""
+    assert commands() and [c for c in commands() if not c.startswith("uv run ")] == []
+
+
 @pytest.mark.parametrize("command", commands())
 def test_every_command_in_the_guide_parses(command: str):
     argv = shlex.split(PLACEHOLDER.sub("x", command.removeprefix("uv run ")))[1:]
@@ -90,7 +95,10 @@ def test_the_rules_are_said_in_the_sites_words():
         "started arena ticket unsubmitted after it expires is left out of the community ratings." in t
     )
     assert "Its ratings are separate from ours and not verified." in t
-    assert "Log in to the site once with `bg3bench login`, as step 1 of" in t
+    assert (
+        "Log in to the site once with `uv run bg3bench login --site https://benchmark.bogdantruta.com`, as step 1 of"
+        in t
+    )
     assert "A submitter can end a match early by making a side fail; such pairings are listed but not rated." in t
 
 
@@ -128,13 +136,23 @@ def test_the_guide_says_main_guides_the_youtube_step_and_stops_a_video_the_site_
     link that fails the site's R53 rule stops that match's upload unless --send-anyway; a check that can't run goes on."""
     t = text()
     assert "asks for that video's URL, match 1 first, then match 2" in t
+    assert "it checks and sends the pasted ones after its last question" in t
     assert "Press Enter without a URL to stop there and send by hand with step 4" in t
     assert "The site rejects a match whose video fails that check, so nothing of that match is uploaded" in t
     assert (
-        "fix it and run the command again (with that match's `--video` if you pasted its URL). `--send-anyway` uploads"
-        " it anyway and says that the site will reject it" in t
+        "fix it and run the command again (after pasted URLs, with the `--video` values the error names: one for each"
+        " match not sent yet). `--send-anyway` uploads it anyway and says that the site will reject it" in t
     )
     assert "it says the link could not be checked and goes on" in t
     assert "sends only the video's URL to YouTube" in t
     a = cli.parser().parse_args(["submit", "x", "--send-anyway", "--no-open"])  # the flags it names exist
     assert a.send_anyway and a.no_open
+
+
+def test_the_guide_says_a_match_in_error_is_uploaded_again_and_nothing_else_is():
+    """arena_submit.resend (website #55: a match the site's check ended in error goes again)."""
+    assert (
+        "when the site's check of a match ends in error (for example, YouTube didn't answer its video lookup), running"
+        " the command again uploads that match again, and its record keeps the earlier submission's id; a match in any"
+        " other status is never sent again." in text()
+    )

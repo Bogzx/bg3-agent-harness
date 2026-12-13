@@ -728,7 +728,9 @@ def test_an_accepted_or_errored_match_is_said_as_the_arena_site_has_it_not_as_a_
         tmp_path, site_saying({"status": "error", "state": "error", "status_reason": why}), sessions / "p~m1"
     )
     assert rc == 0 and f"p~m1: submitted (sub-1), error: the site's check gave no verdict ({why})." in out
-    rc, out = submit(tmp_path, site_saying({"status": "validating", "state": "pending"}), sessions / "p~m1")
+    # the site always sends status_reason (null: none, website src/arena/submissions.ts), so an older one doesn't stay
+    waiting = {"status": "validating", "state": "pending", "status_reason": None}
+    rc, out = submit(tmp_path, site_saying(waiting), sessions / "p~m1")
     assert rc == 0 and "p~m1: submitted (sub-1), Pending." in out  # the other statuses read as before
 
     # a plumbing match (scripted sides, sent with --plumbing): its bundle says so, also when the status is asked for
