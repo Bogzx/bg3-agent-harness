@@ -12,6 +12,7 @@ import tempfile
 import threading
 import time
 import unittest
+from collections.abc import Callable
 from typing import Any
 from unittest import mock
 
@@ -26,6 +27,7 @@ P1 = "11111111-2222-3333-4444-555555555555"
 P2 = "22222222-2222-3333-4444-555555555555"
 GOB = "99999999-2222-3333-4444-555555555555"
 DOOR = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+HANG_S = 60.0  # bounds a wait that only a hang can exhaust (a failure, never a timing assumption)
 
 
 class FakeGame:
@@ -47,7 +49,7 @@ class FakeGame:
         self.refuse: dict[str, str] = {}  # op -> error
         self.visible: set[str] = {DOOR}
         self.combat: dict = {"active": False}
-        self.on_start = None  # hook(op, args)
+        self.on_start: Callable[[str, dict], Any] | None = None  # hook(op, args)
 
     # -- helpers --
     def push(self, kind: str, data: Any = None) -> None:
@@ -166,17 +168,30 @@ class Base(unittest.TestCase):
         core.H.get(P2, "Lae'zel")
 
     def _restore(self, saved) -> None:
+        # A worker that outlives its test reports into the next test's game once setUp has swapped core.game
+        # (Windows CI 2026-12-13: a worker held past a 2 s join put queue_interrupted into test_cancel_queue)
         if queueing._queue_mgr is not None:
             queueing._queue_mgr.cancel()
-            for q in queueing._queue_mgr.queues.values():
-                if q.thread:
-                    q.thread.join(2)
+            self._join_workers(queueing._queue_mgr)
+            alive = [q.who for q in queueing._queue_mgr.queues.values() if q.thread and q.thread.is_alive()]
+            self.assertEqual(alive, [], "a queue worker outlived its test")
         core.game, queueing._watch_game, queueing._queue_mgr, actq.WATCH_EVERY_S, actq.UI_EVERY_S = saved
 
-    def wait_queue_idle(self, s: float = 3.0) -> None:
+    @staticmethod
+    def _join_workers(qm: actq.QueueManager, s: float = HANG_S) -> None:
+        """Join the queue's worker threads (and those they hand over to) until none is alive; s only bounds a hang."""
         end = time.monotonic() + s
-        while queueing._queues().busy() and time.monotonic() < end:
-            time.sleep(0.01)
+        while time.monotonic() < end:
+            with qm.lock:
+                alive = [q.thread for q in qm.queues.values() if q.thread is not None and q.thread.is_alive()]
+            if not alive:
+                return
+            for t in alive:
+                t.join(max(0.0, end - time.monotonic()))
+
+    def wait_queue_idle(self) -> None:
+        """Wait for the workers to end, not for a wall-clock budget: a slow runner only makes it longer."""
+        self._join_workers(queueing._queues())
         self.assertFalse(queueing._queues().busy(), "queue still busy")
 
 
@@ -481,11 +496,18 @@ class Queue(Base):
         self.wait_queue_idle()
         self.assertEqual(self.g.ops("act.note")[-1][1]["kind"], "queue_done")
 
+    def started(self, op: str) -> threading.Event:
+        """Set when the fake game starts an `op` job (that job never ends by itself: dur = HANG_S)."""
+        ev = threading.Event()
+        self.g.dur[op] = HANG_S
+        self.g.on_start = lambda o, a: ev.set() if o == op else None
+        return ev
+
     def test_cancel_queue(self):
-        self.g.dur["act.interact"] = 5
+        started = self.started("act.interact")
         batch.queue_actions('[{"tool":"interact","target":"%s"},{"tool":"pick_up","item":"%s"}]'
                              % (self.door, self.door))
-        time.sleep(0.1)
+        self.assertTrue(started.wait(HANG_S))
         out = batch.cancel_queue()
         self.assertIn("stopped interact", out)
         self.assertIn("dropped 1", out)
@@ -493,11 +515,18 @@ class Queue(Base):
         self.assertEqual(self.g.ops("act.note")[-1][1]["data"]["why"], "cancelled")
 
     def test_appending_while_running_extends_the_same_run(self):
-        self.g.dur["act.interact"] = 0.2
+        started = self.started("act.interact")
         batch.queue_actions('[{"tool":"interact","target":"%s"}]' % self.door)
+        self.assertTrue(started.wait(HANG_S))
         batch.queue_actions('[{"tool":"pick_up","item":"%s"}]' % self.door)
+        with self.g.lock:  # the interact (the one running job) ends only now, after the append
+            for j in self.g.jobs.values():
+                if j["status"] == "running":
+                    j["end"] = 0
         self.wait_queue_idle()
         self.assertEqual(len(self.g.ops("act.pickup")), 1)
+        reports = [a for op, a in self.g.ops("act.note") if a["kind"] in ("queue_done", "queue_interrupted")]
+        self.assertEqual([(r["kind"], r["data"]["done"]) for r in reports], [("queue_done", 2)])
 
     def test_two_characters_in_parallel(self):
         self.g.dur["act.move_to"] = 0.4
