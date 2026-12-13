@@ -23,8 +23,8 @@ that scores models on short scenarios and an app for watching an agent play the 
 
 Which version to check out:
 
-- Benchmark runs: the tag `bench-v0.12.3`. Its
-  [release](https://github.com/Bogzx/bg3-agent-harness/releases/tag/bench-v0.12.3) lists which other code also
+- Benchmark runs: the tag `bench-v0.12.4`. Its
+  [release](https://github.com/Bogzx/bg3-agent-harness/releases/tag/bench-v0.12.4) lists which other code also
   counts.
   bench-v0.12 is the first suite that takes community runs, and its start saves are on the bench site's
   [/submit page](https://benchmark.bogdantruta.com/submit).

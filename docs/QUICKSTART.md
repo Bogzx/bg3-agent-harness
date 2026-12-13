@@ -12,7 +12,7 @@ To submit a benchmark run to the bench site, read
 [packages/bench/docs/SUBMIT.md](../packages/bench/docs/SUBMIT.md) instead.
 
 Status on 2026-12-10: bench-v0.12 (`packages/bench/releases/bench-v0.12.json`) is the suite the bench site takes
-community runs of ([SUBMIT.md](../packages/bench/docs/SUBMIT.md)). Play it from the tag `bench-v0.12.3`. bench-v0.11
+community runs of ([SUBMIT.md](../packages/bench/docs/SUBMIT.md)). Play it from the tag `bench-v0.12.4`. bench-v0.11
 (`packages/bench/releases/bench-v0.11.json`) has the same scenarios and grading but an older harness, so the results
 of the two are not directly comparable.
 
@@ -189,7 +189,7 @@ The screens:
   the run hash shown in the video doesn't). Then upload `evidence.mp4` to YouTube yourself, public or unlisted, with
   the run id in its title, and paste its link: Add video puts it into `bundle.json` and validates again. Upload
   sends that bundle with your site token. It waits until the bundle names its video.
-  On `main`, the panel helps with the YouTube step the way `bg3bench submit` does in a terminal. Once the video is
+  The panel helps with the YouTube step the way `bg3bench submit` does in a terminal. Once the video is
   rendered it shows the title and description to upload it with, Copy title puts the title on the clipboard, Open
   YouTube upload page opens youtube.com/upload in a new tab, and Open video folder opens the folder that holds
   `evidence.mp4` on the computer running the panel. After Add video it checks the link on YouTube the way the site
