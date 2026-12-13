@@ -81,7 +81,7 @@ You do four things by hand. The rest is automatic.
 3. Upload the evidence video to YouTube. `bg3bench submit runtime/sessions/<run>` packs and checks the run, renders its
    evidence video, and prints the file's path along with the exact title and description to use. Upload it to your own
    channel as unlisted or public, and leave embedding on, because the run's page on the site plays it. The title has to
-   contain the run id, so copy it exactly. Run in a terminal, `bg3bench submit` on `main` then helps with this: it opens
+   contain the run id, so copy it exactly. Run in a terminal, the command on `main` then helps with this: it opens
    YouTube's upload page in your browser and the folder that holds the video, puts the title on the clipboard (with
    wl-copy, xclip or xsel on Linux, clip.exe on Windows; it says which, or that it found none and you type the printed
    title), and waits for you to paste the video's URL. If one of those can't open, it says so in one line and carries
