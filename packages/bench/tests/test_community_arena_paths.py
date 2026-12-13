@@ -5,7 +5,10 @@ when a step can't go on. Offline, on the synthetic matches of test_community_are
 
 import io
 import json
+import os
 import shutil
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -124,7 +127,10 @@ def test_the_budget_rule_reads_runtime_budget_json(tmp_path):
     scripted = arena_play.seat("scripted", REL, REPO, plumbing=True)
     flash = arena_play.seat("profiles/deepseek-flash.toml", REL, REPO)
     assert arena_play.budget_refusal((scripted, scripted), 0.6, tmp_path) is None
-    assert "needs a global budget" in (arena_play.budget_refusal((scripted, flash), 0.6, tmp_path) or "")
+    assert arena_play.budget_refusal((scripted, flash), 0.6, tmp_path) == (
+        f"a paid side needs a global budget with $1.20 left (a pairing's two matches, 2 x $0.6): write "
+        f'{{"cap": 1.20, "spent": 0}} to {tmp_path / "budget.json"}'
+    )
     (tmp_path / "budget.json").write_text("{")
     assert arena_play.budget_refusal((flash, scripted), 0.6, tmp_path)
 
@@ -529,6 +535,21 @@ def test_submit_dry_run_and_without_a_token(tmp_path, capsys):
     assert rc == 1 and "no site token or site URL" in capsys.readouterr().err and not sites
 
 
+def test_python_m_bg3bench_cli_prints_an_arena_refusal_without_a_traceback(tmp_path):
+    """`python -m bg3bench.cli` runs cli.py as __main__, a second copy of the module: arena_submit raised the
+    imported bg3bench.cli's Refused, which __main__'s main didn't catch, so every arena refusal was a traceback."""
+    sessions = pairing_dir(tmp_path, played=())
+    src = str(Path(cli.__file__).resolve().parents[1])  # this checkout's bg3bench, not an installed one
+    env = {**os.environ, "PYTHONPATH": os.pathsep.join([src, *filter(None, [os.environ.get("PYTHONPATH")])])}
+    env[tickets.CONFIG_ENV] = str(tmp_path / "cfg")
+    out = subprocess.run(
+        [sys.executable, "-m", "bg3bench.cli", "submit", str(sessions / "p")],
+        capture_output=True, text=True, env=env, check=False,
+    )  # fmt: skip
+    assert (out.returncode, out.stdout) == (1, "")
+    assert out.stderr == f"error: {sessions / 'p'} has no played match\nnext: play one with bg3bench arena --pair\n"
+
+
 def test_submit_refusals(tmp_path, capsys):
     sessions = pairing_dir(tmp_path, played=())
     _, deps = deps_for(tmp_path)
@@ -669,7 +690,12 @@ def test_arena_refuses_a_player_the_release_doesnt_allow_and_no_site(tmp_path, c
     assert arena(tmp_path, "--pair", "profiles/deepseek-flash.toml", "scripted")[0] == 1
     assert "plumbing" in capsys.readouterr().err
     assert arena(tmp_path, *PAIR, environ={})[0] == 1
-    assert "a community arena match needs a ticket from the site" in capsys.readouterr().err
+    err = capsys.readouterr().err
+    assert "error: no site URL: a community arena match needs a ticket from the site\n" in err
+    assert (
+        "next: run `bg3bench login --site <address>`, <address> being the site's https:// address, the address your "
+        "browser shows on the site\n"
+    ) in err
 
 
 def test_arena_without_a_budget_takes_no_ticket_and_an_unreachable_site_plays_nothing(tmp_path, capsys):
@@ -859,8 +885,9 @@ def test_a_pairing_needs_both_matches_caps_in_the_budget_before_a_ticket(tmp_pat
     """D-v: with one match's cap left, match 1 would play and match 2 be refused: a pairing that never counts."""
     flash = arena_play.seat("profiles/deepseek-flash.toml", REL, REPO)
     (tmp_path / "budget.json").write_text(json.dumps({"cap": 1.19, "spent": 0}))
-    assert "less than a pairing's two matches need (2 x $0.6)" in (
-        arena_play.budget_refusal((flash, flash), REL.max_cost_per_match, tmp_path) or ""
+    assert arena_play.budget_refusal((flash, flash), REL.max_cost_per_match, tmp_path) == (
+        f"the global budget in {tmp_path / 'budget.json'} has $1.19 left, less than the $1.20 a pairing's two matches "
+        "need (2 x $0.6): raise its cap by $0.01"
     )
     (tmp_path / "budget.json").write_text(json.dumps({"cap": 1.5, "spent": 0.3}))
     assert arena_play.budget_refusal((flash, flash), REL.max_cost_per_match, tmp_path) is None

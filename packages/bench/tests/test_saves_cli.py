@@ -33,7 +33,7 @@ def save(name: str, data: bytes, lsv: bytes) -> saves.Save:
 
 
 def deps(tmp_path) -> cli.Deps:
-    return cli.Deps(environ={cli.SAVE_DIR_ENV: str(tmp_path / "Story"), tickets.CONFIG_ENV: str(tmp_path / "cfg")})
+    return cli.Deps(environ={saves.SAVE_DIR_ENV: str(tmp_path / "Story"), tickets.CONFIG_ENV: str(tmp_path / "cfg")})
 
 
 def test_install_unzips_each_published_zip_of_a_folder_into_story_and_refuses_a_tampered_one(tmp_path, monkeypatch):
@@ -114,7 +114,10 @@ def test_install_names_the_story_folder_it_did_not_find(tmp_path, monkeypatch, c
     assert cli.main(["saves", "install", str(z)], deps=deps(tmp_path), out=io.StringIO()) == 1
     err = capsys.readouterr().err
     assert f"error: no Story save folder at {tmp_path / 'Story'}" in err
-    assert f"next: set {cli.SAVE_DIR_ENV} to your game's Story save folder" in err
+    assert (
+        "next: if the game never started on this computer, start it once from Steam, wait for its main menu, close it "
+        f"and try again; else set {saves.SAVE_DIR_ENV} to your game's Story save folder"
+    ) in err
 
 
 def test_the_real_saves_of_the_suite_are_all_installable_names():
