@@ -44,6 +44,7 @@ SNIPER_DIGESTS = {"sha256:1c33c507bc75d012e77df5727f93b0d5b8c3f7c8d4142ba5f7a168
 def bash_array(text, name):
     """The entries of a bash array NAME=( "..." ... ) in the script."""
     block = re.search(rf"^{name}=\(\n(.*?)^\)", text, re.M | re.S)
+    assert block is not None, name
     return {m[0]: (m[1], m[2]) for m in re.findall(r'^\s+"(\S+) (\S+) ([0-9a-f]{40})"$', block.group(1), re.M)}
 
 
@@ -54,7 +55,7 @@ class ScriptTextTest(unittest.TestCase):
         text = SCRIPT.read_text()
         ref = re.search(r'^SNIPER_REF="registry\.gitlab\.steamos\.cloud/steamrt/sniper/sdk@(sha256:[0-9a-f]{64})"$',
                         text, re.M)
-        self.assertIsNotNone(ref)
+        assert ref is not None
         self.assertIn(ref.group(1), SNIPER_DIGESTS)
         self.assertEqual(set(re.findall(r'^\s+"(sha256:[0-9a-f]{64})"$', text, re.M)), SNIPER_DIGESTS)
         self.assertIn('-e BG3LE_SNIPER_IMAGE="$SNIPER_REF"', text)
@@ -472,7 +473,7 @@ esac
         self.assertEqual(proc.returncode, 143, err)
         calls = (tmp / "docker-calls").read_text().splitlines()
         name = re.search(r"^run --rm --name (bg3le-build-\d+) ", calls[-2], re.M)
-        self.assertIsNotNone(name, calls)
+        assert name is not None, calls
         self.assertEqual(calls[-1], f"kill {name.group(1)}")
 
     def test_prefix_applied_gets_the_rest(self):
