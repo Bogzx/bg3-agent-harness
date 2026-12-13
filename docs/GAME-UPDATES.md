@@ -69,6 +69,7 @@ install another language depot: compare with `steam_paths.py depots` on your mac
 | the pinned build's depots | the table above; `python3 tools/steam_paths.py depots` prints the installed ones |
 | the pinned build's file fingerprint | `tools/dev/game_fingerprints.json` (one per buildid); `python3 tools/game_fingerprint.py make` prints the installed game's, `check` compares it |
 | the check of one against the other | `python3 tools/ci/game_build.py` (below) |
+| the move from one build to the next | `python3 tools/dev/pin_move.py` (step 8 below) |
 | the build a series played on | `pins.game_build` in `runtime/sessions/<series>/series.json`, and in every run's manifest |
 | the docs that name it | README.md, docs/SETUP.md, docs/WINDOWS.md, docs/BENCHMARK.md, runner/README.md, this file |
 
@@ -184,9 +185,11 @@ release notes (the Hotfix 11 move left out steps 5 to 7).
 1. Finish or stop the running series. A series' results stay tied to the old pin.
 2. Keep the old build: its depots and manifest ids are in the table above, so `download_depot` can fetch it again
    (section above), or copy the game folder. Then update the game. Take Steam online, let it update BG3, and go
-   back to offline mode. Note the new buildid
-   (`python3 tools/steam_paths.py buildid`; `python3 tools/ci/game_build.py` now exits 1) and the game version
-   from the patch notes, and its depots (`python3 tools/steam_paths.py depots`).
+   back to offline mode. `python3 tools/ci/game_build.py` now exits 1. Then run
+   `python3 tools/dev/pin_move.py --game <game dir>`: it prints the new buildid, the game version (read from the
+   executable the way bg3le reads it, in both forms: 4.1.1.7854485 and bg3le's v4.78.54.485), the build's file
+   fingerprint and its depots with their manifest ids and sizes, and then what step 8 would change. It writes nothing
+   without `--write`. Take the release name (Patch 8 Hotfix 11, say) from the patch notes.
 3. Check that bg3le still resolves. Rebuild it if its patches changed (`tools/build_bg3le.sh`), then run
    `tools/dev/first_launch.sh -- --continue`. Its `install` step only warns about the new buildid; the `health`
    step fails on any `WARNING: resolve:` line in bg3le's log. A failed resolve means bg3le's addresses need
@@ -213,12 +216,24 @@ release notes (the Hotfix 11 move left out steps 5 to 7).
    starts where its scenario file says. Then run each scenario's oracle run and both baselines again: the oracle
    must still pass and the baselines must still fail. A start save that no longer works is made again, and the
    scenario gets a new name, because a series freezes the save's sha1.
-8. Move the pin in one commit: `WANT_BUILD` in `tools/dev/first_launch.sh` (after it `tools/ci/game_build.py`
-   exits 0 again), `PINNED_BUILD` in `packages/harness/src/bg3harness/preflight.py` (its fallback), the buildid and
-   game version in README.md, docs/SETUP.md, docs/BENCHMARK.md and this file, the new build's depots and manifest
-   ids in the table above (keep the old rows), the new build's fingerprint in `tools/dev/game_fingerprints.json`
-   (`python3 tools/game_fingerprint.py make` on the updated install, under the new buildid; keep the old entries), a
-   CHANGELOG entry, and any bg3le patch or mod fix the checks needed.
+8. Move the pin in one commit. `python3 tools/dev/pin_move.py --game <game dir> --write` writes what it can read
+   off the install: `WANT_BUILD` in `tools/dev/first_launch.sh`, `PINNED_BUILD` in
+   `packages/harness/src/bg3harness/preflight.py` (its fallback), the new build's fingerprint in
+   `tools/dev/game_fingerprints.json` (old entries kept), the new build's rows in the depot table above (old rows
+   kept), and bg3le's version string where a doc holds a placeholder for it. After it, `tools/ci/game_build.py`
+   exits 0 again. If the game is on another machine, run `pin_move.py --game <game dir> --json > values.json` there
+   and `pin_move.py --values values.json --write` in the checkout.
+
+   The tool refuses, and writes nothing, when a value can't be read off the install (no buildid, an update still
+   pending, no version string in the executable, a depot without its manifest id or size) or when it contradicts one
+   already recorded (another fingerprint, or other manifest ids, for the same build). A refusal means a person looks
+   at the two copies; the tool never picks one. A second run changes nothing.
+
+   It then lists what is left for a person, and these stay by hand: the release name in the new depot row (written
+   as a placeholder, which `tools/ci/test_no_todo_markers.py` keeps failing until it is filled in), the buildid and
+   game version in README.md, docs/SETUP.md, docs/BENCHMARK.md and this file (it lists each line that still names
+   the old build, since some of them are history), a CHANGELOG entry, the results of steps 3 to 7, and any bg3le
+   patch or mod fix the checks needed.
    A changed patch also needs a new prebuilt bg3le: `python3 tools/bg3le_prebuilt.py pack` prints the package and
    its sha256; once it is published, its URL and sha256 go into `patches/bg3le-prebuilt.toml` in the same commit
    (`fetch` refuses a package whose patch list isn't `patches/bg3le`). That commit bumps the harness version, and
