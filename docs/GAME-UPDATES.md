@@ -187,12 +187,10 @@ haven't checked it. We don't know which of the two 300-400 MB depots holds `bin\
 5. Point the harness at it: set `BG3_DIR=<game folder>` (the Windows launcher, the doctor and the run pins read it).
 
 The harness can't confirm this copy yet, because `tools/dev/game_fingerprints.json` has no `25605617/windows` entry.
-The top of this page says what the doctor, the launcher and a run do with it. Unlike on Linux, a copy laid over the
-Steam install would stay refused even with that entry: the launcher's build check, `tools/ci/game_build.py`, compares
-the files with the Linux fingerprint, and Steam's manifest there names 27290467. If you run these steps, please open
-an issue with the console's output, the time and disk they took, and the output of
+The top of this page says what the doctor, the launcher and a run do with it. If you run these steps, please open an
+issue with the console's output, the time and disk they took, and the output of
 `uv run python tools/game_fingerprint.py make --game <game folder>` (it reads about 2 GB). That output is the Windows
-fingerprint the run pins need to recognise a copy in its own folder.
+fingerprint the launcher and the run pins need to recognise the copy.
 
 ## When a new build comes out
 
