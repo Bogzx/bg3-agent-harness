@@ -269,9 +269,13 @@ def test_the_guide_says_submit_guides_the_youtube_step_and_checks_the_link_first
     assert "puts the title on the clipboard (with wl-copy, xclip or xsel on Linux, clip.exe on Windows" in step3
     assert "Press Enter without a URL to stop there and come back later with step 4. `--no-open` skips" in step3
     assert "or run `bg3bench submit runtime/sessions/<run> --video <the YouTube URL>`" in step4
-    assert "If it fails that check, nothing is uploaded" in step4 and "fix it and run the command again" in step4
+    assert "If it fails that check, nothing is uploaded" in step4
+    assert "fix it and run the command again (with `--video <the URL>` if you pasted it)" in step4
+    assert "Run in a terminal, `bg3bench submit` on `main` then helps" in step3  # bench-v0.12.3 doesn't (README)
+    assert "The code at the tag `bench-v0.12.3` only prints the title and description" in step3
+    assert "On `main`, it first checks the video link on YouTube" in step4
     assert "`--send-anyway` uploads it anyway and says what the site will then do with it" in step4
     assert "it says the link could not be checked and goes on" in step4
-    assert "`submit` sends only the video's URL to YouTube (its public oEmbed page)" in text
+    assert "`submit` on `main` sends only the video's URL to YouTube (its public oEmbed page)" in text
     a = cli.parser().parse_args(["submit", "x", "--send-anyway", "--no-open"])  # the flags it names exist
     assert a.send_anyway and a.no_open

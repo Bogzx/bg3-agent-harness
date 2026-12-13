@@ -42,7 +42,15 @@ def ask_line(prompt: str, out: TextIO) -> str:
     return sys.stdin.readline()
 
 
+def _need_display() -> None:
+    """Off Windows and macOS, a browser or file manager needs DISPLAY or WAYLAND_DISPLAY. Without one (SSH, a headless
+    box) webbrowser would start a console browser (lynx, w3m, $BROWSER) in this terminal and wait for it."""
+    if sys.platform not in ("win32", "darwin") and not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
+        raise OSError("no display")
+
+
 def open_page(url: str) -> None:
+    _need_display()
     if not webbrowser.open(url):
         raise OSError("no browser found")
 
@@ -51,6 +59,7 @@ def open_folder(folder: Path) -> None:
     if sys.platform == "win32":
         getattr(os, "startfile")(str(folder))  # noqa: B009 (os.startfile exists on Windows only)
         return
+    _need_display()
     subprocess.Popen(
         ["open" if sys.platform == "darwin" else "xdg-open", str(folder)],
         stdin=subprocess.DEVNULL,
@@ -94,7 +103,7 @@ class Guide:
             self.opened_page = True
             _try(out, lambda: self.open_page(UPLOAD_PAGE), "Opened YouTube's upload page in the browser.",
                  f"Couldn't open the browser ({{}}): go to {UPLOAD_PAGE}")  # fmt: skip
-        _try(out, lambda: self.open_folder(mp4.parent), f"Opened the folder holding {mp4.name}.",
+        _try(out, lambda: self.open_folder(mp4.parent), f"Opening the folder holding {mp4.name}.",
              f"Couldn't open the folder ({{}}): the video is {mp4}")  # fmt: skip
         try:
             tool = self.copy(title)

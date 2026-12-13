@@ -4,7 +4,10 @@
 
 from __future__ import annotations
 
+import io
 import json
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote
@@ -18,6 +21,7 @@ from bg3bench.serve import submit as serve_submit
 from bg3bench.submission import arena_pack
 
 VIDEO_ID = "dQw4w9WgXcQ"  # test_cli.VIDEO_URL's
+REAL_HTTP_GET = youtube_check.http_get  # conftest swaps it out for every test
 
 
 class YouTube:
@@ -97,7 +101,7 @@ def test_in_a_terminal_submit_opens_the_upload_page_and_folder_copies_the_title_
             h.pages == [guided.UPLOAD_PAGE] and h.folders == [mp4.parent] and h.copied == [f"BG3 Bench {run_id(env)}"]
         )
         assert (
-            "Opened YouTube's upload page in the browser." in out and "Opened the folder holding evidence.mp4." in out
+            "Opened YouTube's upload page in the browser." in out and "Opening the folder holding evidence.mp4." in out
         )
         assert "The title is on the clipboard (xclip): paste it as the video's title." in out
         assert len(h.prompts) == 1 and "Enter alone stops here; come back with --video" in h.prompts[0]
@@ -161,11 +165,38 @@ def test_copy_text_uses_the_first_tool_on_path_and_none_without_one(monkeypatch)
     monkeypatch.setattr(guided.sys, "platform", "linux")
     monkeypatch.setenv("DISPLAY", ":1")
     monkeypatch.delenv("WAYLAND_DISPLAY", raising=False)
-    monkeypatch.setattr(guided.subprocess, "run", lambda argv, **k: ran.append((argv, k["input"])))
+    monkeypatch.setattr(guided.subprocess, "run", lambda argv, **k: ran.append((argv, k["input"], k.get("timeout"))))
     monkeypatch.setattr(guided.shutil, "which", lambda name: "/usr/bin/xsel" if name == "xsel" else None)
-    assert guided.copy_text("BG3 Bench r1") == "xsel" and ran == [(["xsel", "--clipboard", "--input"], b"BG3 Bench r1")]
+    assert guided.copy_text("BG3 Bench r1") == "xsel"
+    assert ran == [(["xsel", "--clipboard", "--input"], b"BG3 Bench r1", guided.COPY_TIMEOUT_S)]  # a hung tool: 5 s
     monkeypatch.setattr(guided.shutil, "which", lambda name: None)
     assert guided.copy_text("x") is None
+
+
+@pytest.mark.parametrize("platform", ["linux", "freebsd14"])
+def test_without_a_display_no_browser_or_file_manager_is_started_and_the_url_is_printed(
+    tmp_path, monkeypatch, platform
+):
+    """SSH or a headless box: webbrowser would run lynx/w3m/$BROWSER in this terminal and wait for it to quit."""
+    opened, started = [], []
+    monkeypatch.setattr(guided.sys, "platform", platform)
+    monkeypatch.delenv("DISPLAY", raising=False)
+    monkeypatch.delenv("WAYLAND_DISPLAY", raising=False)
+    monkeypatch.setattr(guided.webbrowser, "open", lambda url: opened.append(url) or True)
+    monkeypatch.setattr(guided.subprocess, "Popen", lambda argv, **k: started.append(argv))
+    h = Helpers(answers=[""])
+    guide = guided.Guide(isatty=lambda: True, ask=h.ask, copy=h.copy)  # the real open_page and open_folder
+    out = io.StringIO()
+    assert guide.url(out, tmp_path / "evidence.mp4", "BG3 Bench r1", "URL: ") is None
+    assert opened == started == []
+    assert f"Couldn't open the browser (no display): go to {guided.UPLOAD_PAGE}." in out.getvalue()
+    assert f"Couldn't open the folder (no display): the video is {tmp_path / 'evidence.mp4'}." in out.getvalue()
+    for var in ("DISPLAY", "WAYLAND_DISPLAY"):
+        with monkeypatch.context() as m:
+            m.setenv(var, ":1" if var == "DISPLAY" else "wayland-0")
+            guided.open_page(guided.UPLOAD_PAGE)
+            guided.open_folder(tmp_path)
+    assert opened == [guided.UPLOAD_PAGE] * 2 and started == [["xdg-open", str(tmp_path)]] * 2
 
 
 # ---------------------------------------------------------------------------------------------- the link, bench
@@ -207,7 +238,10 @@ def test_a_link_the_site_wouldnt_take_stops_the_upload_with_what_to_change(tmp_p
             and fix in err.split("next: ", 1)[1]
             and err.rstrip().endswith(", then run the same command again")
         )
-        assert "Nothing was sent: the site would not take this video." in out
+        assert (
+            "Nothing was sent: with this video the site holds the run for review or rejects it, depending on the"
+            " account." in out
+        )
         assert "files leave this machine" not in out  # the listing says what would leave, not what leaves
         code, out = env.submit("--video", VIDEO_URL, "--dry-run")
         assert code == 1 and site.posts("/api/submissions") == []
@@ -248,17 +282,49 @@ def test_a_check_that_cannot_run_is_one_line_and_the_upload_goes_on(tmp_path, ca
         assert len(site.posts("/api/submissions")) == 1
 
 
-def test_a_pasted_link_that_fails_stops_too(tmp_path, capsys):
+def test_a_pasted_link_that_fails_stops_too_and_says_to_come_back_with_it(tmp_path, capsys):
     with Site() as site:
         env = bench(tmp_path, site, youtube=YouTube(titled("other")), helpers=Helpers(answers=[VIDEO_URL]))
         code, _ = env.submit()
+        err = capsys.readouterr().err
+        assert code == 1 and site.posts("/api/submissions") == []
+        assert "it doesn't contain the run id" in err  # not the guide again (a second upload tab): the URL is known
+        assert err.rstrip().endswith(f", then run it again with --video {VIDEO_URL}")
+
+
+def test_a_title_one_character_short_of_the_run_id_stops_the_upload(tmp_path, capsys):
+    with Site() as site:
+        env = bench(tmp_path, site, tty=False)
+        env.deps.youtube = YouTube(lambda vid: titled(f"BG3 Bench {run_id(env)[:-1]}"))
+        assert env.submit()[0] == 0
+        code, _ = env.submit("--video", VIDEO_URL)
         assert code == 1 and site.posts("/api/submissions") == []
         assert "it doesn't contain the run id" in capsys.readouterr().err
 
 
 def test_the_real_http_get_does_not_follow_a_redirect():
-    handler = youtube_check._NoRedirect()
-    assert handler.redirect_request(None, None, 302, "Found", {}, "https://elsewhere.example/") is None
+    """A local server answers 302 to elsewhere on itself: http_get returns the 302 and never asks the Location."""
+    paths = []
+
+    class Redirecting(BaseHTTPRequestHandler):
+        def do_GET(self):
+            paths.append(self.path)
+            self.send_response(302 if self.path == "/oembed" else 200)
+            self.send_header("Location", "/followed")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+        def log_message(self, *args):
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Redirecting)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        assert REAL_HTTP_GET(f"http://127.0.0.1:{server.server_port}/oembed", 5.0) == (302, b"")
+    finally:
+        server.shutdown()
+        server.server_close()
+    assert paths == ["/oembed"]
 
 
 # --------------------------------------------------------------------------------------------------------- arena
@@ -298,6 +364,27 @@ def test_a_pairing_in_a_terminal_asks_one_url_per_match_in_order_and_uploads_bot
     assert "p~m1: YouTube: the video is there, can be embedded, and its title holds " in out
 
 
+def test_enter_alone_on_match_1_leaves_match_2_unasked_and_sends_nothing(tmp_path, capsys):
+    sessions = pairing_dir(tmp_path)
+    h = Helpers(answers=["\n", "https://youtu.be/bbcdefghijk"])
+    sites, deps = arena_deps(tmp_path, own_titles(sessions), h, tty=True)
+    rc, out = submit(tmp_path, deps, sessions / "p")
+    assert rc == 0, capsys.readouterr().err
+    assert [p.split(":")[0] for p in h.prompts] == ["p~m1"] and h.copied == [title_of(sessions, "p~m1")]
+    assert "Then pass --video m2=<its YouTube URL>" in out  # match 2 waits for --video, as without a terminal
+    assert not any(s.posts for s in sites.values())
+
+
+def test_a_pasted_arena_link_that_fails_says_to_come_back_with_that_match_s_link(tmp_path, capsys):
+    sessions = pairing_dir(tmp_path)
+    h = Helpers(answers=["https://youtu.be/abcdefghijk", "https://youtu.be/bbcdefghijk"])
+    sites, deps = arena_deps(tmp_path, YouTube(titled("wrong")), h, tty=True)
+    rc, _ = submit(tmp_path, deps, sessions / "p")
+    err = capsys.readouterr().err
+    assert rc == 1 and not any(s.posts for s in sites.values()) and len(h.prompts) == 1
+    assert err.rstrip().endswith(", then run it again with --video m1=https://youtu.be/abcdefghijk")
+
+
 def test_a_pairing_with_two_video_flags_checks_each_link(tmp_path, capsys):
     sessions = pairing_dir(tmp_path)
     yt = own_titles(sessions)
@@ -329,7 +416,7 @@ def test_an_arena_link_the_site_would_reject_stops_before_the_upload(tmp_path, c
         and problem in err
         and err.rstrip().endswith(", then run the same command again")
     )
-    assert "p~m1: Nothing was sent: the site would not take this video." in out
+    assert "p~m1: Nothing was sent: with this video the site rejects the match." in out
     if case == "title without the code":
         assert f"change the video's title to exactly: {title_of(sessions, 'p~m1')}" in err
 

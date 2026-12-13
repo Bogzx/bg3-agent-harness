@@ -131,7 +131,8 @@ def test_the_guide_says_main_guides_the_youtube_step_and_stops_a_video_the_site_
     assert "Press Enter without a URL to stop there and send by hand with step 4" in t
     assert "The site rejects a match whose video fails that check, so nothing of that match is uploaded" in t
     assert (
-        "fix it and run the command again. `--send-anyway` uploads it anyway and says that the site will reject it" in t
+        "fix it and run the command again (with that match's `--video` if you pasted its URL). `--send-anyway` uploads"
+        " it anyway and says that the site will reject it" in t
     )
     assert "it says the link could not be checked and goes on" in t
     assert "sends only the video's URL to YouTube" in t
