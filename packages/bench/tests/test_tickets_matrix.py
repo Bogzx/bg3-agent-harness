@@ -148,9 +148,8 @@ def test_the_token_is_never_in_the_runs_environment(tmp_path):
     save_token(tmp_path)
     seen = {}
 
-    def play(d, tick):
+    def play(d, tick):  # the matrix's Ticketed beats on its own thread here: FakeRun gets no tick (None)
         seen["env"] = dict(os.environ)
-        tick()
 
     run = FakeRun(tmp_path / "runs", play=play)
     code, _ = cli(repo, tmp_path, "run", run_one=run, site=FakeSite())

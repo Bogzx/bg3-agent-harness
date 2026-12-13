@@ -57,10 +57,12 @@ the site takes a run without a ticket into review, without the ticketed badge.
   until Phase D): each scenario is resolved (bg3bench.scenario.resolve: the runner's v1 shape plus game_settings and
   timing; a goal that isn't one milestone is refused), written to runtime/matrix/<name>/scenarios/ and played by
   play.py run --scenario-file (adapters/legacy_cli.py); a condition play.py lacks is refused unless allow_gaps.
-  With its own runner (no run_one passed in), run refuses before its first job while setup_needs names anything,
-  so a start that would fail uses no attempt and no ticket. It prints each run's folder as the run starts and ends,
+  With its own runner (no run_one passed in), run refuses before its first job while setup_needs names anything
+  for the jobs it still plays (jobs_to_play: a finished job's key no longer matters), so a start that would fail
+  uses no attempt and no ticket. It prints each run's folder as the run starts and ends,
   with the `bg3bench submit` command once the run is finished. A job that gave up gets a `next:` line naming the
-  command that plays it again: the same with `--retry-gave-up`.
+  command that plays it again: the same with `--retry-gave-up`; a matrix that finishes with a job that gave up
+  exits 1.
 - resume: run, for a matrix that already has a queue (refused otherwise).
 - status: the jobs' state from the queue: status, attempts, the last result.
 
@@ -519,6 +521,20 @@ def print_stop(mx: matrix.Matrix, stop: str, out: TextIO, again: str = "") -> No
               f"then play {'them' if len(gave_up) > 1 else 'it'} again with: {again}", file=out)  # fmt: skip
 
 
+def jobs_to_play(m: dict, root: Path, retry: bool, now: Callable[[], float], sleep: Callable[[float], None]) -> list:
+    """The plan's jobs a run or resume still plays: all of them without a queue (or with another plan's, which
+    create refuses), else the pending and interrupted ones, and with `retry` (--retry-gave-up) the ones that gave up
+    (review 185 F4: a finished job's key or save no longer matters)."""
+    if not (root / "queue.jsonl").is_file():
+        return m["jobs"]
+    try:
+        state = matrix.Matrix(root, _no_run, m["budget"], now=now, sleep=sleep).state()
+    except ValueError:
+        return m["jobs"]
+    wanted = {"pending", "interrupted", *(("gave_up",) if retry else ())}
+    return [j for j in m["jobs"] if j["id"] not in state or state[j["id"]]["status"] in wanted]
+
+
 def again_command(args: argparse.Namespace) -> str:
     """The command that plays the matrix's gave_up jobs again, as the docs run it (from the repo's folder)."""
     runner = " --runner legacy" if args.runner == "legacy" else ""
@@ -629,7 +645,8 @@ def main(
         for why in refusals:
             print(f"  {why}", file=sys.stderr)
         return 2
-    if run_one is None and (needs := setup_needs(m, repo, environ)):  # a given run_one: the caller's own setup
+    todo = {**m, "jobs": jobs_to_play(m, root, args.retry_gave_up, now, sleep)}
+    if run_one is None and (needs := setup_needs(todo, repo, environ)):  # a given run_one: the caller's own setup
         # QA walk-1213 M2: each job's start failed on what plan names, three attempts each, a ticket each when logged
         # in, and the job ended gave_up with exit 0; refused here, nothing is written and no ticket is taken
         print("refusing: this machine can't start this matrix's runs yet; nothing played, no attempt was used:",
@@ -687,4 +704,5 @@ def main(
     stop = mx.run()
     print_status(mx, out)
     print_stop(mx, stop, out, again=again_command(args))
-    return 0 if stop == matrix.FINISHED else 1
+    gave_up = any(st["status"] == "gave_up" for st in mx.state().values())  # review 185 F2: not a clean finish
+    return 0 if stop == matrix.FINISHED and not gave_up else 1

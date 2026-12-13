@@ -177,7 +177,7 @@ def test_matrix_name_is_local_time(tz):
 def test_start_writes_a_new_matrix_file_and_starts_it(repo, tz):
     tz("UTC0")
     popen = FakePopen()
-    mp = launch.MatrixProcess(repo, popen=popen, which=lambda n: n)
+    mp = launch.MatrixProcess(repo, popen=popen, which=lambda n: n, setup_check=lambda *a: [])  # a set-up machine
     rt = repo / "runtime"
     r = launch.start(
         mp, plan(repo), runtime=rt, budget=rt / "budget.json", allow_unverified=False, now=0.0,
@@ -339,3 +339,33 @@ def test_housekeeping_reaps_a_finished_matrix_without_a_get(tmp_path):
     app.finish_render = lambda: None
     app.housekeep()
     assert not Path(f"/proc/{pid}").exists()  # reaped
+
+
+def test_start_names_what_the_machine_lacks_instead_of_ending_with_exit_2(repo, tz):
+    """Review 185 F3: play.py bench run refuses a matrix whose runs lack a key, pi or a start save (exit 2), and the
+    Queue screen showed only "ended (exit 2)". Start finds the same lines first, with the process's environment,
+    and starts nothing."""
+    tz("UTC0")
+    popen, seen = FakePopen(), []
+    environ = {"BG3AI_SAVE_DIR": str(repo / "Story"), "PATH": str(repo / "bin")}
+
+    def check(r, f, env):
+        seen.append(env)
+        return launch.setup_needs(r, f, env)
+
+    mp = launch.MatrixProcess(repo, popen=popen, which=lambda n: n, environ=environ, setup_check=check)
+    rt = repo / "runtime"
+    with pytest.raises(panel.PanelError) as e:
+        launch.start(mp, plan(repo), runtime=rt, budget=rt / "budget.json", allow_unverified=False, now=0.0,
+                     record=False, proc=no_proc)  # fmt: skip
+    msg = str(e.value)
+    assert msg.startswith("can't start: this machine lacks what the runs need, each with its fix: no Story save folder")
+    assert " | DEEPSEEK_API_KEY (the profile's api_key_env) is set neither" in msg and " | pi doesn't start" in msg
+    assert popen.calls == [] and mp.state() is None
+    assert seen == [{**environ, "BG3AI_BENCH_RECORD": "0"}]  # the environment the process would get
+
+
+def test_setup_needs_of_a_file_matrix_cli_cant_read_is_left_to_the_process(tmp_path):
+    (tmp_path / "bad.toml").write_text("name = 'a b'\n")
+    assert launch.setup_needs(tmp_path, tmp_path / "bad.toml", {}) == []
+    assert launch.setup_needs(tmp_path, tmp_path / "none.toml", {}) == []
