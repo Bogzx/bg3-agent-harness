@@ -1,4 +1,5 @@
 # pyright: basic
+import hashlib
 import io
 import json
 import re
@@ -8,8 +9,10 @@ import pytest
 from bg3ai import hostos
 from bg3harness import diskguard, pi_client
 
-from bg3bench import conditions, matrix, matrix_cli, saves, scenario, suite, tickets
+from bg3bench import bg3le_pin, conditions, matrix, matrix_cli, saves, scenario, suite, tickets
 from bg3bench.matrix import RunResult
+from bg3bench.submission.pack import RELEASES
+from conftest import PUBLISHED  # pyright: ignore[reportMissingImports]
 
 REPO = Path(__file__).resolve().parents[3]
 PI = (REPO / "profiles" / "opus-5.5-pi.toml").read_text().replace('status = "offline"', 'status = "verified"')
@@ -67,14 +70,39 @@ class Clock:
         self.t += s
 
 
+GAME = Path("steam") / "steamapps" / "common" / "Baldurs Gate 3"
+
+
 def no_setup(repo: Path) -> dict[str, str]:
     """An environment with nothing of this machine's: an empty Story folder path, bg3bench config dir and PATH in the
-    repo."""
+    repo, and no game, sniper runtime or input shim at the paths it names (bg3le: the repo's build/bg3le, none)."""
     return {
         "BG3AI_SAVE_DIR": str(repo / "Story"),
         tickets.CONFIG_ENV: str(repo / "bg3bench-config"),
         "PATH": str(repo / "bin"),
+        "BG3AI_GAME_DIR": str(repo / GAME),
+        "BG3AI_SNIPER_DIR": str(repo / "sniper"),
+        "BG3AI_INPUT_LIB": str(repo / "bg3sdl" / "libbg3sdl.so"),
     }
+
+
+def fake_game(repo: Path, environ: dict[str, str]) -> None:
+    """The game a run launches, as the doctor's checks find it (matrix_cli.game_needs): BG3 fully installed through
+    Steam, its native binary, the sniper runtime, a bg3le recording the suite's release pin, the input shim."""
+    game = Path(environ["BG3AI_GAME_DIR"])
+    (game / "bin").mkdir(parents=True, exist_ok=True)
+    (game / "bin" / "bg3").write_bytes(b"\x7fELF")
+    (game.parent.parent / "appmanifest_1086940.acf").write_text('"AppState"\n{\n\t"StateFlags"\t"4"\n}\n')
+    Path(environ["BG3AI_SNIPER_DIR"]).mkdir(exist_ok=True)
+    (Path(environ["BG3AI_SNIPER_DIR"]) / "run").write_text("")
+    Path(environ["BG3AI_INPUT_LIB"]).parent.mkdir(exist_ok=True)
+    Path(environ["BG3AI_INPUT_LIB"]).write_bytes(b"\x7fELF")
+    lib = repo / "bg3le" / "libbg3le.so"
+    lib.parent.mkdir(exist_ok=True)
+    lib.write_bytes(b"\x7fELF")
+    pin = bg3le_pin.release_sha256(RELEASES / f"{suite.suite_version()}.json")
+    (lib.parent / "BUILDINFO").write_text(f"sha256: {pin}\n")
+    environ[bg3le_pin.LIB_ENV] = str(lib)
 
 
 def fake_node(environ: dict[str, str]) -> None:
@@ -87,9 +115,11 @@ def fake_node(environ: dict[str, str]) -> None:
 
 
 def ready(repo: Path) -> dict[str, str]:
-    """An environment where everything setup_needs checks is in place: every profile's key, node and pi (npm's
-    .bin/pi, and the package's bin script a Windows run starts), a Story folder holding the repo's start saves."""
+    """An environment where everything setup_needs checks is in place: the game (fake_game), every profile's key,
+    node and pi (npm's .bin/pi, and the package's bin script a Windows run starts), a Story folder holding the repo's
+    start saves (their .lsv stands in for the published one: conftest.PUBLISHED)."""
     environ = no_setup(repo)
+    fake_game(repo, environ)
     keys = ("BG3AI_ANTHROPIC_API_KEY", "BG3AI_CODEX_ACCESS_TOKEN", "DEEPSEEK_API_KEY", "OPENROUTER_API_KEY")
     environ.update(dict.fromkeys(keys, "k"))
     fake_node(environ)
@@ -99,6 +129,8 @@ def ready(repo: Path) -> dict[str, str]:
         start = json.loads(f.read_text()).get("start") or {}
         if start.get("kind") == "save" and start.get("save"):
             (story / start["save"]).mkdir(exist_ok=True)
+            lsv = PUBLISHED + (start.get("save_sha1") or "").encode()
+            (story / start["save"] / f"{start['save']}.lsv").write_bytes(lsv)
     pkg = repo / "tools" / "pi" / "node_modules" / pi_client.PI_PACKAGE
     pkg.mkdir(parents=True, exist_ok=True)
     (pkg / "package.json").write_text(json.dumps({"bin": {"pi": "dist/cli.js"}}))
@@ -597,7 +629,34 @@ def test_plan_names_everything_a_community_run_still_needs_with_its_fix(tmp_path
     story.mkdir()
     code, out = cli(repo, "plan", "--matrix", str(path), environ=environ)
     pi = repo / "tools" / "pi" / "node_modules" / ".bin" / "pi"
+    game, lib = repo / GAME, repo / "build" / "bg3le" / "dist" / "libbg3le.so"
+    launch = "the run can't launch the game"
     assert code == 0 and [ln for ln in out.splitlines() if ln.startswith(("missing: ", "not logged in"))] == [
+        # walk 2 M4: on a machine without the game, bg3le and the shim, plan named none of them (the doctor's lines)
+        (
+            f"missing: no Steam manifest at {game.parent.parent / 'appmanifest_1086940.acf'}: BG3 (app 1086940) "
+            f"isn't installed through Steam in any library libraryfolders.vdf lists: {launch}; install Baldur's "
+            "Gate 3 through Steam (native Linux build) and let Steam finish"
+        ),
+        (
+            f"missing: no {game / 'bin' / 'bg3'}: install the native Linux build (no Proton compatibility tool forced "
+            f"for BG3): {launch}; Steam > BG3 > Properties > Compatibility: untick 'Force the use of a specific Steam "
+            "Play compatibility tool', then let Steam install the native build"
+        ),
+        (
+            f"missing: no {repo / 'sniper'}/run: install 'Steam Linux Runtime 3.0 (sniper)' in Steam: {launch}; "
+            "install 'Steam Linux Runtime 3.0 (sniper)' from the Steam library (Tools)"
+        ),
+        (
+            f"missing: no {lib}: run tools/build_bg3le.sh (needs ~10 GB RAM, never while the game runs): {launch}; "
+            "build it: tools/build_bg3le.sh (Docker, ~10 GB RAM, 10-20 min, never while the game runs) (no prebuilt "
+            "URL in patches/bg3le-prebuilt.toml yet)"
+        ),
+        (
+            f"missing: no input shim at {repo / 'bg3sdl' / 'libbg3sdl.so'} (the agent's clicks and keys go through "
+            f"it): {launch}; native/bg3sdl/build.sh after tools/build_bg3le.sh (it compiles against that build's "
+            "sysroot, in Docker)"
+        ),
         (
             f"missing: start save {save} (scenario fight_act1_windmill) is not in the Story save folder {story}: "
             f"the run's start fails; download {save}.zip from the site's Submit page, then run bg3bench saves "
@@ -618,7 +677,11 @@ def test_plan_names_everything_a_community_run_still_needs_with_its_fix(tmp_path
         ),
     ]
     # each made ready in turn: its line goes
+    fake_game(repo, environ)
+    code, out = cli(repo, "plan", "--matrix", str(path), environ=environ)
+    assert code == 0 and launch not in out
     (story / save).mkdir()
+    (story / save / f"{save}.lsv").write_bytes(PUBLISHED + scenario_save_sha1(save).encode())
     (repo / ".env").write_text("DEEPSEEK_API_KEY=sk-not-a-real-key\n")
     fake_node(environ)
     code, out = cli(repo, "plan", "--matrix", str(path), environ=environ)
@@ -636,6 +699,67 @@ def test_plan_names_everything_a_community_run_still_needs_with_its_fix(tmp_path
     (repo / ".env").unlink()  # the key from the environment does as well
     code, out = cli(repo, "plan", "--matrix", str(path), environ={**environ, "DEEPSEEK_API_KEY": "k"})
     assert code == 0 and "missing" not in out
+
+
+def scenario_save_sha1(save: str) -> str:
+    """The published sha1 of a start save of this checkout's scenarios (saves.json's)."""
+    for f in (REPO / "packages" / "bench" / "scenarios").glob("*.json"):
+        start = json.loads(f.read_text()).get("start") or {}
+        if start.get("save") == save:
+            return start["save_sha1"]
+    raise KeyError(save)
+
+
+@pytest.mark.parametrize("lsv", [None, b"another save's .lsv"])
+def test_a_start_save_folder_without_the_published_lsv_is_named_with_its_fix(tmp_path, monkeypatch, lsv):
+    """Walk 2 M4: an empty folder named as the start save passed setup_needs, and the runner, finding no save in it
+    ("SaveTime unreadable"), left the game at the main menu as for a new game; a folder holding another save's .lsv
+    would load and play from the wrong start. Both are named, with the fix, and `bench run` refuses them."""
+    monkeypatch.setattr(hostos, "WINDOWS", False)
+    repo, path, save = community_repo(tmp_path)
+    environ = {**ready(repo), "DEEPSEEK_API_KEY": "k"}
+    story = Path(environ["BG3AI_SAVE_DIR"])
+    (story / save / f"{save}.lsv").unlink()
+    if lsv is not None:
+        (story / save / "other.lsv").write_bytes(lsv)
+    held = "holds no single .lsv" if lsv is None else (
+        f"holds a .lsv of sha1 {hashlib.sha1(lsv).hexdigest()}, not {scenario_save_sha1(save)}"
+    )  # fmt: skip
+    need = (
+        f"missing: start save {save} (scenario fight_act1_windmill) in {story} {held}: the run would not start from "
+        f"the published save; move that folder out of {story}, download {save}.zip from the site's Submit page, "
+        "then run bg3bench saves install <the zip>"
+    )
+    code, out = cli(repo, "plan", "--matrix", str(path), environ=environ)
+    assert code == 0 and [ln for ln in out.splitlines() if ln.startswith("missing: ")] == [need]
+    code, out = cli(repo, "run", "--matrix", str(path), environ=environ, host=object())
+    assert code == 2 and not (repo / "runtime" / "matrix").exists() and not (repo / "runtime" / "sessions").exists()
+    # the published .lsv: nothing missing
+    (story / save / "other.lsv").unlink(missing_ok=True)
+    (story / save / f"{save}.lsv").write_bytes(PUBLISHED + scenario_save_sha1(save).encode())
+    assert "missing" not in cli(repo, "plan", "--matrix", str(path), environ=environ)[1]
+
+
+def test_a_stale_bg3le_is_named_unless_the_launcher_is_told_to_allow_it(tmp_path, monkeypatch):
+    """The launcher refuses a bg3le built without every patches/bg3le patch unless BG3AI_ALLOW_STALE_BG3LE=1
+    (bg3harness.game.controller.bg3le_problems); setup_needs names it the same way (the doctor's bg3le line)."""
+    monkeypatch.setattr(hostos, "WINDOWS", False)
+    repo = fake_repo(tmp_path)
+    (repo / "patches" / "bg3le").mkdir(parents=True)
+    (repo / "patches" / "bg3le" / "0001-a.patch").write_text("a\n")
+    environ = ready(repo)
+    stale = [n for n in matrix_cli.game_needs(repo, environ) if "stale" in n]
+    assert len(stale) == 1 and stale[0].startswith(f"stale build {repo / 'bg3le'}: missing 0001-a.patch")
+    assert matrix_cli.game_needs(repo, {**environ, "BG3AI_ALLOW_STALE_BG3LE": "1"}) == []
+
+
+def test_on_windows_only_the_install_is_checked_here(tmp_path, monkeypatch):
+    """The doctor checks bg3.exe, Script Extender and the rest on Windows (bg3harness.doctor_windows), not the
+    native binary, bg3le or the shim."""
+    monkeypatch.setattr(hostos, "WINDOWS", True)
+    repo = fake_repo(tmp_path)
+    needs = matrix_cli.game_needs(repo, no_setup(repo))
+    assert len(needs) == 1 and needs[0].startswith("no Steam manifest at ")
 
 
 def test_a_dotenv_that_is_not_utf8_is_named_by_plan_and_refused_by_run_before_a_ticket(tmp_path, monkeypatch, capsys):

@@ -48,7 +48,8 @@ without a ticket into review, without the ticketed badge.
 - plan: a dry run. The jobs as a table, the reserve, the budget left, the skipped scenarios and what a session run
   (conditions.session_gaps, per client) lacks for each condition (with `--runner legacy`: what play.py and the
   legacy runner lack instead), each refusal with the key or file that fixes it, and what this machine still lacks
-  for the jobs (setup_needs: the start save, the API key, pi, the site login), each with its fix; writes nothing.
+  for the jobs (setup_needs: the game, bg3le and the input shim as the doctor checks them, the start save and its
+  .lsv, the API key, pi, the site login), each with its fix; writes nothing.
   run refuses with every fix at once (run_refusals), not one per attempt. Exit 2 on a refusal, else 0 (also with
   missing lines: tools/pi/test_pilot.py plays the plan on any machine).
 - run: writes the plan (or keeps the same one) and runs it until done or a stop. `--runner session` (the default):
@@ -342,9 +343,10 @@ def run_refusals(m: dict, unverified: Sequence[str], runner: str, dotenv: Path |
 def setup_needs(m: dict, repo: Path, environ: Mapping[str, str]) -> list[str]:
     """What this machine lacks that the matrix's runs need, found as the runner finds it, each with its fix (QA Q7-04:
     the plan named only the budget file; plan also names a missing site login, login_problem): a start save not in
-    the Story folder (steam_paths.saves_dir), a profile's API key neither in the environment nor in the repo's .env
+    the Story folder (steam_paths.saves_dir) or one whose .lsv isn't the scenario's save_sha1 (saves.json's),
+    the game, bg3le and the input shim (game_needs), a profile's API key neither in the environment nor in the repo's .env
     (client_setup.api_key_env), pi not installed. Never a key's value."""
-    out = []
+    out = game_needs(repo, environ)
     story = saves.DirStory(steam_paths.saves_dir(environ))
     for name in dict.fromkeys(j["scenario"] for j in m["jobs"]):
         start = m["scenarios"][name]["start"]
@@ -358,6 +360,15 @@ def setup_needs(m: dict, repo: Path, environ: Mapping[str, str]) -> list[str]:
                 f"start save {start['save']} (scenario {name}) is not in the Story save folder {story.root}: the run's "
                 f"start fails; download {start['save']}.zip from the site's Submit page, then run bg3bench saves "
                 "install <the zip>"
+            )
+        elif (got := story.lsv_sha1(start["save"])) is None or got != (start.get("save_sha1") or got):
+            # walk 2 M4: an empty folder of that name passed, and the runner, finding no save in it, left the game at
+            # the main menu as for a new game; another save's .lsv would load and play from the wrong start
+            held = "holds no single .lsv" if got is None else f"holds a .lsv of sha1 {got}, not {start['save_sha1']}"
+            out.append(
+                f"start save {start['save']} (scenario {name}) in {story.root} {held}: the run would not start from "
+                f"the published save; move that folder out of {story.root}, download {start['save']}.zip from the "
+                "site's Submit page, then run bg3bench saves install <the zip>"
             )
     dotenv = repo / ".env"
     try:
@@ -382,6 +393,31 @@ def setup_needs(m: dict, repo: Path, environ: Mapping[str, str]) -> list[str]:
             f"pi doesn't start ({why}), which {', '.join(pi_profiles)} plays through: the run's start fails; in "
             f"tools/pi run {npm} ci --ignore-scripts (Node.js {NODE} or newer)"
         )
+    return out
+
+
+def game_needs(repo: Path, environ: Mapping[str, str]) -> list[str]:
+    """The doctor's FAIL lines, each with its fix, for the game a run launches (walk 2 M4: with no game, bg3le or shim,
+    `bench run` made the run's folders, snapshot and movie skipper, then the launch refused for "Steam"): the
+    install, the native build and its sniper runtime, bg3le (stale too, unless $BG3AI_ALLOW_STALE_BG3LE=1, as the
+    launcher allows) and the input shim. bg3harness.preflight's and doctor's own checks and fixes, run with
+    `environ`; on Windows the install only, as the doctor checks the rest there in bg3harness.doctor_windows."""
+    from bg3harness import bg3le_buildinfo, doctor, preflight
+
+    platform = "win32" if hostos.WINDOWS else "linux"
+    ctx = doctor.Ctx(repo=repo, steam=steam_paths, bg3le=bg3le_buildinfo, env=dict(environ), platform=platform)
+    found = preflight.check_install(ctx)
+    if ctx.platform != "win32":
+        found += preflight.check_native(ctx) + preflight.check_bg3le(ctx)
+    out = []
+    for status, name, detail in found:
+        if status != preflight.FAIL or (
+            name == "bg3le" and detail.startswith("stale") and environ.get("BG3AI_ALLOW_STALE_BG3LE") == "1"
+        ):
+            continue
+        out.append(f"{detail}: the run can't launch the game; {doctor.PREFLIGHT_FIXES[name](ctx, detail)}")
+    if ctx.platform != "win32" and (shim := doctor.check_shim(ctx)).status == preflight.FAIL:
+        out.append(f"{shim.detail}: the run can't launch the game; {shim.fix}")
     return out
 
 

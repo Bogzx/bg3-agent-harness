@@ -344,10 +344,11 @@ def test_housekeeping_reaps_a_finished_matrix_without_a_get(tmp_path):
 def test_start_names_what_the_machine_lacks_instead_of_ending_with_exit_2(repo, tz):
     """Review 185 F3: play.py bench run refuses a matrix whose runs lack a key, pi or a start save (exit 2), and the
     Queue screen showed only "ended (exit 2)". Start finds the same lines first, with the process's environment,
-    and starts nothing."""
+    and starts nothing; the game, bg3le and the shim first (walk 2 M4: matrix_cli.game_needs)."""
     tz("UTC0")
     popen, seen = FakePopen(), []
-    environ = {"BG3AI_SAVE_DIR": str(repo / "Story"), "PATH": str(repo / "bin")}
+    game = repo / "steam" / "steamapps" / "common" / "Baldurs Gate 3"  # none there
+    environ = {"BG3AI_SAVE_DIR": str(repo / "Story"), "PATH": str(repo / "bin"), "BG3AI_GAME_DIR": str(game)}
 
     def check(r, f, env):
         seen.append(env)
@@ -359,7 +360,8 @@ def test_start_names_what_the_machine_lacks_instead_of_ending_with_exit_2(repo, 
         launch.start(mp, plan(repo), runtime=rt, budget=rt / "budget.json", allow_unverified=False, now=0.0,
                      record=False, proc=no_proc)  # fmt: skip
     msg = str(e.value)
-    assert msg.startswith("can't start: this machine lacks what the runs need, each with its fix: no Story save folder")
+    assert msg.startswith("can't start: this machine lacks what the runs need, each with its fix: no Steam manifest at")
+    assert " | no input shim at " in msg and " | no Story save folder" in msg
     assert " | DEEPSEEK_API_KEY (the profile's api_key_env) is set neither" in msg and " | pi doesn't start" in msg
     assert popen.calls == [] and mp.state() is None
     assert seen == [{**environ, "BG3AI_BENCH_RECORD": "0"}]  # the environment the process would get
