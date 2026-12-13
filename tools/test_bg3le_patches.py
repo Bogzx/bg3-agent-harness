@@ -4,8 +4,10 @@ of the build is pinned (reproducible libbg3le.so) and the build container dies w
 Works on a scratch export of the submodule's HEAD (`git archive`), never on the submodule itself.
 Run: python3 -m unittest tools/test_bg3le_patches.py
 """
+import hashlib
 import os
 import re
+import shutil
 import signal
 import subprocess
 import tempfile
@@ -68,6 +70,14 @@ class ScriptTextTest(unittest.TestCase):
         self.assertIn('-e BG3LE_SNIPER_BUILD="$MOUNT/build/bg3le/sniper"', run)
         self.assertIn('-e SOURCE_DATE_EPOCH="$(git -C "$SRC" log -1 --format=%ct HEAD)"', run)
         self.assertNotIn("$REPO:$REPO", text)
+
+    def test_buildinfo_names_the_toolchain_and_version_by_stable_values(self):
+        # dev1 2026-12-14: two builds of the same pinned builder image, every step cached, gave image ids 72b8648c
+        # and 6019ff6d, so BUILDINFO's builder line named no toolchain; it is the image's package list now
+        info = SCRIPT.read_text().split('} > "$OUT/dist/BUILDINFO"', 1)[0].rsplit("\n{\n", 1)[1]
+        self.assertNotIn("{{.Id}}", info)
+        self.assertIn('echo "builder: $IMAGE, packages sha256 $(docker run --rm "$IMAGE" dpkg-query -W', info)
+        self.assertIn('echo "version: $BG3LE_VERSION"', info)
 
     def test_the_noesis_zip_and_the_llvm_sources_are_pinned(self):
         text = SCRIPT.read_text()
@@ -220,6 +230,55 @@ class PatchTest(unittest.TestCase):
         self.assertLess(body.index("install_game_allocator();"), body.index("extender_globals_init();"))
         self.assertIn("if (!bg3le_game_allocator_ready()) {", body)
         self.assertIn('logf("extender: globals not stood up: no engine heap");', body)
+
+    @unittest.skipUnless(shutil.which("cmake"), "no cmake")
+    def test_the_compiled_in_version_comes_from_the_build(self):
+        # 0017 (2026-12-14): bg3le's CMakeLists.txt compiled in `git describe` run inside the build container:
+        # "unknown" in a clone with borrowed objects, "v0.3.6-dirty" in a plain one, so dev1 and dev2 built
+        # different libraries from the same sources. The version block of the patched CMakeLists.txt, run as a
+        # script in a git checkout whose describe would say something else, takes BG3LE_VERSION from the environment.
+        self.assertEqual(self.run_script("--patch").returncode, 0)
+        cml = (self.src / "CMakeLists.txt").read_text()
+        start = cml.index("# The version plugins see in bg3le_host")
+        block = cml[start: cml.index("set_source_files_properties(src/plugins.cpp", start)]
+        script = Path(self.tmp.name) / "version.cmake"
+        script.write_text(block + 'message(STATUS "version=${BG3LE_VERSION}")\n')
+
+        def version(**env):
+            out = subprocess.run(["cmake", "-P", str(script)], cwd=self.src, capture_output=True, text=True,
+                                 env={k: v for k, v in dict(os.environ, **env).items() if v is not None},
+                                 check=True).stdout
+            return re.search(r"version=(.*)", out).group(1)
+
+        self.assertEqual(version(BG3LE_VERSION="3728a68ef4a9+bg3ai.0123456789ab"), "3728a68ef4a9+bg3ai.0123456789ab")
+        self.assertRegex(version(BG3LE_VERSION=None), r"^[0-9a-f]{7,}-dirty$")  # upstream's describe without it
+
+    def test_the_version_is_the_same_for_every_clone_shape(self):
+        # build_bg3le.sh passes a constant from the pinned sources (the bg3le commit and the patch series), not
+        # git describe: a clone with the tag and one without it, patched or not, get the same one.
+        self.fake_all()
+        commit = git("rev-parse", "HEAD", cwd=self.src).strip()
+        series = hashlib.sha256(b"".join(p.read_bytes() for p in PATCHES)).hexdigest()
+        want = f"{commit[:12]}+bg3ai.{series[:12]}"
+        got = [self.version_passed()]
+        git("tag", "v0.3.6", cwd=self.src)
+        got.append(self.version_passed())  # the tag, and the tree patched by the first run (describe: -dirty)
+        self.assertEqual(got, [want, want])
+
+    def version_passed(self):
+        """The BG3LE_VERSION the script passes to the build container (a fake docker records the run and stops)."""
+        bin_dir = Path(self.tmp.name) / "bin"
+        bin_dir.mkdir(exist_ok=True)
+        calls = Path(self.tmp.name) / "docker-calls"
+        (bin_dir / "docker").write_text(f'#!/bin/sh\necho "$*" >> "{calls}"\n[ "$1" = build ] && exit 0\nexit 1\n')
+        (bin_dir / "docker").chmod(0o755)
+        env = dict(os.environ, BG3LE_SRC=str(self.src), BG3LE_BUILD_WHILE_GAME="1",
+                   PATH=f"{bin_dir}:{os.environ['PATH']}")
+        res = subprocess.run(["bash", str(SCRIPT)], env=env, capture_output=True, text=True)
+        run = [c for c in calls.read_text().splitlines() if c.startswith("run ")]
+        self.assertTrue(run, res.stderr)
+        calls.unlink()
+        return re.search(r"-e BG3LE_VERSION=(\S+)", run[-1]).group(1)
 
     def build_with_fake_docker(self, env=None, docker="exit 1", script=SCRIPT):
         # Everything up to the build; a fake docker on PATH records that it was reached, then runs `docker` (sh).

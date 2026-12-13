@@ -673,16 +673,20 @@ game unless it says so.
   `smoke.py`, `check_vis.py`, `check_act.py` and `check_se.py` ran on it, compared with Hotfix 10. Steps 5 to 7 (the fake-mod fixtures recorded again, the stress matrix, the start saves
   with their oracle and baseline runs) were not run for this move (owner, 2026-12-13). bg3le: TODO-BG3LE (no patch
   changed, or which). bench-v0.13 is the first suite on this build.
-- `tools/build_bg3le.sh` builds the same `libbg3le.so` bytes from the same sources at any checkout path. The repo is
-  mounted at `/bg3ai` in the build container and SOURCE_DATE_EPOCH is the bg3le commit's. The sniper SDK is pinned
-  by digest (3.0.20260805.254768) and a sysroot unpacked from another image is refused. The builder image is pinned
-  (debian trixie by digest, packages from snapshot.debian.org 2026-12-13 at exact versions, its own tag
+- `tools/build_bg3le.sh` builds the same `libbg3le.so` bytes from the same sources, however and wherever the repo is
+  cloned. The repo is mounted at `/bg3ai` in the build container and SOURCE_DATE_EPOCH is the bg3le commit's. The sniper
+  SDK is pinned by digest (3.0.20260805.254768) and a sysroot unpacked from another image is refused. The builder image
+  is pinned (debian trixie by digest, packages from snapshot.debian.org 2026-12-13 at exact versions, its own tag
   `trixie-20261213`). The externals bg3le's `fetch-externals.sh` clones at a branch HEAD or a tag (imgui, lua-dos,
-  rapidjson, tinycrypt, optick, glm, Vulkan-Headers, abseil, protobuf) and the LLVM runtimes are checked by commit,
-  and the Noesis SDK zip by sha256 over https. imgui's HEAD stopped compiling with bg3se's `Vulkan.inl` on
-  2026-11-11, so every fresh clone's build failed before this. The build container is named and killed when the
-  script ends. A run records the sha256 of the library's own bytes (the file `$BG3AI_BG3LE_LIB` names), not
-  BUILDINFO's `sha256:` line: a BUILDINFO copied beside another library passed the release's bg3le pin.
+  rapidjson, tinycrypt, optick, glm, Vulkan-Headers, abseil, protobuf) and the LLVM runtimes are checked by commit, and
+  the Noesis SDK zip by sha256 over https. imgui's HEAD stopped compiling with bg3se's `Vulkan.inl` on 2026-11-11, so
+  every fresh clone's build failed before this. The build container is named and killed when the script ends. The
+  version bg3le compiles in is the bg3le commit and the patch series' sha256, passed by the script (patches/bg3le/0017).
+  bg3le ran `git describe` in the container, which said `unknown` in a clone with borrowed objects and `v0.3.6-dirty` in
+  a plain one, so dev1 and dev2 built different bytes. BUILDINFO's `builder:` line names the image and its package
+  list's sha256: the image id changed between two cached builds of the same Dockerfile. A run records the sha256 of the
+  library's own bytes (the file `$BG3AI_BG3LE_LIB` names), not BUILDINFO's `sha256:` line: a BUILDINFO copied beside
+  another library passed the release's bg3le pin.
 - A root `.python-version` pins the repo to Python 3.14, the one CI tests: a fresh uv 0.13.15 picked 3.15.3. The
   doctor's `python` line names the version uv runs the repo with and WARNs when it isn't that one. On a machine
   with no Steam install of the game, the `updates` line is one short PASS: Steam has nothing to update. Before,

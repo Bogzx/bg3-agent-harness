@@ -25,12 +25,13 @@
 # The build refuses to run while bg3 does (RAM), unless BG3LE_BUILD_WHILE_GAME=1. BG3LE_MEMORY caps the build
 # container (docker run --memory, e.g. 3g; a systemd scope's MemoryMax doesn't reach it).
 #
-# Reproducible (bench-v0.13 on): the same sources give the same libbg3le.so bytes at any checkout path, on any
-# machine. Every input is pinned: the toolchain image (tools/bg3le-builder: base by digest, packages from one
-# snapshot.debian.org date at exact versions), the sniper SDK by digest (SNIPER_REF), the externals by commit and
-# the Noesis SDK zip by sha256; the repo is mounted at the same path in every build (MOUNT) and the compiler's date
-# is the bg3le commit's (SOURCE_DATE_EPOCH). The build container is named and killed when this script ends, so a
-# `timeout` around it stops the build too.
+# Reproducible (bench-v0.13 on): the same sources give the same libbg3le.so bytes at any checkout path, on any machine.
+# Every input is pinned: the toolchain image (tools/bg3le-builder: base by digest, packages from one snapshot.debian.org
+# date at exact versions), the sniper SDK by digest (SNIPER_REF), the externals by commit and the Noesis SDK zip by
+# sha256; the repo is mounted at the same path in every build (MOUNT) and the compiler's date is the bg3le commit's
+# (SOURCE_DATE_EPOCH). The version compiled in is a constant from the bg3le commit and the patch series (BG3LE_VERSION,
+# patches/bg3le/0017), not git describe's. The build container is named and killed when this script ends, so a `timeout`
+# around it stops the build too.
 set -euo pipefail
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
@@ -238,6 +239,11 @@ docker image inspect "$SNIPER_REF" >/dev/null 2>&1 && had_sdk=1
 # compiled into the library (__FILE__ in asserts and source locations, in bg3le and in the libc++, abseil and
 # protobuf archives) is then the same on every machine. SOURCE_DATE_EPOCH makes __DATE__/__TIME__ the bg3le
 # commit's. Runs as the calling user (files stay ours); the docker group lets build-sniper.sh drive the host daemon.
+# The version bg3le compiles in (plugins see it in bg3le_host): a constant from the pinned sources, the bg3le commit
+# and the patch series' sha256, the same however the repo was cloned. bg3le's own `git describe` in the container
+# said "unknown" for a submodule with borrowed objects and "v0.3.6-dirty" for a plain clone (patches/bg3le/0017).
+series="$(cat /dev/null "${patches[@]}" | sha256sum | cut -c1-12)"
+BG3LE_VERSION="$(git -C "$SRC" rev-parse HEAD | cut -c1-12)+bg3ai.$series"
 # In the background and waited for, so the TERM/INT traps run (and kill the container) while it builds; the subshell
 # runs the pipeline with pipefail, so its status is the build's, not tee's.
 started=1
@@ -253,7 +259,7 @@ started=1
     -e BG3LE_SNIPER_BUILD="$MOUNT/build/bg3le/sniper" \
     -e BG3LE_SNIPER_IMAGE="$SNIPER_REF" \
     -e SOURCE_DATE_EPOCH="$(git -C "$SRC" log -1 --format=%ct HEAD)" \
-    -e BG3LE_VERSION="$(git -C "$SRC" describe --tags --always 2>/dev/null || git -C "$SRC" rev-parse --short HEAD)" \
+    -e BG3LE_VERSION="$BG3LE_VERSION" \
     "$IMAGE" \
     bash -c 'git config --global --add safe.directory "*" && tools/build-sniper.sh' 2>&1 | tee "$scratch/build.log" ) &
 wait $! || { rc=$?
@@ -284,7 +290,10 @@ install -m 0755 "$SRC/client/bg3lua" "$OUT/dist/bg3lua"
     for p in "${patches[@]}"; do echo "patch: $(basename "$p") $(sha256sum "$p" | cut -c1-16)"; done
     echo "built: $(date -Is)"
     echo "clang: $(docker run --rm "$IMAGE" clang --version | head -1)"
-    echo "builder: $(docker image inspect --format '{{.Id}}' "$IMAGE")"
+    # not the image id: a rebuild from the same pinned Dockerfile, every step cached, gets a new one (dev1 2026-12-14)
+    echo "builder: $IMAGE, packages sha256 $(docker run --rm "$IMAGE" dpkg-query -W -f '${Package}=${Version}\n' \
+        | LC_ALL=C sort | sha256sum | cut -c1-16)"
+    echo "version: $BG3LE_VERSION"
     echo "sniper sdk: $SNIPER_REF (sysroot $(cat "$OUT/sniper/sysroot/.image"))"
     echo "source date epoch: $(git -C "$SRC" log -1 --format=%ct HEAD)"
     echo "sha256: $(sha256sum "$LIB" | cut -d' ' -f1)"

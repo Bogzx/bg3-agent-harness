@@ -64,12 +64,13 @@ uv sync --locked                     # every package and the dev tools, into .ve
 ```
 
 The first bg3le build, measured in a fresh clone on 2026-12-13 (16-core laptop, 15 GB RAM): 645 s with `BG3LE_JOBS=2`,
-plus the SDK image's 1.4 GB download. The `bg3ai/bg3le-builder` image was already built on that machine; on a new one
-the first build also downloads `debian:trixie` and builds that image, which wasn't timed. Set `BG3LE_JOBS=2` on a 16 GB
-machine (the default is 6, and each clang job takes 1-2 GB). The compile runs inside Docker, so `systemd-run -p
-MemoryMax=...` or `ulimit` on your shell doesn't limit it: `BG3LE_JOBS` is the only cap. It also needs about 12 GB of
-disk in two places. In the clone: `build/bg3le` (about 4 GB, the SDK's sysroot and the build) and the fetched externals
-in `third_party/bg3le` (0.4 GB). In Docker's data root (`docker info -f '{{.DockerRootDir}}'`, usually `/var/lib/docker`
+plus the SDK image's 1.4 GB download; on a 16-core desktop with `BG3LE_JOBS=4` it took 7.9 min, the download included,
+and about 6 GB of RAM. The `bg3ai/bg3le-builder` image was already built on both machines; on a new one the first
+build also downloads `debian:trixie` and builds that image, which wasn't timed. Set `BG3LE_JOBS=2` on a 16 GB machine
+(the default is 6, and each clang job takes 1-2 GB). The compile runs inside Docker, so `systemd-run -p MemoryMax=...`
+or `ulimit` on your shell doesn't limit it: `BG3LE_JOBS` is the only cap. It also needs about 12 GB of disk in two
+places. In the clone: `build/bg3le` (about 4 GB, the SDK's sysroot and the build) and the fetched externals in
+`third_party/bg3le` (0.4 GB). In Docker's data root (`docker info -f '{{.DockerRootDir}}'`, usually `/var/lib/docker`
 on the root disk): the Steam Runtime sniper SDK image (5.4 GB, pulled on the first build) and the `bg3ai/bg3le-builder`
 image (1.3 GB). Check the root disk's free space first: that pull can fill a small root disk. When the build fails, its
 last line names the first compiler error.
@@ -86,7 +87,7 @@ prints the paths of the game log and the bg3le log, and after a crash the first 
 lines.
 
 From bench-v0.13 on, the build is reproducible: building a release's tag gives the `libbg3le.so` whose sha256 the
-release pins (`bg3le_sha256` in `packages/bench/releases/<suite>.json`), whatever path the repo is cloned to. The
+release pins (`bg3le_sha256` in `packages/bench/releases/<suite>.json`), however and wherever the repo is cloned. The
 script pins what it builds with: the toolchain image (`tools/bg3le-builder`), the Steam Runtime sniper SDK by
 digest, bg3le's externals by commit and the Noesis SDK zip by sha256. It stops with a sentence when it finds
 something else: an external at another commit or a Noesis folder it did not unpack (move that folder aside and
