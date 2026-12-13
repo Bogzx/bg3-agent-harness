@@ -20,6 +20,7 @@ Folders, under <runtime>/sessions/: `<out>/` holds pairing.json and the arena fi
 from __future__ import annotations
 
 import json
+import math
 import os
 import subprocess
 import sys
@@ -107,11 +108,20 @@ def budget_refusal(seats: Sequence[Seat], cap: float, runtime: Path) -> str | No
         budget = spend.read_budget(runtime / "budget.json")
     except spend.BudgetError as e:
         return str(e)
+    need = round(2 * cap, 6)
     if budget is None:
-        return f'a paid side needs a global budget: {runtime / "budget.json"} with {{"cap": USD, "spent": 0}}'
+        return (
+            f"a paid side needs a global budget with ${need:.2f} left (a pairing's two matches, 2 x ${cap:g}): write "
+            f'{{"cap": {need:.2f}, "spent": 0}} to {runtime / "budget.json"}'
+        )
     left = round(budget["cap"] - budget["spent"], 6)
-    if left < round(2 * cap, 6):
-        return f"the global budget has ${max(left, 0):.2f} left, less than a pairing's two matches need (2 x ${cap:g})"
+    if left < need:
+        # cents: what is left rounded down, the raise rounded up, so a shortfall under half a cent still shows
+        has, short = math.floor(round(max(left, 0) * 100, 6)) / 100, math.ceil(round((need - left) * 100, 6)) / 100
+        return (
+            f"the global budget in {runtime / 'budget.json'} has ${has:.2f} left, less than the ${need:.2f} a "
+            f"pairing's two matches need (2 x ${cap:g}): raise its cap by ${short:.2f}"
+        )
     return None
 
 
@@ -331,17 +341,6 @@ def _read_json(path: Path) -> Json | None:
     except (OSError, ValueError):
         return None
     return doc if isinstance(doc, dict) else None
-
-
-def read_pairing(pairing_dir: Path) -> Json:
-    """A pairing dir's pairing.json; ArenaPlayError when it has none."""
-    try:
-        doc = json.loads((pairing_dir / PAIRING).read_text(encoding="utf-8"))
-    except (OSError, ValueError) as e:
-        raise ArenaPlayError(f"{pairing_dir} is not a pairing dir ({PAIRING}: {e})") from None
-    if not isinstance(doc, dict) or doc.get("schema") != PAIRING_SCHEMA:
-        raise ArenaPlayError(f"{pairing_dir}/{PAIRING} is not a {PAIRING_SCHEMA} file")
-    return doc
 
 
 def is_match_dir(d: Path) -> bool:

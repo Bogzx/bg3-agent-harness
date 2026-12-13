@@ -597,7 +597,7 @@ def test_a_refused_ticket_starts_nothing_and_a_short_budget_takes_no_ticket(tmp_
     t, site, run, x, y, _ = pairing_setup(tmp_path, [], [(403, {"error": {"code": "terms_not_accepted"}})])
     assert arena_play.play_pairing(t, x, y, "p", say=lambda m: None) == 2 and run.cmds == []
     t, site, run, x, y, _ = pairing_setup(tmp_path / "b", [], [], budget=0.5)
-    with pytest.raises(arena_play.ArenaPlayError, match="less than a pairing's two matches need"):
+    with pytest.raises(arena_play.ArenaPlayError, match="a pairing's two matches need"):
         arena_play.play_pairing(t, x, y, "p", say=lambda m: None)
     assert site.calls == []
 

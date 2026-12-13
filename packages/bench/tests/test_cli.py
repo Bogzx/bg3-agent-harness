@@ -550,7 +550,8 @@ def test_a_token_without_a_site_url_says_how_to_name_the_site(tmp_path, capsys):
         assert env.submit()[0] == 0
         code, _ = env.submit("--video", VIDEO_URL)
         err = capsys.readouterr().err
-        assert code == 1 and "error: no site URL" in err and "next: run `bg3bench login --site" in err
+        assert code == 1 and "error: no site URL" in err and "next: run `bg3bench login --site <address>`" in err
+        assert "your browser shows on the site, then submit again\n" in err
         assert "this computer isn't logged in to a site and no --site was given" in err and "<the site>" not in err
         assert site.requests == []  # no site known: not even the ticket's end was resent
 
@@ -562,7 +563,7 @@ def test_login_without_a_site_says_none_is_known_and_names_no_placeholder(tmp_pa
     assert cli.main(["login"], deps=deps, out=io.StringIO()) == 1
     err = capsys.readouterr().err
     assert "error: no site URL: no --site was given and this computer isn't logged in to a site" in err
-    assert "next: run `bg3bench login --site` with the site's https:// address" in err and "<the site>" not in err
+    assert f"next: {tickets.LOGIN_STEP}\n" in err and "<the site>" not in err
 
 
 @pytest.mark.parametrize("where", ["--site", "env", "saved"])

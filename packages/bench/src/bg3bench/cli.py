@@ -131,7 +131,7 @@ def login(a: argparse.Namespace, deps: Deps, out: TextIO) -> int:
     if base is None:
         raise Refused(
             "no site URL: no --site was given and this computer isn't logged in to a site",
-            f"run `bg3bench login --site` with the site's https:// address{GIVE_SITE}",
+            tickets.LOGIN_STEP,
         )
     cfg = tickets.config_dir(deps.environ)
     print(  # before the token is asked for (QA Q6-14)
@@ -179,9 +179,6 @@ def _unreachable(e: PanelError, base: str | None, next_step: str) -> Refused:
     return Refused(f"couldn't reach {base or 'the site'} ({why})", next_step)
 
 
-GIVE_SITE = ", the address your browser shows on the site"
-
-
 def _site(given: str | None, environ: Mapping[str, str]) -> str | None:
     """The site's base URL: --site, else $BG3BENCH_SITE, else the one `bg3bench login` saved; None when none is known.
     A bad one is refused naming where it came from. QA Q6 (pR): the refusals printed `https://<the site>`, which names
@@ -197,7 +194,7 @@ def _site(given: str | None, environ: Mapping[str, str]) -> str | None:
                 return tickets.base_url(url)
             except ValueError as e:
                 raise Refused(
-                    f"{e}, from {where}", f"pass --site with the site's https:// address{GIVE_SITE}"
+                    f"{e}, from {where}", f"pass --site with the site's https:// address{tickets.GIVE_SITE}"
                 ) from None
     return None
 
@@ -340,7 +337,7 @@ def submit_cmd(a: argparse.Namespace, deps: Deps, out: TextIO) -> int:
     if not s.base:
         raise Refused(
             "no site URL: this computer isn't logged in to a site and no --site was given",
-            f"run `bg3bench login --site` with the site's https:// address{GIVE_SITE}, then submit again",
+            f"{tickets.LOGIN_STEP}, then submit again",
         )
     try:
         doc = submit.upload(
@@ -681,9 +678,7 @@ def arena_cmd(a: argparse.Namespace, deps: Deps, out: TextIO) -> int:
         raise Refused(str(e), "play two of the release's players (docs/SUBMIT-ARENA.md)") from None
     base = _site(a.site, deps.environ)
     if not base:
-        raise Refused(
-            "no site URL: a community arena match needs a ticket from the site", f"run `bg3bench login`{GIVE_SITE}"
-        )
+        raise Refused("no site URL: a community arena match needs a ticket from the site", tickets.LOGIN_STEP)
     token_path = a.token_file or tickets.config_dir(deps.environ) / tickets.SITE_TOKEN
     # before the first ticket: an open ticket counts as started on the site, and either problem ends the pairing
     # after one (each match reads .env for the scrub; R05 holds the code to the release's pin exactly)
@@ -715,7 +710,6 @@ def arena_cmd(a: argparse.Namespace, deps: Deps, out: TextIO) -> int:
 
 
 INSTALLED_SAVES = "installed-saves.json"  # in the config dir: the saves this command put into Story (saves.Record)
-SAVE_DIR_ENV = "BG3AI_SAVE_DIR"  # steam_paths.saves_dir's override
 
 
 @dataclass(frozen=True)
@@ -764,7 +758,7 @@ def saves_install(a: argparse.Namespace, deps: Deps, out: TextIO) -> int:
         else:
             print(f"installed: {name}", file=out)
     if failed and not story.is_dir():
-        raise Refused(f"no Story save folder at {story}", f"set {SAVE_DIR_ENV} to your game's Story save folder")
+        raise Refused(f"no Story save folder at {story}", saves.NO_STORY_STEP)
     if failed or missing:
         fixes = ["check the path: give the downloaded zip, or the folder holding the zips"] if missing else []
         if failed:
@@ -879,4 +873,8 @@ def main(argv: Sequence[str] | None = None, *, deps: Deps | None = None, out: Te
 
 
 if __name__ == "__main__":  # pragma: no cover
-    sys.exit(main())
+    # `python -m bg3bench.cli` runs this file as __main__, a second copy of the module: the other modules raise
+    # bg3bench.cli's Refused, which only bg3bench.cli's main catches
+    from bg3bench.cli import main as cli_main
+
+    sys.exit(cli_main())

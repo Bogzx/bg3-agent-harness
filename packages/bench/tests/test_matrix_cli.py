@@ -593,7 +593,8 @@ def test_plan_names_everything_a_community_run_still_needs_with_its_fix(tmp_path
         ),
         (
             f"not logged in to the site (no site URL (--site or ${tickets.SITE_ENV})): the run plays without a "
-            "ticket and the site takes it into review; run bg3bench login --site <the site's URL>"
+            "ticket and the site takes it into review; run `bg3bench login --site <address>`, <address> being the "
+            "site's https:// address, the address your browser shows on the site"
         ),
     ]
     # each made ready in turn: its line goes
@@ -673,8 +674,9 @@ def test_plan_finds_the_story_folder_where_the_runner_does_on_windows_and_linux(
     code, out = cli(repo, "plan", "--matrix", str(path), environ=environ)
     windows = tmp_path / "Local" / "Larian Studios" / "Baldur's Gate 3" / "PlayerProfiles" / "Public" / "Savegames"
     want = (
-        f"missing: no Story save folder at {windows / 'Story'} (start save {save}): the run's start fails; set "
-        "BG3AI_SAVE_DIR to your game's Story save folder"
+        f"missing: no Story save folder at {windows / 'Story'} (start save {save}): the run's start fails; if the "
+        "game never started on this computer, start it once from Steam, wait for its main menu, close it and try "
+        "again; else set BG3AI_SAVE_DIR to your game's Story save folder"
     )
     assert code == 0 and want in out
     monkeypatch.setattr(hostos, "WINDOWS", False)
