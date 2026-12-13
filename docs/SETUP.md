@@ -59,10 +59,19 @@ On hybrid NVIDIA laptops, `runner/launch_game.sh` turns on PRIME offload by itse
 git clone https://github.com/Bogzx/bg3-agent-harness.git && cd bg3-agent-harness
 git checkout bench-v0.12.3           # the benchmark's release; stay on main for development
 git submodule update --init --recursive
-tools/build_bg3le.sh                 # ~10-20 min the first time (Docker, ~10 GB RAM) -> build/bg3le/dist/libbg3le.so
+tools/build_bg3le.sh                 # ~11 min the first time with BG3LE_JOBS=2 (below) -> build/bg3le/dist/libbg3le.so
 native/bg3sdl/build.sh               # -> build/bg3sdl/libbg3sdl.so (the input shim; needs the bg3le build's sysroot)
 uv sync --locked                     # every package and the dev tools, into .venv (from the repo root)
 ```
+
+The first bg3le build, measured in a fresh clone on 2026-12-13 (16-core laptop, 15 GB RAM): 645 s with `BG3LE_JOBS=2`,
+plus the SDK image's 1.4 GB download. Set `BG3LE_JOBS=2` on a 16 GB machine (the default is 6, and each clang job takes
+1-2 GB). The compile runs inside Docker, so `systemd-run -p MemoryMax=...` or `ulimit` on your shell doesn't limit it:
+`BG3LE_JOBS` is the only cap. It also needs about 12 GB of disk in two places. In the clone: `build/bg3le` (4.2 GB, the
+SDK's sysroot and the build) and the fetched externals in `third_party/bg3le` (0.4 GB). In Docker's data root (`docker
+info -f '{{.DockerRootDir}}'`, usually `/var/lib/docker` on the root disk): the Steam Runtime sniper SDK image (5.4 GB,
+pulled on the first build) and the `bg3ai/bg3le-builder` image (1.3 GB). Check the root disk's free space first: that
+pull can fill a small root disk. When the build fails, its last line names the first compiler error.
 
 Run `uv sync` from the repo root, not inside a package: `cd bridge && uv sync` syncs the bridge alone and removes
 the other packages from the shared `.venv`. `uv sync --locked --package <name>` installs one package and what it
