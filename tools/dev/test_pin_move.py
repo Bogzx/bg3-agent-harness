@@ -251,6 +251,9 @@ def _other_fingerprint(g: Path, r: Path) -> None:
         (_acf(flags="0"), "not fully installed and idle (StateFlags 0"),
         (_acf(extra='\t"BytesToDownload"\t\t"200"\n\t"BytesDownloaded"\t\t"100"\n'), "downloaded 100 of 200 bytes"),
         (_acf(extra='\t"BytesToStage"\t\t"200"\n\t"BytesStaged"\t\t"100"\n'), "staged 100 of 200 bytes"),
+        # review-hotfix11-prep H17: a Steam beta's buildid is not the public build
+        (_acf(extra='\t"UserConfig"\n\t{\n\t\t"BetaKey"\t\t"public_test"\n\t}\n'), "beta branch 'public_test'"),
+        (_acf(extra='\t"MountedConfig"\n\t{\n\t\t"BetaKey"\t\t"public_test"\n\t}\n'), "beta branch 'public_test'"),
         (_acf(depots={}), "no InstalledDepots"),
         (_acf(depots={"2330359": ("7214081855074270273", "")}), "depot 2330359 in"),
         (_exe(b"no version here 4.1.1.42"), "no 4.x.y.z game version string"),

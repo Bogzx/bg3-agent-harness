@@ -143,6 +143,12 @@ def from_install(game: Path, manifest: Path, platform: str) -> tuple[Values | No
         have, want = str(state.get(done, "0") or "0"), str(state.get(total, "0") or "0")
         if have != want and want != "0":
             refused.append(f"Steam has {what} {have} of {want} bytes ({done}, {total}): let it finish, then run again")
+    for conf in ("UserConfig", "MountedConfig"):  # a Steam beta's buildid isn't the public build (H17)
+        c = state.get(conf)
+        beta = str(cast(dict[str, Any], c).get("BetaKey", "") or "") if isinstance(c, dict) else ""
+        if beta:
+            refused.append(f"the install is on Steam's beta branch {beta!r} ({conf}.BetaKey): pin only the public "
+                           "build; leave the beta in Steam > BG3 > Properties > Betas, then run again")  # fmt: skip
     got = state.get("InstalledDepots")
     depots: dict[str, dict[str, str]] = {}
     for d, v in cast(dict[str, Any], got if isinstance(got, dict) else {}).items():
