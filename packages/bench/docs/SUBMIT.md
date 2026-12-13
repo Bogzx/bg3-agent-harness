@@ -4,7 +4,8 @@ bench-v0.13 is the current community suite. It opens on the bench site when its 
 stays open until then. The site takes runs only of suites that use tickets (see "Tickets" below), and bench-v0.11
 doesn't, so the submit command refuses its runs. bench-v0.13 has the same scenarios and grading as bench-v0.12, played
 on a newer game build (Patch 8 Hotfix 11) with a newer harness, so its results are not directly comparable with
-bench-v0.12's.
+bench-v0.12's. Its start saves were not loaded on Hotfix 11 before the release
+([GAME-UPDATES.md](../../../docs/GAME-UPDATES.md) lists which checks it was released with).
 
 You play a bench run on your own machine and send it to the site. A run that passes shows on the board after the
 site's checks have run, marked "community, not verified". A community run the admin checks by hand is marked verified

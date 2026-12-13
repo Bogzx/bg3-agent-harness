@@ -3,17 +3,26 @@
 ## The pin moved to Hotfix 11 (TODO-DATE)
 
 On TODO-DATE the pin moved from Patch 8 Hotfix 10 (buildid 25605617, game version 4.1.1.7631656) to Patch 8
-Hotfix 11 (buildid 27290467, game version 4.1.1.7854485), the build Steam has installed since 2026-12-10, after
-the checks in "When a new build comes out" passed on it. bench-v0.13 is the first suite on it. Runs of bench-v0.12
-and earlier, and community-arena-v1 matches, stay on Hotfix 10: to reproduce one, get that build with
-`download_depot` (below).
+Hotfix 11 (buildid 27290467, game version 4.1.1.7854485), the build Steam has installed since 2026-12-10. bench-v0.13
+is the first suite on it. Runs of bench-v0.12 and earlier, and community-arena-v1 matches, stay on Hotfix 10: to
+reproduce one, get that build with `download_depot` (below).
+
+Which checks of "When a new build comes out" this move ran:
+
+- Run, and passed on TODO-MACHINE: step 3 (bg3le resolves every engine function, no `WARNING: resolve:` line) and
+  step 4 (`acceptance.py --check`, the Lua suites, the offline suite, and the live `acceptance.py`).
+- Not run (owner, 2026-12-13): step 5 (the fake-mod fixtures were not recorded again on Hotfix 11), step 6 (the
+  stress matrix) and step 7 (the 24 scenarios' start saves were not loaded on Hotfix 11, and their oracle and baseline
+  runs were not played again). A start save that no longer loads or starts in the wrong place would show up first in
+  a bench-v0.13 run.
 
 ## About the pin
 
 The harness is tied to one BG3 build. A new build can move or change the engine functions bg3le finds in it (by
 symbol, by byte pattern, or through the code that calls them) and the UI and engine state the mod reads, and
 benchmark runs only compare when they played on the same build. So the build is pinned, the machine stays offline so
-Steam can't change it, and a new build is accepted only after the checks below pass on it.
+Steam can't change it, and a new build is checked before the pin moves. "When a new build comes out" below is the
+full procedure; the section at the top of this page says which of its checks the current pin's move ran.
 
 Read this page if the doctor or the launcher says your game is not on the pinned build, or before you update the
 game. The commands below are for Linux and were run there only, except the Windows part of the download_depot
@@ -169,7 +178,8 @@ fingerprint a bench-v0.12 checkout needs to recognise the copy.
 ## When a new build comes out
 
 Don't update the harness machine first. Do it on purpose, in this order, and move the pin only when every step
-passes.
+you run passes. A move that leaves a step out says which, at the top of this page and in its CHANGELOG entry and
+release notes (the Hotfix 11 move left out steps 5 to 7).
 
 1. Finish or stop the running series. A series' results stay tied to the old pin.
 2. Keep the old build: its depots and manifest ids are in the table above, so `download_depot` can fetch it again

@@ -666,9 +666,11 @@ game unless it says so.
   2026-12-13: "we need to move to the newer version"). Steam has installed it since 2026-12-10; we found no patch notes.
   `WANT_BUILD` in `tools/dev/first_launch.sh`, `PINNED_BUILD` in `bg3harness.preflight`, the build's fingerprint in
   `tools/dev/game_fingerprints.json` (TODO-FINGERPRINT), its depots in docs/GAME-UPDATES.md, and the build named in
-  README.md, docs/SETUP.md, docs/BENCHMARK.md, docs/HUMAN-BASELINE.md and runner/README.md. The checks of
-  GAME-UPDATES.md steps 3-7 passed on TODO-MACHINE on TODO-DATE (TODO-SUMMARY). bg3le: TODO-BG3LE (no patch changed,
-  or which). bench-v0.13 is the first suite on this build.
+  README.md, docs/SETUP.md, docs/BENCHMARK.md, docs/HUMAN-BASELINE.md and runner/README.md. GAME-UPDATES.md steps 3
+  and 4 (bg3le resolve, acceptance --check, the Lua and offline suites, the live acceptance) passed on TODO-MACHINE
+  on TODO-DATE (TODO-SUMMARY). Steps 5 to 7 (the fake-mod fixtures recorded again, the stress matrix, the start saves
+  with their oracle and baseline runs) were not run for this move (owner, 2026-12-13). bg3le: TODO-BG3LE (no patch
+  changed, or which). bench-v0.13 is the first suite on this build.
 
 ### Benchmark (`packages/bench`)
 
@@ -1058,6 +1060,10 @@ game unless it says so.
   mod_sha1 TODO-MOD-SHA1, with tickets, and no Windows pins yet (TODO-WINDOWS: bg3se on Hotfix 11 is unmeasured).
   `matrices/community-v013.toml` is its submittable run. `releases/bench-v0.12.json` is frozen: bench-v0.12's runs
   stay on Hotfix 10, and results from the two suites are not on one leaderboard.
+  Released with GAME-UPDATES.md steps 3 and 4 run on Hotfix 11 (bg3le resolve, acceptance). Not run (owner,
+  2026-12-13): the fixtures, the stress matrix, and the start saves' check: none of the 24 start saves was loaded on
+  Hotfix 11 and no oracle or baseline run was played on it, so a start save that doesn't work on this build would
+  show up first in a submitted run.
 ### Playthrough app (`packages/playthrough`)
 
 - The grade card shows a maximise run's score and how it ended (`+517 gold (ended by agent)`), not "fail": such a run
