@@ -215,6 +215,26 @@ def test_status_of_an_invalid_and_an_interrupted_attempt(tmp_path):
     assert code == 0 and "invalid: runner_error" in out and "running or interrupted" in out and "gave_up" in out
 
 
+def test_status_does_not_count_a_refused_start_as_an_attempt(tmp_path):
+    """Walk 2 M4: after a start the runner refused (Steam not running), status said `attempts 1` while the stop's
+    next: line says a refused start is not an attempt. The queue holds it as an ended attempt with refused: true,
+    and matrix.Matrix leaves it out of max_reruns: the table counts as the matrix does."""
+    repo = fake_repo(tmp_path)
+    path = matrix_file(tmp_path, 'name = "m"\nmodels = ["profiles/claude.toml"]\nscenarios = ["grove"]\n'
+                       'conditions = ["rules"]\n')  # fmt: skip
+    why = "start refused: SteamNotOffline: Steam isn't running"
+    refused = RunResult(None, False, False, 0.0, why, True, refused=True)
+    code, out = cli(repo, "run", "--matrix", str(path), run_one=lambda job: refused)
+    assert code == 1 and f"stopped: refused: {why}" in out and "(a refused start is not an attempt)" in out
+    code, out = cli(repo, "status", "--matrix", str(path))
+    row = out.splitlines()[1].split()
+    assert code == 0 and row[1:3] == ["pending", "0"]
+    ok = RunResult("r1", True, True, 1.0, None, True)
+    assert cli(repo, "run", "--matrix", str(path), run_one=lambda job: ok)[0] == 0
+    row = cli(repo, "status", "--matrix", str(path))[1].splitlines()[1].split()
+    assert row[1:3] == ["done", "1"]
+
+
 def test_too_little_disk_for_the_jobs_recording_starts_no_run(tmp_path, monkeypatch):
     """Launch 2026-10-29: 7.3 GB free on the runtime disk, a recording ~16 MB a minute plus its evidence video. A job doesn't start
     under 4 GB + its cap in minutes x 16 MB free on the runtime filesystem; the matrix stops like at the budget, and
