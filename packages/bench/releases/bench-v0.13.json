@@ -9,8 +9,8 @@
  },
  "pins": {
   "game_build": "27290467",
-  "bg3le_sha256": "d21546c06f5f307e6c8bd1f68ca3bf70bf95fb23ca54b809405ce4e8d1c16de9",
-  "mod_sha1": "2c638770316b4d4e2d4bf723a47de9564f589750",
+  "bg3le_sha256": "TODO-BG3LE-SHA256",
+  "mod_sha1": "TODO-MOD-SHA1",
   "code_sha1": "ebf6033247379d6d543d62cde38137df94c15329"
  },
  "scenarios": {
