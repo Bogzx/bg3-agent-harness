@@ -285,8 +285,10 @@ class LuaDebugClient:
 
     def _handshake(self, version: int) -> int:
         body = _uint_field(1, version)
+        # Set before the send: the reader can dispatch the reply before _request returns. The connect is the first
+        # message on the connection (_open restarts the seq at 1).
+        self._connect_seq = 1
         pending = self._request(_bytes_field(_D_CONNECT, body))
-        self._connect_seq = pending.seq
         if not pending.event.wait(self.connect_timeout):
             self._forget(pending)
             raise TimeoutError(f"no connect response from {self.host}:{self.port}")

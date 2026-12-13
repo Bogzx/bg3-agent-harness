@@ -973,6 +973,16 @@ game unless it says so.
   edited: it pins d27b20e6, its tag's code, exactly, so a match played from the tag still validates and one played
   from this code would not; `bg3bench arena` now refuses a pairing before its first ticket when the checkout's code
   isn't the arena release's pin, and says to check out the tag.
+- bench-v0.12, the LuaDebug connect fix (round 2026-12-13): the LuaDebug client sets the connect's seq before it
+  sends the connect. bg3se's connect reply carries no reply seq, so a reply the reader thread handled before the send
+  returned matched nothing, and the connect waited out its timeout ("no connect response", the CI flake of
+  `test_a_loaded_server_and_bg3le_are_asked_as_before`). The runner also logs a play setting the mod answered with
+  errors (`ui.settings` lists a switch it could not set in its reply instead of failing the call), so a run log says
+  whether tutorials were turned off (QA Q7-24). These changed the harness code, so `releases/bench-v0.12.json` pins
+  the new code_sha1 (05a49480) in `pins` and `platform_pins.windows`; mod_sha1 (2c638770) is unchanged. suite.json
+  lists the old pin, 90d146b0 (main from e29f9e86 to 5ff1b61d, tagged bench-v0.12.3), under bench-v0.12's `code`, so
+  runs from those clones still count on Linux and Windows. No suite file changed: the suite digest and bg3bench
+  0.12.0 are unchanged. `releases/arena/community-arena-v1.json` is not edited and keeps its tag's pin d27b20e6.
 
 ### Playthrough app (`packages/playthrough`)
 
