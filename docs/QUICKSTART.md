@@ -16,6 +16,9 @@ community runs of ([SUBMIT.md](../packages/bench/docs/SUBMIT.md)). Play it from 
 (`packages/bench/releases/bench-v0.11.json`) has the same scenarios and grading but an older harness, so the results
 of the two are not directly comparable.
 
+Since 2026-12-10, Steam installs a newer game build than the pinned one: the doctor flags it and the launcher
+refuses it. We are moving the pin to Hotfix 11; until then, [GAME-UPDATES.md](GAME-UPDATES.md) says what to do.
+
 ## Test your own model
 
 Every model on the benchmark's ranked track plays through pi, one pinned client, so changing the model means
@@ -63,15 +66,16 @@ that calls DeepSeek directly (no OpenRouter, so no `[routing]`).
 ### 2. One command
 
 ```bash
-uv run python tools/bench_preflight.py
+uv run python -m bg3harness.doctor
 uv run python runner/play.py run --scenario nautiloid --runs 3 --playthrough naut-my-model \
     --profile profiles/my-model.toml --max-cost 5 --budget 20 --no-keeper --no-judge
 uv run python runner/play.py runs --playthrough naut-my-model
 ```
 
-The first command checks the machine. The second plays three runs. The third prints their results. The block is
-for a Linux shell (bash), and this path has been tested on Linux only. On Windows, the tested run is the bench run
-in [WINDOWS.md](WINDOWS.md) (`community-v012.toml`: the steps at the top and section 6).
+The first command checks the machine (the same doctor as in SETUP.md; the bench preflight,
+`tools/bench_preflight.py`, runs a subset of its checks). The second plays three runs. The third prints their
+results. The block is for a Linux shell (bash), and this path has been tested on Linux only. On Windows, the tested
+run is the bench run in [WINDOWS.md](WINDOWS.md) (`community-v012.toml`: the steps at the top and section 6).
 
 Add `--plan` to the `run` line first. It checks the profile and the key, and prints what the series would freeze and
 the first session's pi command. It launches nothing and writes nothing.
@@ -97,8 +101,8 @@ The agent is served the `rules` text, which is the ranked condition. To play wit
 The matrix runner queues the same kind of run over models x scenarios x conditions x repeats, under one budget:
 
 ```bash
-uv run --project packages/bench python -m bg3bench.matrix plan --matrix packages/bench/matrices/pilot-2026-10-22.toml
-uv run --project packages/bench python -m bg3bench.matrix run --matrix packages/bench/matrices/pilot-2026-10-22.toml
+uv run python runner/play.py bench plan --matrix packages/bench/matrices/pilot-2026-10-22.toml
+uv run python runner/play.py bench run --matrix packages/bench/matrices/pilot-2026-10-22.toml
 ```
 
 `plan` is a dry run: it prints the jobs, the budget it holds back, and what `play.py` can't play exactly yet. `run`,
