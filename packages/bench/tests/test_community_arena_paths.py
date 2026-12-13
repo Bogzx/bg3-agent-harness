@@ -542,6 +542,44 @@ def test_submit_refusals(tmp_path, capsys):
     assert "only ticketed matches are submitted" in capsys.readouterr().err
 
 
+V1 = arena_play.PAIRING_SCHEMA
+PAIRING_TEXT = json.dumps({"schema": V1, "matches": {"m1": "p~m1", "m2": "p~m2"}})
+
+
+@pytest.mark.parametrize(
+    "text, found",
+    [
+        (json.dumps({"schema": "bg3bench.arena_pairing.v0", "matches": {}}), "a 'bg3bench.arena_pairing.v0' file"),
+        (json.dumps({"matches": {}}), "a JSON object with no schema"),
+        (PAIRING_TEXT[:30], "not JSON (Unterminated string"),
+        ("not json", "not JSON (Expecting value"),
+        ("", "not JSON (Expecting value"),
+        (json.dumps(["p~m1", "p~m2"]), "a JSON array, not an object"),
+        (json.dumps({"schema": V1}), f"a {V1} file without its matches"),
+        (json.dumps({"schema": V1, "matches": ["p~m1"]}), f"a {V1} file without its matches"),
+        (json.dumps({"schema": V1, "matches": {"m1": 1}}), f"a {V1} file without its matches"),
+    ],
+)
+def test_submit_refuses_a_pairing_json_it_cant_read_and_says_what_it_found(tmp_path, capsys, text, found):
+    sessions = pairing_dir(tmp_path)
+    (sessions / "p" / "pairing.json").write_text(text, encoding="utf-8")
+    _, deps = deps_for(tmp_path)
+    assert submit(tmp_path, deps, sessions / "p")[0] == 1
+    err = capsys.readouterr().err
+    assert err.startswith(f"error: {sessions / 'p' / 'pairing.json'} is {found}")
+    assert f"bg3bench submit reads a {V1} pairing.json, as bg3bench arena --pair writes it" in err
+    assert "\nnext: submit one played match folder instead (p~m1, p~m2 beside it)" in err
+    assert submit(tmp_path, deps, sessions / "p~m1")[0] == 0  # the next: step works without the pairing.json
+
+
+def test_submit_refuses_a_pairing_json_that_isnt_utf8(tmp_path, capsys):
+    sessions = pairing_dir(tmp_path)
+    (sessions / "p" / "pairing.json").write_bytes(b"\xff\xfe{}")
+    _, deps = deps_for(tmp_path)
+    assert submit(tmp_path, deps, sessions / "p")[0] == 1
+    assert "pairing.json is not JSON (" in capsys.readouterr().err
+
+
 def test_submit_when_the_render_or_the_video_fails(tmp_path, capsys):
     sessions = pairing_dir(tmp_path, played=(1,))
 
