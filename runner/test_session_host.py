@@ -35,6 +35,8 @@ from bg3harness.runner import core as rcore
 from bg3harness.runner import env as renv
 from bg3harness.runner import state as rstate
 
+from bg3bench import matrix_cli
+
 SCENARIO = {
     "schema": 2,
     "name": "host_idol",
@@ -141,6 +143,8 @@ class Bench(unittest.TestCase):
             mock.patch.object(client_setup, "login_problem", lambda *a, **k: None),
             # and its start check (QA Q7-19) starts the client's program; CI has no claude or pi: they start
             mock.patch.object(client_setup, "start_problem", lambda *a, **k: None),
+            # and its game check (walk 2 M4) runs the doctor's: the stub game has no install, bg3le or shim
+            mock.patch.object(matrix_cli, "game_needs", lambda *a, **k: []),
             mock.patch.object(lcli, "acquire_lock", lambda: None),
             mock.patch("bg3ai.skipper.start_background", return_value=None),
             mock.patch.object(ramwatch, "start_background", return_value=None),
