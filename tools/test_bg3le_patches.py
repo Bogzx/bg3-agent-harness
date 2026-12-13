@@ -155,11 +155,11 @@ class PatchTest(unittest.TestCase):
         self.assertIn("if (!bg3le_game_allocator_ready()) {", body)
         self.assertIn('logf("extender: globals not stood up: no engine heap");', body)
 
-    def build_with_fake_docker(self, env=None):
-        # Everything up to the build; a fake docker on PATH records that it was reached and stops there.
+    def build_with_fake_docker(self, env=None, docker="exit 1"):
+        # Everything up to the build; a fake docker on PATH records that it was reached, then runs `docker` (sh).
         bin_dir = Path(self.tmp.name) / "bin"
         bin_dir.mkdir(exist_ok=True)
-        (bin_dir / "docker").write_text(f'#!/bin/sh\ntouch "{self.tmp.name}/docker-reached"\nexit 1\n')
+        (bin_dir / "docker").write_text(f'#!/bin/sh\ntouch "{self.tmp.name}/docker-reached"\n{docker}\n')
         (bin_dir / "docker").chmod(0o755)
         env = dict(os.environ, BG3LE_SRC=str(self.src), BG3LE_BUILD_WHILE_GAME="1",
                    PATH=f"{bin_dir}:{os.environ['PATH']}", **(env or {}))
@@ -192,6 +192,18 @@ class PatchTest(unittest.TestCase):
         res, reached = self.build_with_fake_docker()
         self.assertTrue(reached, res.stderr)
         self.assertNotIn("external fetched", res.stdout)
+
+    def test_failed_compile_says_where_to_look(self):
+        # walk 2 minor 1: six clang errors, then `ninja: build stopped` and nothing on what to do next
+        for name, (_, commit) in KNOWN_GOOD.items():
+            self.fake_external(name, commit)
+        fail = '[ "$1" = run ] || exit 0; echo "IMGUI.cpp:1: error: no member" >&2; exit 3'
+        res, reached = self.build_with_fake_docker(docker=fail)
+        self.assertTrue(reached, res.stderr)
+        self.assertEqual(res.returncode, 3, res.stderr)
+        last = res.stderr.strip().splitlines()[-1]
+        self.assertIn("first error above: IMGUI.cpp:1: error: no member", last)
+        self.assertIn("docs/SETUP.md", last)
 
     def test_external_at_another_commit_is_refused(self):
         for name, (_, commit) in KNOWN_GOOD.items():

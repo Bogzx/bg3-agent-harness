@@ -151,7 +151,13 @@ docker run --rm \
     -e BG3LE_SNIPER_BUILD="$OUT/sniper" \
     -e BG3LE_VERSION="$(git -C "$SRC" describe --tags --always 2>/dev/null || git -C "$SRC" rev-parse --short HEAD)" \
     "$IMAGE" \
-    bash -c 'git config --global --add safe.directory "*" && tools/build-sniper.sh'
+    bash -c 'git config --global --add safe.directory "*" && tools/build-sniper.sh' 2>&1 | tee "$scratch/build.log" \
+    || { rc=$?
+         first="$(grep -m1 -E 'error:|Error [0-9]|No space left' "$scratch/build.log" || echo "none found")"
+         echo "bg3le build failed (rc $rc); the first error above: $first." \
+              "An error in src/vendor or external/ usually means an external or the SDK image moved (docs/SETUP.md," \
+              "section 3); 'No space left' or a killed clang means disk or RAM (BG3LE_JOBS=2)." >&2
+         exit "$rc"; }
 
 LIB="$OUT/sniper/bg3le/libbg3le.so"
 # A local build replaces a downloaded prebuilt (tools/bg3le_prebuilt.py): its manifest would no longer match
