@@ -28,6 +28,9 @@ terminal on the desktop, in the checkout's folder unless a step says otherwise. 
 (cmd) and in Windows PowerShell, the shell Windows 11's Terminal opens by default. Each step says what it prints when
 it worked.
 
+Since 2026-12-10, Steam installs a newer build (Patch 8 Hotfix 11) than the pinned 25605617, and the launcher refuses
+it. Getting the pinned build back on Windows is untested: read [GAME-UPDATES.md](GAME-UPDATES.md) first.
+
 You need: the game on Steam at build 25605617, Git, ffmpeg 6.1 or newer (section 1), Node.js 22.19 or newer, a
 DeepSeek API key with about $3 of credit (the run's cap is $0.70, and three attempts cost about $2.10, step 7), a
 GitHub account at least 30 days old and a YouTube account verified by phone

@@ -19,6 +19,9 @@ The harness is pinned to Steam buildid **25605617** (v4.76.31.656, Patch 8 Hotfi
 re-resolved (it logs `WARNING: resolve:` lines when they don't match), and the launcher refuses to start the game.
 [GAME-UPDATES.md](GAME-UPDATES.md) says how to get the pinned build and how to move to a new one.
 
+Since 2026-12-10, Steam installs a newer build (Patch 8 Hotfix 11, buildid 27290467) than the pinned one, so a new
+install is on the wrong build: [GAME-UPDATES.md](GAME-UPDATES.md) says what to do until the pin moves.
+
 If the same Steam account plays on another machine, keep Steam in offline mode on this one: an online launch here
 kicks the other session. `touch ~/.config/bg3ai/require-steam-offline` (or `BG3AI_REQUIRE_STEAM_OFFLINE=1`) makes
 the launcher refuse to start the game while Steam is online.
