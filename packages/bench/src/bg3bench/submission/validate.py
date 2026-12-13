@@ -23,9 +23,7 @@ extracted, and nothing in it is executed.
         [--video-duration-s SECONDS] [--reference FILE] [--near-copy-index FILE]
 
 The last three give the job's outside data (formats: bg3bench.submission.lookups): E02, X07 and D02 run with it and
-report null without it.
-
---release defaults to the installed suite's release file (packages/bench/releases/<suite>.json).
+report null without it. --release defaults to the installed suite's release file (packages/bench/releases/<suite>.json).
 """
 
 from __future__ import annotations
@@ -448,8 +446,7 @@ def c04_model(b: Loaded) -> Outcome:
 
 
 def e01_video(b: Loaded, ctx: Context, submission: bool) -> Outcome:
-    video = b.envelope.get("video")
-    if not video or not video.get("youtube_id"):
+    if not (video := b.envelope.get("video")) or not video.get("youtube_id"):
         return (False, "no video") if submission else (None, "no video yet")
     if ctx.oembed is None:
         return None, "no YouTube lookup here"
@@ -457,10 +454,7 @@ def e01_video(b: Loaded, ctx: Context, submission: bool) -> Outcome:
 
 
 def video_rule(ans: Json | None, needle: str, what: str) -> Outcome:
-    """E01's rule on an oEmbed answer (None: YouTube didn't answer 200): the video resolves, can be embedded, and its
-    title holds `needle` (`what` names it). The site applies it to a run's run id (website src/verdict.ts lookupVideo)
-    and to an arena match's ticket video code (src/arena/internal.ts R53); `bg3bench submit` checks a link with it
-    before the upload (bg3bench.youtube_check)."""
+    """E01's rule on an oEmbed answer (None: no 200); the site's R53 and bg3bench.youtube_check apply it too."""
     if ans is None:
         return False, "the video doesn't resolve or can't be embedded"
     if needle not in str(ans.get("title") or ""):
