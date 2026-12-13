@@ -3,10 +3,10 @@
 ## Steam now installs a newer build (2026-12-13)
 
 Since 2026-12-10, Steam installs a newer build of BG3 than the one the harness is pinned to. The new build is Patch 8
-Hotfix 11, game version 4.1.1.7854485, Steam buildid 27290467 (going by api.steamcmd.net). Larian published no patch
-notes for it. The pin is still the build before it: buildid 25605617, game version 4.1.1.7631656 (Patch 8 Hotfix 10),
-which bg3le shows as v4.76.31.656. bench-v0.12 and community-arena-v1 pin the same build. A new install gets the
-newer build, and so does an older install the next time Steam updates it.
+Hotfix 11, game version 4.1.1.7854485, Steam buildid 27290467 (going by api.steamcmd.net). We found no patch notes from
+Larian for it. The pin is still the build before it: buildid 25605617, game version 4.1.1.7631656 (Patch 8 Hotfix 10),
+which bg3le shows as v4.76.31.656. bench-v0.12 and community-arena-v1 pin the same build. A new install gets the newer
+build, and so does an older install the next time Steam updates it.
 
 We are moving the pin to Hotfix 11 (decided 2026-12-13), with a new benchmark release. This page will say when, with
 the date and the release tag. Until then, getting the old build with `download_depot` (below) is the only way to play
@@ -31,18 +31,18 @@ What to do until the pin moves:
   downloads into.**
 
 On Windows the harness can't yet tell that a downloaded copy is the pinned build: `tools/dev/game_fingerprints.json`
-holds only the Linux fingerprint of 25605617. On such a copy the doctor's `win-game` row warns with Steam's buildid.
-The launcher refuses to start the game (exit 6) when Steam's manifest names 27290467, and only warns when the folder
-has no manifest. With `BG3AI_ALLOW_OTHER_BUILD=1` the run records buildid 27290467 (or none), and the bench refuses
-it. Setup, the doctor's other rows, the mod install and the offline tools don't depend on the build and work as
-before. A bench run on Windows waits for that fingerprint or for the pin move.
+holds only the Linux fingerprint of 25605617. On such a copy the doctor's `win-game` row warns with Steam's buildid
+(`buildid ?` for a copy without Steam's manifest). The launcher refuses to start the game (exit 6) when Steam's manifest
+names 27290467, and only warns when the folder has no manifest. With `BG3AI_ALLOW_OTHER_BUILD=1` the run records buildid
+27290467 (or none), and the bench refuses it. Setup, the doctor's other rows, the mod install and the offline tools
+don't depend on the build and work as before. A bench run on Windows waits for the pin move.
 
 ## About the pin
 
-The harness is tied to one BG3 build. bg3le finds the engine's functions by address, the mod reads UI and engine
-state whose layout Larian can change, and benchmark runs only compare when they played on the same build. So the
-build is pinned, the machine stays offline so Steam can't change it, and a new build is accepted only after the
-checks below pass on it.
+The harness is tied to one BG3 build. A new build can move or change the engine functions bg3le finds in it (by
+symbol, by byte pattern, or through the code that calls them) and the UI and engine state the mod reads, and
+benchmark runs only compare when they played on the same build. So the build is pinned, the machine stays offline so
+Steam can't change it, and a new build is accepted only after the checks below pass on it.
 
 Read this page if the doctor or the launcher says your game is not on the pinned build, or before you update the
 game. The commands below are for Linux and were run there only, except the Windows part of the download_depot
@@ -182,14 +182,17 @@ haven't checked it. We don't know which of the two 300-400 MB depots holds `bin\
    recorded here. The console says where each depot finished, probably
    `<Steam>\steamapps\content\app_1086940\depot_<depot>\`.
 3. Put Steam back in offline mode.
-4. Copy the four folders into one game folder (`robocopy <depot folder> <game folder> /E` for each) and check that
-   `<game folder>\bin\bg3.exe` is there.
+4. Copy the four folders into one game folder of its own, not over the Steam install
+   (`robocopy <depot folder> <game folder> /E` for each), and check that `<game folder>\bin\bg3.exe` is there.
+5. Point the harness at it: set `BG3_DIR=<game folder>` (the Windows launcher, the doctor and the run pins read it).
 
 The harness can't confirm this copy yet, because `tools/dev/game_fingerprints.json` has no `25605617/windows` entry.
-The top of this page says what the doctor, the launcher and a run do with it. If you run these steps, please open an
-issue with the console's output, the time and disk they took, and the output of
-`uv run python tools/game_fingerprint.py make --game <game folder>` (it reads about 2 GB). That output is the
-fingerprint the harness needs to recognise the copy.
+The top of this page says what the doctor, the launcher and a run do with it. Unlike on Linux, a copy laid over the
+Steam install would stay refused even with that entry: the launcher's build check, `tools/ci/game_build.py`, compares
+the files with the Linux fingerprint, and Steam's manifest there names 27290467. If you run these steps, please open
+an issue with the console's output, the time and disk they took, and the output of
+`uv run python tools/game_fingerprint.py make --game <game folder>` (it reads about 2 GB). That output is the Windows
+fingerprint the run pins need to recognise a copy in its own folder.
 
 ## When a new build comes out
 
