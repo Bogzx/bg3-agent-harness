@@ -10,7 +10,8 @@
 #   build/bg3le/dist/bg3lua                bg3le's console/debugger client (Python script)
 #   build/bg3le/dist/BUILDINFO             commit, clang version, glibc check
 # Instead of building, tools/bg3le_prebuilt.py fetch installs a verified prebuilt package into build/bg3le/dist.
-# Fetched third-party sources land in third_party/bg3le/external/third_party/ (gitignored by bg3le).
+# Fetched third-party sources land in third_party/bg3le/external/third_party/ (gitignored by bg3le); the five that
+# bg3le's fetch-externals.sh leaves unpinned are fetched and checked here at pinned commits (EXTERNALS below).
 #
 # Our fixes to bg3le live in patches/bg3le/*.patch (git diffs against the pinned commit, applied in
 # name order) to the submodule's working tree, unless they are already there, so re-running is safe;
@@ -91,6 +92,38 @@ elif [ "${1:-}" = "--unpatch" ]; then
     exit 0
 fi
 if [ "${1:-}" = "--patch" ]; then exit 0; fi
+
+# bg3le's tools/fetch-externals.sh clones these five at their default branch's HEAD, which moves: Norbyte/imgui's
+# 0c44880 (2026-11-11) no longer compiles with bg3se's IMGUI/Vulkan.inl. Pinned here to the commits the released
+# libbg3le.so was built with (2026-11-06). A missing one is fetched at its pin before the build (fetch-externals.sh
+# then finds it present); one at any other commit is a stop.
+EXTERNALS=(
+    "imgui https://github.com/Norbyte/imgui f0e177b80ed7525cf60fdbd552cebb7c58f8320f"
+    "lua https://github.com/Norbyte/lua-dos 4fff4e19954f927a0478055306dadaf71bba02b2"
+    "rapidjson https://github.com/tencent/rapidjson 24b5e7a8b27f42fa16b96fc70aade9106cf7102f"
+    "tinycrypt https://github.com/intel/tinycrypt cf24c907a61c01bc2c4e1ee0ae24457c27a840a2"
+    "optick https://github.com/Norbyte/optick a84a9ac6b23a4cf4ab21ac3d98e05aa475dab34c"
+)
+EXT="$SRC/external/third_party"
+mkdir -p "$EXT"
+for e in "${EXTERNALS[@]}"; do
+    read -r name url commit <<< "$e"
+    if [ ! -e "$EXT/$name" ]; then
+        git init -q "$scratch/$name"
+        git -C "$scratch/$name" remote add origin "$url"
+        git -C "$scratch/$name" fetch -q --depth 1 origin "$commit" \
+            || { echo "could not fetch $url at $commit" >&2; exit 1; }
+        git -C "$scratch/$name" checkout -q --detach FETCH_HEAD
+        mv "$scratch/$name" "$EXT/$name"
+        echo "external fetched: $name $commit"
+    fi
+    have="$( [ -e "$EXT/$name/.git" ] && git -C "$EXT/$name" rev-parse -q --verify HEAD || echo "not a git checkout")"
+    if [ "$have" != "$commit" ]; then
+        echo "$EXT/$name is at $have, not at the pinned $commit ($url): bg3le does not build against" \
+            "another commit. Move that folder aside and rerun; this script fetches the pinned one." >&2
+        exit 1
+    fi
+done
 
 # The build needs most of the RAM a running game uses (15 GB machines): not both at once.
 if pgrep -x bg3 >/dev/null && [ "${BG3LE_BUILD_WHILE_GAME:-0}" != 1 ]; then
