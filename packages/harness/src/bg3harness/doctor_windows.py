@@ -1,7 +1,8 @@
 """The doctor's Windows section (bg3harness.doctor runs it instead of the Linux-only screenshot-layer, input-shim
 and display checks when sys.platform is win32; on Linux it is not run, so the Linux doctor is unchanged).
 
-  win-game      bin/bg3.exe (and bg3_dx11.exe) in the game dir, and Steam's buildid against the pin
+  win-game      bin/bg3.exe (and bg3_dx11.exe) in the game dir, and its build against the pin (Steam's buildid, or the
+                pinned build when the files match its Windows fingerprint, as the run pins and the launcher decide)
   win-bg3se     bg3se's DWrite.dll, its pinned ScriptExtenderUpdaterConfig.json, EnableLuaDebugger on our port
                 (the same checks the Windows launcher refuses on: bg3harness.game.winlaunch)
   win-mod       one BG3AI*.pak in the profile's Mods folder, its module in modsettings.lsx and its build record
@@ -22,6 +23,7 @@ from typing import Any
 
 from bg3ai import hostos
 
+from bg3harness import game_fingerprint
 from bg3harness.doctor import Check, Ctx
 from bg3harness.game import winlaunch
 from bg3harness.preflight import FAIL, PASS, WARN, pinned_build
@@ -76,8 +78,13 @@ def check_game(ctx: Ctx) -> Check:
         state: Any = ctx.steam.parse_vdf(manifest.read_text(encoding="utf-8", errors="replace")).get("AppState", {})
     except OSError:
         state = {}
-    build, want = str(state.get("buildid") or ""), pinned_build(ctx.repo)
-    detail = f"{', '.join(exes)} in {game / 'bin'}; buildid {build or '?'} (pin {want})"
+    listed, want = str(state.get("buildid") or ""), pinned_build(ctx.repo)
+    # the run pins' answer, which the launcher's build check (tools/ci/game_build.py) shares: Steam's buildid, or the
+    # pinned build when the files match its "<build>/windows" fingerprint (a download_depot copy)
+    pins = ctx.repo / "tools" / "dev" / "game_fingerprints.json"
+    build, how = game_fingerprint.installed_build(want, game, listed, pins, "win32")
+    by = f", build {build} by its files' fingerprint" if how == "fingerprint" else ""
+    detail = f"{', '.join(exes)} in {game / 'bin'}; buildid {listed or '?'}{by} (pin {want})"
     if build != want:
         return Check("win-game", WARN, detail, "install the pinned build (docs/GAME-UPDATES.md); the launcher "
                                                "refuses another build")  # fmt: skip

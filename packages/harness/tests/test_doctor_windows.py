@@ -90,6 +90,19 @@ class Win(unittest.TestCase):
         self.acf.write_text('"AppState"\n{\n\t"buildid"\t\t"26000000"\n}\n')
         self.assertEqual(self.status("win-game"), [WARN])
 
+    def test_a_copy_with_the_pinned_builds_windows_files_passes(self) -> None:
+        # review-187: the row read only Steam's manifest, so it warned on a download_depot copy whose files are the
+        # pinned build's (what the launcher's build check and the run pins accept by the "<build>/windows" entry)
+        from bg3harness import game_fingerprint
+
+        self.acf.write_text('"AppState"\n{\n\t"buildid"\t\t"26000000"\n}\n')
+        fp = game_fingerprint.make(self.game, ["bin/bg3.exe"])
+        (self.repo / "tools/dev/game_fingerprints.json").write_text(json.dumps({f"{PIN}/windows": fp}))
+        c = self.checks()["win-game"][0]
+        self.assertEqual((c.status, "fingerprint" in c.detail), (PASS, True), c.detail)
+        (self.bin / "bg3.exe").write_bytes(b"MZ2")  # another build's exe: back to the manifest's answer
+        self.assertEqual(self.status("win-game"), [WARN])
+
     def test_bg3se_problems_each_listed(self) -> None:
         (self.bin / "DWrite.dll").unlink()
         (self.bin / "ScriptExtenderSettings.json").write_text(json.dumps({"EnableLuaDebugger": False}))
