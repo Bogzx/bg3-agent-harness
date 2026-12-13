@@ -1,6 +1,6 @@
 import type {
   About, DoctorReport, MatrixProgress, Plan, PlanForm, Prefs, Preflight, Prepared, ProfileRow, RenderState, RunRow,
-  RunState, RunView, ScenarioRow, SettingsView, StartForm, Submission, VideoResult, VideoTodo,
+  RunState, RunView, ScenarioRow, SettingsView, StartForm, Submission, VideoCheck, VideoResult, VideoTodo,
 } from "./types";
 import { HEADER } from "./token";
 
@@ -60,10 +60,13 @@ export const api = {
   prepare: (run: string) => post<Prepared>("/api/v1/submit/prepare", { run }),
   addVideo: (run: string, bundle_sha256: string, youtube_url: string) =>
     post<Prepared>("/api/v1/submit/video", { run, bundle_sha256, youtube_url }),
-  upload: (run: string, bundle_sha256: string) => post<Submission>("/api/v1/submit/upload", { run, bundle_sha256 }),
+  checkVideo: (run: string, bundle_sha256: string) => post<VideoCheck>("/api/v1/submit/check", { run, bundle_sha256 }),
+  openFolder: (run: string) => post<{ folder: string }>("/api/v1/submit/folder", { run }),
+  upload: (run: string, bundle_sha256: string, send_anyway = false) =>
+    post<Submission>("/api/v1/submit/upload", { run, bundle_sha256, send_anyway }),
   submissionStatus: (run: string) => post<Submission>("/api/v1/submit/status", { run }),
   render: (run: string) => post<{ render: RenderState | null }>("/api/v1/render", { run }),
-  videos: () => call<{ videos: VideoTodo[] }>("/api/v1/videos"),
+  videos: () => call<{ videos: VideoTodo[]; upload_page: string }>("/api/v1/videos"),
   addVideos: (items: { run: string; bundle_sha256: string; youtube_url: string }[]) =>
     post<{ results: VideoResult[] }>("/api/v1/submit/videos", { items }),
   renderState: () => call<{ render: RenderState | null }>("/api/v1/render"),

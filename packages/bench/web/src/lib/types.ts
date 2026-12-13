@@ -234,6 +234,16 @@ export interface Submission {
   checks?: CheckResult[];
   run_url?: string;
   retry_after?: string;
+  /** What the video link check said just before the upload (POST /api/v1/submit/upload). */
+  video_check?: string[];
+}
+
+/** YouTube's answer on a bundle's video, read with the site's rule (POST /api/v1/submit/check): ok null = it couldn't
+ * be checked here (the upload goes on); refused = [what is wrong, what to do] when it stops the upload. */
+export interface VideoCheck {
+  ok: boolean | null;
+  lines: string[];
+  refused: [string, string] | null;
 }
 
 export interface RenderState {

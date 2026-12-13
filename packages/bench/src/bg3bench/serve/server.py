@@ -25,7 +25,7 @@ GET (JSON, Cache-Control: no-store):
     /api/v1/submissions  per run dir: its prepared bundle and the site's last answer (submit.py)
     /api/v1/render       the last video render (video.Renderer state), or null
     /api/v1/videos       the rendered runs without a YouTube link yet: evidence.mp4, size, the title and description
-                         to upload it with (submit.videos_todo)
+                         to upload it with (submit.videos_todo), and YouTube's upload page (bg3bench.guided)
 POST (JSON body, token):
     /api/v1/plan                 a New run form -> the jobs Start would queue (nothing is written or launched)
     /api/v1/run/start            the same form + "record", "submit_when_done": write its matrix file, start it
@@ -35,7 +35,11 @@ POST (JSON body, token):
     /api/v1/submit/video         {"run", "bundle_sha256", "youtube_url"}: after Render, the user's YouTube upload of
                                  evidence.mp4 into bundle.json's video (submit.add_video); validated again
     /api/v1/submit/videos        {"items": [{"run", "bundle_sha256", "youtube_url"}]}: /submit/video for each, one result per item
-    /api/v1/submit/upload        {"run", "bundle_sha256"}: send that bundle (with its video) with the site token
+    /api/v1/submit/check         {"run", "bundle_sha256"}: ask YouTube about the bundle's video as bg3bench submit
+                                 does (submit.check: the site's rule E01); nothing goes to the site
+    /api/v1/submit/folder        {"run"}: open the folder holding the run's rendered evidence.mp4 (bg3bench.guided)
+    /api/v1/submit/upload        {"run", "bundle_sha256", "send_anyway"?}: send that bundle (with its video) with the
+                                 site token; the video check runs first and a failed one stops it unless send_anyway
     /api/v1/submit/status        {"run"}: the submission's status from the site
     /api/v1/render               {"run"}: render the run's evidence video from its prepared bundle and recording
     /api/v1/settings/key         {"name", "value"}: write a profile's API key to the repo's .env; returns it masked
@@ -53,7 +57,7 @@ import os
 import shutil
 import threading
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, cast
@@ -62,7 +66,7 @@ from urllib.parse import unquote, urlparse
 from bg3harness import bg3le_buildinfo, steam_paths
 from bg3harness.client_setup import read_dotenv
 
-from bg3bench import __version__, accepted, preflight, suite, tickets
+from bg3bench import __version__, accepted, guided, preflight, suite, tickets, youtube_check
 from bg3bench.adapters.legacy_cli import REPO
 from bg3bench.serve import auto, launch, panel, security, submit, video
 from bg3bench.serve.settings import Settings, SettingsError
@@ -105,6 +109,9 @@ class App:
         now: Callable[[], float] = time.time,
         proc: launch.ProcReader = launch.read_proc,
         doctor: Callable[[], dict[str, Any]] = panel.harness_doctor,
+        youtube: youtube_check.Get = lambda url, timeout: youtube_check.http_get(url, timeout),
+        open_folder: Callable[[Path], None] = lambda folder: guided.open_folder(folder),
+        environ: Mapping[str, str] = os.environ,
     ):
         self.token, self.repo, self.runtime, self.settings = token, repo, runtime, settings
         self.saves, self.checks, self.scenarios_dir, self.web_dir = saves, checks, scenarios_dir, web_dir
@@ -113,6 +120,7 @@ class App:
         self.bundler, self.site_client, self.renderer = bundler, site_client, renderer
         self.ticket_client, self.release = ticket_client, release
         self.proc, self.doctor = proc, doctor
+        self.youtube, self.open_folder, self.environ = youtube, open_folder, environ  # the guided submit's helpers
         self.prepare_lock = threading.Lock()  # the ticker and a Validate click never pack the same run at once
         self.port = 0  # set once bound (serve)
 
@@ -164,7 +172,7 @@ class App:
         if path == "/api/v1/render":
             return {"render": self.renderer.state() if self.renderer else None}
         if path == "/api/v1/videos":
-            return {"videos": submit.videos_todo(self.submissions())}
+            return {"videos": submit.videos_todo(self.submissions()), "upload_page": guided.UPLOAD_PAGE}
         return None
 
     def submissions(self) -> Path:
@@ -299,6 +307,45 @@ class App:
                 resend_end=self.resend_end,
             )
 
+    def folder(self, body: dict[str, Any]) -> dict[str, Any]:
+        """Open the folder holding the run's rendered evidence.mp4 on this machine (the panel is on localhost)."""
+        run = body.get("run")
+        prepared: dict[str, Any] = (
+            submit.state(self.submissions(), run)["prepared"] if isinstance(run, str) else None
+        ) or {}
+        render: dict[str, Any] = prepared.get("render") or {}
+        if "added" not in render:
+            raise panel.PanelError(f"{run}: no rendered evidence video: render it first")
+        mp4 = Path(render["dir"]) / video.VIDEO
+        try:
+            self.open_folder(mp4.parent)
+        except Exception as e:  # noqa: BLE001 (any failure is one line: the path is on the screen)
+            raise panel.PanelError(f"couldn't open the folder ({e}): the video is {mp4}") from None
+        return {"folder": str(mp4.parent)}
+
+    def upload(self, body: dict[str, Any]) -> dict[str, Any]:
+        """submit.upload, with the video check (submit.video_check) just before the POST."""
+        said: list[str] = []
+
+        def gate(bundle_dir: Path) -> None:
+            checked = submit.video_check(
+                bundle_dir, self.youtube, self.environ, send_anyway=body.get("send_anyway") is True
+            )
+            if checked["refused"]:
+                raise panel.PanelError(submit.refusal(checked))
+            said.extend(checked["lines"])
+
+        doc = submit.upload(
+            self.submissions(),
+            body.get("run"),  # type: ignore[arg-type] - submit checks it
+            bundle_sha256=body.get("bundle_sha256"),
+            token=self.settings.site_token(),
+            site=self.site_client(submit.site_url(self.site)),
+            resend_end=self.resend_end,
+            before_send=gate,
+        )
+        return {**doc, "video_check": said}
+
     def render(self, body: dict[str, Any]) -> dict[str, Any]:
         run_dir, _ = self.finished_run(body)
         renderer = self.need(self.renderer, "renderer")
@@ -377,15 +424,18 @@ class App:
                         literals=self.literals(),
                     )
                 }
-        if path == "/api/v1/submit/upload":
-            return submit.upload(
+        if path == "/api/v1/submit/check":
+            return submit.check(
                 self.submissions(),
                 body.get("run"),  # type: ignore[arg-type] - submit checks it
                 bundle_sha256=body.get("bundle_sha256"),
-                token=self.settings.site_token(),
-                site=self.site_client(submit.site_url(self.site)),
-                resend_end=self.resend_end,
+                get=self.youtube,
+                environ=self.environ,
             )
+        if path == "/api/v1/submit/folder":
+            return self.folder(body)
+        if path == "/api/v1/submit/upload":
+            return self.upload(body)
         if path == "/api/v1/submit/status":
             return submit.poll(
                 self.submissions(),

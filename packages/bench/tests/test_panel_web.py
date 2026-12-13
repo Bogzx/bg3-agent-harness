@@ -7,7 +7,8 @@ Every screen renders without a console error (Doctor with a fake report); New ru
 and starts it with Record and Submit when done (a fake runner), and the Queue stops it; the Queue shows a matrix the
 panel didn't start (a fake runner.lock process) and stops it through runtime/STOP; Results disables Validate on a
 pilot run, validates a run (a fake bundler), asks for its video's YouTube link once the render is in and uploads it
-to a fake site; Settings saves a key through the token the server put into index.html, and the page shows it masked.
+to a fake site; the guided submit there shows the title, copies it, links YouTube's upload page, opens the video's
+folder (a fake) and checks the link against a faked YouTube answer (ok, wrong title, no answer) before Upload; Settings saves a key through the token the server put into index.html, and the page shows it masked.
 """
 
 import json
@@ -19,6 +20,7 @@ from pathlib import Path
 import pytest
 from playwright.sync_api import Browser, Page, sync_playwright
 
+from bg3bench import guided
 from bg3bench.serve import launch, panel, submit
 from bg3bench.serve.server import App, serve
 from bg3bench.serve.settings import Settings
@@ -84,7 +86,7 @@ class FakeBundler:
         b = out_dir / "bundle"
         b.mkdir(parents=True)
         (b / "result.json").write_text('{"valid": true}')
-        (b / "bundle.json").write_text(json.dumps({"files": [{"name": "result.json"}]}))
+        (b / "bundle.json").write_text(json.dumps({"files": [{"name": "result.json"}], "run_id": "s1-r001"}))
         write_archive(b)
         return SHA, b
 
@@ -94,7 +96,8 @@ class FakeBundler:
     def add_render(self, render_dir, out_dir, *, literals):
         b = out_dir / "bundle"
         (b / "render.json").write_text("{}")
-        (b / "bundle.json").write_text(json.dumps({"files": [{"name": "result.json"}, {"name": "render.json"}]}))
+        files = [{"name": "result.json"}, {"name": "render.json"}]
+        (b / "bundle.json").write_text(json.dumps({"files": files, "run_id": "s1-r001"}))
         write_archive(b)
         return "ef" * 32, b
 
@@ -274,6 +277,88 @@ def test_results_validate_and_upload(app, page):
     assert posted.startswith(b"tgz:") and b"dQw4w9WgXcQ" in posted  # the archive, with bundle.json's video
     box.get_by_role("button", name="Refresh status").click()
     box.get_by_text("accepted").wait_for(timeout=15000)
+    assert errors == []
+
+
+CLIPBOARD = "window.__copied = []; navigator.clipboard.writeText = async (t) => { window.__copied.push(t); };"
+
+
+def title(t: str) -> tuple[int, bytes]:
+    return 200, json.dumps({"title": t}).encode()
+
+
+@pytest.mark.parametrize(
+    ("answers", "said"),
+    [
+        ([title("BG3 Bench s1-r001 (act1)")], "YouTube: the video is there, can be embedded"),
+        ([title("my run"), title("my run, renamed")], "Nothing was sent: with this video the site holds the run"),
+        ([OSError("offline")], "The video link could not be checked here (no answer from YouTube: offline)"),
+    ],
+    ids=["ok", "wrong-title", "no-answer"],
+)
+def test_results_guided_submit_checks_the_link(app, page, answers, said):
+    pg, errors = page
+    asked: list[str] = []
+
+    def youtube(url, timeout):  # the answers in order, then the last one again
+        asked.append(url)
+        ans = answers[min(len(asked), len(answers)) - 1]
+        if isinstance(ans, Exception):
+            raise ans
+        return ans
+
+    opened: list[Path] = []
+    app.youtube, app.open_folder = youtube, opened.append
+    run = app.runtime / "sessions" / "s1"
+    run.mkdir(parents=True)
+    man = {"run_id": "s1-r001", "created": 1792953630.85, "scenario": {"name": "act1_get_item"}}
+    (run / "manifest.json").write_text(json.dumps(man))
+    (run / "result.json").write_text(json.dumps({"run_id": "s1-r001", "valid": True, "passed": True}))
+    app.settings.set_site_token("bgb_" + "0" * 40)
+    pg.add_init_script(CLIPBOARD)  # no real clipboard: the page's writeText records the text
+    pg.goto(f"http://127.0.0.1:{app.port}/#/results")
+    pg.get_by_role("button", name="Validate").first.click()
+    box = pg.locator("section[aria-label=Submit]")
+    box.get_by_text("by the local validator").wait_for(timeout=15000)
+    bdir = Path(submit.state(app.submissions(), "s1")["prepared"]["bundle_dir"])
+    render = bdir.parent / "render-1"
+    render.mkdir()
+    (render / "evidence.mp4").write_bytes(b"mp4")
+    submit.add_render(app.submissions(), "s1", app.bundler, bundle_dir=bdir, render_dir=render, literals=[], now=1.0)
+    box.get_by_text("BG3 Bench s1-r001", exact=True).wait_for(timeout=15000)  # the title to upload it with
+    box.get_by_text("Description: BG3 Bench run s1-r001:").wait_for(timeout=15000)
+    box.get_by_role("button", name="Copy title").click()
+    box.get_by_text("copied: paste it as the video's title").wait_for(timeout=15000)
+    assert pg.evaluate("window.__copied") == ["BG3 Bench s1-r001"]
+    link = box.get_by_role("link", name="Open YouTube upload page")
+    assert link.get_attribute("href") == guided.UPLOAD_PAGE and link.get_attribute("target") == "_blank"
+    box.get_by_role("button", name="Open video folder").click()
+    box.get_by_text(f"opened {render}").wait_for(timeout=15000)
+    assert opened == [render]
+    box.locator("input[type=url]").fill("https://youtu.be/dQw4w9WgXcQ")
+    box.get_by_role("button", name="Add video").click()
+    check = box.locator("[aria-label='Video check']")
+    check.get_by_text(said).wait_for(timeout=15000)
+    oembed = "https://www.youtube.com/oembed?format=json&url=https%3A%2F%2Fwww.youtube.com%2Fwatch%3Fv%3DdQw4w9WgXcQ"
+    assert asked == [oembed]
+    upload = box.get_by_role("button", name="Upload")
+    if len(answers) == 2:  # wrong title: Upload waits for a fix or Send anyway
+        check.get_by_text("it doesn't contain the run id s1-r001. Next: in YouTube Studio").wait_for(timeout=15000)
+        box.get_by_text("the video link fails the check: fix it, or tick Send anyway").wait_for(timeout=15000)
+        assert upload.is_disabled() and app.fake_site.posts == []
+        box.get_by_role("button", name="Check link").click()  # asks YouTube again: renamed, still without the id
+        check.get_by_text("'my run, renamed'").wait_for(timeout=15000)
+        assert upload.is_disabled()
+        check.get_by_label("Send anyway").check()
+    upload.click()
+    box.get_by_text("Refresh status").wait_for(timeout=15000)
+    (posted,) = app.fake_site.posts
+    assert b"dQw4w9WgXcQ" in posted
+    assert asked == [oembed] * (len(answers) + 1)  # Upload checked it once more before it sent
+    if len(answers) == 2:
+        box.get_by_text(
+            "--send-anyway: sending it although the video's title on YouTube is 'my run, renamed'"
+        ).wait_for(timeout=15000)
     assert errors == []
 
 

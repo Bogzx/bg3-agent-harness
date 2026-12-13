@@ -184,6 +184,16 @@ The screens:
   the run hash shown in the video doesn't). Then upload `evidence.mp4` to YouTube yourself, public or unlisted, with
   the run id in its title, and paste its link: Add video puts it into `bundle.json` and validates again. Upload
   sends that bundle with your site token. It waits until the bundle names its video.
+  On `main`, the panel helps with the YouTube step the way `bg3bench submit` does in a terminal. Once the video is
+  rendered it shows the title and description to upload it with, Copy title puts the title on the clipboard, Open
+  YouTube upload page opens youtube.com/upload in a new tab, and Open video folder opens the folder that holds
+  `evidence.mp4` on the computer running the panel. After Add video it checks the link on YouTube the way the site
+  will: the video exists, can be embedded, and its title contains the run id. Only the video's URL goes to YouTube.
+  If the check fails, it says what is wrong and what to change on YouTube; fix it, press Check link, then Upload.
+  Upload runs the check once more before it sends anything and stops if the check fails, unless you tick Send
+  anyway. If YouTube can't be reached, the panel says the link could not be checked and Upload goes on; the site
+  checks it after the upload. Arena pairings aren't in the panel: submit them from a terminal
+  ([SUBMIT-ARENA.md](SUBMIT-ARENA.md)).
 - Settings: API keys are written to the repo's `.env` (refused while git doesn't ignore that file) and shown
   masked. The site token goes to `~/.config/bg3bench/site-token`.
 
