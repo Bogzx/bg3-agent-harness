@@ -69,9 +69,10 @@ details > summary { cursor: pointer; }
 .st.FAIL, .st.bad { color: var(--bad); background: color-mix(in srgb, var(--bad) 14%, transparent); }
 .st.none { color: var(--muted); background: var(--panel-2); }
 
-button.primary, button.plain {
+button.primary, button.plain, a.plain {
   border-radius: 6px; padding: 5px 12px; cursor: pointer; border: 1px solid var(--line); background: var(--panel-2);
 }
+a.plain { display: inline-block; color: inherit; text-decoration: none; }
 button.primary { background: var(--accent); color: var(--bg); border-color: var(--accent); font-weight: 600; }
 button:disabled { opacity: 0.5; cursor: not-allowed; }
 input[type="text"], input[type="password"], input[type="number"], select {
