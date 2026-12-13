@@ -149,9 +149,14 @@ uv run python runner/play.py bench run --matrix packages/bench/matrices/communit
 ```
 
 `bench plan` changes nothing. It prints the runs it would play and the money it holds back, and names anything still
-missing, each with its fix. A matrix file lists models (profiles), scenarios, conditions and repeats. Its format is
-in [packages/bench/README.md](../packages/bench/README.md). [QUICKSTART.md](QUICKSTART.md) walks through a first run,
-what it costs and where the results land.
+missing, each with its fix. `bench run` refuses to start while something is missing: it prints the same lines and
+plays nothing, so no attempt and no site ticket is used. As each run starts and ends, `bench run` prints the run's
+folder, `runtime/sessions/<run>`, and once the run is finished the `uv run bg3bench submit runtime/sessions/<run>`
+line to submit it. A run that ends invalid is played again, at most twice; after the third invalid attempt the job
+gave up, and running the same command again doesn't play it. Its `next:` line names the command that does, the same
+command with `--retry-gave-up`. A matrix file lists models (profiles), scenarios, conditions and repeats. Its format
+is in [packages/bench/README.md](../packages/bench/README.md). [QUICKSTART.md](QUICKSTART.md) walks through a first
+run, what it costs and where the results land.
 
 On Linux, `python3 tools/bench_preflight.py` adds the checks that keep a long series comparable: the build is the
 pinned one, Steam is offline so the game can't update mid-series, and bg3le is built with every patch.
