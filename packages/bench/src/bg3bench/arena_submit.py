@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 import re
+import shlex
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -386,18 +387,25 @@ def submit_cmd(a: Any, deps: Any, out: TextIO) -> int:
         send_anyway=a.send_anyway,
     )
     guide: guided.Guide | None = deps.guide if deps.guide.wanted(a) else None
-    states = []
+    states: dict[Path, str] = {}
+    pasted: dict[Path, tuple[str, str]] = {}  # each match's pasted URL and its --video value
     for d in dirs:
-        state = submit_match(s, d, urls.get(d), dry_run=a.dry_run, repack=a.repack)
-        if state == "video" and guide is not None:
+        states[d] = submit_match(s, d, urls.get(d), dry_run=a.dry_run, repack=a.repack)
+        if states[d] == "video" and guide is not None:
             mp4, title, m = video_hint(s, d)
             prompt = f"{d.name}: YouTube URL of match {m}'s uploaded video (Enter alone stops here): "
             if (url := guide.url(out, mp4, title, prompt)) is None:
                 guide = None  # stop asking: the rest wait for --video, as without a terminal
             else:
-                again = f"run it again with --video {f'm{m}=' if len(dirs) == 2 else ''}{url}"
-                state = submit_match(s, d, url, dry_run=a.dry_run, repack=a.repack, again=again)
-        states.append(state)
-    if len(dirs) == 2 and states.count("submitted") == 1:
+                pasted[d] = url, f"m{m}={url}" if len(dirs) == 2 else url
+    # every link is asked before any is checked, so a link that fails names the --video of each match not sent yet: a
+    # re-run with --video isn't guided, and the other match would wait for a third run
+    for i, d in enumerate(dirs):
+        if d in pasted:
+            again = "run it again with " + " ".join(
+                f"--video {shlex.quote(pasted[e][1])}" for e in dirs[i:] if e in pasted
+            )
+            states[d] = submit_match(s, d, pasted[d][0], dry_run=a.dry_run, repack=a.repack, again=again)
+    if len(dirs) == 2 and list(states.values()).count("submitted") == 1:
         s.say("Submit the other match too: a pairing counts only when both of its matches are submitted.")
     return 0
