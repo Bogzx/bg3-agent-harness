@@ -27,7 +27,7 @@ from test_community_arena import (  # pyright: ignore[reportMissingImports]
     server_ticket,
 )
 
-from bg3bench import arena_play, arena_submit, cli, community_arena, matrix, tickets
+from bg3bench import arena_play, arena_submit, bg3le_pin, cli, community_arena, matrix, tickets
 from bg3bench.serve.panel import PanelError
 from bg3bench.submission import arena_pack, arena_validate, bundle, pack, validate
 
@@ -650,11 +650,13 @@ def test_a_run_dir_takes_one_video(tmp_path, capsys):
 
 
 def arena(tmp_path, *args, environ=None, repo=REPO, code=REL.pins["code_sha1"], urlopen=None):
-    """bg3bench arena from `repo` whose code digest is `code` (default: the release's, as at its tag)."""
+    """bg3bench arena from `repo` whose code digest is `code` (default: the release's, as at its tag), with no bg3le
+    build unless `environ` names one (bg3le_pin: a checkout's own build/bg3le/dist is this machine's)."""
     out = io.StringIO()
     unreachable = urlopen or (lambda *a, **k: (_ for _ in ()).throw(OSError()))
+    no_bg3le = {bg3le_pin.LIB_ENV: str(tmp_path / "no-bg3le" / "libbg3le.so")}
     deps = cli.Deps(
-        environ=environ if environ is not None else {"BG3BENCH_SITE": "http://127.0.0.1:1"},
+        environ={**no_bg3le, **(environ if environ is not None else {"BG3BENCH_SITE": "http://127.0.0.1:1"})},
         ticket_site=lambda base, env: tickets.Site(base, urlopen=unreachable),
         code_digest=lambda _repo: code,
     )

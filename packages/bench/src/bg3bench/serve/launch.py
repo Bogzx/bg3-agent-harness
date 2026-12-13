@@ -150,14 +150,23 @@ class _Started:
 
 def setup_needs(repo: Path, matrix_file: Path, environ: Mapping[str, str]) -> list[str]:
     """What this machine lacks for the matrix file's runs (matrix_cli.setup_needs, each with its fix), as the matrix
-    process would find it with `environ`; [] for a file matrix_cli can't read (the process's log says why)."""
-    from bg3bench import matrix_cli  # the CLI the process runs; imported here, as only a start needs it
+    process would find it with `environ`, and a bg3le the site would reject when the runs would be submitted (logged
+    in: matrix_cli.submitted), which the process refuses too; [] for a file matrix_cli can't read (the process's log
+    says why)."""
+    from bg3bench import bg3le_pin, matrix_cli  # the CLI the process runs; imported here, as only a start needs it
 
     try:  # an unverified profile is the process's own refusal; load returns matrix_cli's untyped dict
         m = cast(dict[str, Any], matrix_cli.load(matrix_file, repo, []))  # pyright: ignore[reportUnknownMemberType]
     except ValueError:
         return []
-    return matrix_cli.setup_needs(m, repo, environ)  # pyright: ignore[reportUnknownMemberType]
+    needs = matrix_cli.setup_needs(m, repo, environ)  # pyright: ignore[reportUnknownMemberType]
+    sub = matrix_cli.submitted(m, environ)  # pyright: ignore[reportUnknownMemberType]
+    if sub and (why := matrix_cli.bg3le_problem(repo, environ)) is not None:
+        needs.append(
+            f"{why}; {bg3le_pin.NOT_PUBLISHED}; to play a local run you won't submit, run it from a terminal: "
+            f"uv run python runner/play.py bench run --matrix {matrix_file} --local"
+        )
+    return needs
 
 
 class MatrixProcess:
