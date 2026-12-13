@@ -6,12 +6,14 @@ site's wording: the reasons below are stand-ins."""
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 from test_cli import VIDEO_URL, Env, Site  # pyright: ignore[reportMissingImports]
 from test_community_arena import make_match  # pyright: ignore[reportMissingImports]
 from test_community_arena_paths import deps_for, submit  # pyright: ignore[reportMissingImports]
 
-from bg3bench import cli
+from bg3bench import arena_submit, cli
 
 WHY = "The site's sentence on why this one waits (try 1 of 6)."
 
@@ -65,3 +67,15 @@ def test_a_waiting_match_shows_the_sites_reason(tmp_path):
     assert rc == 0 and f"p~m1: submitted (sub-1), Pending: {WHY.removesuffix('.')}.\n" in out
     rc, out = submit(tmp_path, saying({"status": "queued", "status_reason": None}), sessions / "p~m1")
     assert rc == 0 and "p~m1: submitted (sub-1), Pending.\n" in out
+
+
+@pytest.mark.parametrize("status", ["rejected", "accepted", "withdrawn", "removed"])
+def test_a_match_with_a_reason_reads_pending_only_while_it_waits(status):
+    """review-186 R1: the site writes status_reason with a verdict too (a rejection's reason): that isn't a wait."""
+    line = arena_submit.arena_status({"status": status, "status_reason": WHY}, None, Path("p~m1"))
+    assert not line.startswith("Pending")
+
+
+@pytest.mark.parametrize("reason", [None, "", "  ", 3])
+def test_a_waiting_match_without_a_reason_reads_pending_alone(reason):
+    assert arena_submit.arena_status({"status": "queued", "status_reason": reason}, None, Path("p~m1")) == "Pending"
