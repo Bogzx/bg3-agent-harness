@@ -30,8 +30,13 @@ Which version to check out:
   [/submit page](https://benchmark.bogdantruta.com/submit).
 - Community arena matches: the tag `community-arena-v1`. A match played from other code fails the site's check.
 
+Read the guides here on GitHub, on the main branch, also when you play from a tag: a tag checkout holds the guides
+as they were on the day of the tag, and they can be out of date.
+
 You need a copy of the game bought on Steam, at build 25605617 (Patch 8 Hotfix 10), 16 GB of RAM and a GPU with
-4 GB or more. Linux with the game's native build is the reference platform. Windows works but is experimental.
+4 GB or more. Linux with the game's native build is the reference platform. Windows works but is experimental. If
+Steam has already updated your game past that build, getting it back on Linux takes about 155 GB of extra disk and a
+download of that size ([docs/GAME-UPDATES.md](docs/GAME-UPDATES.md)).
 
 Since 2026-12-10, Steam installs a newer build (Patch 8 Hotfix 11) than the pinned one, and the harness refuses it.
 We are moving the pin to Hotfix 11; until then, [docs/GAME-UPDATES.md](docs/GAME-UPDATES.md) says what to do.

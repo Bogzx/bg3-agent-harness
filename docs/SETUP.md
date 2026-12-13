@@ -14,10 +14,16 @@ Install Baldur's Gate 3 through Steam. Use the **native Linux build** (Larian's 
 Windows build under Proton. Steam installs **Steam Linux Runtime 3.0 (sniper)** with it.
 
 The harness is pinned to Steam buildid **25605617** (v4.76.31.656, Patch 8 Hotfix 10). Check yours with
-`python3 tools/steam_paths.py buildid`. The scripts find the install through `$BG3_DIR`, else Steam's
-`libraryfolders.vdf` (any library), else `~/.local/share/Steam`. On another build, bg3le may need its addresses
-re-resolved (it logs `WARNING: resolve:` lines when they don't match), and the launcher refuses to start the game.
-[GAME-UPDATES.md](GAME-UPDATES.md) says how to get the pinned build and how to move to a new one.
+`python3 tools/ci/game_build.py`: it says whether the installed build is the pinned one and, when it can't tell, why
+(`python3 tools/steam_paths.py buildid` prints only the number, and nothing when it finds no install). The scripts
+find the install through `$BG3_DIR`, else Steam's `libraryfolders.vdf` (any library), else `~/.local/share/Steam`.
+On another build, bg3le may need its addresses re-resolved (it logs `WARNING: resolve:` lines when they don't
+match), and the launcher refuses to start the game.
+
+If Steam has already updated your game past the pin, getting the pinned build back takes about 155 GB of extra disk, a
+download of that size with Steam online (about 3.5 hours at 100 Mbit/s), and merging three folders by hand.
+[GAME-UPDATES.md](GAME-UPDATES.md) has the steps ("Getting the pinned build with download_depot"), how to keep Steam
+from updating the game ("Staying on the pinned build"), and how to move to a new build.
 
 Since 2026-12-10, Steam installs a newer build (Patch 8 Hotfix 11, buildid 27290467 by api.steamcmd.net) than the pinned
 one. We are moving the pin to Hotfix 11; until then, [GAME-UPDATES.md](GAME-UPDATES.md) says what to do.
@@ -35,8 +41,10 @@ You need 16 GB of RAM, a GPU with 4 GB or more, and a Linux with systemd user se
 - `vulkan-tools` (vkcube, for `tools/dev/check_screenshot_layer.sh` below).
 - `mesa-vulkan-drivers` **with the screenshot layer** (`VK_LAYER_MESA_screenshot`). Check that
   `/usr/share/vulkan/explicit_layer.d/VkLayer_MESA_screenshot.json` exists. Debian 13 needs Mesa from
-  trixie-backports (26.x) for it. The layer works on NVIDIA too, under PRIME offload. Check it without the game
-  with `tools/dev/check_screenshot_layer.sh` (it runs vkcube).
+  trixie-backports (26.x) for it: add the line `deb http://deb.debian.org/debian trixie-backports main` to a file in
+  `/etc/apt/sources.list.d/`, then run `sudo apt update` and
+  `sudo apt install -t trixie-backports mesa-vulkan-drivers`. The layer works on NVIDIA too, under PRIME offload.
+  Check it without the game with `tools/dev/check_screenshot_layer.sh` (it runs vkcube).
 - `uv` (https://docs.astral.sh/uv/). It installs the Python the packages need (3.14). The system `python3` only
   runs the standard-library tools (`tools/steam_paths.py`, `tools/bg3le_prebuilt.py`, ...).
 - Node.js 22.19 or newer with npm, for the pi client (non-Claude models) and to build the web apps (the bench panel
@@ -73,6 +81,19 @@ Instead of the two builds, `python3 tools/bg3le_prebuilt.py fetch` can install a
 URL and sha256), and that file is empty until a release carries a package. `fetch` checks the download's sha256,
 every file against the package's manifest and its patch list against `patches/bg3le`, and the launcher refuses the
 installed files later if one no longer matches. `pack` makes such a package from a local build of both.
+
+### Benchmark runs and arena matches
+
+The two use different tags. The checkout above is for benchmark runs. For community arena matches, check out
+`community-arena-v1` instead ([SUBMIT-ARENA.md](SUBMIT-ARENA.md)). The two tags have the same patches, native code,
+submodules, mod, `uv.lock` and pi, so the builds of this step carry over: to switch, run `git checkout` with the
+other tag, then `git submodule update --init --recursive` and `uv sync --locked`, without building again. What an
+arena player does differently:
+
+- Plays with `bg3bench arena --pair <profile A> <profile B>` instead of `bench run`: two models, both through pi,
+  one on each side, so pi and both models' API keys are needed.
+- Uses the arena's own start save, from the site's community arena page.
+- Pays for both sides: the budget file needs $1.20 left for one pairing.
 
 Then check the whole machine:
 

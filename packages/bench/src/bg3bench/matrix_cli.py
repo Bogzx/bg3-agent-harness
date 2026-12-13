@@ -47,7 +47,8 @@ the site takes a run without a ticket into review, without the ticketed badge.
   (conditions.session_gaps, per client) lacks for each condition (with `--runner legacy`: what play.py and the
   legacy runner lack instead), each refusal with the key or file that fixes it, and what this machine still lacks
   for the jobs (setup_needs: the start save, the API key, pi, the site login), each with its fix; writes nothing.
-  run refuses with every fix at once (run_refusals), not one per attempt.
+  run refuses with every fix at once (run_refusals), not one per attempt. Exit 2 on a refusal, else 0 (also with
+  missing lines: tools/pi/test_pilot.py plays the plan on any machine).
 - run: writes the plan (or keeps the same one) and runs it until done or a stop. `--runner session` (the default):
   each job is one run_session (adapters/session_run.py; the v2 scenario goes to the RunHost the caller passes in as
   `main(host=...)`: the harness has none to offer yet, so the CLI alone refuses it); a job whose condition the session
@@ -56,6 +57,10 @@ the site takes a run without a ticket into review, without the ticketed badge.
   until Phase D): each scenario is resolved (bg3bench.scenario.resolve: the runner's v1 shape plus game_settings and
   timing; a goal that isn't one milestone is refused), written to runtime/matrix/<name>/scenarios/ and played by
   play.py run --scenario-file (adapters/legacy_cli.py); a condition play.py lacks is refused unless allow_gaps.
+  With its own runner (no run_one passed in), run refuses before its first job while setup_needs names anything,
+  so a start that would fail uses no attempt and no ticket. It prints each run's folder as the run starts and ends,
+  with the `bg3bench submit` command once the run is finished. A job that gave up gets a `next:` line naming the
+  command that plays it again: the same with `--retry-gave-up`.
 - resume: run, for a matrix that already has a queue (refused otherwise).
 - status: the jobs' state from the queue: status, attempts, the last result.
 
@@ -483,6 +488,7 @@ def print_status(mx: matrix.Matrix, out: TextIO) -> None:
 
 
 # what a person does after a stop of this kind (the stop's text names what to fix)
+SETUP_FIX = "fix each missing line above on this machine, then run the same command again"
 NEXT = {
     matrix.REFUSED: "fix what it names on this machine, then run the same command again: the job resumes (a refused "
     "start is not an attempt)",
@@ -491,18 +497,64 @@ NEXT = {
 }
 
 
-def print_stop(mx: matrix.Matrix, stop: str, out: TextIO) -> None:
+def print_stop(mx: matrix.Matrix, stop: str, out: TextIO, again: str = "") -> None:
     """The stop, after the cause of each unfinished job's invalid last attempt (result.json's invalid_cause), and for
     a stop a person must fix a `next:` line (QA Q7-18: the console said only `gave_up 3 invalid: harness_failure`;
-    the cause, WinError 193, was only in result.json and the events log)."""
+    the cause, WinError 193, was only in result.json and the events log). Jobs that gave up get a `next:` line with
+    `again`, the command that plays them again (QA walk-1213 M2: the same command again played nothing)."""
+    gave_up = []
     for jid, st in mx.state().items():
         last = st["attempts"][-1]["result"] if st["attempts"] else None
         if last is not None and not last["valid"] and st["status"] != "done":
             for c in last.get("invalid_cause") or ():
                 print(f"{jid}: {c['kind']}: {c['detail']}", file=out)
+        if st["status"] == "gave_up":
+            gave_up.append(jid)
     print(f"\nstopped: {stop}", file=out)
     if (step := NEXT.get(stop.split(":", 1)[0])) is not None:
         print(f"next: {step}", file=out)
+    if gave_up and again:
+        print(f"next: {', '.join(gave_up)} gave up after {mx.max_reruns + 1} invalid attempts (the last one's reason "
+              f"is above); the same command again doesn't play {'them' if len(gave_up) > 1 else 'it'}. Fix the cause, "
+              f"then play {'them' if len(gave_up) > 1 else 'it'} again with: {again}", file=out)  # fmt: skip
+
+
+def again_command(args: argparse.Namespace) -> str:
+    """The command that plays the matrix's gave_up jobs again, as the docs run it (from the repo's folder)."""
+    runner = " --runner legacy" if args.runner == "legacy" else ""
+    return f"uv run python runner/play.py bench run --matrix {args.matrix}{runner} --retry-gave-up"
+
+
+def shown(path: Path) -> str:
+    """A run folder as `bg3bench submit` takes it: relative to the working folder (the repo's, as the docs run the
+    commands) when it is under it, else whole."""
+    try:
+        return str(path.resolve().relative_to(Path.cwd().resolve()))
+    except ValueError:
+        return str(path)
+
+
+class Announced:
+    """run_one that prints each run's folder as it starts and as it ends (QA walk-1213 M3: bench run never named
+    it, and the docs' run ids didn't match the folders), with the submit command once the folder holds a finished
+    run (manifest.json and result.json, what submit packs)."""
+
+    def __init__(self, run_one: tickets.Inner, out: TextIO) -> None:
+        self.inner, self.out = run_one, out
+
+    def run_dir(self, job: dict) -> Path:
+        return self.inner.run_dir(job)
+
+    def __call__(self, job: dict) -> matrix.RunResult:
+        run_dir = self.inner.run_dir(job)
+        folder = shown(run_dir)
+        print(f"{job['id']}: playing in {folder}", file=self.out, flush=True)
+        result = self.inner(job)
+        if (run_dir / "manifest.json").is_file() and (run_dir / "result.json").is_file():
+            print(f"{job['id']}: ended in {folder}; to submit it: uv run bg3bench submit {folder}", file=self.out)
+        else:
+            print(f"{job['id']}: ended in {folder} without a finished run (nothing to submit)", file=self.out)
+        return result
 
 
 def _no_run(job: dict) -> matrix.RunResult:  # pragma: no cover - status never runs a job
@@ -537,6 +589,7 @@ def main(
     ap.add_argument("command", choices=("plan", "run", "status", "resume"))
     ap.add_argument("--matrix", required=True, metavar="TOML")
     ap.add_argument("--runner", choices=("session", "legacy"), default="session")
+    ap.add_argument("--retry-gave-up", action="store_true", help="run/resume: play the jobs that gave up again")
     args = ap.parse_args(argv)
     unverified: list[str] = []
     try:
@@ -552,7 +605,7 @@ def main(
             print(line, file=out)
         for why in unverified:
             print(f"refusing: {why}", file=sys.stderr)
-        return 2 if unverified else 0
+        return 2 if unverified else 0  # tools/pi/test_pilot.py: a plan with missing lines is still 0
     if args.command == "status" and unverified:
         print(f"refusing: {'; '.join(unverified)}", file=sys.stderr)
         return 2
@@ -575,6 +628,15 @@ def main(
         print("refusing: this matrix can't run yet; each line names its fix:", file=sys.stderr)
         for why in refusals:
             print(f"  {why}", file=sys.stderr)
+        return 2
+    if run_one is None and (needs := setup_needs(m, repo, environ)):  # a given run_one: the caller's own setup
+        # QA walk-1213 M2: each job's start failed on what plan names, three attempts each, a ticket each when logged
+        # in, and the job ended gave_up with exit 0; refused here, nothing is written and no ticket is taken
+        print("refusing: this machine can't start this matrix's runs yet; nothing played, no attempt was used:",
+              file=sys.stderr)  # fmt: skip
+        for need in needs:
+            print(f"missing: {need}", file=sys.stderr)
+        print(f"next: {SETUP_FIX}", file=sys.stderr)
         return 2
     if run_one is None and args.runner == "session":
         run_one = session_run.SessionRun(m["name"], host, scenarios=m["scenarios"], sessions=repo / SESSIONS)
@@ -609,6 +671,8 @@ def main(
     def disk(job: dict) -> str | None:  # the job's recording and video must fit (bg3harness.diskguard)
         return diskguard.start_refusal(runtime, m["scenarios"][job["scenario"]]["caps"]["run_hours"] * 60)
 
+    if hasattr(run_one, "run_dir"):  # the legacy runner names no run dir
+        run_one = Announced(cast(tickets.Inner, run_one), out)
     mx = matrix.Matrix(root, run_one, m["budget"], now=now, sleep=sleep, stopped=stopped, disk=disk, shared=m["shared"])
     try:
         mx.create(m["name"], m["jobs"])
@@ -617,7 +681,10 @@ def main(
         return 2
     if ticketed is not None:
         ticketed.close_interrupted(mx.state())
+    if args.retry_gave_up:
+        for jid in mx.retry_gave_up():
+            print(f"{jid}: played again (it gave up before)", file=out)
     stop = mx.run()
     print_status(mx, out)
-    print_stop(mx, stop, out)
+    print_stop(mx, stop, out, again=again_command(args))
     return 0 if stop == matrix.FINISHED else 1

@@ -80,6 +80,28 @@ def test_a_depot_copy_with_the_pinned_files_is_the_pin(tmp_path: Path):
     assert gb.check(tmp_path / "nope.acf", p, game, fps).code == gb.UNKNOWN
 
 
+def test_a_windows_depot_copy_is_compared_with_the_windows_fingerprint(tmp_path: Path):
+    # review-187 F1: the launcher's check looked up the bare buildid, the Linux entry (bin/bg3), so a Windows copy
+    # never matched; the run pins (game_fingerprint.installed_build) already used "<buildid>/windows"
+    from bg3harness import game_fingerprint
+
+    game = tmp_path / "game"
+    (game / "bin").mkdir(parents=True)
+    (game / "bin/bg3.exe").write_bytes(b"exe")
+    (game / "Data").mkdir()
+    (game / "Data/Game.pak").write_bytes(b"pak")
+    linux = {"path": "bin/bg3", "bytes": 3, "sha256": "0" * 64}
+    fps = tmp_path / "fingerprints.json"
+    fps.write_text(json.dumps({
+        "25605617": {"sha256": game_fingerprint.digest([linux]), "files": [linux]},
+        "25605617/windows": game_fingerprint.make(game, ["bin/bg3.exe", "Data/Game.pak"]),
+    }))  # fmt: skip
+    m, p = files(tmp_path, build="27290467", target="27290467")
+    v = gb.check(m, p, game, fps, "win32")
+    assert v.code == gb.SAME and "match the pinned build 25605617's fingerprint" in v.line, v.line
+    assert gb.check(m, p, game, fps, "linux").code == gb.OTHER_BUILD  # Linux keeps the bare buildid's entry
+
+
 def test_missing_files_are_unknown(tmp_path: Path):
     m, p = files(tmp_path)
     assert gb.check(tmp_path / "nope.acf", p).code == gb.UNKNOWN

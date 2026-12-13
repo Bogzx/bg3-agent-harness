@@ -7,8 +7,9 @@ else (no Steam, no network). docs/GAME-UPDATES.md says when to run it and what t
 The installed build is AppState.buildid in appmanifest_1086940.acf (tools/steam_paths.py finds it; --manifest names
 one). The pin is WANT_BUILD in tools/dev/first_launch.sh (--pin-file names another file with that line). A game dir
 whose manifest is missing or names another build is still the pinned build when its files match the pinned build's
-fingerprint (tools/dev/game_fingerprints.json, bg3harness.game_fingerprint: a download_depot copy). The game dir is
-the manifest's library's common/Baldurs Gate 3 (with --manifest), else tools/steam_paths.py's. Exit codes:
+fingerprint on this platform (tools/dev/game_fingerprints.json under bg3harness.game_fingerprint.pin_key: the buildid
+on Linux, "<buildid>/windows" on Windows; a download_depot copy). The game dir is the manifest's library's
+common/Baldurs Gate 3 (with --manifest), else tools/steam_paths.py's. Exit codes:
 
     0  the installed build is the pin (by the manifest, or by the files' fingerprint), and no update is pending
     1  the installed build is not the pin (a new build is installed: run the procedure before moving the pin)
@@ -74,7 +75,13 @@ def compare(app_state: dict[str, Any], pin: str | None) -> Verdict:
     return Verdict(SAME, f"installed buildid {build} = the pin")
 
 
-def check(manifest: Path, pin_file: Path, game: Path | None = None, fingerprints: Path = FINGERPRINTS) -> Verdict:
+def check(
+    manifest: Path,
+    pin_file: Path,
+    game: Path | None = None,
+    fingerprints: Path = FINGERPRINTS,
+    platform: str = sys.platform,
+) -> Verdict:
     try:
         pin = read_pin(pin_file.read_text(errors="replace"))
     except OSError as e:
@@ -88,7 +95,7 @@ def check(manifest: Path, pin_file: Path, game: Path | None = None, fingerprints
         state = vdf.get("AppState")
         v = compare(cast(dict[str, Any], state) if isinstance(state, dict) else {}, pin)
     if v.code in (OTHER_BUILD, UNKNOWN) and pin and game is not None:
-        want = game_fingerprint.load(fingerprints).get(pin)
+        want = game_fingerprint.load(fingerprints).get(game_fingerprint.pin_key(pin, platform))
         if want and not game_fingerprint.problems(game, want):
             return Verdict(SAME, f"{game}'s files match the pinned build {pin}'s fingerprint ({v.line})")
     return v
