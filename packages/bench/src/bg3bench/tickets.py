@@ -138,6 +138,26 @@ def site_url(environ: Mapping[str, str]) -> str | None:
     return environ.get(SITE_ENV) or read_token(config_dir(environ) / SITE_FILE)
 
 
+def saved_login(environ: Mapping[str, str]) -> tuple[str, str | None]:
+    """The site this machine takes tickets from and its token, read together, once (review-200 R1: a matrix fixed its
+    site at its start and read the token at each run, so a `bg3bench login --site B` sent B's token to the matrix's
+    site A). A token goes only to the site `bg3bench login` saved it for: None when the saved site is another one than
+    $BG3BENCH_SITE names; with no saved site (a token saved in the panel's Settings) it goes to the site in use.
+    ValueError: no or a bad site URL. Not covered: a read between login's two writes (the token, then the site)."""
+    cfg = config_dir(environ)
+    saved = read_token(cfg / SITE_FILE)
+    base = base_url(environ.get(SITE_ENV) or saved)
+    token = read_token(cfg / SITE_TOKEN)
+    return base, token if saved is None or _same_site(saved, base) else None
+
+
+def _same_site(url: str, base: str) -> bool:
+    try:
+        return base_url(url) == base
+    except ValueError:
+        return False
+
+
 def read_token(path: Path) -> str | None:
     """A saved token or site URL; None: no such file, unreadable, empty, or not UTF-8 text (bg3bench login never
     writes one: review-200 F2, the panel and the CLI ended in a traceback)."""
@@ -650,17 +670,14 @@ def run_numbers(
     series at once, or a run sent but not validated yet (it holds no id on the site until then): D01 still refuses
     the second run, and its next: line says what to do."""
     try:
-        site = http_site(base_url(site_url(environ)), environ, urlopen)
+        base, token = saved_login(environ)
     except ValueError:
         return None
-    path = config_dir(environ) / SITE_TOKEN
-    if read_token(path) is None:
+    if token is None:
         return None
+    site = http_site(base, environ, urlopen)
 
     def highest(series: str) -> int | None:
-        token = read_token(path)
-        if token is None:
-            return None
         try:
             status, body = site.highest_run(token, series)
         except Exception as e:  # noqa: BLE001 - a run's start never fails on this
@@ -686,14 +703,13 @@ def from_env(
     *,
     optional: bool = False,
 ) -> Ticketed:
-    """Ticketed against the site this machine was told about (site_url), the token from its file. ValueError for a
-    missing or bad URL."""
-    site = http_site(base_url(site_url(environ)), environ, urlopen)
-    path = config_dir(environ) / SITE_TOKEN
+    """Ticketed against the site this machine was told about with its token, both read at the matrix's start
+    (saved_login). ValueError for a missing or bad URL."""
+    base, token = saved_login(environ)
     return Ticketed(
         run_one,
-        site,
-        token=lambda: read_token(path),
+        http_site(base, environ, urlopen),
+        token=lambda: token,
         values=lambda t: literals(repo / ".env", t),
         now=now,
         optional=optional,
