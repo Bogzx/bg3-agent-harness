@@ -344,6 +344,19 @@ class TestDoctor(DoctorFixture):
         self.assertEqual(c.status, FAIL)
         self.assertIn("bg3le_prebuilt.py fetch", c.fix)
 
+    def test_bg3le_fix_says_what_a_counted_run_needs(self):
+        """walk 3 minor 6: "build it (Docker, ~10 GB RAM, 10-20 min)", against SETUP's measured numbers, and no word
+        that only the release's exact bg3le counts."""
+        self.build_bg3le(current=False)
+        for env in ({}, {"BG3AI_BG3LE_PREBUILT_URL": "https://example.invalid/p.tar.gz"}):
+            fix = self.checks(**env)["bg3le"].fix
+            self.assertIn("a counted Linux run needs the release's exact bg3le", fix)
+            self.assertIn("any other build plays local runs only", fix)
+            self.assertIn("docs/SETUP.md#which-bg3le-a-counted-run-needs", fix)
+            self.assertIn("BG3LE_JOBS=2 on a 16 GB machine", fix)
+            self.assertNotIn("10-20 min", fix)
+            self.assertNotIn("10 GB RAM", fix)
+
     def test_a_verified_prebuilt_says_so(self):
         dist = self.repo / "build/bg3le/dist"
         lib = (dist / "libbg3le.so").read_bytes()

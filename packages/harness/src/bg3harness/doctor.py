@@ -113,10 +113,18 @@ def _fix_build(ctx: Ctx, detail: str) -> str:
 def _fix_bg3le(ctx: Ctx, detail: str) -> str:
     url, _ = bg3le_prebuilt.config(ctx.env)
     fetch = f"python3 {bg3le_buildinfo.FETCH}"
-    build = f"{bg3le_buildinfo.REBUILD} (Docker, ~10 GB RAM, 10-20 min, never while the game runs)"
+    build = (
+        f"{bg3le_buildinfo.REBUILD} (Docker; set BG3LE_JOBS=2 on a 16 GB machine; 8-11 min the first time and about "
+        "12 GB of disk; never while the game runs)"
+    )
+    # walk 3 minor 6: say what a counted run needs, not only how to get a bg3le that plays
+    counts = (
+        "a counted Linux run needs the release's exact bg3le (the sha256 its release file pins), which a build at the "
+        "release's tag gives; any other build plays local runs only (docs/SETUP.md#which-bg3le-a-counted-run-needs)"
+    )
     if url:
-        return f"download the verified prebuilt: {fetch}; or build it: {build}"
-    return f"build it: {build} (no prebuilt URL in patches/bg3le-prebuilt.toml yet)"
+        return f"download the verified prebuilt: {fetch}; or build it: {build}; {counts}"
+    return f"build it: {build} (no prebuilt URL in patches/bg3le-prebuilt.toml yet); {counts}"
 
 
 # A fix per preflight check name, for its WARN or FAIL line (the line's detail says what is wrong)
