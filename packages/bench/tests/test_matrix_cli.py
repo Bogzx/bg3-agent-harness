@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 from bg3ai import hostos
 from bg3harness import diskguard, pi_client
+from bg3le_stand_in import RELEASED  # pyright: ignore[reportMissingImports]
 from story_stand_in import PUBLISHED  # pyright: ignore[reportMissingImports]
 
 from bg3bench import bg3le_pin, conditions, matrix, matrix_cli, saves, scenario, suite, tickets
@@ -99,8 +100,8 @@ def fake_game(repo: Path, environ: dict[str, str]) -> None:
     Path(environ["BG3AI_INPUT_LIB"]).write_bytes(b"\x7fELF")
     lib = repo / "bg3le" / "libbg3le.so"
     lib.parent.mkdir(exist_ok=True)
-    lib.write_bytes(b"\x7fELF")
     pin = bg3le_pin.release_sha256(RELEASES / f"{suite.suite_version()}.json")
+    lib.write_bytes(RELEASED + (pin or "").encode())  # a run hashes the library's bytes, never BUILDINFO's line
     (lib.parent / "BUILDINFO").write_text(f"sha256: {pin}\n")
     environ[bg3le_pin.LIB_ENV] = str(lib)
 
@@ -623,9 +624,6 @@ def test_plan_names_everything_a_community_run_still_needs_with_its_fix(tmp_path
     repo's .env, pi that can't start (no node, not installed), and no site login (no ticket: the site takes the run
     into review)."""
     monkeypatch.setattr(hostos, "WINDOWS", False)  # npm's .bin/pi (Windows: the test below)
-    # the fake game's bg3le is the release's here: another one makes the run local and drops the login line (walk 3
-    # M3, test_bg3le_pin.py)
-    monkeypatch.setattr(matrix_cli, "bg3le_problem", lambda repo, environ: None)
     repo, path, save = community_repo(tmp_path)
     environ = no_setup(repo)
     story, cfg = Path(environ["BG3AI_SAVE_DIR"]), Path(environ[tickets.CONFIG_ENV])
