@@ -26,8 +26,8 @@ Which version to check out:
 - Benchmark runs: the tag `bench-v0.13`. Its
   [release](https://github.com/Bogzx/bg3-agent-harness/releases/tag/bench-v0.13) lists which other code also counts.
   bench-v0.13 is the current community suite: bench-v0.12's scenarios on Patch 8 Hotfix 11. It opens on the bench site
-  when its release is published, and bench-v0.12 (on Hotfix 10, [docs/GAME-UPDATES.md](docs/GAME-UPDATES.md)) stays
-  open until then; its start saves are on the bench site's
+  when its release is published, and bench-v0.12 (on Hotfix 10, [docs/GAME-UPDATES.md](docs/GAME-UPDATES.md); the tag
+  `bench-v0.12.4`) stays open until then; its start saves are on the bench site's
   [/submit page](https://benchmark.bogdantruta.com/submit).
 - Community arena matches: the tag `community-arena-v1`. A match played from other code fails the site's check.
 
@@ -36,9 +36,8 @@ as they were on the day of the tag, and they can be out of date.
 
 You need a copy of the game bought on Steam, at build 27290467 (Patch 8 Hotfix 11), 16 GB of RAM and a GPU with
 4 GB or more. Linux with the game's native build is the reference platform. Windows works but is experimental.
-On Linux, a run counts on the site only when it was played with the release's exact bg3le binary: a bg3le you build
-yourself plays and is fine for local runs but is rejected on submit, and a prebuilt of the release's binary is not
-published yet ([docs/SETUP.md](docs/SETUP.md#which-bg3le-a-counted-run-needs)).
+On Linux, a run counts on the site only when it was played with the release's own bg3le, which a build at the tag
+gives ([docs/SETUP.md](docs/SETUP.md#which-bg3le-a-counted-run-needs)).
 
 ![The playthrough app replaying a recorded session: the game on the left, the agent's tool calls on the right](docs/img/cover.jpg)
 
