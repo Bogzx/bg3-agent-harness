@@ -106,9 +106,9 @@ build reproducible, so that a build from its tag gives the release's binary.
 `bench run` on a machine logged in to the site (or with `ticket = "required"` in the matrix), the panel's Start and
 `bg3bench arena` compare the two sha256s and refuse such a run before its first ticket and before any model call.
 `bench run --local` plays it as a local run that takes no ticket, and so does a machine that isn't logged in; both
-print a warning, and `bg3bench submit` refuses the run. Only code newer than the tags bench-v0.12.3 and
-community-arena-v1 has this check: at those tags nothing warns before the run, and `bg3bench submit` refuses it
-afterwards.
+print a warning, and `bg3bench submit` refuses the run. The tag bench-v0.12.4 and newer code have this check. The
+tags bench-v0.12.3 and community-arena-v1 don't: at those tags nothing warns before the run, and `bg3bench submit`
+refuses it afterwards.
 
 A Windows run doesn't load bg3le. Its pin is the Script Extender digest ([WINDOWS.md](WINDOWS.md)), and the site
 lists its runs with the `parity_unchecked` flag.
