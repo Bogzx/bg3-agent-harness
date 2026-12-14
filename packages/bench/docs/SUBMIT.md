@@ -40,7 +40,9 @@ it was on the day of the tag, and it can be out of date.
   asks for.
 - Linux or Windows. We have not played a whole bench run on Windows ourselves, and no parity test against Linux has
   been run, so a Windows run carries the `parity_unchecked` flag ("parity not checked",
-  [docs/WINDOWS.md](../../../docs/WINDOWS.md)).
+  [docs/WINDOWS.md](../../../docs/WINDOWS.md)). Since 2026-12-10 Steam installs Patch 8 Hotfix 11, not the pinned
+  Hotfix 10, and a Windows bench run waits until the pin has moved
+  ([docs/GAME-UPDATES.md](../../../docs/GAME-UPDATES.md)).
 - On Linux, the release's exact bg3le binary: the site rejects a run that recorded another bg3le sha256 (P02). A bg3le
   you build yourself has another sha256, even from the same sources. It plays and is fine for local runs, but its
   runs are rejected on submit, and a prebuilt of the release's binary is not published yet. So for now a Linux run
@@ -63,7 +65,8 @@ You do four things by hand. The rest is automatic.
    while this computer is logged in, every run of a suite that uses tickets reports to the site, also a run you never
    submit (see "What leaves your machine"). The token goes into `~/.config/bg3bench/site-token`, on Windows
    `%USERPROFILE%\.config\bg3bench\site-token` (only your user can read that file), next to the site's URL. The panel's
-   Settings use the same file.
+   Settings use the same token file, but the panel doesn't read the site's URL from there: start it with
+   `--site https://benchmark.bogdantruta.com` ([QUICKSTART.md](../../../docs/QUICKSTART.md#the-benchmark-panel)).
 2. Run the bench.
    - First run `uv run python runner/play.py bench plan --matrix packages/bench/matrices/community-v012.toml`: it
      prints the run it will play, the money it holds back for it and your budget, and names anything still missing,
@@ -175,7 +178,9 @@ the bundle, so a reviewer can check that the video belongs to this run. You don'
 ticket-code <run>` prints it.
 
 A run without a ticket can still be submitted, for example if you weren't logged in or the site was down. It goes to
-review instead of onto the board, and it doesn't get the "ticketed" badge.
+review instead of onto the board, and it doesn't get the "ticketed" badge. On Linux this holds only for a run played
+with the release's bg3le: a machine that isn't logged in plays a run on another bg3le as a local run, with a warning,
+and `uv run bg3bench submit <run>` refuses it.
 
 When the site refuses the ticket because the suite isn't open yet or takes no new runs, because your saved token no
 longer works (expired, revoked, or made on another site), or because you haven't accepted the site's current terms, the

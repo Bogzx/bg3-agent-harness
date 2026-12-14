@@ -41,7 +41,8 @@ published yet ([docs/SETUP.md](docs/SETUP.md#which-bg3le-a-counted-run-needs)).
 
 Since 2026-12-10, Steam installs a newer build (Patch 8 Hotfix 11) than the pinned one, and the harness refuses it.
 We are moving the pin to Hotfix 11. Until then, getting the pinned build back on Linux takes about 155 GB of extra
-disk and a download of that size ([docs/GAME-UPDATES.md](docs/GAME-UPDATES.md)).
+disk and a download of that size ([docs/GAME-UPDATES.md](docs/GAME-UPDATES.md)). A Windows bench run waits until
+the pin has moved.
 
 ![The playthrough app replaying a recorded session: the game on the left, the agent's tool calls on the right](docs/img/cover.jpg)
 

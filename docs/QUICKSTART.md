@@ -161,11 +161,13 @@ The panel runs the same matrix from a local web page instead of the command line
 
 ```bash
 (cd packages/bench/web && npm ci && npm run build)    # once
-uv run --project packages/bench bg3bench-serve        # http://127.0.0.1:8790/
+uv run --project packages/bench bg3bench-serve --site https://benchmark.bogdantruta.com   # http://127.0.0.1:8790/
 ```
 
 `--port` changes the port. `--repo` and `--runtime` point it at another checkout. `--site` (or `$BG3BENCH_SITE`)
-names the submissions site. `--release` names the suite's release file that Validate checks against (default
+names the submissions site. The panel doesn't read the address `bg3bench login` saved, so without `--site` its New
+run screen says the runs play without a ticket (the run Start launches still takes one from the saved login), and
+Upload has no site to send to. `--release` names the suite's release file that Validate checks against (default
 `packages/bench/releases/<suite>.json`).
 
 The screens:
