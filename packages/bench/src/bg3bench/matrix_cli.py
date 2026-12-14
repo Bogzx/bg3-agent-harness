@@ -402,15 +402,20 @@ def game_needs(repo: Path, environ: Mapping[str, str]) -> list[str]:
     install, the native build and its sniper runtime, bg3le (stale too, unless $BG3AI_ALLOW_STALE_BG3LE=1, as the
     launcher allows) and the input shim. bg3harness.preflight's and doctor's own checks and fixes, run with
     `environ`; on Windows the install only, as the doctor checks the rest there in bg3harness.doctor_windows."""
-    from bg3harness import bg3le_buildinfo, doctor, preflight
+    from bg3harness import bg3le_buildinfo, doctor, game_fingerprint, preflight
 
     platform = "win32" if hostos.WINDOWS else "linux"
     ctx = doctor.Ctx(repo=repo, steam=steam_paths, bg3le=bg3le_buildinfo, env=dict(environ), platform=platform)
-    found = preflight.check_install(ctx)
+    _, state = preflight.app_state(ctx)
+    exe = steam_paths.game_dir(ctx.env, ctx.home) / game_fingerprint.exe_for(platform)
+    # review-197 F2: a game folder without a Steam manifest (a download_depot copy) only gets a warning from the
+    # launchers that they can't tell its build, so it is no refusal here; nit 2: and its paks aren't fingerprinted
+    found = [] if not state and exe.is_file() else preflight.check_install(ctx)
     if ctx.platform != "win32":
         found += preflight.check_native(ctx) + preflight.check_bg3le(ctx)
     out = []
-    no_install = found[0][0] == preflight.FAIL  # review-197 nit 1: then the native line's fix (untick Proton) is noise
+    # review-197 nit 1: with the install line failing, the native line's fix (untick Proton) is noise
+    no_install = any(name == "install" and status == preflight.FAIL for status, name, _ in found)
     for status, name, detail in found:
         if (
             status != preflight.FAIL

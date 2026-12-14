@@ -3,6 +3,7 @@
 
 import io
 from pathlib import Path
+from unittest import mock
 
 import pytest
 from bg3ai import hostos
@@ -380,3 +381,29 @@ def test_the_native_line_is_named_once_the_game_is_installed(tmp_path, monkeypat
         '"AppState"\n{\n\t"StateFlags"\t"6"\n\t"buildid"\t"25605617"\n\t"TargetBuildID"\t"27290467"\n}\n'
     )
     assert matrix_cli.game_needs(repo, environ) == needs
+
+
+@pytest.mark.parametrize("windows", [False, True])
+def test_a_game_folder_without_a_steam_manifest_is_not_refused(tmp_path, monkeypatch, windows):
+    """review-197 F2: a game folder with no Steam manifest whose files match no recorded fingerprint (a download_depot
+    copy of another build, any Windows one) was refused as "isn't installed through Steam", where the launchers only
+    warn that they can't tell its build. Nit 2: it is not fingerprinted (about 2 GB of paks) to find that out."""
+    from bg3harness import game_fingerprint
+
+    monkeypatch.setattr(hostos, "WINDOWS", windows)
+    repo = fake_repo(tmp_path)
+    environ = ready(repo)
+    game = Path(environ["BG3AI_GAME_DIR"])
+    (game.parent.parent / "appmanifest_1086940.acf").unlink()
+    if windows:
+        (game / "bin" / "bg3.exe").write_bytes(b"MZ")
+
+    def no_fingerprint(*a, **k):
+        raise AssertionError("game_needs fingerprinted the game's files")
+
+    with mock.patch.object(game_fingerprint, "installed_build", no_fingerprint):
+        assert matrix_cli.game_needs(repo, environ) == []
+    # no game binary either: nothing a launcher could start, so the install line is named
+    (game / "bin" / ("bg3.exe" if windows else "bg3")).unlink()
+    needs = matrix_cli.game_needs(repo, environ)
+    assert needs and needs[0].startswith("no Steam manifest at")
