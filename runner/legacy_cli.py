@@ -610,7 +610,7 @@ def cmd_bench(argv: list[str]) -> int:
     matrix CLI (python -m bg3bench.matrix) with the harness's live RunHost, so `--runner session` plays each job as
     one run_session on this machine's game (bg3harness.runner.run_host). The commands that drive the game
     (BENCH_LIVE: run, resume, start-states) take runtime/runner.lock like `run`, and the cutscene skipper and the
-    RAM watchdog run meanwhile. runtime/STOP or a first SIGINT/SIGTERM ends
+    RAM watchdog run meanwhile, all from matrix_cli's before_play: a refused start starts none of them. runtime/STOP or a first SIGINT/SIGTERM ends
     the run playing now, recorded (invalid: operator), and starts no new one; a second signal exits at once. Either
     way the game a run brought up is stopped. Every run's game is screen-recorded into its run dir's recording/
     (BG3AI_BENCH_RECORD=0: off); a run whose recorder can't start doesn't start."""
@@ -625,17 +625,23 @@ def cmd_bench(argv: list[str]) -> int:
                        start_check=start_problem if live else None)  # fmt: skip
     if not live:
         return matrix_cli.main(argv, repo=renv.REPO, host=host, out=sys.stdout)
-    lock = acquire_lock()  # noqa: F841 - held (runtime/runner.lock) until the process exits
-    stop_file().unlink(missing_ok=True)  # a STOP left from before would stop the first run
-    stop_on_signals(host)
-    from bg3ai.skipper import start_background
-    skip_stop = start_background(DEBUG_PORT, lambda m: renv.log(f"autoskip: {m}"), renv.RUNTIME / "skipper.lock")
-    # Windows: no RAM watchdog (its /proc logic is Linux-only by design)
-    ram_stop = None if hostos.WINDOWS else ramwatch.start_background(renv.log)
+    held: list = []  # runtime/runner.lock, held until the process exits
+    stops: list = []
+
+    def before_play() -> None:  # review-197 F3: only once matrix_cli's refusals have passed
+        held.append(acquire_lock())
+        stop_file().unlink(missing_ok=True)  # a STOP left from before would stop the first run
+        stop_on_signals(host)
+        from bg3ai.skipper import start_background
+
+        stops.append(start_background(DEBUG_PORT, lambda m: renv.log(f"autoskip: {m}"), renv.RUNTIME / "skipper.lock"))
+        # Windows: no RAM watchdog (its /proc logic is Linux-only by design)
+        stops.append(None if hostos.WINDOWS else ramwatch.start_background(renv.log))
+
     try:
-        return matrix_cli.main(argv, repo=renv.REPO, host=host, out=sys.stdout)
+        return matrix_cli.main(argv, repo=renv.REPO, host=host, out=sys.stdout, before_play=before_play)
     finally:
         host.abort()  # a second signal or an exception left a run open: its play process and game go
-        for stop in (skip_stop, ram_stop):
+        for stop in stops:
             if stop is not None:
                 stop.set()

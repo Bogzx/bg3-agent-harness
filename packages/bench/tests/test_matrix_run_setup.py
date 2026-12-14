@@ -94,6 +94,33 @@ def test_run_on_a_machine_without_the_game_refuses_before_anything_is_made(tmp_p
     assert not (repo / "runtime" / "matrix").exists() and not (repo / "runtime" / "sessions").exists()
 
 
+def test_before_play_runs_once_after_every_refusal_and_before_the_first_job(tmp_path, monkeypatch, capsys):
+    """review-197 F3: play.py bench run started the movie skipper, the RAM watchdog and runtime/runner.lock before
+    a refused start; matrix_cli.main calls its before_play only once the setup and bg3le refusals have passed."""
+    repo = fake_repo(tmp_path)
+    body = "name = 'm'\nscenarios = ['nautiloid']\nmodels = ['profiles/claude.toml']\nconditions = ['rules']"
+    path = matrix_file(tmp_path, body + "\nallow_gaps = true")
+    calls: list[str] = []
+    host = Host([[("exited", 5)]], cost=None)
+    host_start = host.start
+
+    def start(*a, **k):
+        calls.append("job")
+        return host_start(*a, **k)
+
+    monkeypatch.setattr(host, "start", start)
+
+    def run(environ):
+        return matrix_cli.main(["run", "--matrix", str(path)], repo=repo, host=host, now=Clock().now,
+                               sleep=Clock().sleep, out=io.StringIO(), environ=environ,
+                               before_play=lambda: calls.append("before_play"))  # fmt: skip
+
+    environ = ready(repo)
+    Path(environ["BG3AI_INPUT_LIB"]).unlink()  # a refused start: no shim
+    assert run(environ) == 2 and calls == [] and "missing: no input shim" in capsys.readouterr().err
+    assert run(ready(repo)) == 0 and calls == ["before_play", "job"]
+
+
 def test_run_prints_each_runs_folder_as_submit_takes_it(tmp_path, monkeypatch):
     """The walk: bench run never named a run's folder, and SUBMIT.md's `<series>-r001` didn't match the folders
     (run 1 has no suffix). Each run's folder is printed as it starts and ends, relative to the folder the command

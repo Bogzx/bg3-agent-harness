@@ -46,7 +46,7 @@ class BenchRamwatch(unittest.TestCase):
         for windows in (False, True):
             with (
                 mock.patch.dict(os.environ, {"BG3AI_BENCH_RECORD": "0"}),
-                mock.patch.object(matrix_cli, "main", return_value=0),
+                mock.patch.object(matrix_cli, "main", lambda argv, **k: k["before_play"]() or 0),
                 mock.patch.object(P.lcli, "acquire_lock", lambda: None),
                 mock.patch.object(run_host, "stop_on_signals", lambda host: None),
                 mock.patch.object(skipper, "start_background", lambda *a, **k: None),
@@ -55,6 +55,49 @@ class BenchRamwatch(unittest.TestCase):
             ):
                 self.assertEqual(P.lcli.cmd_bench(["run", "--matrix", "m.toml"]), 0)
         self.assertEqual(started, [False])  # Windows: its /proc logic is Linux-only
+
+
+class BenchRefusedStart(unittest.TestCase):
+    """review-197 F3: the skipper, the RAM watchdog, runtime/runner.lock and the signal handlers started before
+    matrix_cli refused a start; they start in its before_play, once every refusal has passed."""
+
+    def run_bench(self, main) -> list[str]:
+        from bg3ai import skipper
+        from bg3bench import matrix_cli
+        from bg3harness.runner import run_host
+
+        started: list[str] = []
+        stops: list[mock.Mock] = []
+
+        def stopper(name: str):
+            started.append(name)
+            stops.append(mock.Mock())
+            return stops[-1]
+
+        with (
+            mock.patch.dict(os.environ, {"BG3AI_BENCH_RECORD": "0"}),
+            mock.patch.object(matrix_cli, "main", main),
+            mock.patch.object(P.lcli, "acquire_lock", lambda: started.append("lock")),
+            mock.patch.object(run_host, "stop_on_signals", lambda host: started.append("signals")),
+            mock.patch.object(skipper, "start_background", lambda *a, **k: stopper("skipper")),
+            mock.patch.object(P.lcli.ramwatch, "start_background", lambda log: stopper("ramwatch")),
+            mock.patch.object(P.lcli.hostos, "WINDOWS", False),
+        ):
+            self.rc = P.lcli.cmd_bench(["run", "--matrix", "m.toml"])
+        self.assertTrue(all(s.set.called for s in stops))  # whatever started is stopped on the way out
+        return started
+
+    def test_a_refused_start_starts_nothing(self):
+        self.assertEqual(self.run_bench(lambda argv, **k: 2), [])
+        self.assertEqual(self.rc, 2)
+
+    def test_a_run_starts_them_once_before_it_plays(self):
+        def main(argv, **k):
+            k["before_play"]()
+            return 0
+
+        self.assertEqual(self.run_bench(main), ["lock", "signals", "skipper", "ramwatch"])
+        self.assertEqual(self.rc, 0)
 
 
 if __name__ == "__main__":

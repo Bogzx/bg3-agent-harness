@@ -673,10 +673,15 @@ def main(
     out: TextIO = sys.stdout,
     environ: Mapping[str, str] = os.environ,
     urlopen: tickets.Open | None = None,
+    before_play: Callable[[], None] | None = None,
 ) -> int:
+    """before_play: called once, after the setup and bg3le refusals and before the queue, a ticket or a job (play.py
+    bench takes runtime/runner.lock and starts the cutscene skipper and the RAM watchdog there: review-197 F3)."""
     argv = list(sys.argv[1:] if argv is None else argv)
     if argv[:1] == [START_STATES]:
         live = cast(start_states.LiveHost, host) if host is not None else None
+        if before_play is not None:
+            before_play()
         return start_states.main(argv[1:], repo=repo, host=live, sleep=sleep, out=out)
     ap = argparse.ArgumentParser(prog="python -m bg3bench.matrix", description=__doc__.splitlines()[0])
     ap.add_argument("command", choices=("plan", "run", "status", "resume"))
@@ -759,6 +764,8 @@ def main(
             print(f"next: {bg3le_pin.RELEASE_BUILD}; {LOCAL_FIX}", file=sys.stderr)
             return 2
         print(f"warning: {why}; this is a local run: bg3bench submit refuses it", file=sys.stderr)
+    if before_play is not None:
+        before_play()
     if run_one is None and args.runner == "session":
         run_one = session_run.SessionRun(m["name"], host, scenarios=m["scenarios"], sessions=repo / SESSIONS)
     elif run_one is None:

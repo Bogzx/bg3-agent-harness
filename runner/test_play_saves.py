@@ -332,7 +332,7 @@ class HandoffAndSaves(unittest.TestCase):
                     mock.patch("bg3ai.skipper.start_background", lambda *a: started.append("skipper")), \
                     mock.patch.object(P.lcli.ramwatch, "start_background", lambda *a: started.append("ramwatch")), \
                     mock.patch("bg3harness.runner.run_host.stop_on_signals", lambda host: None), \
-                    mock.patch.object(matrix_cli, "main", return_value=0) as main:
+                    mock.patch.object(matrix_cli, "main", side_effect=lambda argv, **k: (k.get("before_play") or int)() or 0) as main:
                 self.assertEqual(P.lcli.cmd_bench([cmd, "--matrix", "m.toml"]), 0)
             main.assert_called_once()
             want = ["lock", "skipper"] + ([] if P.lcli.hostos.WINDOWS else ["ramwatch"])  # no ramwatch on Windows
