@@ -58,9 +58,31 @@ from bg3harness.runner import judging
 from bg3harness.runner import policy as rpolicy
 from bg3harness.runner import state as rstate
 
+# play.py bench sets it to its own pid once it holds runtime/runner.lock; the `play.py run` jobs --runner legacy starts
+# inherit it (review-hotfix11-prep N5)
+PARENT_LOCK_ENV = "BG3AI_RUNNER_LOCK_PARENT"
+
+
+def parent_holds(path: Path, environ) -> bool:
+    """This process's parent holds the runner lock for it: PARENT_LOCK_ENV and the lock file both name the parent's
+    pid, and the lock is held."""
+    parent = str(os.getppid())
+    if environ.get(PARENT_LOCK_ENV) != parent or not path.is_file():
+        return False
+    try:
+        holder = path.read_text(encoding="utf-8").strip()
+    except OSError:
+        return False
+    return holder == parent and not _lock_free(path)
+
 
 def acquire_lock():
+    """runtime/runner.lock for the process lifetime; a second runner exits. A `play.py run` that play.py bench started
+    goes on under its parent's lock, which the parent keeps for the whole matrix so no runner starts between jobs: it
+    gets a handle to the file it doesn't lock (parent_holds)."""
     renv.RUNTIME.mkdir(parents=True, exist_ok=True)
+    if parent_holds(renv.RUNTIME / "runner.lock", os.environ):
+        return open(renv.RUNTIME / "runner.lock", encoding="utf-8")
     f = open(renv.RUNTIME / "runner.lock", "w", encoding="utf-8")
     try:
         hostos.lock(f, blocking=False)
@@ -632,6 +654,7 @@ def cmd_bench(argv: list[str]) -> int:
 
     def before_play() -> None:  # review-197 F3: only once matrix_cli's refusals have passed
         held.append(acquire_lock())
+        os.environ[PARENT_LOCK_ENV] = str(os.getpid())  # --runner legacy's play.py run children go on under it
         stop_file().unlink(missing_ok=True)  # a STOP left from before would stop the first run
         stop_on_signals(host)
         from bg3ai.skipper import start_background

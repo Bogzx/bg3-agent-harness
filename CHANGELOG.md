@@ -698,6 +698,13 @@ game unless it says so.
   with "let Steam verify the game's files", `tools/ci/game_build.py` says another build, and a run's pins record no
   build. While the pin's fingerprint is the TODO-FINGERPRINT placeholder the check is off; `tools/dev/pin_move.py` fills
   it from the install (review-hotfix11-prep M4).
+- A `play.py run` child of `play.py bench run --runner legacy` (and resume and start-states) no longer exits at its
+  runner lock. play.py bench holds `runtime/runner.lock` for the whole matrix and plays each job as such a child, whose
+  own lock refused with "another runner is already active", so every job ended as "no run record (play.py exit 1)".
+  play.py bench now passes its pid in `BG3AI_RUNNER_LOCK_PARENT`, and a `play.py run` goes on under the held lock only
+  when that pid is its own parent's and the one the lock file names. The parent keeps the lock between jobs, so no other
+  runner starts there. Checked offline with real parent and child processes; no legacy bench run was played
+  (review-hotfix11-prep N5).
 
 ### Benchmark (`packages/bench`)
 
