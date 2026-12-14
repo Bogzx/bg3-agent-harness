@@ -159,18 +159,18 @@ The panel runs the same matrix from a local web page instead of the command line
 
 ```bash
 (cd packages/bench/web && npm ci && npm run build)    # once
-uv run --project packages/bench bg3bench-serve --site https://benchmark.bogdantruta.com   # http://127.0.0.1:8790/
+uv run --project packages/bench bg3bench-serve        # http://127.0.0.1:8790/
 ```
 
 `--port` changes the port. `--repo` and `--runtime` point it at another checkout. `--site` (or `$BG3BENCH_SITE`) names
-the submissions site. Without either, the panel in main since PR #200 uses the site `bg3bench login` saved, read when it
-is used, together with the saved token, for New run's tickets, the runs Start launches and Upload. The runs one Start
-launches read the site and the token once, when they start: a login while they play counts from the next Start, and they
-send no token `bg3bench login` saved for another site than the one they use. The panel at the tag
-bench-v0.12.4 doesn't read that saved site, so the command above passes `--site`: without it, that panel's New run
-screen says the runs play without a ticket (the run Start launches still takes one from the saved login), and Upload has
-no site to send to. `--release` names the suite's release file that Validate checks against (default
-`packages/bench/releases/<suite>.json`).
+the submissions site. Without either, the panel uses the site `bg3bench login` saved (from bench-v0.13 on, and in main
+since PR #200), read when it is used, together with the saved token, for New run's tickets, the runs Start launches and
+Upload. The runs one Start launches read the site and the token once, when they start: a login while they play counts
+from the next Start, and they send no token `bg3bench login` saved for another site than the one they use. The panel at
+the tag bench-v0.12.4 doesn't read that saved site, so start that one with `--site https://benchmark.bogdantruta.com`:
+without it, that panel's New run screen says the runs play without a ticket (the run Start launches still takes one from
+the saved login), and Upload has no site to send to. `--release` names the suite's release file that Validate checks
+against (default `packages/bench/releases/<suite>.json`).
 
 The screens:
 

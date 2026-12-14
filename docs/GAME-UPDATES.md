@@ -131,13 +131,14 @@ run. `--allow-version-drift` overrides that and records the drift, and such a ru
 
 ## Getting the pinned build with download_depot
 
-For a machine whose game Steam has already updated past the pin, or to keep a copy of the pinned build before
-updating. On Linux the copy plays local runs, but a bench run on it still can't count until the release's bg3le is
-published ([SETUP.md](SETUP.md#which-bg3le-a-counted-run-needs)). On Windows the steps are untested
-([below](#on-windows-not-run-by-us)), and a Windows bench run waits for the pin move. Steam's console command
-`download_depot` downloads one depot at one manifest id, which is one exact build. It needs a Steam account that owns
-the game, and Steam online while it downloads (on a machine that shares its account with one that plays, make sure
-nobody plays meanwhile).
+For a machine whose game Steam has already updated past the pin, or to keep a copy of the pinned build before updating.
+On Linux a copy of bench-v0.13's build counts with the bg3le a build at bench-v0.13's tag gives; a copy of Hotfix 10,
+for bench-v0.12 or earlier, plays local runs only, since no bg3le of those releases can be rebuilt with their pin
+([SETUP.md](SETUP.md#which-bg3le-a-counted-run-needs)). On Windows the steps are untested
+([below](#on-windows-not-run-by-us)), and bench-v0.13 has no Windows pins yet (TODO-WINDOWS), so a Windows bench run
+waits for them. Steam's console command `download_depot` downloads one depot at one manifest id, which is one exact
+build. It needs a Steam account that owns the game, and Steam online while it downloads (on a machine that shares its
+account with one that plays, make sure nobody plays meanwhile).
 
 1. Check the disk: the content depot is ~155 GB, on top of the installed game.
 2. Open the Steam console: `steam steam://open/console` (or that URL in a browser on the same machine).

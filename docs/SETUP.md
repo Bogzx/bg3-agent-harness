@@ -51,9 +51,9 @@ On hybrid NVIDIA laptops, `runner/launch_game.sh` turns on PRIME offload by itse
 
 ## 3. Clone and build
 
-The bg3le you build here plays, and it is fine for local runs. A benchmark run counts on the site only when it was
-played with the release's own bg3le, which is not published yet, so a Linux run can't count for now
-([Which bg3le a counted run needs](#which-bg3le-a-counted-run-needs)).
+A benchmark run counts on the site only when it was played with the release's own bg3le. From bench-v0.13 on, the
+bg3le you build here at the release's tag is that bg3le. One built from other code, or for bench-v0.12 or earlier,
+plays and is fine for local runs only ([Which bg3le a counted run needs](#which-bg3le-a-counted-run-needs)).
 
 ```bash
 git clone https://github.com/Bogzx/bg3-agent-harness.git && cd bg3-agent-harness

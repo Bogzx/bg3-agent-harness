@@ -43,10 +43,11 @@ it was on the day of the tag, and it can be out of date.
   run (`bench plan` lists it as skipped).
 - A GitHub account at least 30 days old, to sign in to the site. The site's /submit page shows the minimum age it
   asks for.
-- Linux or Windows. We have not played a whole bench run on Windows ourselves, and no parity test against Linux has
-  been run, so a Windows run carries the `parity_unchecked` flag ("parity not checked",
-  [docs/WINDOWS.md](../../../docs/WINDOWS.md)). bench-v0.13 has no Windows pins yet (the Script Extender on Hotfix 11
-  is unmeasured), so a Windows bench run waits for them ([docs/GAME-UPDATES.md](../../../docs/GAME-UPDATES.md)).
+- Linux or Windows. We have not played a whole bench run on Windows ourselves, and no parity test against Linux has been
+  run, so a Windows run carries the `parity_unchecked` flag ("parity not checked",
+  [docs/WINDOWS.md](../../../docs/WINDOWS.md)). bench-v0.13 has no Windows pins yet (TODO-WINDOWS: the Script Extender
+  on Hotfix 11 is unmeasured), so a Windows bench run waits for them
+  ([docs/GAME-UPDATES.md](../../../docs/GAME-UPDATES.md)).
 - On Linux, the release's exact bg3le binary: the site rejects a run that recorded another bg3le sha256 (P02). From
   bench-v0.13 on, `tools/build_bg3le.sh` at the release's tag builds that binary
   ([docs/SETUP.md](../../../docs/SETUP.md#which-bg3le-a-counted-run-needs) says on which machines this was checked).
@@ -69,8 +70,9 @@ You do four things by hand. The rest is automatic.
    while this computer is logged in, every run of a suite that uses tickets reports to the site, also a run you never
    submit (see "What leaves your machine"). The token goes into `~/.config/bg3bench/site-token`, on Windows
    `%USERPROFILE%\.config\bg3bench\site-token` (only your user can read that file), next to the site's URL. The panel's
-   Settings use the same token file. The panel in main since PR #200 takes the site's URL from there too, together
-   with the token; the panel at bench-v0.12.4 doesn't, so start that one with `--site https://benchmark.bogdantruta.com`
+   Settings use the same token file. From bench-v0.13 on (and in main since PR #200) the panel takes the site's URL
+   from there too, together with the token; the panel at bench-v0.12.4 doesn't, so start that one with
+   `--site https://benchmark.bogdantruta.com`
    ([QUICKSTART.md](../../../docs/QUICKSTART.md#the-benchmark-panel)).
 2. Run the bench.
    - First run `uv run python runner/play.py bench plan --matrix packages/bench/matrices/community-v013.toml`: it
