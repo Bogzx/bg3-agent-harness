@@ -407,3 +407,25 @@ def test_a_game_folder_without_a_steam_manifest_is_not_refused(tmp_path, monkeyp
     (game / "bin" / ("bg3.exe" if windows else "bg3")).unlink()
     needs = matrix_cli.game_needs(repo, environ)
     assert needs and needs[0].startswith("no Steam manifest at")
+
+
+def test_a_start_save_the_suite_doesnt_publish_is_not_sent_to_the_site(tmp_path, monkeypatch):
+    """review-197 nit 3: for a ready scenario whose save isn't in saves.json (act1_get_item, act2_last_light, ...), the
+    fix said to download its zip from the site's Submit page, where there is none."""
+    from bg3bench import saves, suite
+
+    monkeypatch.setattr(hostos, "WINDOWS", False)
+    repo, path, save = community_repo(tmp_path)
+    environ = ready(repo)
+    story = Path(environ["BG3AI_SAVE_DIR"])
+    (story / save / f"{save}.lsv").unlink()
+    (story / save).rmdir()
+    published = saves.load()
+    monkeypatch.setattr(saves, "load", lambda *a: {**published, suite.suite_version(): {}})
+    _, out = main(repo, "plan", "--matrix", str(path), environ=environ)
+    (line,) = [ln for ln in out.splitlines() if ln.startswith("missing: start save")]
+    assert "Submit page" not in line
+    assert line.endswith(
+        f"the site has no download for it: {save} is not one of {suite.suite_version()}'s published saves "
+        "(packages/bench/saves.json); put that save in the folder yourself, or leave the scenario out of the matrix"
+    )

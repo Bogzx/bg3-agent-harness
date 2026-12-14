@@ -348,6 +348,17 @@ def setup_needs(m: dict, repo: Path, environ: Mapping[str, str]) -> list[str]:
     (client_setup.api_key_env), pi not installed. Never a key's value."""
     out = game_needs(repo, environ)
     story = saves.DirStory(steam_paths.saves_dir(environ))
+    tag = suite.suite_version()
+    published = saves.load().get(tag, {})
+
+    def get(save: str) -> str:  # review-197 nit 3: a save the suite doesn't publish has no download on the site
+        if save in published:
+            return f"download {save}.zip from the site's Submit page, then run bg3bench saves install <the zip>"
+        return (
+            f"the site has no download for it: {save} is not one of {tag}'s published saves (packages/bench/saves.json); "
+            "put that save in the folder yourself, or leave the scenario out of the matrix"
+        )
+
     for name in dict.fromkeys(j["scenario"] for j in m["jobs"]):
         start = m["scenarios"][name]["start"]
         if start["kind"] != "save":
@@ -358,8 +369,7 @@ def setup_needs(m: dict, repo: Path, environ: Mapping[str, str]) -> list[str]:
         elif start["save"] not in story.folders():
             out.append(
                 f"start save {start['save']} (scenario {name}) is not in the Story save folder {story.root}: the run's "
-                f"start fails; download {start['save']}.zip from the site's Submit page, then run bg3bench saves "
-                "install <the zip>"
+                f"start fails; {get(start['save'])}"
             )
         elif (got := story.lsv_sha1(start["save"])) is None or got != (start.get("save_sha1") or got):
             # walk 2 M4: an empty folder of that name passed, and the runner, finding no save in it, left the game at
@@ -367,8 +377,7 @@ def setup_needs(m: dict, repo: Path, environ: Mapping[str, str]) -> list[str]:
             held = "holds no single .lsv" if got is None else f"holds a .lsv of sha1 {got}, not {start['save_sha1']}"
             out.append(
                 f"start save {start['save']} (scenario {name}) in {story.root} {held}: the run would not start from "
-                f"the published save; move that folder out of {story.root}, download {start['save']}.zip from the "
-                "site's Submit page, then run bg3bench saves install <the zip>"
+                f"the published save; move that folder out of {story.root}, {get(start['save'])}"
             )
     dotenv = repo / ".env"
     try:
