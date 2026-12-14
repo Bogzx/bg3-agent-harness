@@ -623,6 +623,9 @@ def test_plan_names_everything_a_community_run_still_needs_with_its_fix(tmp_path
     repo's .env, pi that can't start (no node, not installed), and no site login (no ticket: the site takes the run
     into review)."""
     monkeypatch.setattr(hostos, "WINDOWS", False)  # npm's .bin/pi (Windows: the test below)
+    # the fake game's bg3le is the release's here: another one makes the run local and drops the login line (walk 3
+    # M3, test_bg3le_pin.py)
+    monkeypatch.setattr(matrix_cli, "bg3le_problem", lambda repo, environ: None)
     repo, path, save = community_repo(tmp_path)
     environ = no_setup(repo)
     story, cfg = Path(environ["BG3AI_SAVE_DIR"]), Path(environ[tickets.CONFIG_ENV])
@@ -644,9 +647,12 @@ def test_plan_names_everything_a_community_run_still_needs_with_its_fix(tmp_path
             "install 'Steam Linux Runtime 3.0 (sniper)' from the Steam library (Tools)"
         ),
         (
-            f"missing: no {lib}: run tools/build_bg3le.sh (needs ~10 GB RAM, never while the game runs): {launch}; "
-            "build it: tools/build_bg3le.sh (Docker, ~10 GB RAM, 10-20 min, never while the game runs) (no prebuilt "
-            "URL in patches/bg3le-prebuilt.toml yet)"
+            f"missing: no {lib}: run tools/build_bg3le.sh (about 6 GB of RAM at BG3LE_JOBS=4; set BG3LE_JOBS=2 on a "
+            f"16 GB machine; never while the game runs): {launch}; build it: tools/build_bg3le.sh (Docker; set "
+            "BG3LE_JOBS=2 on a 16 GB machine; 8-11 min the first time and about 12 GB of disk; never while the game "
+            "runs) (no prebuilt URL in patches/bg3le-prebuilt.toml yet); a counted Linux run needs the release's "
+            "exact bg3le (the sha256 its release file pins), which a build at the release's tag gives; any other build "
+            "plays local runs only (docs/SETUP.md#which-bg3le-a-counted-run-needs)"
         ),
         (
             f"missing: no input shim at {repo / 'bg3sdl' / 'libbg3sdl.so'} (the agent's clicks and keys go through "
