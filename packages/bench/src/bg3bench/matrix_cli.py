@@ -468,15 +468,21 @@ def bg3le_problem(repo: Path, environ: Mapping[str, str]) -> str | None:
 LOCAL_FIX = "to play a local run you won't submit, run the same command with --local"
 
 
-def login_line(m: dict, environ: Mapping[str, str], runner: str) -> str | None:
+def login_line(
+    m: dict, environ: Mapping[str, str], runner: str, local: bool = False, unpinned: bool = False
+) -> str | None:
     """The plan's line for a machine not logged in to the site when `runner`'s runs take tickets (the session runner:
-    ticket = "required", or the suite takes them, auto_tickets), with what happens to the run; None otherwise."""
+    ticket = "required", or the suite takes them, auto_tickets), with what happens to the run; None otherwise, and
+    for a run that is local anyway (`local`: --local, or `unpinned`: a bg3le the release doesn't pin, which the plan's
+    bg3le line names). A token saved for another site refuses the run unless it is --local (review-201 F1)."""
     if runner != "session" or not (m["ticket"] or takes_tickets(suite.suite_version())):
         return None
-    if (
+    if not local and (
         other := tickets.other_site(environ)
-    ) is not None:  # review-201 F1: refused before anything plays, whatever `ticket`
+    ) is not None:  # review-201 F1: refused before anything plays, whatever `ticket`; --local takes no token
         return f"{other}: run refuses to start; {other.fix}"
+    if (local or unpinned) and not m["ticket"]:  # walk 3 M3: "the site takes it into review" beside "a local run"
+        return None
     if (why := login_problem(environ)) is None:
         return None
     what = ('run refuses to start (ticket = "required")' if m["ticket"]
@@ -692,11 +698,13 @@ def main(
         print_plan(m, out, args.runner)
         for need in setup_needs(m, repo, environ):
             print(f"missing: {need}", file=out)
-        if (line := login_line(m, environ, args.runner)) is not None:
+        bg3le_why = bg3le_problem(repo, environ)
+        if (line := login_line(m, environ, args.runner, args.local, bg3le_why is not None)) is not None:
             print(line, file=out)
-        if (why := bg3le_problem(repo, environ)) is not None:
+        if (why := bg3le_why) is not None:
             sub = args.runner == "session" and submitted(m, environ, args.local)
-            what = f"run refuses to start (its runs take tickets); {LOCAL_FIX}" if sub else "a local run"
+            what = (f"run refuses to start (its runs take tickets); {LOCAL_FIX}" if sub
+                    else "a local run: bg3bench submit refuses it")  # fmt: skip
             print(f"bg3le: {why}: {what}; {bg3le_pin.NOT_PUBLISHED}", file=out)
         for why in unverified:
             print(f"refusing: {why}", file=sys.stderr)

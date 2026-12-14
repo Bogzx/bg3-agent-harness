@@ -147,7 +147,7 @@ def test_bench_run_local_plays_without_a_ticket_and_warns(tmp_path, linux, capsy
     assert code == 0 and len(host.started) == 1 and asked == []  # logged in, yet no ticket asked for
     assert "warning: this machine's bg3le" in err and "this is a local run: bg3bench submit refuses it" in err
     code, out = main(repo, "plan", "--matrix", str(path), "--local", environ=environ)
-    assert code == 0 and "(P02, pins differ from the release: bg3le_sha256): a local run; a prebuilt" in out
+    assert code == 0 and "bg3le_sha256): a local run: bg3bench submit refuses it; a prebuilt" in out
 
 
 def test_bench_run_on_a_machine_not_logged_in_is_a_local_run(tmp_path, linux, capsys):
@@ -157,6 +157,22 @@ def test_bench_run_on_a_machine_not_logged_in_is_a_local_run(tmp_path, linux, ca
     code, _ = main(repo, "run", "--matrix", str(path), environ=environ, host=host)
     assert code == 0 and len(host.started) == 1
     assert "this is a local run: bg3bench submit refuses it" in capsys.readouterr().err
+
+
+def test_plan_on_a_machine_not_logged_in_says_once_that_the_run_is_local(tmp_path, linux):
+    """walk 3 M3: the login line said "the site takes it into review" beside the bg3le line's "a local run"."""
+    repo, path, _save = community_repo(tmp_path)
+    environ = {**ready(repo), "DEEPSEEK_API_KEY": "k", bg3le_pin.LIB_ENV: str(dist(tmp_path, OWN_BYTES))}
+    code, out = main(repo, "plan", "--matrix", str(path), environ=environ)
+    why = bg3le_pin.mismatch(repo, environ, PINNED, TAG, "P02")
+    assert code == 0 and "takes it into review" not in out and "not logged in" not in out
+    assert f"bg3le: {why}: a local run: bg3bench submit refuses it; {bg3le_pin.NOT_PUBLISHED}" in out.splitlines()
+    # --local on a machine not logged in, the release's own bg3le: a local run too, so nothing about a review
+    environ[bg3le_pin.LIB_ENV] = str(dist(tmp_path, RELEASED_BYTES, "released"))
+    code, out = main(repo, "plan", "--matrix", str(path), "--local", environ=environ)
+    assert code == 0 and "takes it into review" not in out and "bg3le:" not in out
+    code, out = main(repo, "plan", "--matrix", str(path), environ=environ)  # it would be submitted: the login line
+    assert code == 0 and "the run plays without a ticket and the site takes it into review" in out
 
 
 def test_local_and_a_required_ticket_contradict(tmp_path, linux, capsys):
