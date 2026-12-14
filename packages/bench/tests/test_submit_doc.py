@@ -297,7 +297,7 @@ def _doc(rel: str) -> str:
 def test_the_panel_takes_the_saved_site_and_the_guides_keep_site_for_the_tag(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
-    """walk 3 M4: the panel after bench-v0.12.4 uses the site `bg3bench login` saved when neither --site nor
+    """walk 3 M4: the panel in main since PR #200 uses the site `bg3bench login` saved when neither --site nor
     $BG3BENCH_SITE names one (test_panel_server's main_site); the tag bench-v0.12.4's panel doesn't, so the documented
     command keeps --site, and the guides say which code reads the saved site."""
     from test_panel_server import main_site
@@ -311,12 +311,12 @@ def test_the_panel_takes_the_saved_site_and_the_guides_keep_site_for_the_tag(
     quick = _doc("docs/QUICKSTART.md")
     assert f"uv run --project packages/bench bg3bench-serve --site {SITE}" in quick
     assert (
-        "Without either, the panel from code newer than the tag bench-v0.12.4 uses the site `bg3bench login` saved"
-        in quick
+        "Without either, the panel in main since PR #200 uses the site `bg3bench login` saved, read when it is used, "
+        "together with the saved token" in quick
     )
     assert "The panel at the tag bench-v0.12.4 doesn't read that saved site" in quick
     submit = _flat(DOC.read_text(encoding="utf-8"))
-    assert "The panel from code newer than the tag bench-v0.12.4 takes the site's URL from there too" in submit
+    assert "The panel in main since PR #200 takes the site's URL from there too, together with the token" in submit
     assert f"the panel at bench-v0.12.4 doesn't, so start that one with `--site {SITE}`" in submit
 
 

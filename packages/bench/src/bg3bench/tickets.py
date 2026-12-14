@@ -139,9 +139,11 @@ def site_url(environ: Mapping[str, str]) -> str | None:
 
 
 def read_token(path: Path) -> str | None:
+    """A saved token or site URL; None: no such file, unreadable, empty, or not UTF-8 text (bg3bench login never
+    writes one: review-200 F2, the panel and the CLI ended in a traceback)."""
     try:
         return path.read_text(encoding="utf-8").strip() or None
-    except OSError:
+    except (OSError, UnicodeDecodeError):
         return None
 
 
