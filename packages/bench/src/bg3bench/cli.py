@@ -708,7 +708,7 @@ def arena_cmd(a: argparse.Namespace, deps: Deps, out: TextIO) -> int:
             f"play from the release's tag: git checkout {rel.name}, then run bg3bench arena again",
         )
     if (why := bg3le_pin.mismatch(repo, deps.environ, rel.pins.get("bg3le_sha256"), rel.name, "R05")) is not None:
-        raise Refused(f"{why}; no match played, no ticket was taken", bg3le_pin.NOT_PUBLISHED)
+        raise Refused(f"{why}; no match played, no ticket was taken", bg3le_pin.RELEASE_BUILD)
     out_name = a.out or f"arena-{rel.name}-{time.strftime('%Y%m%d-%H%M%S', time.localtime(deps.now()))}"
     run = arena_play.MatchRun(rel, repo, runtime, runtime / "sessions" / out_name, environ=deps.environ)
     site = replace(deps.ticket_site(base, deps.environ), prefix=arena_play.TICKETS_PREFIX)

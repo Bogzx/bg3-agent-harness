@@ -705,7 +705,7 @@ def main(
             sub = args.runner == "session" and submitted(m, environ, args.local)
             what = (f"run refuses to start (its runs take tickets); {LOCAL_FIX}" if sub
                     else "a local run: bg3bench submit refuses it")  # fmt: skip
-            print(f"bg3le: {why}: {what}; {bg3le_pin.NOT_PUBLISHED}", file=out)
+            print(f"bg3le: {why}: {what}; {bg3le_pin.RELEASE_BUILD}", file=out)
         for why in unverified:
             print(f"refusing: {why}", file=sys.stderr)
         return 2 if unverified else 0  # tools/pi/test_pilot.py: a plan with missing lines is still 0
@@ -756,7 +756,7 @@ def main(
     if run_one is None and (why := bg3le_problem(repo, environ)) is not None:
         if args.runner == "session" and submitted(m, environ, args.local):  # before its first ticket and model call
             print(f"refusing: {why}; nothing played, no ticket was taken", file=sys.stderr)
-            print(f"next: {bg3le_pin.NOT_PUBLISHED}; {LOCAL_FIX}", file=sys.stderr)
+            print(f"next: {bg3le_pin.RELEASE_BUILD}; {LOCAL_FIX}", file=sys.stderr)
             return 2
         print(f"warning: {why}; this is a local run: bg3bench submit refuses it", file=sys.stderr)
     if run_one is None and args.runner == "session":

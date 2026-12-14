@@ -126,7 +126,7 @@ def test_bench_run_on_a_logged_in_machine_refuses_a_bg3le_the_site_would_reject(
     assert code == 2 and out == "" and host.started == [] and asked == []  # no ticket, no model call
     assert err == [
         f"refusing: {why}; nothing played, no ticket was taken",
-        f"next: {bg3le_pin.NOT_PUBLISHED}; to play a local run you won't submit, run the same command with --local",
+        f"next: {bg3le_pin.RELEASE_BUILD}; to play a local run you won't submit, run the same command with --local",
     ]
     assert not (repo / "runtime" / "matrix").exists() and not (repo / "runtime" / "sessions").exists()
     # the plan says so too, and what run does about it
@@ -147,7 +147,7 @@ def test_bench_run_local_plays_without_a_ticket_and_warns(tmp_path, linux, capsy
     assert code == 0 and len(host.started) == 1 and asked == []  # logged in, yet no ticket asked for
     assert "warning: this machine's bg3le" in err and "this is a local run: bg3bench submit refuses it" in err
     code, out = main(repo, "plan", "--matrix", str(path), "--local", environ=environ)
-    assert code == 0 and "bg3le_sha256): a local run: bg3bench submit refuses it; a prebuilt" in out
+    assert code == 0 and "bg3le_sha256): a local run: bg3bench submit refuses it; tools/build_bg3le.sh at" in out
 
 
 def test_bench_run_on_a_machine_not_logged_in_is_a_local_run(tmp_path, linux, capsys):
@@ -166,13 +166,26 @@ def test_plan_on_a_machine_not_logged_in_says_once_that_the_run_is_local(tmp_pat
     code, out = main(repo, "plan", "--matrix", str(path), environ=environ)
     why = bg3le_pin.mismatch(repo, environ, PINNED, TAG, "P02")
     assert code == 0 and "takes it into review" not in out and "not logged in" not in out
-    assert f"bg3le: {why}: a local run: bg3bench submit refuses it; {bg3le_pin.NOT_PUBLISHED}" in out.splitlines()
+    assert f"bg3le: {why}: a local run: bg3bench submit refuses it; {bg3le_pin.RELEASE_BUILD}" in out.splitlines()
     # --local on a machine not logged in, the release's own bg3le: a local run too, so nothing about a review
     environ[bg3le_pin.LIB_ENV] = str(dist(tmp_path, RELEASED_BYTES, "released"))
     code, out = main(repo, "plan", "--matrix", str(path), "--local", environ=environ)
     assert code == 0 and "takes it into review" not in out and "bg3le:" not in out
     code, out = main(repo, "plan", "--matrix", str(path), environ=environ)  # it would be submitted: the login line
     assert code == 0 and "the run plays without a ticket and the site takes it into review" in out
+
+
+def test_the_next_step_for_another_bg3le_is_the_build_at_the_release_tag(tmp_path, linux, capsys):
+    """From bench-v0.13 on the build is reproducible: the next step said "a prebuilt ... is not published yet, so a
+    Linux run can't count today" (walk 3 follow-up)."""
+    repo, path, environ = own_build(tmp_path)
+    code, _ = main(repo, "run", "--matrix", str(path), environ=environ, host=Host([[("exited", 5)]]))
+    err = capsys.readouterr().err
+    code_plan, out = main(repo, "plan", "--matrix", str(path), environ=environ)
+    assert (code, code_plan) == (2, 0)
+    for text in (err, out):
+        assert "tools/build_bg3le.sh at the release's tag builds the bg3le it pins" in text
+        assert "not published" not in text and "can't count" not in text
 
 
 def test_local_and_a_required_ticket_contradict(tmp_path, linux, capsys):
@@ -245,7 +258,7 @@ def test_the_panels_start_refuses_it_and_names_the_terminal_command(tmp_path, li
     why = bg3le_pin.mismatch(repo, environ, PINNED, TAG, "P02")
     local = f"uv run python runner/play.py bench run --matrix {path} --local"
     assert launch.setup_needs(repo, path, environ) == [
-        f"{why}; {bg3le_pin.NOT_PUBLISHED}; to play a local run you won't submit, run it from a terminal: {local}"
+        f"{why}; {bg3le_pin.RELEASE_BUILD}; to play a local run you won't submit, run it from a terminal: {local}"
     ]
     popen = FakePopen()
     mp = launch.MatrixProcess(repo, popen=popen, which=lambda n: n, environ=environ)
@@ -274,7 +287,7 @@ def test_arena_refuses_a_bg3le_off_the_pin_before_the_first_ticket(tmp_path, lin
         f"{REL.pins['bg3le_sha256']}): the site would reject a run played on it (R05, pins differ from the release: "
         "bg3le_sha256); no match played, no ticket was taken"
     ) in err
-    assert f"next: {bg3le_pin.NOT_PUBLISHED}" in err
+    assert f"next: {bg3le_pin.RELEASE_BUILD}" in err
     # the release's bg3le passes this check (the unreachable site then plays nothing): a release that pins PINNED
     rel = community_arena.load()
     rel.pins["bg3le_sha256"] = PINNED

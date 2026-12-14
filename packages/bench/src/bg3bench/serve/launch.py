@@ -163,7 +163,7 @@ def setup_needs(repo: Path, matrix_file: Path, environ: Mapping[str, str]) -> li
     sub = matrix_cli.submitted(m, environ)  # pyright: ignore[reportUnknownMemberType]
     if sub and (why := matrix_cli.bg3le_problem(repo, environ)) is not None:
         needs.append(
-            f"{why}; {bg3le_pin.NOT_PUBLISHED}; to play a local run you won't submit, run it from a terminal: "
+            f"{why}; {bg3le_pin.RELEASE_BUILD}; to play a local run you won't submit, run it from a terminal: "
             f"uv run python runner/play.py bench run --matrix {matrix_file} --local"
         )
     return needs
