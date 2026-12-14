@@ -324,7 +324,9 @@ def check_steam_running(ctx: Ctx) -> list[tuple[str, str, str]]:
 def check_bg3le(ctx: Ctx) -> list[tuple[str, str, str]]:
     lib = Path(ctx.env.get("BG3AI_BG3LE_LIB", ctx.repo / "build/bg3le/dist/libbg3le.so"))
     if not lib.is_file():
-        return [(FAIL, "bg3le", f"no {lib}: run {ctx.bg3le.REBUILD} (needs ~10 GB RAM, never while the game runs)")]
+        # the measured build (docs/SETUP.md section 3); the compile runs in Docker, so BG3LE_JOBS is its only cap
+        build = "about 6 GB of RAM at BG3LE_JOBS=4; set BG3LE_JOBS=2 on a 16 GB machine; never while the game runs"
+        return [(FAIL, "bg3le", f"no {lib}: run {ctx.bg3le.REBUILD} ({build})")]
     bad = ctx.bg3le.problems(lib.parent, ctx.repo / "patches" / "bg3le")
     if bad:
         return [(FAIL, "bg3le", f"stale build {lib.parent}: " + "; ".join(bad) + f"; rebuild: {ctx.bg3le.REBUILD}")]

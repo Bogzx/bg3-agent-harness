@@ -348,6 +348,13 @@ class TestRepoChecks(Fixture):
         self.build_bg3le(current=True)
         self.assertEqual(self.statuses(P.check_bg3le(self.ctx())), [P.PASS])
 
+    def test_no_bg3le_gives_the_measured_build_numbers(self):
+        """walk 3: "needs ~10 GB RAM" against docs/SETUP.md's measured build (about 6 GB at BG3LE_JOBS=4)."""
+        ((s, _, d),) = P.check_bg3le(self.ctx())
+        self.assertEqual(s, P.FAIL)
+        self.assertIn("about 6 GB of RAM at BG3LE_JOBS=4; set BG3LE_JOBS=2 on a 16 GB machine", d)
+        self.assertNotIn("10 GB", d)
+
     def test_mod(self):
         self.assertEqual(self.statuses(P.check_mod(self.ctx())), [P.FAIL])
         self.deploy_mod()
