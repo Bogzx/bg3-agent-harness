@@ -9,8 +9,8 @@
 # Steps:
 #   1 install     the Steam manifest says fully installed; buildid is the pinned one (27290467;
 #                 another build only warns: bg3le may still resolve, step 5 checks its log)
-#   2 builds      build/bg3le/dist/libbg3le.so exists (this script never builds bg3le: ~10 GB RAM, and never
-#                 while the game runs); rebuild the input shim + sdltest against the game's libSDL2 and run
+#   2 builds      build/bg3le/dist/libbg3le.so exists (this script never builds bg3le: about 6 GB of RAM at
+#                 BG3LE_JOBS=4, docs/SETUP.md, and never while the game runs); rebuild the input shim + sdltest against the game's libSDL2 and run
 #                 native/bg3sdl/test/test_shim.py --chain, then --sniper
 #   3 launch      a usable display (unset DISPLAY/XAUTHORITY from the desktop's Xwayland, else FAIL), then
 #                 runner/launch_game.sh in the background (PRIME offload to NVIDIA when present)

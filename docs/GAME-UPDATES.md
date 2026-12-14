@@ -134,7 +134,9 @@ nobody plays meanwhile).
 
 1. Check the disk: the content depot is ~155 GB, on top of the installed game.
 2. Open the Steam console: `steam steam://open/console` (or that URL in a browser on the same machine).
-3. Run one `download_depot` per depot of the pinned build, with the ids from the table above:
+3. Run one `download_depot` per depot of the build, with the ids from the table above. For the pinned build, Hotfix 11
+   (27290467): TODO-H11-DOWNLOAD-DEPOT (its three commands, with the manifest ids the install values confirm). For
+   Hotfix 10 (25605617), the build of bench-v0.12 and community-arena-v1:
 
        download_depot 1086940 2330359 1591643763935820945
        download_depot 1086940 2378501 3452110053832236087
