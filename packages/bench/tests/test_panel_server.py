@@ -912,8 +912,8 @@ def test_main_tells_the_matrix_process_the_site_and_config_dir_never_the_token(m
     assert "bgb_token-for-tests" not in json.dumps(made)
 
 
-def main_site(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, argv: list[str]) -> tuple[str | None, str | None]:
-    """main()'s App.site and the site it tells the matrix process, for these arguments."""
+def main_app(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, argv: list[str]) -> tuple[App, dict[str, str]]:
+    """The App main() serves and the environment it gives the matrix process, for these arguments."""
     made: dict[str, str] = {}
     seen: list[App] = []
     monkeypatch.setattr(server_mod.launch, "MatrixProcess", lambda repo, runtime, environ: made.update(environ) or None)
@@ -925,7 +925,13 @@ def main_site(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, argv: list[str]) 
     monkeypatch.setattr(server_mod, "serve", fake_serve)
     with pytest.raises(SystemExit):
         server_mod.main(["--repo", str(tmp_path), "--config-dir", str(tmp_path / "cfg"), *argv])
-    return seen[0].site, made.get(tickets.SITE_ENV)
+    return seen[0], made
+
+
+def main_site(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, argv: list[str]) -> tuple[str | None, str | None]:
+    """main()'s App.site and the site the matrix process it starts resolves (tickets.site_url, as bench run does)."""
+    app, made = main_app(monkeypatch, tmp_path, argv)
+    return app.site, tickets.site_url(made)
 
 
 def test_main_takes_the_site_bg3bench_login_saved_when_nothing_names_one(monkeypatch, tmp_path):
@@ -947,3 +953,44 @@ def test_main_site_order_is_flag_then_environment_then_the_saved_file(monkeypatc
 def test_main_without_any_site_has_none(monkeypatch, tmp_path):
     monkeypatch.delenv(tickets.SITE_ENV, raising=False)
     assert main_site(monkeypatch, tmp_path, []) == (None, None)
+
+
+def login(cfg: Path, site: str, token: str) -> None:
+    """What `bg3bench login --site <site>` leaves in the config dir: the site and its token, together."""
+    cfg.mkdir(exist_ok=True)
+    (cfg / tickets.SITE_FILE).write_text(site + "\n")
+    (cfg / tickets.SITE_TOKEN).write_text(token + "\n")
+
+
+def test_a_login_to_another_site_while_the_panel_runs_moves_the_site_with_the_token(monkeypatch, tmp_path):
+    """review-200 F1: the panel fixed the saved site at startup but read the token at each use, so after `bg3bench
+    login` to site B its Upload and the matrix it starts sent B's token to site A. Both now read them together."""
+    monkeypatch.delenv(tickets.SITE_ENV, raising=False)
+    cfg = tmp_path / "cfg"
+    login(cfg, "https://a.example", "bgb_tokenA")
+    app, made = main_app(monkeypatch, tmp_path, [])
+    assert (app.site, app.settings.site_token()) == ("https://a.example", "bgb_tokenA")
+    login(cfg, "https://b.example", "bgb_tokenB")
+    assert (app.site, app.settings.site_token()) == ("https://b.example", "bgb_tokenB")
+    assert tickets.SITE_ENV not in made  # the matrix resolves the site from the same files, at each run
+    token = tickets.read_token(tickets.config_dir(made) / tickets.SITE_TOKEN)
+    assert (tickets.site_url(made), token) == ("https://b.example", "bgb_tokenB")
+
+
+def test_a_site_named_at_startup_stays_after_a_login(monkeypatch, tmp_path):
+    """--site is the user's choice for this panel; a later login changes the token file only."""
+    monkeypatch.delenv(tickets.SITE_ENV, raising=False)
+    login(tmp_path / "cfg", "https://a.example", "bgb_tokenA")
+    app, made = main_app(monkeypatch, tmp_path, ["--site", "https://flag.example"])
+    login(tmp_path / "cfg", "https://b.example", "bgb_tokenB")
+    assert app.site == "https://flag.example" and made[tickets.SITE_ENV] == "https://flag.example"
+
+
+def test_a_saved_site_that_is_not_utf8_counts_as_no_site(monkeypatch, tmp_path):
+    """review-200 F2: bytes bg3bench login never writes ended the panel's start in a UnicodeDecodeError traceback (the
+    CLI's _site the same); tickets.read_token reads such a file as nothing saved."""
+    monkeypatch.delenv(tickets.SITE_ENV, raising=False)
+    (tmp_path / "cfg").mkdir()
+    (tmp_path / "cfg" / tickets.SITE_FILE).write_bytes(b"\xff\xfehttps://a.example")
+    assert main_site(monkeypatch, tmp_path, []) == (None, None)
+    assert tickets.read_token(tmp_path / "cfg" / tickets.SITE_FILE) is None

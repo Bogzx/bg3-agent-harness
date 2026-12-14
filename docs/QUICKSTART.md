@@ -165,11 +165,11 @@ uv run --project packages/bench bg3bench-serve --site https://benchmark.bogdantr
 ```
 
 `--port` changes the port. `--repo` and `--runtime` point it at another checkout. `--site` (or `$BG3BENCH_SITE`) names
-the submissions site. Without either, the panel from code newer than the tag bench-v0.12.4 uses the site
-`bg3bench login` saved, for New run's tickets, the runs Start launches and Upload. The panel at the tag bench-v0.12.4
-doesn't read that saved site, so the command above passes `--site`: without it, that panel's New run screen says the
-runs play without a ticket (the run Start launches still takes one from the saved login), and Upload has no site to send
-to. `--release` names the suite's release file that Validate checks against (default
+the submissions site. Without either, the panel in main since PR #200 uses the site `bg3bench login` saved, read when it
+is used, together with the saved token, for New run's tickets, the runs Start launches and Upload. The panel at the tag
+bench-v0.12.4 doesn't read that saved site, so the command above passes `--site`: without it, that panel's New run
+screen says the runs play without a ticket (the run Start launches still takes one from the saved login), and Upload has
+no site to send to. `--release` names the suite's release file that Validate checks against (default
 `packages/bench/releases/<suite>.json`).
 
 The screens:

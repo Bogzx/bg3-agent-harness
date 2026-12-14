@@ -100,6 +100,7 @@ class App:
         scenarios_dir: Path = SCENARIOS,
         web_dir: Path | None = DEFAULT_WEB,
         site: str | None = None,
+        saved_site: Callable[[], str | None] = lambda: None,
         runner: launch.Runner | None = None,
         bundler: submit.Bundler | None = None,
         site_client: Callable[[str], submit.Site] = submit.HttpSite,
@@ -115,7 +116,8 @@ class App:
     ):
         self.token, self.repo, self.runtime, self.settings = token, repo, runtime, settings
         self.saves, self.checks, self.scenarios_dir, self.web_dir = saves, checks, scenarios_dir, web_dir
-        self.site = site  # the submissions site's URL (--site)
+        self.site = site  # the submissions site's URL (--site or $BG3BENCH_SITE)
+        self.saved_site = saved_site  # else the one `bg3bench login` saved, read when used, as the token is
         self.runner, self.now = runner, now  # runner None: this panel starts no run
         self.bundler, self.site_client, self.renderer = bundler, site_client, renderer
         self.ticket_client, self.release = ticket_client, release
@@ -123,6 +125,17 @@ class App:
         self.youtube, self.open_folder, self.environ = youtube, open_folder, environ  # the guided submit's helpers
         self.prepare_lock = threading.Lock()  # the ticker and a Validate click never pack the same run at once
         self.port = 0  # set once bound (serve)
+
+    @property
+    def site(self) -> str | None:
+        """The site's URL: the one named at startup, else the saved one as it is now. Read at each use, like the
+        token (Settings.site_token), so a `bg3bench login` to another site while the panel runs never sends the new
+        token to the old site (review-200 F1)."""
+        return self.fixed_site or self.saved_site()
+
+    @site.setter
+    def site(self, value: str | None) -> None:
+        self.fixed_site = value
 
     def profiles_dir(self) -> Path:
         return self.repo / "profiles"
@@ -632,8 +645,9 @@ def main(argv: list[str] | None = None) -> int:
     runtime = (opt.runtime or repo / "runtime").absolute()
     config_dir = opt.config_dir.absolute()
     token = security.issue_token(config_dir)
-    site = opt.site or tickets.site_url({**os.environ, tickets.CONFIG_ENV: str(config_dir)})
-    run_env = {**os.environ, tickets.CONFIG_ENV: str(config_dir), **({tickets.SITE_ENV: site} if site else {})}
+    # the matrix process gets $BG3BENCH_SITE only from --site (or its own environment); without either it reads the
+    # saved site with the saved token at each run, as `bench run` from a terminal does (review-200 F1)
+    run_env = {**os.environ, tickets.CONFIG_ENV: str(config_dir), **({tickets.SITE_ENV: opt.site} if opt.site else {})}
     app = App(
         token=token,
         repo=repo,
@@ -642,7 +656,8 @@ def main(argv: list[str] | None = None) -> int:
         saves=panel.StorySaves(steam_paths.saves_dir()),
         checks=default_checks(repo, runtime),
         web_dir=opt.web,
-        site=site,
+        site=opt.site or os.environ.get(tickets.SITE_ENV) or None,
+        saved_site=lambda: tickets.read_token(config_dir / tickets.SITE_FILE),
         runner=launch.MatrixProcess(repo, runtime=runtime, environ=run_env),
         bundler=submit.BenchSubmission(opt.release, __version__),
         release=opt.release,
