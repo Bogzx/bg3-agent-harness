@@ -87,7 +87,8 @@ prints the paths of the game log and the bg3le log, and after a crash the first 
 lines.
 
 From bench-v0.13 on, the build is reproducible: building a release's tag gives the `libbg3le.so` whose sha256 the
-release pins (`bg3le_sha256` in `packages/bench/releases/<suite>.json`), however and wherever the repo is cloned. The
+release pins (`bg3le_sha256` in `packages/bench/releases/<suite>.json`), however the repo is cloned (which machines
+this was checked on: [Which bg3le a counted run needs](#which-bg3le-a-counted-run-needs)). The
 script pins what it builds with: the toolchain image (`tools/bg3le-builder`), the Steam Runtime sniper SDK by
 digest, bg3le's externals by commit and the Noesis SDK zip by sha256. It stops with a sentence when it finds
 something else: an external at another commit or a Noesis folder it did not unpack (move that folder aside and
@@ -107,11 +108,19 @@ binary. The release file pins its sha256 (`bg3le_sha256` in `packages/bench/rele
 community arena's release), and the site rejects a run that recorded another one (check P02, R05 for an arena
 match).
 
-A bg3le you build yourself with `tools/build_bg3le.sh` has another sha256, even from the same sources: the binary
-holds the checkout's path and the build's date, and the build pulls a compiler and an SDK image that change over
-time. Your own build plays well and is fine for local runs, but the site rejects a run played on it. A prebuilt
-package of the release's binary is not published yet, so for now a Linux run can't count. bench-v0.13 will make the
-build reproducible, so that a build from its tag gives the release's binary.
+From bench-v0.13 on, a bg3le you build with `tools/build_bg3le.sh` at the release's tag is the release's binary.
+The build pins its toolchain, SDK and externals, and keeps the checkout's path, the clone's git state and the build
+date out of the library (section 3). This was checked on 2026-12-14 on two machines, a desktop and a laptop, both
+Debian 13 with Docker 29. A plain `git clone --recursive` on each machine, plus a clone on the laptop that borrows
+objects from another checkout, built the same commit into byte-identical libraries (sha256 `1619f67b...` for that
+commit). It has not been tried on another Linux distribution. If your build's sha256 is not the release's, `bench run`
+says so before the run (below), and a run played on it is a local run.
+
+Up to bench-v0.12 and community-arena-v1, the build is not reproducible. A bg3le you build yourself for those releases
+has another sha256, even from the same sources: the binary holds the checkout's path and the build's date, and the
+build pulls a compiler and an SDK image that change over time. It plays well and is fine for local runs, but the site
+rejects a run played on it. No prebuilt of those releases' binary is published, so a Linux run of those releases
+can't count.
 
 `bench run` on a machine logged in to the site (or with `ticket = "required"` in the matrix), the panel's Start and
 `bg3bench arena` compare the two sha256s and refuse such a run before its first ticket and before any model call.
