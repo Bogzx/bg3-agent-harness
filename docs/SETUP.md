@@ -17,9 +17,10 @@ The harness is pinned to Steam buildid **27290467** (game version 4.1.1.7854485,
 `python3 tools/ci/game_build.py`: it says whether the installed build is the pinned one and, when it can't tell, why
 (`python3 tools/steam_paths.py buildid` prints only the number, and nothing when it finds no install). The scripts
 find the install through `$BG3_DIR`, else Steam's `libraryfolders.vdf` (any library), else `~/.local/share/Steam`.
-On another build, bg3le may need its addresses re-resolved (it logs `WARNING: resolve:` lines when they don't
-match), and the launcher refuses to start the game. [GAME-UPDATES.md](GAME-UPDATES.md) says how to get the pinned
-build and how to move to a new one.
+On another build, bg3le may need its addresses re-resolved (it logs `WARNING: resolve:` lines when they don't match),
+and the launcher refuses to start the game. [GAME-UPDATES.md](GAME-UPDATES.md) says how to get the pinned build
+("Getting the pinned build with download_depot"), how to keep Steam from updating the game ("Staying on the pinned
+build"), and how to move to a new one.
 
 If the same Steam account plays on another machine, keep Steam in offline mode on this one: an online launch here
 kicks the other session. `touch ~/.config/bg3ai/require-steam-offline` (or `BG3AI_REQUIRE_STEAM_OFFLINE=1`) makes
