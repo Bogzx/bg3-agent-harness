@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import re
 import shlex
+from pathlib import Path
 
 import pytest
 
@@ -284,3 +285,62 @@ def test_the_guide_says_submit_guides_the_youtube_step_and_checks_the_link_first
     assert "`submit` sends only the video's URL to YouTube (its public oEmbed page)" in text
     a = cli.parser().parse_args(["submit", "x", "--send-anyway", "--no-open"])  # the flags it names exist
     assert a.send_anyway and a.no_open
+
+
+ROOT = suite.PACKAGE_ROOT.parents[1]
+
+
+def _doc(rel: str) -> str:
+    return _flat((ROOT / rel).read_text(encoding="utf-8"))
+
+
+def test_the_panel_command_names_the_site_while_the_panel_ignores_the_saved_one(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """walk 3 M4: the panel's --site defaults to $BG3BENCH_SITE only, not the site `bg3bench login` saved, so the
+    documented command passes it. Once serve reads the saved site, this fails and the guides can drop the flag."""
+    from bg3bench import tickets
+    from bg3bench.serve import server
+
+    monkeypatch.delenv("BG3BENCH_SITE", raising=False)
+    monkeypatch.setenv(tickets.CONFIG_ENV, str(tmp_path))
+    monkeypatch.setenv("HOME", str(tmp_path))
+    (tmp_path / tickets.SITE_FILE).write_text(SITE + "\n")
+    assert server.parser().parse_args([]).site is None
+    quick = _doc("docs/QUICKSTART.md")
+    assert f"uv run --project packages/bench bg3bench-serve --site {SITE}" in quick
+    assert "The panel doesn't read the address `bg3bench login` saved" in quick
+    assert f"the panel doesn't read the site's URL from there: start it with `--site {SITE}`" in _flat(
+        DOC.read_text(encoding="utf-8")
+    )
+
+
+def test_setup_says_which_bg3le_counts_before_the_build_command():
+    """walk 3 M1: section 3 had the reader build bg3le (11 min, ~12 GB) before it said a self-built one can't count."""
+    section = (ROOT / "docs" / "SETUP.md").read_text(encoding="utf-8").split("## 3. Clone and build", 1)[1]
+    warn = _flat(section).find("so a Linux run can't count for now")
+    assert -1 < warn < _flat(section).find("tools/build_bg3le.sh")
+
+
+def test_the_guides_say_a_linux_run_cant_count_while_no_prebuilt_is_published():
+    """walk 3 M1, M2: while patches/bg3le-prebuilt.toml names no package, a Linux run can't count (P02 pins the
+    release's sha256). Publishing the prebuilt makes this fail, so these lines get rewritten with it."""
+    from bg3harness import bg3le_prebuilt
+
+    assert bg3le_prebuilt.config({}) == ("", "")
+    assert "so a Linux run can't count for now" in _doc("docs/SETUP.md")
+    updates = _doc("docs/GAME-UPDATES.md")
+    assert "so a Linux run can't count for now even on the pinned build" in updates
+    depot = updates.split("## Getting the pinned build with download_depot", 1)[1].split("1. Check the disk", 1)[0]
+    assert "On Linux the copy plays local runs, but a bench run on it still can't count" in depot
+
+
+def test_the_guides_say_a_windows_bench_run_waits_for_the_pin_move():
+    """walk 3 M6, M2: README and SUBMIT's "Before you start" said "Linux or Windows" without this; the depot path is
+    untested on Windows (review-199 F2)."""
+    assert "A Windows bench run waits until the pin has moved." in _doc("README.md")
+    assert "a Windows bench run waits until the pin has moved" in _before_you_start()
+    updates = _doc("docs/GAME-UPDATES.md")
+    depot = updates.split("## Getting the pinned build with download_depot", 1)[1].split("1. Check the disk", 1)[0]
+    assert "On Windows the steps are untested" in depot and "a Windows bench run waits for the pin move" in depot
+    assert "On Windows the steps below are untested, and a Windows bench run waits until the pin has moved" in updates
