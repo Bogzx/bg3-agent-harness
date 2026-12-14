@@ -325,10 +325,11 @@ class HandoffAndSaves(unittest.TestCase):
         from bg3bench import matrix_cli  # play puts packages/bench/src on sys.path
 
         started: list[str] = []
+        lock = self.enterContext(tempfile.TemporaryFile("w"))  # before_play hands its descriptor over
         for cmd in ("start-states", "run", "status"):  # test_bench_encoder: without an encoder set
             started.clear()
             with mock.patch.dict(os.environ, {"BG3AI_BENCH_RECORD_ENCODER": "libx264"}), \
-                    mock.patch.object(P.lcli, "acquire_lock", lambda: started.append("lock")), \
+                    mock.patch.object(P.lcli, "acquire_lock", lambda: (started.append("lock"), lock)[1]), \
                     mock.patch("bg3ai.skipper.start_background", lambda *a: started.append("skipper")), \
                     mock.patch.object(P.lcli.ramwatch, "start_background", lambda *a: started.append("ramwatch")), \
                     mock.patch("bg3harness.runner.run_host.stop_on_signals", lambda host: None), \
