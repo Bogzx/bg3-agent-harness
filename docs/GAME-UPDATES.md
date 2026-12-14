@@ -12,9 +12,10 @@ We are moving the pin to Hotfix 11 (decided 2026-12-13), with a new benchmark re
 the date and the release tag. Until then, getting the old build with `download_depot` (below) is the only way to play
 on the pinned build, and once the pin has moved you won't need it.
 
-Getting the old build back is enough for local runs, but not for a bench run that counts. On Linux a counted run also
+On Linux, getting the old build back is enough for local runs, but not for a bench run that counts: a counted run also
 needs the release's own bg3le, and that is not published yet, so a Linux run can't count for now even on the pinned
-build ([SETUP.md](SETUP.md#which-bg3le-a-counted-run-needs)). A Windows bench run waits until the pin has moved.
+build ([SETUP.md](SETUP.md#which-bg3le-a-counted-run-needs)). On Windows the steps below are untested, and a Windows
+bench run waits until the pin has moved.
 
 On the newer build:
 
@@ -138,11 +139,12 @@ run. `--allow-version-drift` overrides that and records the drift, and such a ru
 ## Getting the pinned build with download_depot
 
 For a machine whose game Steam has already updated past the pin, or to keep a copy of the pinned build before
-updating. The copy plays local runs. A Linux bench run on it still can't count until the release's bg3le is published
-([SETUP.md](SETUP.md#which-bg3le-a-counted-run-needs)), and a Windows bench run waits for the pin move. Steam's
-console command `download_depot` downloads one depot at one manifest id, which is one exact
-build. It needs a Steam account that owns the game, and Steam online while it downloads (on a machine that shares
-its account with one that plays, make sure nobody plays meanwhile).
+updating. On Linux the copy plays local runs, but a bench run on it still can't count until the release's bg3le is
+published ([SETUP.md](SETUP.md#which-bg3le-a-counted-run-needs)). On Windows the steps are untested
+([below](#on-windows-not-run-by-us)), and a Windows bench run waits for the pin move. Steam's console command
+`download_depot` downloads one depot at one manifest id, which is one exact build. It needs a Steam account that owns
+the game, and Steam online while it downloads (on a machine that shares its account with one that plays, make sure
+nobody plays meanwhile).
 
 1. Check the disk: the content depot is ~155 GB, on top of the installed game.
 2. Open the Steam console: `steam steam://open/console` (or that URL in a browser on the same machine).
