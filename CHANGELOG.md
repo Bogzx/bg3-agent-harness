@@ -1062,11 +1062,15 @@ game unless it says so.
   and a mod snapshot and started a movie skipper, then the launch refused with "Steam isn't running", and plan had
   named none of them. setup_needs now adds the doctor's own FAIL lines and fixes (bg3harness.preflight's install,
   native, sniper and bg3le checks, doctor's shim check; on Windows the install only), so run refuses with them before
-  its first job: no queue, no run folder, no ticket, no launch. The movie skipper and the RAM watchdog still start
-  for that moment, and `runtime/runner.lock` is still taken, because `play.py bench` starts them before the matrix
-  code runs (runner/, pinned code: for bench-v0.13); all three stop when it exits. While the install line fails, the
-  native build's line is left out, since its fix doesn't apply to a game that isn't installed. A stale bg3le is named
-  unless `BG3AI_ALLOW_STALE_BG3LE=1`, as the launcher allows. A start-save folder that holds no single .lsv, or an .lsv
+  its first job: no queue, no run folder, no ticket, no launch. From bench-v0.13 on, `play.py bench` takes
+  `runtime/runner.lock` and starts the movie skipper and the RAM watchdog only once these refusals have passed
+  (matrix_cli's `before_play`); before, all three started for the moment of the refusal. While the install line
+  fails, the native build's line is left out, since its fix doesn't apply to a game that isn't installed. A game
+  folder without a Steam manifest that holds the game's executable (a `download_depot` copy) is not named, as the
+  launchers only warn that they can't tell its build, and its paks are not fingerprinted for it. A missing start save
+  the suite doesn't publish is named with "the site has no download for it" instead of the site's Submit page.
+  A stale bg3le is named unless `BG3AI_ALLOW_STALE_BG3LE=1`, as the launcher allows. A start-save folder
+  that holds no single .lsv, or an .lsv
   other than the scenario's `save_sha1` (saves.json's), is named too: the runner found no save in an empty one and
   left the game at the main menu as for a new game before the start-save check stopped the run, and another save's
   .lsv would load and play from the wrong start. `bench status` no longer counts a start the host refused as an
