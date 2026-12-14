@@ -396,7 +396,11 @@ class TestDoctor(DoctorFixture):
         self.build_bg3le(current=False)
         for env in ({}, {"BG3AI_BG3LE_PREBUILT_URL": "https://example.invalid/p.tar.gz"}):
             fix = self.checks(**env)["bg3le"].fix
-            self.assertIn("a counted Linux run needs the release's exact bg3le", fix)
+            self.assertIn("a counted Linux run needs the exact bg3le its release file pins", fix)
+            # review-hotfix11-prep 5th (S2 nit): the harness can't see the bench pin, so the advice holds either way
+            self.assertIn("a release that pins none yet is not published, and the site takes no run of it", fix)
+            self.assertIn("from bench-v0.13 on, a build at the release's tag gives it", fix)
+            self.assertNotIn("which a build at the release's tag gives", fix)
             self.assertIn("any other build plays local runs only", fix)
             self.assertIn("docs/SETUP.md#which-bg3le-a-counted-run-needs", fix)
             self.assertIn("BG3LE_JOBS=2 on a 16 GB machine", fix)

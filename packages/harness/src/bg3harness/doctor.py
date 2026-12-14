@@ -138,9 +138,11 @@ def _fix_bg3le(ctx: Ctx, detail: str) -> str:
         "12 GB of disk; never while the game runs)"
     )
     # walk 3 minor 6: say what a counted run needs, not only how to get a bg3le that plays
+    # the harness can't see the bench's pin, so this holds whether or not the release pins one yet
     counts = (
-        "a counted Linux run needs the release's exact bg3le (the sha256 its release file pins), which a build at the "
-        "release's tag gives; any other build plays local runs only (docs/SETUP.md#which-bg3le-a-counted-run-needs)"
+        "a counted Linux run needs the exact bg3le its release file pins (a release that pins none yet is not "
+        "published, and the site takes no run of it); from bench-v0.13 on, a build at the release's tag gives it; any "
+        "other build plays local runs only (docs/SETUP.md#which-bg3le-a-counted-run-needs)"
     )
     if url:
         return f"download the verified prebuilt: {fetch}; or build it: {build}; {counts}"
