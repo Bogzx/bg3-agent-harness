@@ -17,22 +17,33 @@ from test_matrix_run_setup import logged_in, main  # pyright: ignore[reportMissi
 from test_panel_launch import FakePopen  # pyright: ignore[reportMissingImports]
 from test_session_run import Host  # pyright: ignore[reportMissingImports]
 
-from bg3bench import bg3le_pin, matrix, matrix_cli, suite
+from bg3bench import bg3le_pin, community_arena, matrix, matrix_cli, suite
 from bg3bench.serve import launch, panel
 from bg3bench.submission.pack import RELEASES
 
 TAG = suite.suite_version()
-PINNED = bg3le_pin.release_sha256(RELEASES / f"{TAG}.json")
-OWN = "e" * 64  # a build of the same sources on another machine (counted-runs-report.md: d4c4188b, 8f602ae1)
+RELEASE_SHA256 = bg3le_pin.release_sha256  # the real one: the fixture below stands in for the release's pin
+# A run records the sha256 of the library's own bytes, never BUILDINFO's line (bg3harness.pins.bg3le_pin), so the
+# release's bg3le here is a library whose bytes hash to the pin the tests give the release.
+OWN_BYTES, RELEASED_BYTES = b"\x7fELF built on this machine", b"\x7fELF the release's build"
+OWN = hashlib.sha256(OWN_BYTES).hexdigest()  # same sources, another machine (counted-runs-report.md: d4c4188b)
+PINNED = hashlib.sha256(RELEASED_BYTES).hexdigest()
 
 
-def dist(tmp_path: Path, sha: str | None, name: str = "dist") -> Path:
-    """A bg3le dist whose BUILDINFO records `sha` (None: no sha256 line); returns its libbg3le.so."""
+def dist(tmp_path: Path, data: bytes, name: str = "dist", lib: str = "libbg3le.so") -> Path:
+    """A bg3le dist holding a library of `data`, beside a BUILDINFO whose sha256 line is the release's (a copied
+    BUILDINFO must not pass); returns the library."""
     d = tmp_path / name
     d.mkdir()
-    (d / "libbg3le.so").write_bytes(b"\x7fELF not really")
-    (d / "BUILDINFO").write_text("bg3le commit: 3728a68e\n" + (f"sha256: {sha}\n" if sha else ""))
-    return d / "libbg3le.so"
+    (d / lib).write_bytes(data)
+    (d / "BUILDINFO").write_text(f"bg3le commit: 3728a68e\nsha256: {PINNED}\n")
+    return d / lib
+
+
+@pytest.fixture(autouse=True)
+def release_pin(monkeypatch):
+    """bench-v0.13's bg3le pin is a TODO- placeholder until its live checks: the suite's release pins PINNED here."""
+    monkeypatch.setattr(bg3le_pin, "release_sha256", lambda path: PINNED)
 
 
 @pytest.fixture
@@ -51,23 +62,23 @@ def site_down():
 
 
 def test_the_suite_pins_a_bg3le():
-    assert PINNED is not None and len(PINNED) == 64
+    sha = RELEASE_SHA256(RELEASES / f"{TAG}.json")
+    assert sha is not None and len(sha) == 64
 
 
-def test_installed_reads_buildinfo_else_hashes_the_library(tmp_path):
-    lib = dist(tmp_path, OWN)
+def test_installed_hashes_the_library_the_launcher_loads(tmp_path):
+    lib = dist(tmp_path, OWN_BYTES)  # its BUILDINFO says PINNED: the bytes decide, as the run's pin
     assert bg3le_pin.installed(tmp_path, {bg3le_pin.LIB_ENV: str(lib)}) == (lib, OWN)
-    bare = dist(tmp_path, None, "bare")  # as the run records it (bg3harness.pins.bg3le_pin)
-    assert (
-        bg3le_pin.installed(tmp_path, {bg3le_pin.LIB_ENV: str(bare)})[1]
-        == hashlib.sha256(b"\x7fELF not really").hexdigest()
-    )
+    # review-hotfix11-prep H24: the file BG3AI_BG3LE_LIB names, not a libbg3le.so beside it
+    other = dist(tmp_path, OWN_BYTES, "other", lib="bg3le-own.so")
+    (other.parent / "libbg3le.so").write_bytes(RELEASED_BYTES)
+    assert bg3le_pin.installed(tmp_path, {bg3le_pin.LIB_ENV: str(other)}) == (other, OWN)
     default = tmp_path / "build" / "bg3le" / "dist" / "libbg3le.so"  # no env: the repo's own build
     assert bg3le_pin.installed(tmp_path, {}) == (default, None)
 
 
 def test_mismatch_names_both_digests_and_the_check(tmp_path, linux):
-    env = {bg3le_pin.LIB_ENV: str(dist(tmp_path, OWN))}
+    env = {bg3le_pin.LIB_ENV: str(dist(tmp_path, OWN_BYTES))}
     why = bg3le_pin.mismatch(tmp_path, env, PINNED, TAG, "P02")
     assert why == (
         f"this machine's bg3le ({tmp_path / 'dist' / 'libbg3le.so'}, sha256 {OWN}) is not the one {TAG} pins "
@@ -82,16 +93,16 @@ def test_mismatch_names_both_digests_and_the_check(tmp_path, linux):
 def test_windows_keeps_its_own_rule(tmp_path, monkeypatch):
     """Windows plays through Script Extender: its P02 compares the extender digest, not a bg3le."""
     monkeypatch.setattr(hostos, "WINDOWS", True)
-    env = {bg3le_pin.LIB_ENV: str(dist(tmp_path, OWN))}
+    env = {bg3le_pin.LIB_ENV: str(dist(tmp_path, OWN_BYTES))}
     assert bg3le_pin.mismatch(tmp_path, env, PINNED, TAG, "P02") is None
 
 
 def test_release_sha256_of_a_missing_or_odd_file(tmp_path):
-    assert bg3le_pin.release_sha256(tmp_path / "none.json") is None
+    assert RELEASE_SHA256(tmp_path / "none.json") is None
     (tmp_path / "r.json").write_text(json.dumps({"pins": {"bg3le_sha256": ""}}))
-    assert bg3le_pin.release_sha256(tmp_path / "r.json") is None
+    assert RELEASE_SHA256(tmp_path / "r.json") is None
     (tmp_path / "r.json").write_text("[]")
-    assert bg3le_pin.release_sha256(tmp_path / "r.json") is None
+    assert RELEASE_SHA256(tmp_path / "r.json") is None
 
 
 # ------------------------------------------------------------------------------------------------------ bench run
@@ -100,7 +111,7 @@ def test_release_sha256_of_a_missing_or_odd_file(tmp_path):
 def own_build(tmp_path: Path) -> tuple[Path, Path, dict[str, str]]:
     """A logged-in machine set up for community-v012.toml, its bg3le built here (not the release's)."""
     repo, path, _save = community_repo(tmp_path)
-    environ = {**ready(repo), "DEEPSEEK_API_KEY": "k", bg3le_pin.LIB_ENV: str(dist(tmp_path, OWN))}
+    environ = {**ready(repo), "DEEPSEEK_API_KEY": "k", bg3le_pin.LIB_ENV: str(dist(tmp_path, OWN_BYTES))}
     logged_in(environ)
     return repo, path, environ
 
@@ -122,7 +133,7 @@ def test_bench_run_on_a_logged_in_machine_refuses_a_bg3le_the_site_would_reject(
     code, out = main(repo, "plan", "--matrix", str(path), environ=environ)
     assert code == 0 and f"bg3le: {why}: run refuses to start (its runs take tickets); to play a local run" in out
     # the release's own bg3le: it plays (the site is down, so without a ticket)
-    environ[bg3le_pin.LIB_ENV] = str(dist(tmp_path, PINNED, "released"))
+    environ[bg3le_pin.LIB_ENV] = str(dist(tmp_path, RELEASED_BYTES, "released"))
     code, _ = main(repo, "run", "--matrix", str(path), environ=environ, host=host, urlopen=urlopen)
     assert code == 0 and len(host.started) == 1
 
@@ -141,7 +152,7 @@ def test_bench_run_local_plays_without_a_ticket_and_warns(tmp_path, linux, capsy
 
 def test_bench_run_on_a_machine_not_logged_in_is_a_local_run(tmp_path, linux, capsys):
     repo, path, _save = community_repo(tmp_path)
-    environ = {**ready(repo), "DEEPSEEK_API_KEY": "k", bg3le_pin.LIB_ENV: str(dist(tmp_path, OWN))}
+    environ = {**ready(repo), "DEEPSEEK_API_KEY": "k", bg3le_pin.LIB_ENV: str(dist(tmp_path, OWN_BYTES))}
     host = Host([[("exited", 5)]])
     code, _ = main(repo, "run", "--matrix", str(path), environ=environ, host=host)
     assert code == 0 and len(host.started) == 1
@@ -175,7 +186,7 @@ def test_resume_refuses_like_run(tmp_path, linux, capsys):
 def test_the_legacy_runner_only_warns(tmp_path, linux, monkeypatch, capsys):
     """review-195: a legacy run takes no ticket, so it is a local run: a warning, not a refusal."""
     repo = fake_repo(tmp_path)
-    environ = {**ready(repo), bg3le_pin.LIB_ENV: str(dist(tmp_path, OWN))}
+    environ = {**ready(repo), bg3le_pin.LIB_ENV: str(dist(tmp_path, OWN_BYTES))}
     logged_in(environ)
     asked, urlopen = site_down()
     played: list[str] = []
@@ -201,7 +212,7 @@ def test_a_required_ticket_is_for_submission_even_when_not_logged_in(tmp_path, l
     """review-195: ticket = "required" makes the runs submitted ones: refused with the bg3le line, not warned as a
     local run and then refused for the missing login."""
     repo, path, _save = community_repo(tmp_path)
-    environ = {**ready(repo), "DEEPSEEK_API_KEY": "k", bg3le_pin.LIB_ENV: str(dist(tmp_path, OWN))}
+    environ = {**ready(repo), "DEEPSEEK_API_KEY": "k", bg3le_pin.LIB_ENV: str(dist(tmp_path, OWN_BYTES))}
     body = path.read_text().replace("[budget]", 'ticket = "required"\n\n[budget]')
     host = Host([[("exited", 5)]])
     code, _ = main(repo, "run", "--matrix", str(matrix_file(tmp_path, body)), environ=environ, host=host)
@@ -233,11 +244,11 @@ def test_the_panels_start_refuses_it_and_names_the_terminal_command(tmp_path, li
 # ------------------------------------------------------------------------------------------------------- arena
 
 
-def test_arena_refuses_a_bg3le_off_the_pin_before_the_first_ticket(tmp_path, linux, capsys):
+def test_arena_refuses_a_bg3le_off_the_pin_before_the_first_ticket(tmp_path, linux, capsys, monkeypatch):
     (tmp_path / "budget.json").write_text(json.dumps({"cap": 1.2, "spent": 0}))
     (tmp_path / "sessions").mkdir()
     asked, urlopen = site_down()
-    lib = dist(tmp_path, OWN)
+    lib = dist(tmp_path, OWN_BYTES)
     env = {"BG3BENCH_SITE": "http://127.0.0.1:1", bg3le_pin.LIB_ENV: str(lib)}
     rc, _ = arena(tmp_path, *PAIR, "--out", "p", environ=env, urlopen=urlopen)
     err = capsys.readouterr().err
@@ -248,7 +259,10 @@ def test_arena_refuses_a_bg3le_off_the_pin_before_the_first_ticket(tmp_path, lin
         "bg3le_sha256); no match played, no ticket was taken"
     ) in err
     assert f"next: {bg3le_pin.NOT_PUBLISHED}" in err
-    # the release's bg3le passes this check (the unreachable site then plays nothing)
-    env[bg3le_pin.LIB_ENV] = str(dist(tmp_path, REL.pins["bg3le_sha256"], "released"))
+    # the release's bg3le passes this check (the unreachable site then plays nothing): a release that pins PINNED
+    rel = community_arena.load()
+    rel.pins["bg3le_sha256"] = PINNED
+    monkeypatch.setattr(community_arena, "load", lambda *a: rel)
+    env[bg3le_pin.LIB_ENV] = str(dist(tmp_path, RELEASED_BYTES, "released"))
     rc, out = arena(tmp_path, *PAIR, "--out", "p", environ=env, urlopen=urlopen)
     assert rc == 2 and "refused, nothing played" in out and "bg3le" not in capsys.readouterr().err

@@ -1,5 +1,5 @@
 """Is this machine's bg3le the release's? A Linux run records the sha256 of the bg3le the launcher loads
-(bg3harness.pins.bg3le_pin: BUILDINFO's sha256 line, else the library's own bytes), and the site rejects a run whose
+(bg3harness.pins.bg3le_pin: the library's own bytes, never BUILDINFO's line), and the site rejects a run whose
 sha256 isn't its release's (P02; R05 for an arena match). A bg3le built on another machine has another sha256 even
 from the same sources (research/next-2026-12/round-1213/counted-runs-report.md), so `bench run`, the panel's Start
 and `bg3bench arena` compare the two before a run that would be submitted takes its first ticket or calls a model.
@@ -25,9 +25,9 @@ NOT_PUBLISHED = f"a prebuilt of the release's bg3le is not published yet, so a L
 
 def installed(repo: Path, environ: Mapping[str, str]) -> tuple[Path, str | None]:
     """The library a run loads ($BG3AI_BG3LE_LIB, else the repo's build/bg3le/dist/libbg3le.so) and the sha256 its
-    run records (None: no BUILDINFO line and no library)."""
+    run records, of that file's bytes (None: no such file)."""
     lib = Path(environ.get(LIB_ENV) or repo / DIST / "libbg3le.so")
-    pin: dict[str, Any] = bg3le_pin(lib.parent, lib.parent, git=_no_git)  # pyright: ignore[reportUnknownVariableType]
+    pin: dict[str, Any] = bg3le_pin(lib.parent, lib.parent, git=_no_git, lib=lib)  # pyright: ignore[reportUnknownVariableType]
     sha = pin["sha256"]
     return lib, sha if isinstance(sha, str) else None
 
