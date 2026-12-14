@@ -240,3 +240,28 @@ def test_bench_run_asks_only_for_a_job_that_takes_a_site_ticket(tmp_path, monkey
                            now=clock.now, sleep=clock.sleep, out=out, environ=environ, urlopen=site)  # fmt: skip
     assert code == 0 and host.started[0][2].name.endswith("-rules")  # run 1, numbered locally
     assert "run numbers" not in out.getvalue()
+
+
+def test_a_login_to_another_site_while_the_matrix_runs_asks_the_old_site_with_its_own_token(tmp_path):
+    """review-200 R1, run_numbers: the site fixed at the matrix's start, the token read at each lookup, so a
+    `bg3bench login --site B` sent B's token to A. Both are read together, once."""
+    cfg = tmp_path / "cfg"
+    cfg.mkdir()
+    (cfg / tickets.SITE_TOKEN).write_text("bgb_tokenA\n")
+    (cfg / tickets.SITE_FILE).write_text("https://a.example\n")
+    site = RunsSite((200, {"series": SERIES, "highest": 7}))
+    ask = tickets.run_numbers({tickets.CONFIG_ENV: str(cfg)}, site, print)
+    assert ask is not None
+    (cfg / tickets.SITE_TOKEN).write_text("bgb_tokenB\n")  # bg3bench login --site B: the token, then the site
+    (cfg / tickets.SITE_FILE).write_text("https://b.example\n")
+    assert ask(SERIES) == 7
+    req = site.requests[0][0]
+    assert urlparse(req.full_url).netloc == "a.example" and req.get_header("Authorization") == "Bearer bgb_tokenA"
+
+
+def test_a_token_saved_for_another_site_asks_nothing(tmp_path):
+    env = logged_in(tmp_path)  # $BG3BENCH_SITE names https://site.test
+    (tmp_path / "cfg" / tickets.SITE_FILE).write_text("https://other.example\n")  # the token's site
+    site = RunsSite((200, {"series": SERIES, "highest": 7}))
+    assert tickets.run_numbers(env, site, print) is None
+    assert site.requests == []

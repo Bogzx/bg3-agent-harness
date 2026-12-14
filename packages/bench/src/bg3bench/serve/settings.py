@@ -17,6 +17,7 @@ from typing import Any, cast
 
 from bg3harness.client_setup import read_dotenv
 
+from bg3bench import tickets
 from bg3bench.serve import security
 
 KEY_NAME = re.compile(r"^[A-Z][A-Z0-9_]{0,63}$")
@@ -99,10 +100,7 @@ class Settings:
         return {k: saved.get(k, v) for k, v in DEFAULT_PREFS.items()}
 
     def site_token(self) -> str | None:
-        try:
-            return (self.config_dir / SITE_TOKEN).read_text(encoding="utf-8").strip() or None
-        except OSError:
-            return None
+        return tickets.read_token(self.config_dir / SITE_TOKEN)  # not UTF-8: no token (review-200 R2)
 
     def view(self) -> dict[str, Any]:
         """Everything the Settings screen shows; keys and the site token masked."""

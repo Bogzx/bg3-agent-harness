@@ -329,3 +329,11 @@ def test_settings_odd_inputs(tmp_path):
     for bad in ("two words", '"quoted', "tab\tkey"):
         with pytest.raises(SettingsError, match="whitespace"):
             s.set_site_token(bad)
+
+
+def test_a_site_token_that_is_not_utf8_counts_as_no_token(tmp_path):
+    """review-200 R2: the panel's own token read raised UnicodeDecodeError, so New run and Settings answered 500."""
+    s = Settings(tmp_path / ".env", tmp_path, lambda: ["DEEPSEEK_API_KEY"], ignored=lambda _: True)
+    (tmp_path / "site-token").write_bytes(b"\xff\xfebgb_token")
+    assert s.site_token() is None
+    assert s.view()["site_token"] == security.mask(None)

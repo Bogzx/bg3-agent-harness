@@ -441,13 +441,18 @@ def pi_problem(repo: Path, environ: Mapping[str, str]) -> str | None:
 
 
 def login_problem(environ: Mapping[str, str]) -> str | None:
-    """Why this machine can't take tickets (no valid site URL, no site token), None: it is logged in."""
+    """Why this machine can't take tickets (no valid site URL, no site token or one saved for another site), None: it
+    is logged in."""
     try:
-        tickets.base_url(tickets.site_url(environ))
+        base, token = tickets.saved_login(environ)
     except ValueError as e:
         return str(e)
-    token = tickets.config_dir(environ) / tickets.SITE_TOKEN
-    return None if tickets.read_token(token) is not None else f"no site token in {token}"
+    cfg = tickets.config_dir(environ)
+    if token is not None:
+        return None
+    if tickets.read_token(cfg / tickets.SITE_TOKEN) is None:
+        return f"no site token in {cfg / tickets.SITE_TOKEN}"
+    return f"the token in {cfg / tickets.SITE_TOKEN} is for {tickets.read_token(cfg / tickets.SITE_FILE)}, not {base}"
 
 
 def submitted(m: dict, environ: Mapping[str, str], local: bool = False) -> bool:
