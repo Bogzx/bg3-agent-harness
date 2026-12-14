@@ -221,8 +221,8 @@ Checked on that machine:
 - A question box answered No with the game's own Escape key: the "Reset Tutorials" box got "Don't Reset" in 3 of 3
   tries, with no mouse input.
 - Screenshots of the game window (DXGI Desktop Duplication) and recording with ffmpeg (h264_amf and libx264).
-- A whole bench run of `community-v013.toml` through the run host, with its recording, then packed, rendered and
-  uploaded with `bg3bench submit` (the steps at the top).
+- A whole bench run of `community-v012.toml` (bench-v0.12, on Hotfix 10) through the run host, with its recording,
+  then packed, rendered and uploaded with `bg3bench submit` (the steps at the top).
 
 Does not work yet: screenshots and clicks from an ssh session (a shell outside the desktop). The launcher starts
 and stops the game from there, but clicks and the recorder answer that they need the desktop session, a bridge
@@ -458,9 +458,9 @@ not logged in (<its config folder>): run `claude auth login` with that CLAUDE_CO
 A `try-claude-code.toml` run has been tried on Windows once, before that login check existed: the run host
 started the game, loaded the start save from the main menu and started the agent, which stopped there because
 Claude Code was not logged in. A whole Claude Code run has not been played on Windows yet. Whole runs of
-`community-v013.toml` have been played (the steps at the top). The run host refuses a start save that has a
-byte-identical copy in another save folder (the game exited loading a save with such a copy beside it). If Steam
-Cloud holds such a copy, the game puts it back each time it starts.
+`community-v012.toml` (bench-v0.12, on Hotfix 10) have been played (the steps at the top). The run host refuses a
+start save that has a byte-identical copy in another save folder (the game exited loading a save with such a copy
+beside it). If Steam Cloud holds such a copy, the game puts it back each time it starts.
 
 With your own MCP client ([MCP-SERVER.md](MCP-SERVER.md)) you can play a save of your own:
 
