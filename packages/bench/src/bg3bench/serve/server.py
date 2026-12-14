@@ -282,6 +282,23 @@ class App:
         """Values the pack scrubs verbatim and the validator must not find: the .env values and the site token."""
         return tickets.literals(self.settings.dotenv, self.settings.site_token())
 
+    def login_env(self) -> dict[str, str]:
+        """The environment tickets.saved_login judges this panel's token in: its config dir and its --site."""
+        given = {tickets.SITE_ENV: self.fixed_site} if self.fixed_site else {}
+        return {tickets.CONFIG_ENV: str(self.settings.config_dir), **given}
+
+    def sent_token(self) -> str | None:
+        """The token Upload, Status and resend_end send to this panel's site, read with the site: PanelError naming
+        both sites when it was saved for another (tickets.OtherSite, #201's rule for the matrix). With no usable site
+        the saved token, as before: Upload and Status refuse that site themselves."""
+        try:
+            _, token = tickets.saved_login(self.login_env())
+        except tickets.OtherSite as e:
+            raise panel.PanelError(f"refusing: {e}; next: {e.fix}") from None
+        except ValueError:
+            return self.settings.site_token()
+        return token
+
     def ticket_view(self) -> dict[str, Any]:
         """What New run says: the suite's runs need a ticket, and whether Start gives them one (a token and a site).
         `other_site`: the saved token is for another site than this panel's --site, so Start refuses, as its matrix
@@ -289,8 +306,7 @@ class App:
         required = self.release is not None and pack.requires_ticket(self.release.stem, self.release.parent)
         ready = bool(self.settings.site_token() and self.site)
         token, site = bool(self.settings.site_token()), bool(self.site)
-        given = {tickets.SITE_ENV: self.fixed_site} if self.fixed_site else {}
-        other = tickets.other_site({tickets.CONFIG_ENV: str(self.settings.config_dir), **given})
+        other = tickets.other_site(self.login_env())
         return {
             "required": required,
             "token": token,
@@ -305,7 +321,10 @@ class App:
             client = self.ticket_client(tickets.base_url(self.site))
         except ValueError:  # no usable site URL: Upload says so
             return
-        token = self.settings.site_token()
+        try:
+            token = self.sent_token()
+        except panel.PanelError:  # the token is another site's: nothing is sent, Upload says why
+            return
         tickets.deliver_end(self.runtime / "sessions" / run, client, token, self.literals(), self.now)
 
     def need(self, what: Any, name: str) -> Any:
@@ -362,7 +381,7 @@ class App:
             self.submissions(),
             body.get("run"),  # type: ignore[arg-type] - submit checks it
             bundle_sha256=body.get("bundle_sha256"),
-            token=self.settings.site_token(),
+            token=self.sent_token(),
             site=self.site_client(submit.site_url(self.site)),
             resend_end=self.resend_end,
             before_send=gate,
@@ -466,7 +485,7 @@ class App:
             return submit.poll(
                 self.submissions(),
                 body.get("run"),  # type: ignore[arg-type]
-                token=self.settings.site_token(),
+                token=self.sent_token(),
                 site=self.site_client(submit.site_url(self.site)),
             )
         if path == "/api/v1/render":

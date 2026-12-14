@@ -188,7 +188,8 @@ longer works (expired, revoked, or made on another site), or because you haven't
 run doesn't start: `play.py bench run` stops before the game launches, prints the site's reason and what to do (for
 example run `uv run bg3bench login` again, or accept the terms on the site's /welcome page), and uses none of the job's
 attempts. Then run the same command again. A token that `uv run bg3bench login` saved for another site than the one
-`--site` or `$BG3BENCH_SITE` names stops it the same way before the site is asked, naming both sites. A matrix already
+`--site` or `$BG3BENCH_SITE` names stops it the same way before the site is asked, naming both sites. Submitting a run
+or a pairing, playing an arena pairing, and the panel's Upload and Status refuse such a token too. A matrix already
 playing keeps the token it started with: if that token is revoked or expires, the matrix stops at its next run, and
 the same command starts again with your new login.
 

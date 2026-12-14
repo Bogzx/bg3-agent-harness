@@ -179,6 +179,20 @@ def _unreachable(e: PanelError, base: str | None, next_step: str) -> Refused:
     return Refused(f"couldn't reach {base or 'the site'} ({why})", next_step)
 
 
+def _token(base: str | None, token_file: Path | None, environ: Mapping[str, str]) -> str | None:
+    """The token sent to `base`: --token-file's as given, else the saved one read with the site `bg3bench login` saved
+    it for, refused naming both sites when that is another site than `base` (tickets.OtherSite, #201's rule for the
+    matrix). With no saved site, or no site known, the saved token, as before."""
+    if token_file:
+        return tickets.read_token(token_file)
+    if base:
+        try:
+            return tickets.saved_login({**environ, tickets.SITE_ENV: base})[1]
+        except tickets.OtherSite as e:
+            raise Refused(f"{e}; nothing was sent", e.fix) from None
+    return tickets.read_token(tickets.config_dir(environ) / tickets.SITE_TOKEN)
+
+
 def _site(given: str | None, environ: Mapping[str, str]) -> str | None:
     """The site's base URL: --site, else $BG3BENCH_SITE, else the one `bg3bench login` saved; None when none is known.
     A bad one is refused naming where it came from. QA Q6 (pR): the refusals printed `https://<the site>`, which names
@@ -264,7 +278,8 @@ def submit_cmd(a: argparse.Namespace, deps: Deps, out: TextIO) -> int:
     if runtime is None:
         raise Refused(f"{run_dir} is not under a runtime's sessions/", "pass --runtime <the dir holding sessions/>")
     token_path = a.token_file or tickets.config_dir(deps.environ) / tickets.SITE_TOKEN
-    token = tickets.read_token(token_path)
+    base = _site(a.site, deps.environ)
+    token = _token(base, a.token_file, deps.environ)
     s = Submitting(
         run_dir=run_dir,
         root=Path(runtime) / submit.SUBMISSIONS,
@@ -272,7 +287,7 @@ def submit_cmd(a: argparse.Namespace, deps: Deps, out: TextIO) -> int:
         bundler=submit.BenchSubmission(a.release, __version__),
         literals=tickets.literals(Path(a.repo) / ".env", token),
         token=token,
-        base=_site(a.site, deps.environ),
+        base=base,
         deps=deps,
         out=out,
     )
@@ -679,7 +694,8 @@ def arena_cmd(a: argparse.Namespace, deps: Deps, out: TextIO) -> int:
     base = _site(a.site, deps.environ)
     if not base:
         raise Refused("no site URL: a community arena match needs a ticket from the site", tickets.LOGIN_STEP)
-    token_path = a.token_file or tickets.config_dir(deps.environ) / tickets.SITE_TOKEN
+    # read once with its site, for the whole pairing: a login while it plays never sends a new token to this site
+    token = _token(base, a.token_file, deps.environ)
     # before the first ticket: an open ticket counts as started on the site, and either problem ends the pairing
     # after one (each match reads .env for the scrub; R05 holds the code to the release's pin exactly)
     read_dotenv(repo / ".env")
@@ -697,7 +713,7 @@ def arena_cmd(a: argparse.Namespace, deps: Deps, out: TextIO) -> int:
     run = arena_play.MatchRun(rel, repo, runtime, runtime / "sessions" / out_name, environ=deps.environ)
     site = replace(deps.ticket_site(base, deps.environ), prefix=arena_play.TICKETS_PREFIX)
     ticketed = arena_play.ArenaTicketed(
-        run, site, token=lambda: tickets.read_token(token_path), values=lambda t: tickets.literals(repo / ".env", t),
+        run, site, token=lambda: token, values=lambda t: tickets.literals(repo / ".env", t),
         now=deps.now,
     )  # fmt: skip
     try:
