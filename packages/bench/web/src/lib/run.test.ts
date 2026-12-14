@@ -38,6 +38,10 @@ describe("ticketNote", () => {
     expect(ticketNote({ ...t, token: false, will: false })).toMatch(/^Without a site token.*can still be submitted.*reviews/);
     expect(ticketNote({ ...t, site: false, will: false })).toMatch(/^Without a site URL.*can still be submitted.*reviews/);
   });
+  it("says Start refuses a token saved for another site (review-201 F1)", () => {
+    const other = "the token in cfg/site-token is for https://b.example, not https://a.example; next: run it";
+    expect(ticketNote({ ...t, will: false, other_site: other })).toBe(`Start refuses: ${other}.`);
+  });
   it("says a site that can't be reached doesn't stop the run", () => {
     expect(ticketNote(t)).toMatch(/plays without a ticket\.$/);
   });

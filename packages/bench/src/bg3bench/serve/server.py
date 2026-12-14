@@ -282,12 +282,22 @@ class App:
         """Values the pack scrubs verbatim and the validator must not find: the .env values and the site token."""
         return tickets.literals(self.settings.dotenv, self.settings.site_token())
 
-    def ticket_view(self) -> dict[str, bool]:
-        """What New run says: the suite's runs need a ticket, and whether Start gives them one (a token and a site)."""
+    def ticket_view(self) -> dict[str, Any]:
+        """What New run says: the suite's runs need a ticket, and whether Start gives them one (a token and a site).
+        `other_site`: the saved token is for another site than this panel's --site, so Start refuses, as its matrix
+        would (tickets.OtherSite, review-201 F1); None: it isn't."""
         required = self.release is not None and pack.requires_ticket(self.release.stem, self.release.parent)
         ready = bool(self.settings.site_token() and self.site)
         token, site = bool(self.settings.site_token()), bool(self.site)
-        return {"required": required, "token": token, "site": site, "will": required and ready}
+        given = {tickets.SITE_ENV: self.fixed_site} if self.fixed_site else {}
+        other = tickets.other_site({tickets.CONFIG_ENV: str(self.settings.config_dir), **given})
+        return {
+            "required": required,
+            "token": token,
+            "site": site,
+            "will": required and ready and other is None,
+            "other_site": f"{other}; next: {other.fix}" if other else None,
+        }
 
     def resend_end(self, run: str) -> None:
         """A ticketed run's end the site never got: one more try. It never stands in the way of the panel's step."""
@@ -402,9 +412,12 @@ class App:
             return self.plan(body)
         if path == "/api/v1/run/start":
             runner = self.run_control()
+            plan = self.plan(body)
+            if plan["ticket"]["required"] and plan["ticket"]["other_site"]:
+                raise panel.PanelError(f"refusing: {plan['ticket']['other_site']}")
             return launch.start(
                 runner,
-                self.plan(body),
+                plan,
                 runtime=self.runtime,
                 budget=self.budget(),
                 allow_unverified=body.get("allow_unverified") is True,
@@ -461,7 +474,7 @@ class App:
         if path == "/api/v1/settings/key":
             return self.settings.set_key(body.get("name"), body.get("value"))
         if path == "/api/v1/settings/site-token":
-            return self.settings.set_site_token(body.get("value"))
+            return self.settings.set_site_token(body.get("value"), self.site)
         if path == "/api/v1/settings/prefs":
             return self.settings.set_prefs(body)
         return None

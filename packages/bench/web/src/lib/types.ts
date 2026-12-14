@@ -69,8 +69,9 @@ export interface Plan {
   skipped: Record<string, string>;
   gaps: Record<string, string[]>;
   youtube: { verified: boolean | null; long_scenarios: string[]; warn: boolean };
-  /** the suite's runs need a ticket from the site; `will`: Start gives them one (a token and a site are set) */
-  ticket: { required: boolean; token: boolean; site: boolean; will: boolean };
+  /** the suite's runs need a ticket from the site; `will`: Start gives them one (a token and a site are set);
+   * `other_site`: the saved token is for another site than this panel's --site, so Start refuses (why and the fix) */
+  ticket: { required: boolean; token: boolean; site: boolean; will: boolean; other_site?: string | null };
 }
 
 export interface PlanForm {

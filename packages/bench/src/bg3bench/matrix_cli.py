@@ -444,15 +444,10 @@ def login_problem(environ: Mapping[str, str]) -> str | None:
     """Why this machine can't take tickets (no valid site URL, no site token or one saved for another site), None: it
     is logged in."""
     try:
-        base, token = tickets.saved_login(environ)
+        _, token = tickets.saved_login(environ)
     except ValueError as e:
         return str(e)
-    cfg = tickets.config_dir(environ)
-    if token is not None:
-        return None
-    if tickets.read_token(cfg / tickets.SITE_TOKEN) is None:
-        return f"no site token in {cfg / tickets.SITE_TOKEN}"
-    return f"the token in {cfg / tickets.SITE_TOKEN} is for {tickets.read_token(cfg / tickets.SITE_FILE)}, not {base}"
+    return None if token is not None else f"no site token in {tickets.config_dir(environ) / tickets.SITE_TOKEN}"
 
 
 def submitted(m: dict, environ: Mapping[str, str], local: bool = False) -> bool:
@@ -478,6 +473,10 @@ def login_line(m: dict, environ: Mapping[str, str], runner: str) -> str | None:
     ticket = "required", or the suite takes them, auto_tickets), with what happens to the run; None otherwise."""
     if runner != "session" or not (m["ticket"] or takes_tickets(suite.suite_version())):
         return None
+    if (
+        other := tickets.other_site(environ)
+    ) is not None:  # review-201 F1: refused before anything plays, whatever `ticket`
+        return f"{other}: run refuses to start; {other.fix}"
     if (why := login_problem(environ)) is None:
         return None
     what = ('run refuses to start (ticket = "required")' if m["ticket"]
@@ -738,6 +737,13 @@ def main(
     if args.local and m["ticket"]:
         print('refusing: --local takes no ticket, and this matrix has ticket = "required": drop one of the two',
               file=sys.stderr)  # fmt: skip
+        return 2
+    other = tickets.other_site(environ) if args.runner == "session" and not args.local else None
+    if other is not None and (m["ticket"] or takes_tickets(suite.suite_version())):
+        # review-201 F1: its runs would take tickets, and the token isn't for this site. Without it an automatic matrix
+        # played every run without one, a required one said "no site token"; refused before anything is played
+        print(f"refusing: {other}; nothing played, no attempt was used", file=sys.stderr)
+        print(f"next: {other.fix}", file=sys.stderr)
         return 2
     if run_one is None and (why := bg3le_problem(repo, environ)) is not None:
         if args.runner == "session" and submitted(m, environ, args.local):  # before its first ticket and model call

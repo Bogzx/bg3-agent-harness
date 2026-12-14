@@ -391,8 +391,9 @@ def test_a_matrix_without_the_key_plays_without_a_ticket_otherwise(tmp_path, mon
             "token_expired",
             "this token expired",
             (
-                "the site doesn't know the saved token (HTTP 401 (token_expired): this token expired); nothing played:"
-                " run `bg3bench login` again, then the same command"
+                "the site no longer accepts the token this matrix started with (HTTP 401 (token_expired): this token"
+                " expired); nothing played: run `bg3bench login` again if you haven't yet, then the same command again:"
+                " it starts with the new login"
             ),
         ),
         (
@@ -462,3 +463,43 @@ def test_review_an_optional_run_without_a_ticket_keeps_no_earlier_attempts_ticke
     r = t(JOB)
     assert not r.refused and run.calls == 1 and run.dirs[0] == earlier and len(warned) == 1
     assert pack.run_ticket(run.dirs[0]) is None, "the run played without a ticket, its bundle names the old one"
+
+
+@pytest.mark.parametrize("body", [AUTO_TOML, TICKETED_TOML], ids=["automatic", "required"])
+def test_a_token_saved_for_another_site_refuses_the_matrix_before_anything_plays(tmp_path, monkeypatch, capsys, body):
+    """review-201 F1: `bg3bench login --site B`, then a matrix with $BG3BENCH_SITE (the panel's --site) naming A. An
+    automatic matrix played every run without a ticket and said nothing; a required one said "no site token". Both are
+    refused at the start, with the token's site, the site in use and the fix, and nothing is written or asked."""
+    monkeypatch.setattr(matrix_cli, "takes_tickets", lambda tag: True)
+    repo = fake_repo(tmp_path)
+    save_token(tmp_path)
+    (tmp_path / "config" / tickets.SITE_FILE).write_text("https://b.example\n")
+    site, run = FakeSite(), FakeRun(tmp_path / "runs")
+    code, _ = cli(repo, tmp_path, "run", body=body, run_one=run, site=site)
+    err = capsys.readouterr().err
+    assert code == 2 and run.calls == 0 and site.issued == [] and site.auth == set()
+    assert not (repo / "runtime" / "matrix" / "night1" / "queue.jsonl").exists()
+    path = tmp_path / "config" / tickets.SITE_TOKEN
+    assert err.splitlines()[-2:] == [
+        (
+            f"refusing: the token in {path} is for https://b.example, not https://site.test; nothing played, no"
+            " attempt was used"
+        ),
+        "next: run `bg3bench login --site https://site.test`, or drop --site and $BG3BENCH_SITE to use https://b.example",
+    ]
+    code, out = cli(repo, tmp_path, "plan", body=body)
+    assert (
+        code == 0
+        and f"the token in {path} is for https://b.example, not https://site.test: run refuses to start" in out
+    )
+    code, _ = cli(repo, tmp_path, "run", "--local", body=AUTO_TOML, run_one=run, site=site)  # a local run takes none
+    assert code == 0 and run.calls == 1 and site.issued == []
+
+
+def test_a_site_is_the_same_whatever_the_case_of_its_host_its_default_port_or_a_trailing_slash():
+    """review-201 nit 1: the saved site and the one in use were compared as typed."""
+    for url in ("https://site.test", "https://Site.TEST", "https://site.test:443", "https://site.test/"):
+        assert tickets.same_site(url, "https://site.test")
+    assert tickets.same_site("http://localhost", "http://localhost:80")
+    for url in ("https://site.test:8443", "https://other.test", "http://localhost", "not a url"):
+        assert not tickets.same_site(url, "https://site.test")

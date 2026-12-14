@@ -88,6 +88,7 @@ export function attempts(runs: RunRow[]): Map<string, [number, number]> {
 /** New run's line about tickets (null: this suite doesn't use them). */
 export function ticketNote(t: Plan["ticket"]): string | null {
   if (!t.required) return null;
+  if (t.other_site) return `Start refuses: ${t.other_site}.`;
   if (!t.will) {
     const missing = t.token ? "a site URL (--site)" : "a site token (Settings, or bg3bench login)";
     return `Without ${missing} these runs play as usual and can still be submitted: the site reviews them by hand, without the ticketed badge.`;
