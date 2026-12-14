@@ -65,8 +65,9 @@ You do four things by hand. The rest is automatic.
    while this computer is logged in, every run of a suite that uses tickets reports to the site, also a run you never
    submit (see "What leaves your machine"). The token goes into `~/.config/bg3bench/site-token`, on Windows
    `%USERPROFILE%\.config\bg3bench\site-token` (only your user can read that file), next to the site's URL. The panel's
-   Settings use the same token file, but the panel doesn't read the site's URL from there: start it with
-   `--site https://benchmark.bogdantruta.com` ([QUICKSTART.md](../../../docs/QUICKSTART.md#the-benchmark-panel)).
+   Settings use the same token file. The panel from code newer than the tag bench-v0.12.4 takes the site's URL from
+   there too; the panel at bench-v0.12.4 doesn't, so start that one with `--site https://benchmark.bogdantruta.com`
+   ([QUICKSTART.md](../../../docs/QUICKSTART.md#the-benchmark-panel)).
 2. Run the bench.
    - First run `uv run python runner/play.py bench plan --matrix packages/bench/matrices/community-v012.toml`: it
      prints the run it will play, the money it holds back for it and your budget, and names anything still missing,

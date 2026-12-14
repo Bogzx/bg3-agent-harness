@@ -294,25 +294,30 @@ def _doc(rel: str) -> str:
     return _flat((ROOT / rel).read_text(encoding="utf-8"))
 
 
-def test_the_panel_command_names_the_site_while_the_panel_ignores_the_saved_one(
+def test_the_panel_takes_the_saved_site_and_the_guides_keep_site_for_the_tag(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
-    """walk 3 M4: the panel's --site defaults to $BG3BENCH_SITE only, not the site `bg3bench login` saved, so the
-    documented command passes it. Once serve reads the saved site, this fails and the guides can drop the flag."""
-    from bg3bench import tickets
-    from bg3bench.serve import server
+    """walk 3 M4: the panel after bench-v0.12.4 uses the site `bg3bench login` saved when neither --site nor
+    $BG3BENCH_SITE names one (test_panel_server's main_site); the tag bench-v0.12.4's panel doesn't, so the documented
+    command keeps --site, and the guides say which code reads the saved site."""
+    from test_panel_server import main_site
 
-    monkeypatch.delenv("BG3BENCH_SITE", raising=False)
-    monkeypatch.setenv(tickets.CONFIG_ENV, str(tmp_path))
-    monkeypatch.setenv("HOME", str(tmp_path))
-    (tmp_path / tickets.SITE_FILE).write_text(SITE + "\n")
-    assert server.parser().parse_args([]).site is None
+    from bg3bench import tickets
+
+    monkeypatch.delenv(tickets.SITE_ENV, raising=False)
+    (tmp_path / "cfg").mkdir()
+    (tmp_path / "cfg" / tickets.SITE_FILE).write_text(SITE + "\n")
+    assert main_site(monkeypatch, tmp_path, []) == (SITE, SITE)
     quick = _doc("docs/QUICKSTART.md")
     assert f"uv run --project packages/bench bg3bench-serve --site {SITE}" in quick
-    assert "The panel doesn't read the address `bg3bench login` saved" in quick
-    assert f"the panel doesn't read the site's URL from there: start it with `--site {SITE}`" in _flat(
-        DOC.read_text(encoding="utf-8")
+    assert (
+        "Without either, the panel from code newer than the tag bench-v0.12.4 uses the site `bg3bench login` saved"
+        in quick
     )
+    assert "The panel at the tag bench-v0.12.4 doesn't read that saved site" in quick
+    submit = _flat(DOC.read_text(encoding="utf-8"))
+    assert "The panel from code newer than the tag bench-v0.12.4 takes the site's URL from there too" in submit
+    assert f"the panel at bench-v0.12.4 doesn't, so start that one with `--site {SITE}`" in submit
 
 
 def test_setup_says_which_bg3le_counts_before_the_build_command():

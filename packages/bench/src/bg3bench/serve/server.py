@@ -613,7 +613,8 @@ def parser() -> argparse.ArgumentParser:
     ap.add_argument("--config-dir", type=Path, default=Path.home() / ".config" / "bg3bench")
     ap.add_argument("--web", type=Path, default=DEFAULT_WEB, help="the built web app (packages/bench/web/dist)")
     ap.add_argument(
-        "--site", default=os.environ.get("BG3BENCH_SITE"), help="the submissions site's URL ($BG3BENCH_SITE)"
+        "--site",
+        help="the submissions site's URL (default $BG3BENCH_SITE, else the one `bg3bench login` saved in --config-dir)",
     )
     ap.add_argument(
         "--release",
@@ -631,7 +632,8 @@ def main(argv: list[str] | None = None) -> int:
     runtime = (opt.runtime or repo / "runtime").absolute()
     config_dir = opt.config_dir.absolute()
     token = security.issue_token(config_dir)
-    run_env = {**os.environ, tickets.CONFIG_ENV: str(config_dir), **({tickets.SITE_ENV: opt.site} if opt.site else {})}
+    site = opt.site or tickets.site_url({**os.environ, tickets.CONFIG_ENV: str(config_dir)})
+    run_env = {**os.environ, tickets.CONFIG_ENV: str(config_dir), **({tickets.SITE_ENV: site} if site else {})}
     app = App(
         token=token,
         repo=repo,
@@ -640,7 +642,7 @@ def main(argv: list[str] | None = None) -> int:
         saves=panel.StorySaves(steam_paths.saves_dir()),
         checks=default_checks(repo, runtime),
         web_dir=opt.web,
-        site=opt.site,
+        site=site,
         runner=launch.MatrixProcess(repo, runtime=runtime, environ=run_env),
         bundler=submit.BenchSubmission(opt.release, __version__),
         release=opt.release,
