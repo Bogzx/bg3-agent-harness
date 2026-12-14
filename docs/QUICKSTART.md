@@ -16,7 +16,8 @@ Status on TODO-DATE: bench-v0.13 (`packages/bench/releases/bench-v0.13.json`) is
 bench-v0.12 stays open until then (play it from the tag `bench-v0.12.4`). Play bench-v0.13 from the tag
 `bench-v0.13`. On Linux a run counts only on the release's own bg3le, which a build at the tag gives
 ([SETUP.md](SETUP.md#which-bg3le-a-counted-run-needs)). bench-v0.12 (`packages/bench/releases/bench-v0.12.json`)
-has the same scenarios and grading on the previous game build (Patch 8 Hotfix 10) and an older harness, so the results of the two are not directly comparable.
+has the same scenarios and grading on the previous game build (Patch 8 Hotfix 10) and an older harness, so the results
+of the two are not directly comparable.
 
 ## Test your own model
 

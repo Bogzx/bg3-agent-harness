@@ -1069,12 +1069,11 @@ game unless it says so.
   folder without a Steam manifest that holds the game's executable (a `download_depot` copy) is not named, as the
   launchers only warn that they can't tell its build, and its paks are not fingerprinted for it. A missing start save
   the suite doesn't publish is named with "the site has no download for it" instead of the site's Submit page.
-  A stale bg3le is named unless `BG3AI_ALLOW_STALE_BG3LE=1`, as the launcher allows. A start-save folder
-  that holds no single .lsv, or an .lsv
-  other than the scenario's `save_sha1` (saves.json's), is named too: the runner found no save in an empty one and
-  left the game at the main menu as for a new game before the start-save check stopped the run, and another save's
-  .lsv would load and play from the wrong start. `bench status` no longer counts a start the host refused as an
-  attempt (it said `attempts 1` above the line saying a refused start is not one). packages/bench only: the pinned
+  A stale bg3le is named unless `BG3AI_ALLOW_STALE_BG3LE=1`, as the launcher allows. A start-save folder that holds no
+  single .lsv, or an .lsv other than the scenario's `save_sha1` (saves.json's), is named too: the runner found no save
+  in an empty one and left the game at the main menu as for a new game before the start-save check stopped the run, and
+  another save's .lsv would load and play from the wrong start. `bench status` no longer counts a start the host refused
+  as an attempt (it said `attempts 1` above the line saying a refused start is not one). packages/bench only: the pinned
   code (code_sha1 90d146b0) and the suite digest are unchanged.
 
 - bench-v0.13 (bg3bench 0.13.0, harness 0.19.1; round 2026-12-13): bench-v0.12's scenarios, start saves, served tools
