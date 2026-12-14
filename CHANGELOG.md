@@ -692,6 +692,12 @@ game unless it says so.
   doctor's `python` line names the version uv runs the repo with and WARNs when it isn't that one. On a machine
   with no Steam install of the game, the `updates` line is one short PASS: Steam has nothing to update. Before,
   it was about 400 characters on Steam offline mode and AutoUpdateBehavior (walk 2, M2 and minor 8).
+- When Steam's appmanifest names the pinned build, the build check also compares the game's executable with that build's
+  recorded fingerprint (its size, then the sha256 of `bin/bg3`). Another build's files copied over an install Steam had
+  updated to the pin, such as Hotfix 10's depots over Hotfix 11, counted as the pin; now the doctor's build line fails
+  with "let Steam verify the game's files", `tools/ci/game_build.py` says another build, and a run's pins record no
+  build. While the pin's fingerprint is the TODO-FINGERPRINT placeholder the check is off; `tools/dev/pin_move.py` fills
+  it from the install (review-hotfix11-prep M4).
 
 ### Benchmark (`packages/bench`)
 
@@ -1057,24 +1063,25 @@ game unless it says so.
   site's sentence too. A machine without a site URL or a site token, a suite whose release takes no
   tickets and the legacy runner ask nothing, as before. packages/bench only: the pinned code (code_sha1 90d146b0) and
   the suite digest are unchanged.
-- `bench plan`, `bench run` and the panel's Start name a machine's missing game before anything is made (walk 2 M4).
-  On a machine without the game, bg3le or the input shim, `bench run` made the run's session and playthrough folders
-  and a mod snapshot and started a movie skipper, then the launch refused with "Steam isn't running", and plan had
-  named none of them. setup_needs now adds the doctor's own FAIL lines and fixes (bg3harness.preflight's install,
-  native, sniper and bg3le checks, doctor's shim check; on Windows the install only), so run refuses with them before
-  its first job: no queue, no run folder, no ticket, no launch. From bench-v0.13 on, `play.py bench` takes
-  `runtime/runner.lock` and starts the movie skipper and the RAM watchdog only once these refusals have passed
-  (matrix_cli's `before_play`); before, all three started for the moment of the refusal. While the install line
-  fails, the native build's line is left out, since its fix doesn't apply to a game that isn't installed. A game
-  folder without a Steam manifest that holds the game's executable (a `download_depot` copy) is not named, as the
-  launchers only warn that they can't tell its build, and its paks are not fingerprinted for it. A missing start save
-  the suite doesn't publish is named with "the site has no download for it" instead of the site's Submit page.
-  A stale bg3le is named unless `BG3AI_ALLOW_STALE_BG3LE=1`, as the launcher allows. A start-save folder that holds no
-  single .lsv, or an .lsv other than the scenario's `save_sha1` (saves.json's), is named too: the runner found no save
-  in an empty one and left the game at the main menu as for a new game before the start-save check stopped the run, and
-  another save's .lsv would load and play from the wrong start. `bench status` no longer counts a start the host refused
-  as an attempt (it said `attempts 1` above the line saying a refused start is not one). packages/bench only: the pinned
-  code (code_sha1 90d146b0) and the suite digest are unchanged.
+- `bench plan`, `bench run` and the panel's Start name a machine's missing game before anything is made (walk 2 M4). On
+  a machine without the game, bg3le or the input shim, `bench run` made the run's session and playthrough folders and a
+  mod snapshot and started a movie skipper, then the launch refused with "Steam isn't running", and plan had named none
+  of them. setup_needs now adds the doctor's own FAIL lines and fixes (bg3harness.preflight's install, native, sniper
+  and bg3le checks, doctor's shim check; on Windows the install only), so run refuses with them before its first job: no
+  queue, no run folder, no ticket, no launch. From bench-v0.13 on, `play.py bench` takes `runtime/runner.lock` and
+  starts the movie skipper and the RAM watchdog only once these refusals have passed (matrix_cli's `before_play`);
+  before, all three started for the moment of the refusal. While the install line fails, the native build's line is left
+  out, since its fix doesn't apply to a game that isn't installed. For a local run, a game folder without a Steam
+  manifest that holds the game's executable (a `download_depot` copy) is not named, as the launchers only warn that they
+  can't tell its build, and its paks are not fingerprinted for it; a run that will be submitted keeps the install check
+  on such a folder and is refused before its ticket when it isn't the pinned build (review-hotfix11-prep S5). A missing
+  start save the suite doesn't publish is named with "the site has no download for it" instead of the site's Submit
+  page. A stale bg3le is named unless `BG3AI_ALLOW_STALE_BG3LE=1`, as the launcher allows. A start-save folder that
+  holds no single .lsv, or an .lsv other than the scenario's `save_sha1` (saves.json's), is named too: the runner found
+  no save in an empty one and left the game at the main menu as for a new game before the start-save check stopped the
+  run, and another save's .lsv would load and play from the wrong start. `bench status` no longer counts a start the
+  host refused as an attempt (it said `attempts 1` above the line saying a refused start is not one). packages/bench
+  only: the pinned code (code_sha1 90d146b0) and the suite digest are unchanged.
 
 - bench-v0.13 (bg3bench 0.13.0, harness 0.19.1; round 2026-12-13): bench-v0.12's scenarios, start saves, served tools
   and prompts and grading on the new game build, Patch 8 Hotfix 11 (27290467). The game build moved, the tasks and
@@ -1092,6 +1099,12 @@ game unless it says so.
   at upload by X01, against bench-v0.12's start-state fingerprints recorded on Hotfix 10: if Hotfix 11 changed a
   fingerprinted field for a save, every run of that scenario is rejected. A save that starts right but plays differently
   would show up first in a submitted run.
+- For a bg3le that isn't the release's, `bench plan`, `bench run`, the panel's Start and `bg3bench arena` say that
+  `tools/build_bg3le.sh` at the release's tag builds the one it pins (`bg3le_pin.RELEASE_BUILD`), instead of "a prebuilt
+  of the release's bg3le is not published yet, so a Linux run can't count today", which no longer holds from bench-v0.13
+  on, whose build is reproducible. While a release's bg3le pin is a TODO- placeholder, they say the release doesn't pin
+  a bg3le yet and is not published, so the site takes no run of it, instead of calling every library the wrong one
+  (review-hotfix11-prep S2, N6).
 ### Playthrough app (`packages/playthrough`)
 
 - The grade card shows a maximise run's score and how it ended (`+517 gold (ended by agent)`), not "fail": such a run
