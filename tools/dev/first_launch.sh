@@ -77,7 +77,7 @@ if flags & 4 == 0 or flags & 1024 or (total and have < total):
              " wait for Steam to finish")
 build = st.get("buildid", "")
 if build == want:
-    print(f"  ok: fully installed, buildid {build} (the build bg3le was verified on)")
+    print(f"  ok: fully installed, buildid {build} (the pinned build)")
 else:
     print(f"  WARN: buildid {build}, not {want}: bg3le may fail to resolve symbols (checked in step 5)")
 EOF

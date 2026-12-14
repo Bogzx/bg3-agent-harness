@@ -149,6 +149,7 @@ def test_write_moves_the_pin_and_lists_what_is_left(game: Path, repo: Path, caps
     assert f"docs/GAME-UPDATES.md:8 has {T}-RELEASE-NAME" in left and f"CHANGELOG.md:1 has {T}-DATE" in left
     assert f"bench-v0.13.json: pins.bg3le_sha256 is {T}-BG3LE-SHA256" in left
     assert "WARNING: resolve:" in left and "acceptance.py" in left
+    assert f"{pm.PREFLIGHT} is in the code digest (pins.CODE_TREE)" in left  # H18: the code pin moves too
     acf_path = game.parent.parent / "appmanifest_1086940.acf"
     v = game_build.check(acf_path, repo / pm.PIN_FILE, game, repo / pm.FINGERPRINTS)
     assert v.code == game_build.SAME
@@ -268,7 +269,7 @@ def _other_fingerprint(g: Path, r: Path) -> None:
                 pm.GAME_UPDATES,
                 TABLE.replace("573 B |", "573 B |\n" + "\n".join(NEW_ROWS).replace("72140", "11110"), 1),
             ),
-            "a person checks which is right",
+            "another depot set for 27290467",  # H18: or another language's depots
         ),
     ],
 )
@@ -427,3 +428,41 @@ def game_updates_problems(text: str) -> list[str]:
 def test_game_updates_says_which_checks_the_move_ran_and_the_rule_still_binds():
     text = (pm.ROOT / pm.GAME_UPDATES).read_text(encoding="utf-8")
     assert game_updates_problems(text) == []
+
+
+def test_write_is_lf_and_all_or_nothing(
+    game: Path, repo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+):
+    # review-hotfix11-prep H18: Path.write_text wrote CRLF on Windows, and an OSError on the second file left the
+    # first one written
+    calls: list[str | None] = []
+    write_text = Path.write_text
+
+    def failing_second(self: Path, data: str, encoding: str | None = None, errors: str | None = None,
+                       newline: str | None = None) -> int:  # fmt: skip
+        calls.append(newline)
+        if len(calls) == 2:
+            raise OSError(28, "No space left on device", str(self))
+        return write_text(self, data, encoding=encoding, errors=errors, newline=newline)
+
+    monkeypatch.setattr(Path, "write_text", failing_second)
+    before = snapshot(repo)
+    code, _, err = run(capsys, "--game", game, "--repo", repo, "--write")
+    assert code == pm.REFUSED and "refused, nothing written: can't write" in err and "No space left" in err
+    assert snapshot(repo) == before  # no file changed, no temporary one left
+    calls.clear()
+
+    def recording(self: Path, data: str, encoding: str | None = None, errors: str | None = None,
+                  newline: str | None = None) -> int:  # fmt: skip
+        calls.append(newline)
+        return write_text(self, data, encoding=encoding, errors=errors, newline=newline)
+
+    monkeypatch.setattr(Path, "write_text", recording)
+    assert run(capsys, "--game", game, "--repo", repo, "--write")[0] == pm.DONE
+    assert len(calls) > 1 and set(calls) == {"\n"}
+
+
+def test_first_launch_names_the_pin_not_a_verification():
+    # review-hotfix11-prep H18: "the build bg3le was verified on" is true only after GAME-UPDATES step 3
+    text = (Path(__file__).resolve().parent / "first_launch.sh").read_text(encoding="utf-8")
+    assert "verified on" not in text and "(the pinned build)" in text

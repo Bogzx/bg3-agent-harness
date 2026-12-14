@@ -8,21 +8,22 @@ it. Offline: it reads the game dir, Steam's appmanifest and this repo, never Ste
     python3 tools/dev/pin_move.py --values FILE [--write]           # anywhere, from that output
 
 From the install it takes the buildid (AppState.buildid; refused unless the install is fully installed and idle:
-StateFlags 4, no update pending, the byte counters done), the game version (the first "4.x.y.z" literal in the
-executable whose last part is over 100000, the scan bg3le does at start; bg3le shows 4.1.1.7854485 as v4.78.54.485), the
-file fingerprint (bg3harness.game_fingerprint make) and the depots with their manifest ids and sizes
+StateFlags 4, no update pending, the byte counters done, no beta branch), the game version (the first "4.x.y.z" literal
+in the executable whose last part is over 100000, the scan bg3le does at start; bg3le shows 4.1.1.7854485 as
+v4.78.54.485), the file fingerprint (bg3harness.game_fingerprint make) and the depots with their manifest ids and sizes
 (AppState.InstalledDepots). --values reads the same values back from --json's output, or from the first ```json block of
 a Markdown file.
 
 It writes: WANT_BUILD in tools/dev/first_launch.sh (every mention of the old buildid in that file), PINNED_BUILD in
 bg3harness/preflight.py, the fingerprint under its pin_key in tools/dev/game_fingerprints.json, the build's rows in
 GAME-UPDATES.md's depot table (Linux only; the release name cell is left as a TODO- marker), and in the docs that name
-the build the markers for bg3le's version string and the fingerprint. It refuses, and writes nothing, when a value
-can't be derived or contradicts one already recorded: another fingerprint, other manifest ids or another game version
-for the same build, files or a game version already recorded as another build's, a build older than the pin or than
-the depot table's newest, or a --values fingerprint that isn't the set `make` takes.
+the build the markers for bg3le's version string and the fingerprint. It refuses, and writes nothing, when a value can't
+be derived or contradicts one already recorded: another fingerprint, other manifest ids or another game version for the
+same build, files or a game version already recorded as another build's, a build older than the pin or than the depot
+table's newest, or a --values fingerprint that isn't the set `make` takes.
 It never touches a release file: bench releases are built by bg3bench.submission.release (the command is printed).
-A second run finds nothing to change. Exit 0: done (or nothing to do), 1: refused, 64: bad arguments.
+--write writes every file to a temporary one beside it first, then renames them all, so a write that fails leaves the
+repo as it was. A second run finds nothing to change. Exit 0: done (or nothing to do), 1: refused, 64: bad arguments.
 """
 
 from __future__ import annotations
@@ -332,9 +333,9 @@ def plan(repo: Path, v: Values) -> Plan:
             p.person.append(f"the Windows depots of {v.build} ({manifests}): the table is the Linux build's; record "
                             "them in GAME-UPDATES.md's Windows section")  # fmt: skip
         elif v.build in builds and builds[v.build][1] != manifests:
-            p.refused.append(f"{GAME_UPDATES}'s depot table names other manifest ids for {v.build} "
-                             f"({builds[v.build][1]}) than this install ({manifests}): a person checks which is "
-                             "right")  # fmt: skip
+            p.refused.append(f"{GAME_UPDATES}'s depot table names another depot set for {v.build} "
+                             f"({builds[v.build][1]}) than this install ({manifests}): other manifest ids, or another "
+                             "language's depots; a person checks which is right")  # fmt: skip
         elif v.build not in builds:
             first = f"{v.build} | {v.version} ({bg3le_version(v.version)} in bg3le, {RELEASE_NAME_MARKER})"
             rows = [f"| {first if i == 0 else '|'} | {d} | {v.depots[d]['manifest']} | "
@@ -372,6 +373,9 @@ def left_for_person(repo: Path, p: Plan, v: Values, prev: str, prev_version: str
                 p.person.append(f"{rel}:{n} names the old build ({prev}): update it, or keep it as history: "
                                 f"{line.strip()[:100]}")  # fmt: skip
             p.person += [f"{rel}:{n} has {mk}: fill it in" for mk in MARKER.findall(line)]
+    if p.texts.get(PREFLIGHT) not in (None, _read(repo / PREFLIGHT)):
+        p.person.append(f"{PREFLIGHT} is in the code digest (pins.CODE_TREE): after --write the code_sha1 of every "
+                        "release on this build moves, so rebuild them at the final HEAD")  # fmt: skip
     current = []
     for rf in sorted((repo / RELEASES).glob("*.json")):
         try:
@@ -401,6 +405,30 @@ def left_for_person(repo: Path, p: Plan, v: Values, prev: str, prev_version: str
     if v.platform == "linux":
         p.person.append(f"Windows: {v.build}/windows's fingerprint (this tool with --platform windows on a Windows "
                         "install) and the release's Windows pins (python -m bg3harness.windows_pins)")  # fmt: skip
+
+
+def _read(path: Path) -> str | None:
+    try:
+        return path.read_text(encoding="utf-8")
+    except OSError:
+        return None
+
+
+def write_all(repo: Path, texts: dict[str, str]) -> None:
+    """Every file to a temporary one beside it (LF newlines on every platform), then each renamed over its file: a
+    write that fails removes the temporary ones and leaves the repo as it was."""
+    tmps: list[Path] = []
+    try:
+        for rel, t in texts.items():
+            tmp = repo / f"{rel}.pin_move.tmp"
+            tmps.append(tmp)
+            tmp.write_text(t, encoding="utf-8", newline="\n")
+    except OSError:
+        for tmp in tmps:
+            tmp.unlink(missing_ok=True)
+        raise
+    for (rel, _), tmp in zip(texts.items(), tmps, strict=True):
+        tmp.replace(repo / rel)
 
 
 def main(argv: list[str]) -> int:
@@ -444,8 +472,12 @@ def main(argv: list[str]) -> int:
     for rel, t in changed.items():
         old = (repo / rel).read_text(encoding="utf-8").splitlines(keepends=True)
         sys.stdout.writelines(difflib.unified_diff(old, t.splitlines(keepends=True), f"a/{rel}", f"b/{rel}", n=0))
-        if a.write:
-            (repo / rel).write_text(t, encoding="utf-8")
+    if a.write and changed:
+        try:
+            write_all(repo, changed)
+        except OSError as e:
+            print(f"refused, nothing written: can't write {e.filename}: {e.strerror}", file=sys.stderr)
+            return REFUSED
     if changed:
         print("written:" if a.write else "would change (--write applies it):", *p.what, sep="\n- ")
     else:
