@@ -65,13 +65,15 @@ uv sync --locked                     # every package and the dev tools, into .ve
 ```
 
 The first bg3le build, measured in a fresh clone on 2026-12-13 (16-core laptop, 15 GB RAM): 645 s with `BG3LE_JOBS=2`,
-plus the SDK image's 1.4 GB download. Set `BG3LE_JOBS=2` on a 16 GB machine (the default is 6, and each clang job takes
-1-2 GB). The compile runs inside Docker, so `systemd-run -p MemoryMax=...` or `ulimit` on your shell doesn't limit it:
-`BG3LE_JOBS` is the only cap. It also needs about 12 GB of disk in two places. In the clone: `build/bg3le` (4.2 GB, the
-SDK's sysroot and the build) and the fetched externals in `third_party/bg3le` (0.4 GB). In Docker's data root (`docker
-info -f '{{.DockerRootDir}}'`, usually `/var/lib/docker` on the root disk): the Steam Runtime sniper SDK image (5.4 GB,
-pulled on the first build) and the `bg3ai/bg3le-builder` image (1.3 GB). Check the root disk's free space first: that
-pull can fill a small root disk. When the build fails, its last line names the first compiler error.
+plus the SDK image's 1.4 GB download. The `bg3ai/bg3le-builder` image was already built on that machine; on a new one
+the first build also downloads `debian:trixie` and builds that image, which wasn't timed. Set `BG3LE_JOBS=2` on a 16 GB
+machine (the default is 6, and each clang job takes 1-2 GB). The compile runs inside Docker, so `systemd-run -p
+MemoryMax=...` or `ulimit` on your shell doesn't limit it: `BG3LE_JOBS` is the only cap. It also needs about 12 GB of
+disk in two places. In the clone: `build/bg3le` (about 4 GB, the SDK's sysroot and the build) and the fetched externals
+in `third_party/bg3le` (0.4 GB). In Docker's data root (`docker info -f '{{.DockerRootDir}}'`, usually `/var/lib/docker`
+on the root disk): the Steam Runtime sniper SDK image (5.4 GB, pulled on the first build) and the `bg3ai/bg3le-builder`
+image (1.3 GB). Check the root disk's free space first: that pull can fill a small root disk. When the build fails, its
+last line names the first compiler error.
 
 Run `uv sync` from the repo root, not inside a package: `cd bridge && uv sync` syncs the bridge alone and removes
 the other packages from the shared `.venv`. `uv sync --locked --package <name>` installs one package and what it
