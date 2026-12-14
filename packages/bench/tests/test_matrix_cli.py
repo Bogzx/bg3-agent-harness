@@ -638,11 +638,7 @@ def test_plan_names_everything_a_community_run_still_needs_with_its_fix(tmp_path
             f"isn't installed through Steam in any library libraryfolders.vdf lists: {launch}; install Baldur's "
             "Gate 3 through Steam (native Linux build) and let Steam finish"
         ),
-        (
-            f"missing: no {game / 'bin' / 'bg3'}: install the native Linux build (no Proton compatibility tool forced "
-            f"for BG3): {launch}; Steam > BG3 > Properties > Compatibility: untick 'Force the use of a specific Steam "
-            "Play compatibility tool', then let Steam install the native build"
-        ),
+        # no native line while the install line FAILs (review-197 nit 1)
         (
             f"missing: no {repo / 'sniper'}/run: install 'Steam Linux Runtime 3.0 (sniper)' in Steam: {launch}; "
             "install 'Steam Linux Runtime 3.0 (sniper)' from the Steam library (Tools)"

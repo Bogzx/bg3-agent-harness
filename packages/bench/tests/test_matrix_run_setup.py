@@ -86,9 +86,10 @@ def test_run_on_a_machine_without_the_game_refuses_before_anything_is_made(tmp_p
     code, out = main(repo, "run", "--matrix", str(path), environ=environ, host=host, urlopen=urlopen)
     err = capsys.readouterr().err.splitlines()
     assert code == 2 and out == "" and "nothing played, no attempt was used" in err[0]
-    assert [ln.split(":")[0] for ln in err[1:]] == ["missing", "missing", "missing", "next"]
+    # the install and the shim: no native line while the install line fails (review-197 nit 1)
+    assert [ln.split(":")[0] for ln in err[1:]] == ["missing", "missing", "next"]
     assert err[1].startswith("missing: no Steam manifest at") and "install Baldur's Gate 3 through Steam" in err[1]
-    assert err[2].startswith(f"missing: no {game / 'bin' / 'bg3'}") and err[3].startswith("missing: no input shim")
+    assert err[2].startswith("missing: no input shim") and not any(str(game / "bin" / "bg3") in ln for ln in err)
     assert host.started == [] and asked == []
     assert not (repo / "runtime" / "matrix").exists() and not (repo / "runtime" / "sessions").exists()
 
@@ -319,3 +320,30 @@ def test_retry_gave_up_leaves_a_job_that_did_not_give_up_alone(tmp_path):
     (st,) = mx.state().values()
     assert (st["status"], len(st["attempts"])) == ("pending", 2)
     assert mx.retry_gave_up() == [] and '"retry"' not in (tmp_path / "m" / "queue.jsonl").read_text()
+
+
+def test_only_a_fail_is_named_and_an_update_pending_is_not(tmp_path, monkeypatch):
+    """review-197 F1: the doctor's WARN is not a refusal. The pinned build held with Steam offline while Steam has
+    Hotfix 11 pending (StateFlags 6, TargetBuildID 27290467) is the install WARN, and the launcher plays it; a FAIL of
+    the same manifest (not fully installed) is named."""
+    monkeypatch.setattr(hostos, "WINDOWS", False)
+    repo = fake_repo(tmp_path)
+    environ = ready(repo)
+    manifest = Path(environ["BG3AI_GAME_DIR"]).parent.parent / "appmanifest_1086940.acf"
+    state = '"AppState"\n{{\n\t"StateFlags"\t"{}"\n\t"buildid"\t"25605617"\n\t"TargetBuildID"\t"27290467"\n}}\n'
+    manifest.write_text(state.format(6))
+    assert matrix_cli.game_needs(repo, environ) == []
+    manifest.write_text(state.format(2))
+    needs = matrix_cli.game_needs(repo, environ)
+    assert len(needs) == 1 and needs[0].startswith("not fully installed (StateFlags 2)")
+
+
+def test_the_native_line_is_named_once_the_game_is_installed(tmp_path, monkeypatch):
+    """review-197 nit 1: with no install, the native line ("untick Proton") is left out, since the install line says
+    what to do; an installed game whose bin/bg3 isn't the native build is named."""
+    monkeypatch.setattr(hostos, "WINDOWS", False)
+    repo = fake_repo(tmp_path)
+    environ = ready(repo)
+    (Path(environ["BG3AI_GAME_DIR"]) / "bin" / "bg3").write_bytes(b"MZ")
+    needs = matrix_cli.game_needs(repo, environ)
+    assert len(needs) == 1 and needs[0].startswith(f"{Path(environ['BG3AI_GAME_DIR']) / 'bin' / 'bg3'} is not an ELF")
