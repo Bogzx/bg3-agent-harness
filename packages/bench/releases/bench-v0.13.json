@@ -11,7 +11,7 @@
   "game_build": "27290467",
   "bg3le_sha256": "TODO-BG3LE-SHA256",
   "mod_sha1": "TODO-MOD-SHA1",
-  "code_sha1": "e7a22bee835984de9d9d36e9c43f085c8491703e"
+  "code_sha1": "bd85580e77f0164cfac0cdd2bb6efdba2bb4a375"
  },
  "scenarios": {
   "act1_goblin_camp_no_fight": {
