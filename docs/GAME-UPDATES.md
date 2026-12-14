@@ -7,6 +7,13 @@ Hotfix 11 (buildid 27290467, game version 4.1.1.7854485), the build Steam has in
 is the first suite on it. Runs of bench-v0.12 and earlier, and community-arena-v1 matches, stay on Hotfix 10: to
 reproduce one, get that build with `download_depot` (below).
 
+If you copied Hotfix 10's depots over a Steam install for bench-v0.12 (the `download_depot` section allowed it) and
+Steam has since updated it, its appmanifest names 27290467 over Hotfix 10's files. Let Steam verify the game's files
+before you play bench-v0.13 (Steam online: Baldur's Gate 3 > Properties > Installed Files > Verify integrity of game
+files), which puts Hotfix 11's files back, then set Steam offline again. Once Hotfix 11's fingerprint is recorded in
+`tools/dev/game_fingerprints.json`, the build check compares the game's executable with it and refuses such an
+install.
+
 Which checks of "When a new build comes out" this move ran:
 
 - Run, and passed on TODO-MACHINE: step 3 (bg3le resolves every engine function, no `WARNING: resolve:` line), and

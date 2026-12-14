@@ -217,6 +217,11 @@ def check_build(ctx: Ctx, series: str | None = None) -> list[tuple[str, str, str
     _, st = app_state(ctx)
     listed, want = st.get("buildid", ""), pinned_build(ctx.repo)
     build, how = installed_build(ctx)
+    if how == "executable":
+        exe = game_fingerprint.exe_for(ctx.platform)
+        why = f"the appmanifest says {listed}, the pinned build, but {exe} is not that build's (its fingerprint in "
+        why += "tools/dev/game_fingerprints.json): another build's files were copied over the install"
+        return [(FAIL, "build", why)]
     if not build:
         return [(FAIL, "build", "no buildid (no manifest), and the files don't match the pinned build's fingerprint")]
     if build != want:

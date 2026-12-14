@@ -262,6 +262,19 @@ class TestBuild(Fixture):
         (self.lib / "steamapps/appmanifest_1086940.acf").unlink()
         self.assertEqual(self.statuses(P.check_install(self.ctx())), [P.FAIL])
 
+    def test_another_builds_executable_under_a_manifest_naming_the_pin_fails(self):
+        """review-hotfix11-prep 4th M4: Hotfix 10's files copied over an install Steam updated to the pin."""
+        game = self.install(build="25605617")
+        self.pin_fingerprint(game)
+        (game / "bin/bg3").write_bytes(b"\x7fELF\x02\x01\x02")  # the fixture's size, another build's bytes
+        [(status, _, detail)] = P.check_build(self.ctx())
+        self.assertEqual(status, P.FAIL)
+        self.assertEqual(
+            detail,
+            "the appmanifest says 25605617, the pinned build, but bin/bg3 is not that build's (its fingerprint in "
+            "tools/dev/game_fingerprints.json): another build's files were copied over the install",
+        )
+
     def series(self, pins):
         d = self.repo / "runtime/sessions/s1"
         d.mkdir(parents=True)

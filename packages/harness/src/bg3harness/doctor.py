@@ -104,6 +104,11 @@ def _fix_build(ctx: Ctx, detail: str) -> str:
     want = preflight.pinned_build(ctx.repo)
     if "series" in detail:
         return "finish the series on the build it was frozen on, or start a new series (docs/GAME-UPDATES.md)"
+    if "copied over the install" in detail:  # review-hotfix11-prep 4th M4
+        return (
+            "let Steam verify the game's files (Steam online: Baldur's Gate 3 > Properties > Installed Files > Verify "
+            "integrity of game files), which puts the pinned build's files back, then set Steam offline again"
+        )
     # walk 3 M2: the fix sent a machine without the game, or one Steam can still update, to a 155 GB download, and
     # didn't say what that download gives
     if any(status == FAIL for status, _, _ in preflight.check_install(ctx)):

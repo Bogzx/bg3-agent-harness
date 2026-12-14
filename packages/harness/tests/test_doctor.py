@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import NamedTuple
 from unittest import mock
 
-from bg3harness import bg3le_prebuilt, clients, doctor, pi_client
+from bg3harness import bg3le_prebuilt, clients, doctor, game_fingerprint, pi_client
 from bg3harness.preflight import FAIL, PASS, PINNED_BUILD, WARN
 from test_preflight import Fixture
 
@@ -370,6 +370,18 @@ class TestDoctor(DoctorFixture):
         self.assertEqual((c.status, self.checks()["install"].status), (FAIL, FAIL))
         self.assertTrue(c.fix.startswith("install the game first (the install row's fix)"), c.fix)
         self.assertNotIn("download_depot", c.fix)
+
+    def test_another_builds_files_under_the_pins_manifest_get_steams_verify(self):
+        """review-hotfix11-prep 4th M4: the fix for Hotfix 10's files under a manifest that names the pin."""
+        game = self.install(build=PINNED_BUILD)
+        (self.repo / "tools/dev").mkdir(parents=True, exist_ok=True)
+        (self.repo / "tools/dev/first_launch.sh").write_text(f"WANT_BUILD={PINNED_BUILD}\n")
+        fp = game_fingerprint.make(game, ["bin/bg3"])
+        (self.repo / "tools/dev/game_fingerprints.json").write_text(json.dumps({PINNED_BUILD: fp}))
+        (game / "bin/bg3").write_bytes(b"\x7fELF\x02\x01\x02")
+        c = self.checks()["build"]
+        self.assertEqual(c.status, FAIL)
+        self.assertTrue(c.fix.startswith("let Steam verify the game's files"), c.fix)
 
     def test_bg3le_fix_offers_the_prebuilt_when_configured(self):
         self.build_bg3le(current=False)

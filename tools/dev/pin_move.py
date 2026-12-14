@@ -296,6 +296,8 @@ def plan(repo: Path, v: Values) -> Plan:
     except ValueError:
         pins = None
         p.refused.append(f"{FINGERPRINTS} is not JSON")
+    if pins is not None and game_fingerprint.placeholder(pins.get(key)):  # its value comes with this install's
+        pins = {k: x for k, x in pins.items() if k != key}
     if pins is not None and pins.get(key) not in (None, v.fingerprint):
         had, got = str(pins[key].get("sha256"))[:16], v.fingerprint["sha256"][:16]
         p.refused.append(f"{FINGERPRINTS} already has another fingerprint for {key} (sha256 {had}, this install's "

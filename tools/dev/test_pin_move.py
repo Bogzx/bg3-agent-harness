@@ -155,6 +155,19 @@ def test_write_moves_the_pin_and_lists_what_is_left(game: Path, repo: Path, caps
     assert v.code == game_build.SAME
 
 
+def test_write_fills_a_placeholder_fingerprint(game: Path, repo: Path, capsys: pytest.CaptureFixture[str]):
+    """review-hotfix11-prep 4th M4: the branch holds the new build's fingerprint as a TODO- placeholder until its
+    install values come; the move writes the install's in its place."""
+    pins = json.loads((repo / pm.FINGERPRINTS).read_text())
+    placeholder = {"sha256": T + "-FINGERPRINT", "files": []}
+    (repo / pm.FINGERPRINTS).write_text(json.dumps({**pins, NEW: placeholder}, indent=1) + "\n")
+    code, out, _ = run(capsys, "--game", game, "--repo", repo, "--write")
+    assert code == pm.DONE, out
+    pins = json.loads((repo / pm.FINGERPRINTS).read_text())
+    assert pins[NEW] == pm.game_fingerprint.make(game, pm.game_fingerprint.default_files(game, "linux"))
+    assert f"{pm.FINGERPRINTS} has {T}-FINGERPRINT" not in out
+
+
 def test_a_second_run_changes_nothing(game: Path, repo: Path, capsys: pytest.CaptureFixture[str]):
     assert run(capsys, "--game", game, "--repo", repo, "--write")[0] == pm.DONE
     after = snapshot(repo)
