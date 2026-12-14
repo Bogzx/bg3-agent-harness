@@ -46,7 +46,7 @@ it was on the day of the tag, and it can be out of date.
   runs are rejected on submit, and a prebuilt of the release's binary is not published yet. So for now a Linux run
   can't count. bench-v0.13 will make the build reproducible
   ([docs/SETUP.md](../../../docs/SETUP.md#which-bg3le-a-counted-run-needs)). On a logged-in machine,
-  `uv run python runner/play.py bench run` from code newer than bench-v0.12.3 refuses such a run before its first
+  `uv run python runner/play.py bench run` from bench-v0.12.4 on refuses such a run before its first
   ticket; with `--local` it plays it as a local run.
 - A YouTube account. The video goes on your own channel. YouTube lets an account upload videos longer than 15
   minutes only after it is verified by phone ([YouTube's help page](https://support.google.com/youtube/answer/71673)).
