@@ -80,6 +80,19 @@ class ProblemsTest(unittest.TestCase):
         self.assertIn("missing 0001-a.patch", r.stdout)
         self.assertIn(B.REBUILD, r.stdout)
 
+    def test_cli_offers_the_prebuilt_only_when_one_is_configured(self):
+        """walk 3 minor 7: "(or fetch the prebuilt: ...)" with no prebuilt URL, and that command then failed."""
+        self.write(buildinfo(self.patches, skip="0001-a.patch"))
+        env = {k: v for k, v in os.environ.items() if not k.startswith("BG3AI_BG3LE_PREBUILT_")}
+        cmd = [sys.executable, str(B.REPO / "tools" / "bg3le_buildinfo.py"), "--dist", str(self.dist),
+               "--patches", str(self.patches)]  # fmt: skip
+        url = "https://example.invalid/p.tar.gz"
+        none = subprocess.run(cmd, capture_output=True, text=True, env=env)
+        some = subprocess.run(cmd, capture_output=True, text=True, env={**env, "BG3AI_BG3LE_PREBUILT_URL": url})
+        self.assertEqual((none.returncode, some.returncode), (B.STALE_EXIT, B.STALE_EXIT))
+        self.assertNotIn(B.FETCH, none.stdout)  # patches/bg3le-prebuilt.toml's url is empty until a release has one
+        self.assertIn(f"or fetch the prebuilt: {B.FETCH}", some.stdout)
+
 
 @unittest.skipIf(sys.platform == "win32", "launch_game.sh is the Linux launcher (Windows: bg3harness-winlaunch)")
 class LaunchDryRunTest(unittest.TestCase):

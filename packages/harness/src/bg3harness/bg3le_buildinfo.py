@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import os
 import re
 import sys
 from pathlib import Path
@@ -70,7 +71,10 @@ def main() -> int:
         print(f"OK: {a.dist} has all {len(repo_patches(a.patches))} patches")
         return 0
     print(f"STALE bg3le build {a.dist}: " + "; ".join(bad))
-    print(f"rebuild: cd {REPO} && {REBUILD} (or fetch the prebuilt: {FETCH})")
+    from bg3harness import bg3le_prebuilt  # here: bg3le_prebuilt imports this module
+
+    url, _ = bg3le_prebuilt.config(dict(os.environ))  # walk 3 minor 7: no URL, and `fetch` fails
+    print(f"rebuild: cd {REPO} && {REBUILD}" + (f" (or fetch the prebuilt: {FETCH})" if url else ""))
     return STALE_EXIT
 
 
