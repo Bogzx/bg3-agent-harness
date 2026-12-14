@@ -347,3 +347,9 @@ def test_the_native_line_is_named_once_the_game_is_installed(tmp_path, monkeypat
     (Path(environ["BG3AI_GAME_DIR"]) / "bin" / "bg3").write_bytes(b"MZ")
     needs = matrix_cli.game_needs(repo, environ)
     assert len(needs) == 1 and needs[0].startswith(f"{Path(environ['BG3AI_GAME_DIR']) / 'bin' / 'bg3'} is not an ELF")
+    # review-197 M14: an install that only WARNs (an update pending) still gets the native line
+    manifest = Path(environ["BG3AI_GAME_DIR"]).parent.parent / "appmanifest_1086940.acf"
+    manifest.write_text(
+        '"AppState"\n{\n\t"StateFlags"\t"6"\n\t"buildid"\t"25605617"\n\t"TargetBuildID"\t"27290467"\n}\n'
+    )
+    assert matrix_cli.game_needs(repo, environ) == needs
