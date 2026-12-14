@@ -424,7 +424,7 @@ def show(s: ArenaSubmitting, name: str, prepared: Json) -> None:
 
 def submit_cmd(a: Any, deps: Any, out: TextIO) -> int:
     """`bg3bench submit` on a pairing or match dir."""
-    from bg3bench.cli import Refused, _site
+    from bg3bench.cli import Refused, _site, _token
 
     dirs = match_dirs(a.run_dir)
     if not dirs:
@@ -435,15 +435,15 @@ def submit_cmd(a: Any, deps: Any, out: TextIO) -> int:
         urls = videos(a.video, dirs)
     except (community_arena.ArenaReleaseError, ValueError) as e:
         raise Refused(str(e), "see bg3bench submit --help") from None
-    token_path = a.token_file or tickets.config_dir(deps.environ) / tickets.SITE_TOKEN
-    token = tickets.read_token(token_path)
+    base = _site(a.site, deps.environ)
+    token = _token(base, a.token_file, deps.environ)
     s = ArenaSubmitting(
         root=Path(runtime) / submit.SUBMISSIONS,
         rel=rel,
         bundler=ArenaSubmission(rel, plumbing=a.plumbing),
         literals=tickets.literals(Path(a.repo) / ".env", token),
         token=token,
-        base=_site(a.site, deps.environ),
+        base=base,
         render=deps.render,
         now=deps.now,
         ticket_site=deps.ticket_site,
