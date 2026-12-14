@@ -188,6 +188,27 @@ def test_the_next_step_for_another_bg3le_is_the_build_at_the_release_tag(tmp_pat
         assert "not published" not in text and "can't count" not in text
 
 
+def test_a_placeholder_pin_says_the_release_is_not_published(tmp_path, linux, monkeypatch, capsys):
+    """review-hotfix11-prep 4th S2: while bench-v0.13's pin is a TODO- placeholder, every Linux machine was told its
+    bg3le is not the one the release pins (sha256 TODO-...) and to build it at a tag that doesn't exist yet."""
+    placeholder = "TODO" + "-BG3LE-SHA256"  # built here so this file holds no marker (test_no_todo_markers)
+    monkeypatch.setattr(bg3le_pin, "release_sha256", lambda path: placeholder)
+    repo, path, environ = own_build(tmp_path)
+    environ[bg3le_pin.LIB_ENV] = str(dist(tmp_path, RELEASED_BYTES, "released"))  # even the library it will pin
+    why = f"{TAG}'s release doesn't pin a bg3le yet: it is not published, so the site takes no run of it"
+    assert matrix_cli.bg3le_problem(repo, environ) == why
+    assert bg3le_pin.next_step(placeholder) is None and bg3le_pin.next_step(PINNED) == bg3le_pin.RELEASE_BUILD
+    code, _ = main(repo, "run", "--matrix", str(path), environ=environ, host=Host([[("exited", 5)]]))
+    err = capsys.readouterr().err.splitlines()
+    assert code == 2 and err == [
+        f"refusing: {why}; nothing played, no ticket was taken",
+        "next: to play a local run you won't submit, run the same command with --local",
+    ]
+    code, out = main(repo, "plan", "--matrix", str(path), environ=environ)
+    assert code == 0 and f"bg3le: {why}: run refuses to start (its runs take tickets); to play a local run" in out
+    assert "build_bg3le.sh" not in out and placeholder not in out
+
+
 def test_local_and_a_required_ticket_contradict(tmp_path, linux, capsys):
     repo, path, _save = community_repo(tmp_path)
     environ = {**ready(repo), "DEEPSEEK_API_KEY": "k"}

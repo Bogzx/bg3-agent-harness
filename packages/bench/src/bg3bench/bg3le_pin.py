@@ -23,7 +23,7 @@ LIB_ENV = "BG3AI_BG3LE_LIB"  # the library the launcher loads (bg3harness.runner
 DIST = Path("build") / "bg3le" / "dist"
 DOC = "docs/SETUP.md#which-bg3le-a-counted-run-needs"
 # the build is reproducible from bench-v0.13 on, so the release's own tag builds its pin (an arena release reaches
-# this check only from its tag's code, so the same holds there)
+# this check only from its tag's code, so the same holds there); said only for a real pin (next_step)
 RELEASE_BUILD = f"tools/build_bg3le.sh at the release's tag builds the bg3le it pins ({DOC})"
 
 
@@ -53,11 +53,26 @@ def release_sha256(path: Path) -> str | None:
     return sha if isinstance(sha, str) and sha else None
 
 
+def placeholder(want: str | None) -> bool:
+    """A TODO- marker in place of the sha256: the release's live checks give the value (a pin move), so the release
+    is not published yet."""
+    return bool(want) and str(want).startswith("TODO-")
+
+
+def next_step(want: str | None) -> str | None:
+    """What gets this machine the release's bg3le: RELEASE_BUILD for a real pin; None for a placeholder, whose
+    mismatch line says the release isn't published (review-hotfix11-prep 4th S2)."""
+    return None if placeholder(want) else RELEASE_BUILD
+
+
 def mismatch(repo: Path, environ: Mapping[str, str], want: str | None, release: str, check: str) -> str | None:
     """Why the site would reject a run played with this machine's bg3le (check: P02, or R05 for an arena match), or
-    None: the same sha256, a release without the pin, no bg3le to hash (the launcher refuses that run), or Windows."""
+    None: the same sha256, a release without the pin, no bg3le to hash (the launcher refuses that run), or Windows.
+    A placeholder pin: the release isn't published, so no run of it counts, whatever the library."""
     if hostos.WINDOWS or not want:
         return None
+    if placeholder(want):
+        return f"{release}'s release doesn't pin a bg3le yet: it is not published, so the site takes no run of it"
     lib, got = installed(repo, environ)
     if got is None or got == want:
         return None

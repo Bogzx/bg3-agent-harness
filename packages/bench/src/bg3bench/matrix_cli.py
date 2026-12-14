@@ -479,6 +479,11 @@ def bg3le_problem(repo: Path, environ: Mapping[str, str]) -> str | None:
     return bg3le_pin.mismatch(repo, environ, bg3le_pin.release_sha256(RELEASES / f"{tag}.json"), tag, "P02")
 
 
+def bg3le_next() -> str | None:
+    """What gets this machine the installed suite's bg3le (bg3le_pin.next_step; None while its pin is a placeholder)."""
+    return bg3le_pin.next_step(bg3le_pin.release_sha256(RELEASES / f"{suite.suite_version()}.json"))
+
+
 LOCAL_FIX = "to play a local run you won't submit, run the same command with --local"
 
 
@@ -724,7 +729,7 @@ def main(
             sub = args.runner == "session" and submitted(m, environ, args.local)
             what = (f"run refuses to start (its runs take tickets); {LOCAL_FIX}" if sub
                     else "a local run: bg3bench submit refuses it")  # fmt: skip
-            print(f"bg3le: {why}: {what}; {bg3le_pin.RELEASE_BUILD}", file=out)
+            print(f"bg3le: {why}: {what}" + (f"; {nxt}" if (nxt := bg3le_next()) else ""), file=out)
         for why in unverified:
             print(f"refusing: {why}", file=sys.stderr)
         return 2 if unverified else 0  # tools/pi/test_pilot.py: a plan with missing lines is still 0
@@ -775,7 +780,7 @@ def main(
     if run_one is None and (why := bg3le_problem(repo, environ)) is not None:
         if args.runner == "session" and submitted(m, environ, args.local):  # before its first ticket and model call
             print(f"refusing: {why}; nothing played, no ticket was taken", file=sys.stderr)
-            print(f"next: {bg3le_pin.RELEASE_BUILD}; {LOCAL_FIX}", file=sys.stderr)
+            print(f"next: {f'{nxt}; ' if (nxt := bg3le_next()) else ''}{LOCAL_FIX}", file=sys.stderr)
             return 2
         print(f"warning: {why}; this is a local run: bg3bench submit refuses it", file=sys.stderr)
     if before_play is not None:

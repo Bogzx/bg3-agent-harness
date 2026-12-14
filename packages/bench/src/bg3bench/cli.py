@@ -707,8 +707,10 @@ def arena_cmd(a: argparse.Namespace, deps: Deps, out: TextIO) -> int:
             "would fail the pin check (R05)",
             f"play from the release's tag: git checkout {rel.name}, then run bg3bench arena again",
         )
-    if (why := bg3le_pin.mismatch(repo, deps.environ, rel.pins.get("bg3le_sha256"), rel.name, "R05")) is not None:
-        raise Refused(f"{why}; no match played, no ticket was taken", bg3le_pin.RELEASE_BUILD)
+    want = rel.pins.get("bg3le_sha256")
+    if (why := bg3le_pin.mismatch(repo, deps.environ, want, rel.name, "R05")) is not None:
+        nxt = bg3le_pin.next_step(want) or "play the pairing once its release is published"
+        raise Refused(f"{why}; no match played, no ticket was taken", nxt)
     out_name = a.out or f"arena-{rel.name}-{time.strftime('%Y%m%d-%H%M%S', time.localtime(deps.now()))}"
     run = arena_play.MatchRun(rel, repo, runtime, runtime / "sessions" / out_name, environ=deps.environ)
     site = replace(deps.ticket_site(base, deps.environ), prefix=arena_play.TICKETS_PREFIX)
