@@ -340,13 +340,13 @@ def run_refusals(m: dict, unverified: Sequence[str], runner: str, dotenv: Path |
     return out
 
 
-def setup_needs(m: dict, repo: Path, environ: Mapping[str, str]) -> list[str]:
+def setup_needs(m: dict, repo: Path, environ: Mapping[str, str], local: bool = False) -> list[str]:
     """What this machine lacks that the matrix's runs need, found as the runner finds it, each with its fix (QA Q7-04:
     the plan named only the budget file; plan also names a missing site login, login_problem): a start save not in
     the Story folder (steam_paths.saves_dir) or one whose .lsv isn't the scenario's save_sha1 (saves.json's),
     the game, bg3le and the input shim (game_needs), a profile's API key neither in the environment nor in the repo's .env
     (client_setup.api_key_env), pi not installed. Never a key's value."""
-    out = game_needs(repo, environ)
+    out = game_needs(repo, environ, submitted(m, environ, local))
     story = saves.DirStory(steam_paths.saves_dir(environ))
     tag = suite.suite_version()
     published = saves.load().get(tag, {})
@@ -405,7 +405,7 @@ def setup_needs(m: dict, repo: Path, environ: Mapping[str, str]) -> list[str]:
     return out
 
 
-def game_needs(repo: Path, environ: Mapping[str, str]) -> list[str]:
+def game_needs(repo: Path, environ: Mapping[str, str], submitted: bool = False) -> list[str]:
     """The doctor's FAIL lines, each with its fix, for the game a run launches (walk 2 M4: with no game, bg3le or shim,
     `bench run` made the run's folders, snapshot and movie skipper, then the launch refused for "Steam"): the
     install, the native build and its sniper runtime, bg3le (stale too, unless $BG3AI_ALLOW_STALE_BG3LE=1, as the
@@ -418,8 +418,10 @@ def game_needs(repo: Path, environ: Mapping[str, str]) -> list[str]:
     _, state = preflight.app_state(ctx)
     exe = steam_paths.game_dir(ctx.env, ctx.home) / game_fingerprint.exe_for(platform)
     # review-197 F2: a game folder without a Steam manifest (a download_depot copy) only gets a warning from the
-    # launchers that they can't tell its build, so it is no refusal here; nit 2: and its paks aren't fingerprinted
-    found = [] if not state and exe.is_file() else preflight.check_install(ctx)
+    # launchers that they can't tell its build, so it is no refusal for a local run; nit 2: and its paks aren't
+    # fingerprinted. A run that will be submitted keeps the full check: P02 would reject another build after the
+    # ticket and the model spend (review-hotfix11-prep 4th S5)
+    found = [] if not submitted and not state and exe.is_file() else preflight.check_install(ctx)
     if ctx.platform != "win32":
         found += preflight.check_native(ctx) + preflight.check_bg3le(ctx)
     out = []
@@ -720,7 +722,7 @@ def main(
         return 2
     if args.command == "plan":
         print_plan(m, out, args.runner)
-        for need in setup_needs(m, repo, environ):
+        for need in setup_needs(m, repo, environ, args.local):
             print(f"missing: {need}", file=out)
         bg3le_why = bg3le_problem(repo, environ)
         if (line := login_line(m, environ, args.runner, args.local, bg3le_why is not None)) is not None:
@@ -757,7 +759,9 @@ def main(
             print(f"  {why}", file=sys.stderr)
         return 2
     todo = {**m, "jobs": jobs_to_play(m, root, args.retry_gave_up, now, sleep)}
-    if run_one is None and (needs := setup_needs(todo, repo, environ)):  # a given run_one: the caller's own setup
+    if run_one is None and (
+        needs := setup_needs(todo, repo, environ, args.local)
+    ):  # a given run_one: the caller's own setup
         # QA walk-1213 M2: each job's start failed on what plan names, three attempts each, a ticket each when logged
         # in, and the job ended gave_up with exit 0; refused here, nothing is written and no ticket is taken
         print("refusing: this machine can't start this matrix's runs yet; nothing played, no attempt was used:",

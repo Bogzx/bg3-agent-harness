@@ -441,3 +441,28 @@ def test_a_start_save_the_suite_doesnt_publish_is_not_sent_to_the_site(tmp_path,
         f"the site has no download for it: {save} is not one of {suite.suite_version()}'s published saves "
         "(packages/bench/saves.json); put that save in the folder yourself, or leave the scenario out of the matrix"
     )
+
+
+def test_a_run_that_will_be_submitted_keeps_the_install_check_on_a_folder_without_a_manifest(tmp_path, monkeypatch):
+    """review-hotfix11-prep 4th S5: after F2, a ticketed run played a manifest-less folder of another build (no
+    fingerprint match) and P02 rejected it after the ticket and the model spend. Only a local run takes F2's path."""
+    monkeypatch.setattr(hostos, "WINDOWS", False)
+    repo, path, _save = community_repo(tmp_path)
+    environ = {**ready(repo), "DEEPSEEK_API_KEY": "k"}
+    logged_in(environ)
+    game = Path(environ["BG3AI_GAME_DIR"])
+    (game.parent.parent / "appmanifest_1086940.acf").unlink()  # bin/bg3 stays: a copy whose build can't be told
+    asked: list = []
+    host = Host([[("exited", 5)]])
+    code, _ = main(
+        repo, "run", "--matrix", str(path), environ=environ, host=host, urlopen=lambda *a, **k: asked.append(a)
+    )
+    assert code == 2 and host.started == [] and asked == []
+    assert any(ln.startswith("missing: no Steam manifest at") for ln in plan_lines(main, repo, path, environ))
+    code, _ = main(repo, "run", "--matrix", str(path), "--local", environ=environ, host=host)
+    assert code == 0 and len(host.started) == 1
+
+
+def plan_lines(run, repo, path, environ) -> list[str]:
+    """bench plan's lines for this machine."""
+    return run(repo, "plan", "--matrix", str(path), environ=environ)[1].splitlines()
