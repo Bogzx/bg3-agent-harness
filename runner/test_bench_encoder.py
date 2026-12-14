@@ -10,6 +10,7 @@ from __future__ import annotations
 import os
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -43,11 +44,12 @@ class BenchRamwatch(unittest.TestCase):
         from bg3harness.runner import run_host
 
         started = []
+        lock = self.enterContext(tempfile.TemporaryFile("w"))  # before_play hands its descriptor over
         for windows in (False, True):
             with (
                 mock.patch.dict(os.environ, {"BG3AI_BENCH_RECORD": "0"}),
                 mock.patch.object(matrix_cli, "main", lambda argv, **k: k["before_play"]() or 0),
-                mock.patch.object(P.lcli, "acquire_lock", lambda: None),
+                mock.patch.object(P.lcli, "acquire_lock", lambda: lock),
                 mock.patch.object(run_host, "stop_on_signals", lambda host: None),
                 mock.patch.object(skipper, "start_background", lambda *a, **k: None),
                 mock.patch.object(P.lcli.ramwatch, "start_background", lambda log, w=windows: started.append(w)),
@@ -63,6 +65,8 @@ class BenchRefusedStart(unittest.TestCase):
 
     def run_bench(self, main) -> list[str]:
         from bg3ai import skipper
+
+        self.lock = self.enterContext(tempfile.TemporaryFile("w"))
         from bg3bench import matrix_cli
         from bg3harness.runner import run_host
 
@@ -77,7 +81,7 @@ class BenchRefusedStart(unittest.TestCase):
         with (
             mock.patch.dict(os.environ, {"BG3AI_BENCH_RECORD": "0"}),
             mock.patch.object(matrix_cli, "main", main),
-            mock.patch.object(P.lcli, "acquire_lock", lambda: started.append("lock")),
+            mock.patch.object(P.lcli, "acquire_lock", lambda: (started.append("lock"), self.lock)[1]),
             mock.patch.object(run_host, "stop_on_signals", lambda host: started.append("signals")),
             mock.patch.object(skipper, "start_background", lambda *a, **k: stopper("skipper")),
             mock.patch.object(P.lcli.ramwatch, "start_background", lambda log: stopper("ramwatch")),
@@ -99,74 +103,175 @@ class BenchRefusedStart(unittest.TestCase):
         self.assertEqual(self.run_bench(main), ["lock", "signals", "skipper", "ramwatch"])
         self.assertEqual(self.rc, 0)
 
-    def test_the_play_py_run_children_are_told_the_lock_is_their_parents(self):
-        """review-hotfix11-prep N5: --runner legacy plays each job as a `play.py run` child, which inherits this env."""
+    def test_the_play_py_run_children_get_the_held_lock(self):
+        """review-hotfix11-prep N5: --runner legacy plays each job as a `play.py run` child; before_play names the held
+        lock's descriptor, which bg3bench's legacy adapter passes to each child."""
         seen: list[str | None] = []
 
         def main(argv, **k):
             k["before_play"]()
-            seen.append(os.environ.get(P.lcli.PARENT_LOCK_ENV))
+            seen.append(os.environ.get(P.lcli.LOCK_FD_ENV))
             return 0
 
         self.run_bench(main)
-        self.assertEqual(seen, [str(os.getpid())])
+        self.assertEqual(seen, [str(self.lock.fileno())])
 
 
-CHILD = """import sys
+# a `play.py run` job: takes the runner lock, says so in argv[2], holds it until argv[3] exists (if given); with
+# argv[3] "--restart" it first restarts itself once as the runner does (legacy_series.exec_new_runner)
+CHILD = """import os, sys, time
+from pathlib import Path
+sys.path.insert(0, {runner!r})
+import testenv  # noqa: F401
+import legacy_cli, legacy_series
+legacy_cli.renv.RUNTIME = Path(sys.argv[1])  # the parent's (testenv gives each process its own)
+out = Path(sys.argv[2])
+restart = sys.argv[3:] == ["--restart"]
+restarted = Path(str(out) + ".restarted")
+try:
+    lock = legacy_cli.acquire_lock()
+except SystemExit as e:
+    said = f"refused: {{e}}"
+else:
+    if restart and not restarted.exists():
+        restarted.touch()
+        legacy_series.exec_new_runner(lock, None)
+    said = f"taken {{os.getpid()}}" + (" after a restart" if restart else "")
+Path(str(out) + ".tmp").write_text(said)
+os.replace(str(out) + ".tmp", out)
+if said.startswith("refused"):
+    sys.exit(1)
+deadline = time.monotonic() + 60
+while len(sys.argv) > 3 and not restart and not Path(sys.argv[3]).exists() and time.monotonic() < deadline:
+    time.sleep(0.02)
+"""
+
+# play.py bench: takes the lock, hands it over, starts the job through bg3bench's legacy adapter, and dies (os._exit:
+# as SIGKILL or the OOM killer) once the job has the lock
+PARENT = """import os, sys, threading, time
 from pathlib import Path
 sys.path.insert(0, {runner!r})
 import testenv  # noqa: F401
 import legacy_cli
-legacy_cli.renv.RUNTIME = Path(sys.argv[1])  # the parent's (testenv gives each process its own)
-legacy_cli.acquire_lock()
-print("lock taken")
+from bg3bench.adapters import legacy_cli as adapter
+legacy_cli.renv.RUNTIME = Path(sys.argv[1])
+lock = legacy_cli.acquire_lock()
+legacy_cli.hand_over(lock)
+job = [sys.executable, "-c", sys.argv[2], sys.argv[1], sys.argv[3], sys.argv[4]]
+threading.Thread(target=adapter._execute, args=(job, {{}}), daemon=True).start()
+deadline = time.monotonic() + 60
+while not Path(sys.argv[3]).exists() and time.monotonic() < deadline:
+    time.sleep(0.02)
+os._exit(0)
 """
 
 
-class RunnerLockParent(unittest.TestCase):
+def wait_for(cond, what: str, timeout: float = 60.0) -> None:
+    deadline = time.monotonic() + timeout
+    while not cond():
+        if time.monotonic() > deadline:
+            raise AssertionError(f"timed out waiting for {what}")
+        time.sleep(0.02)
+
+
+@unittest.skipIf(sys.platform == "win32", "the lock is handed over by descriptor (pass_fds), POSIX only")
+class RunnerLockHandover(unittest.TestCase):
     """review-hotfix11-prep N5: `play.py bench run --runner legacy` holds runtime/runner.lock for the whole matrix and
-    plays each job as a `play.py run` child, whose acquire_lock refused with "another runner is already active". A
-    real parent and real children: the child goes on only when it is told the lock is its parent's and the holder is
-    its own parent."""
+    plays each job as a `play.py run` child, whose acquire_lock refused with "another runner is already active". The
+    held descriptor itself goes to the child (N5-1: a pid let a second runner in once the parent died). Real
+    processes, the jobs started through bg3bench's legacy adapter."""
 
     def setUp(self):
         self.runtime = Path(tempfile.mkdtemp(prefix="bg3ai-test-runtime-"))
+        self.lockfile = self.runtime / "runner.lock"
+        self.runner = str(Path(__file__).resolve().parent)
+        env = mock.patch.dict(os.environ)
+        env.start()
+        self.addCleanup(env.stop)
+        os.environ.pop(P.lcli.LOCK_FD_ENV, None)
         patch = mock.patch.object(P.lcli.renv, "RUNTIME", self.runtime)
         patch.start()
         self.addCleanup(patch.stop)
-        self.held = P.lcli.acquire_lock()  # the parent: play.py bench's before_play
-        self.addCleanup(self.held.close)
 
-    def child(self, told: str | None):
+    def job(self, name: str, *extra: str) -> tuple[int, str]:
+        """A `play.py run` started as bg3bench's legacy adapter starts one (this process's env and handed lock)."""
+        from bg3bench.adapters import legacy_cli as adapter
+
+        out = self.runtime / name
+        child = [sys.executable, "-c", CHILD.format(runner=self.runner), str(self.runtime), str(out), *extra]
+        code = adapter._execute(child, {})
+        return code, out.read_text(encoding="utf-8")
+
+    def hold(self):
+        lock = P.lcli.acquire_lock()  # the parent: play.py bench's before_play
+        self.addCleanup(lock.close)
+        return lock
+
+    def test_a_job_handed_the_lock_goes_on_under_it(self):
+        P.lcli.hand_over(self.hold())
+        code, said = self.job("a")
+        self.assertEqual(code, 0, said)
+        self.assertTrue(said.startswith("taken "), said)
+        self.assertEqual(self.lockfile.read_text(encoding="utf-8"), str(os.getpid()))  # the holder's pid, not wiped
+        self.assertFalse(P.lcli._lock_free(self.lockfile))  # still held
+
+    def test_a_job_handed_nothing_or_another_file_is_refused(self):
+        self.hold()
+        code, said = self.job("none")
+        self.assertEqual((code, said), (1, "refused: another runner is already active (runtime/runner.lock)"))
+        with tempfile.TemporaryFile("w") as other:
+            os.environ[P.lcli.LOCK_FD_ENV] = str(other.fileno())  # passed, but not runtime/runner.lock
+            code, said = self.job("other")
+        self.assertEqual((code, said), (1, "refused: another runner is already active (runtime/runner.lock)"))
+
+    def test_a_handed_descriptor_of_the_lock_file_that_holds_no_lock_is_refused(self):
+        """N5-2: the job locks what it was handed; a descriptor of runtime/runner.lock that isn't the held one (its
+        holder another runner) gets no lock."""
+        self.hold()
+        with open(self.lockfile, "a", encoding="utf-8") as unlocked:
+            os.environ[P.lcli.LOCK_FD_ENV] = str(unlocked.fileno())
+            code, said = self.job("unlocked")
+        self.assertEqual((code, said), (1, "refused: another runner is already active (runtime/runner.lock)"))
+
+    def test_a_handed_lock_stays_held_across_the_jobs_self_restart(self):
+        """exec_new_runner closed the lock before its exec; the handed one stays open, so the successor (same pid)
+        goes on under it."""
+        P.lcli.hand_over(self.hold())
+        code, said = self.job("restart", "--restart")
+        self.assertEqual(code, 0, said)
+        self.assertTrue(said.startswith("taken ") and said.endswith(" after a restart"), said)
+
+    def test_the_lock_stays_held_while_the_job_outlives_its_killed_parent(self):
+        """N5-1 (rev's probe): the parent dies while its job plays; a second runner is refused until the job ends."""
         import subprocess
 
-        env = {k: v for k, v in os.environ.items() if k != P.lcli.PARENT_LOCK_ENV}
-        if told is not None:
-            env[P.lcli.PARENT_LOCK_ENV] = told
-        code = CHILD.format(runner=str(Path(__file__).resolve().parent))
-        return subprocess.run(
-            [sys.executable, "-c", code, str(self.runtime)], env=env, capture_output=True, text=True, timeout=120
-        )
+        out, release = self.runtime / "job", self.runtime / "release"
+        parent = subprocess.run(
+            [sys.executable, "-c", PARENT.format(runner=self.runner), str(self.runtime),
+             CHILD.format(runner=self.runner), str(out), str(release)],
+            timeout=120,
+        )  # fmt: skip
+        self.assertEqual(parent.returncode, 0)
+        said = out.read_text(encoding="utf-8")
+        self.assertTrue(said.startswith("taken "), said)
+        job_pid = int(said.split()[1])
+        self.assertTrue(alive(job_pid))  # the parent is gone, its job plays on
+        code, said = self.job("second")
+        self.assertEqual((code, said), (1, "refused: another runner is already active (runtime/runner.lock)"))
+        release.touch()
+        wait_for(lambda: not alive(job_pid), "the job to end")
+        code, said = self.job("after")
+        self.assertEqual(code, 0, said)  # the lock went with the last holder
 
-    def test_a_child_told_the_lock_is_its_parents_goes_on(self):
-        done = self.child(str(os.getpid()))
-        self.assertEqual((done.returncode, done.stdout), (0, "lock taken\n"), done.stderr)
-        self.assertEqual((self.runtime / "runner.lock").read_text(encoding="utf-8"), str(os.getpid()))  # not wiped
-        self.assertFalse(P.lcli._lock_free(self.runtime / "runner.lock"))  # still the parent's
 
-    def test_a_child_not_told_or_told_another_pid_is_refused(self):
-        for told in (None, str(os.getpid() + 1), ""):
-            with self.subTest(told=told):
-                done = self.child(told)
-                self.assertEqual(done.returncode, 1, done.stdout)
-                self.assertIn("another runner is already active (runtime/runner.lock)", done.stderr)
-
-    def test_a_lock_file_naming_another_holder_is_refused(self):
-        """The env names the parent, but the lock is held by a process the file doesn't name as the parent."""
-        (self.runtime / "runner.lock").write_text("1", encoding="utf-8")
-        done = self.child(str(os.getpid()))
-        self.assertEqual(done.returncode, 1, done.stdout)
-        self.assertIn("another runner is already active", done.stderr)
+def alive(pid: int) -> bool:
+    """pid is a live process (an orphaned job is reaped by init or the session's subreaper)."""
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    stat = Path(f"/proc/{pid}/stat")
+    return not (stat.exists() and stat.read_text().split(") ")[-1].startswith("Z"))
 
 
 if __name__ == "__main__":

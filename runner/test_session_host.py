@@ -145,7 +145,8 @@ class Bench(unittest.TestCase):
             mock.patch.object(client_setup, "start_problem", lambda *a, **k: None),
             # and its game check (walk 2 M4) runs the doctor's: the stub game has no install, bg3le or shim
             mock.patch.object(matrix_cli, "game_needs", lambda *a, **k: []),
-            mock.patch.object(lcli, "acquire_lock", lambda: None),
+            # a lock file of its own (play.py bench hands the held descriptor to --runner legacy's jobs)
+            mock.patch.object(lcli, "acquire_lock", lambda: self.enterContext(open(self.tmp / "runner.lock", "w"))),
             mock.patch("bg3ai.skipper.start_background", return_value=None),
             mock.patch.object(ramwatch, "start_background", return_value=None),
             mock.patch.dict(os.environ),

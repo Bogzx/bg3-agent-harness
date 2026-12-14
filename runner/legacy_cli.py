@@ -58,31 +58,48 @@ from bg3harness.runner import judging
 from bg3harness.runner import policy as rpolicy
 from bg3harness.runner import state as rstate
 
-# play.py bench sets it to its own pid once it holds runtime/runner.lock; the `play.py run` jobs --runner legacy starts
-# inherit it (review-hotfix11-prep N5)
-PARENT_LOCK_ENV = "BG3AI_RUNNER_LOCK_PARENT"
+# the descriptor of runtime/runner.lock play.py bench holds; bg3bench's legacy adapter passes that descriptor to each
+# `play.py run` job (pass_fds), so the flock stays held while either process lives (review-hotfix11-prep N5). POSIX:
+# on Windows nothing is handed over, and a job refuses as a second runner.
+LOCK_FD_ENV = "BG3AI_RUNNER_LOCK_FD"
 
 
-def parent_holds(path: Path, environ) -> bool:
-    """This process's parent holds the runner lock for it: PARENT_LOCK_ENV and the lock file both name the parent's
-    pid, and the lock is held."""
-    parent = str(os.getppid())
-    if environ.get(PARENT_LOCK_ENV) != parent or not path.is_file():
-        return False
+def hand_over(lock) -> None:
+    """play.py bench: name the held lock's descriptor for the `play.py run` jobs --runner legacy starts."""
+    if not hostos.WINDOWS:
+        os.environ[LOCK_FD_ENV] = str(lock.fileno())
+
+
+def inherited_lock(path: Path, environ):
+    """The runner lock play.py bench handed to this process: LOCK_FD_ENV names an open descriptor of path (same
+    device and inode), which is locked here too: a no-op on the holder's locked description; a description that holds
+    no lock gets one, or is refused while another runner holds it. None when nothing was handed over."""
+    fd = environ.get(LOCK_FD_ENV, "")
+    if not fd.isdigit():
+        return None
     try:
-        holder = path.read_text(encoding="utf-8").strip()
+        handed, here = os.fstat(int(fd)), os.stat(path)
     except OSError:
-        return False
-    return holder == parent and not _lock_free(path)
+        return None
+    if (handed.st_dev, handed.st_ino) != (here.st_dev, here.st_ino):
+        return None
+    os.set_inheritable(int(fd), True)  # kept across exec_new_runner: the successor finds it again
+    f = os.fdopen(int(fd), "a", encoding="utf-8")
+    try:
+        hostos.lock(f, blocking=False)
+    except BlockingIOError:
+        raise SystemExit("another runner is already active (runtime/runner.lock)") from None
+    return f
 
 
 def acquire_lock():
-    """runtime/runner.lock for the process lifetime; a second runner exits. A `play.py run` that play.py bench started
-    goes on under its parent's lock, which the parent keeps for the whole matrix so no runner starts between jobs: it
-    gets a handle to the file it doesn't lock (parent_holds)."""
+    """runtime/runner.lock for the process lifetime; a second runner exits. A `play.py run` job of play.py bench goes
+    on under the lock it was handed (inherited_lock), which play.py bench keeps for the whole matrix, so no runner
+    starts between jobs, and which stays held while the job lives, also if play.py bench dies."""
     renv.RUNTIME.mkdir(parents=True, exist_ok=True)
-    if parent_holds(renv.RUNTIME / "runner.lock", os.environ):
-        return open(renv.RUNTIME / "runner.lock", encoding="utf-8")
+    inherited = inherited_lock(renv.RUNTIME / "runner.lock", os.environ)
+    if inherited is not None:
+        return inherited
     f = open(renv.RUNTIME / "runner.lock", "w", encoding="utf-8")
     try:
         hostos.lock(f, blocking=False)
@@ -654,7 +671,7 @@ def cmd_bench(argv: list[str]) -> int:
 
     def before_play() -> None:  # review-197 F3: only once matrix_cli's refusals have passed
         held.append(acquire_lock())
-        os.environ[PARENT_LOCK_ENV] = str(os.getpid())  # --runner legacy's play.py run children go on under it
+        hand_over(held[-1])  # --runner legacy's play.py run jobs go on under it
         stop_file().unlink(missing_ok=True)  # a STOP left from before would stop the first run
         stop_on_signals(host)
         from bg3ai.skipper import start_background

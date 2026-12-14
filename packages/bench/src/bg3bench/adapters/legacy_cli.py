@@ -39,8 +39,15 @@ def _records(sessions: Path, series: str) -> list[dict]:
     return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
 
 
+# runner/legacy_cli.py's LOCK_FD_ENV: the runtime/runner.lock descriptor play.py bench holds, passed to each job so the
+# job's `play.py run` goes on under it (review-hotfix11-prep N5)
+LOCK_FD_ENV = "BG3AI_RUNNER_LOCK_FD"
+
+
 def _execute(cmd: Sequence[str], env: Mapping[str, str]) -> int:  # pragma: no cover - runs the game
-    return subprocess.run(list(cmd), cwd=REPO, check=False, env={**os.environ, **env}).returncode
+    fd = os.environ.get(LOCK_FD_ENV, "")
+    handed = (int(fd),) if fd.isdigit() else ()
+    return subprocess.run(list(cmd), cwd=REPO, check=False, env={**os.environ, **env}, pass_fds=handed).returncode
 
 
 class LegacyCli:

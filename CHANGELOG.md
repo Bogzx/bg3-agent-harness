@@ -701,10 +701,12 @@ game unless it says so.
 - A `play.py run` child of `play.py bench run --runner legacy` (and resume and start-states) no longer exits at its
   runner lock. play.py bench holds `runtime/runner.lock` for the whole matrix and plays each job as such a child, whose
   own lock refused with "another runner is already active", so every job ended as "no run record (play.py exit 1)".
-  play.py bench now passes its pid in `BG3AI_RUNNER_LOCK_PARENT`, and a `play.py run` goes on under the held lock only
-  when that pid is its own parent's and the one the lock file names. The parent keeps the lock between jobs, so no other
-  runner starts there. Checked offline with real parent and child processes; no legacy bench run was played
-  (review-hotfix11-prep N5).
+  play.py bench now names the held lock's descriptor in `BG3AI_RUNNER_LOCK_FD`, bg3bench's legacy adapter passes that
+  descriptor to each job, and the job's `play.py run` goes on under it once it is runtime/runner.lock and its lock is
+  held. The lock stays held while either process lives: if play.py bench dies while a job plays, a second runner is
+  still refused until the job ends. It stays held across the runner's self-restart too. POSIX only: on Windows nothing
+  is handed over, so a job there still refuses as a second runner (read from the code, not run on Windows). Checked
+  offline with real processes; no legacy bench run was played (review-hotfix11-prep N5, N5-1, N5-2).
 
 ### Benchmark (`packages/bench`)
 

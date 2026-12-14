@@ -513,11 +513,13 @@ def run_series(opt: rstate.Options, n: int, current: dict, allow_drift: bool = F
 
 def exec_new_runner(lock, skip_stop, execv=os.execv) -> None:
     """Replace this process with the new runner code: same pid (the game's pgid bookkeeping and the status file
-    stay valid), same argv. The lock and skipper are released first; the successor takes them again at once."""
+    stay valid), same argv. The lock and skipper are released first; the successor takes them again at once. A lock
+    play.py bench handed over (inheritable: legacy_cli.inherited_lock) stays open: the successor finds it again."""
     if skip_stop is not None:
         skip_stop.set()
     try:
-        lock.close()
+        if not os.get_inheritable(lock.fileno()):
+            lock.close()
     except OSError:
         pass
     sys.stdout.flush()
