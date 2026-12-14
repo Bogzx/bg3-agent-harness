@@ -126,7 +126,13 @@ done
 [ -x "$GAME/bin/bg3" ] || die "no native game binary at $GAME/bin/bg3"
 [ -x "$SNIPER_DIR/run" ] || die "no sniper runtime at $SNIPER_DIR (install 'Steam Linux Runtime 3.0 (sniper)')"
 if [ "$use_bg3le" = 1 ] && [ ! -f "$LIB" ]; then
-    [ "$dry_run" = 1 ] || die "no bg3le library at $LIB; run tools/build_bg3le.sh (or fetch the prebuilt: tools/bg3le_prebuilt.py fetch)"
+    if [ "$dry_run" != 1 ]; then
+        # offer the prebuilt only when one is configured (patches/bg3le-prebuilt.toml or the environment): with no URL
+        # `fetch` fails (walk 3 minor 7)
+        url="$(python3 -c 'import os, sys; sys.path.insert(0, sys.argv[1]); import bg3le_prebuilt as p
+print(p.config(dict(os.environ))[0])' "$REPO/tools" 2>/dev/null || true)"
+        die "no bg3le library at $LIB; run tools/build_bg3le.sh${url:+ (or fetch the prebuilt: tools/bg3le_prebuilt.py fetch)}"
+    fi
     echo "launch_game: warning: no bg3le library at $LIB yet" >&2
 fi
 # A library built before a crash patch was added (UI-1: one machine's dist predated all nine) passes every other

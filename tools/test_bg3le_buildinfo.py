@@ -137,6 +137,21 @@ class LaunchDryRunTest(unittest.TestCase):
         self.assertIn("STALE bg3le", r.stderr)
         self.assertIn("./bin/bg3", r.stdout)
 
+    def test_no_library_offers_the_prebuilt_only_when_one_is_configured(self):
+        """walk 3 minor 7's twin in the launcher: it offered `tools/bg3le_prebuilt.py fetch` with no URL configured.
+        No --dry-run: with no library the launcher stops before it starts anything."""
+        env = {k: v for k, v in self.env.items() if not k.startswith("BG3AI_BG3LE_PREBUILT_")}
+        env["BG3AI_BG3LE_LIB"] = str(self.tmp / "none" / "libbg3le.so")
+        cmd = ["bash", str(LAUNCH), "--no-input-shim"]
+        none = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=60)
+        url = {**env, "BG3AI_BG3LE_PREBUILT_URL": "https://example.invalid/p.tar.gz"}
+        some = subprocess.run(cmd, capture_output=True, text=True, env=url, timeout=60)
+        self.assertEqual((none.returncode, some.returncode), (1, 1), none.stderr + some.stderr)
+        self.assertIn(f"no bg3le library at {env['BG3AI_BG3LE_LIB']}; run tools/build_bg3le.sh", none.stderr)
+        self.assertNotIn("bg3le_prebuilt.py fetch", none.stderr)  # patches/bg3le-prebuilt.toml has no url yet
+        self.assertIn("(or fetch the prebuilt: tools/bg3le_prebuilt.py fetch)", some.stderr)
+        self.assertNotIn("./bin/bg3", none.stdout + some.stdout)
+
     def test_current_launches(self):
         (self.dist / "BUILDINFO").write_text(buildinfo(B.PATCHES))
         r = self.launch()
