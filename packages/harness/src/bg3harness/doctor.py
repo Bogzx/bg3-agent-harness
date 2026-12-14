@@ -21,7 +21,8 @@ this adds what a first install misses:
              h264_amf and libx264 that encodes is written there); the h264 encoders ffmpeg lists; on Windows, whether
              it has the ddagrab screen grab the recorder uses
   disk       free space for the runtime dir: recordings take 1-2 GB per hour
-  uv/python  uv on PATH and a Python >= 3.14 it can use (the packages require it)
+  uv/python  uv on PATH and the Python it runs the repo with: WARN unless it is the repo's .python-version
+             (3.14, the one CI tests)
   windows    on Windows only, instead of screenshot/shim/display: bg3harness.doctor_windows (bg3.exe + build,
              bg3se + pin + debugger, mod pak + modsettings, desktop session, a capture of the game)
   node/pi    Node.js >= 22.19 and tools/pi's pinned pi, started with --version as a run starts it
@@ -316,13 +317,21 @@ def check_python(ctx: Ctx) -> list[Check]:
                       "install uv: https://docs.astral.sh/uv/getting-started/installation/")]  # fmt: skip
     rc, out = ctx.run([uv, "--version"])
     checks = [Check("uv", PASS, out.splitlines()[0] if rc == 0 and out else uv)]
-    want = ".".join(map(str, MIN_PYTHON))
-    rc, out = ctx.run([uv, "python", "find", f">={want}"])
-    if rc == 0 and out:
-        checks.append(Check("python", PASS, f"Python >= {want} for uv: {out.splitlines()[-1]}"))
-    else:
-        checks.append(Check("python", WARN, f"uv finds no Python >= {want} yet",
+    # the version uv runs the repo with: the repo's .python-version (CI's UV_PYTHON), unless UV_PYTHON says otherwise
+    try:
+        want = (ctx.repo / ".python-version").read_text(encoding="utf-8").strip()
+    except OSError:
+        want = ".".join(map(str, MIN_PYTHON))
+    rc, out = ctx.run([uv, "python", "find", "--project", str(ctx.repo), "--show-version"])
+    got = out.splitlines()[-1].strip() if rc == 0 and out else ""
+    if not got:
+        checks.append(Check("python", WARN, f"uv finds no Python {want} for the repo yet",
                             f"uv sync (in the repo) downloads it, or: uv python install {want}"))  # fmt: skip
+    elif _version(got)[:2] == _version(want)[:2]:
+        checks.append(Check("python", PASS, f"Python {got} runs the repo (its .python-version {want}, as CI)"))
+    else:
+        checks.append(Check("python", WARN, f"Python {got} runs the repo, CI tests {want} (.python-version)",
+                            f"unset UV_PYTHON if it names another one, then uv sync (it installs {want})"))  # fmt: skip
     return checks
 
 

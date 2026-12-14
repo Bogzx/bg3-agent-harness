@@ -4,6 +4,7 @@ layers, shim, X socket, Xwayland and stubbed commands (ffmpeg, uv, node): nothin
 
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import io
 import json
@@ -38,7 +39,7 @@ class DoctorFixture(Fixture):
         self.encoders = (0, ENCODERS)
         self.encode: dict[str, tuple[int, str]] = {"h264_nvenc": (0, ""), "libx264": (0, "")}
         self.grabs = (0, " ... ddagrab           |->V       Grab Windows Desktop images (Desktop Duplication)\n")
-        self.python = (0, "/home/someone/.local/share/uv/python/cpython-3.14.0/bin/python3.14")
+        self.python = (0, "3.14.0")
         self.free_gb = 100.0
         self.layers = self.tmp / "layers"
         self.layers.mkdir()
@@ -255,6 +256,26 @@ class TestDoctor(DoctorFixture):
         got = self.checks()
         self.assertEqual(got["uv"].status, FAIL)
         self.assertNotIn("python", got)
+
+    def test_python_says_the_version_the_repo_runs(self):
+        # walk 2: "Python >= 3.14" passed while a fresh uv ran the repo on 3.15; the line names the version uv picks
+        # for the repo (its .python-version) and warns when that isn't the one CI tests
+        (self.repo / ".python-version").write_text("3.14\n")
+        ctx = self.dctx()
+        asked = []
+
+        def run(cmd):
+            asked.append(cmd)
+            return ctx.run(cmd)
+
+        for out, want in (((0, "3.14.11"), PASS), ((0, "3.15.3"), WARN)):
+            self.python = out
+            c = {c.name: c for c in doctor.check_python(dataclasses.replace(ctx, run=run))}["python"]
+            self.assertEqual(c.status, want, c)
+            self.assertIn(out[1], c.detail)
+        self.assertIn("3.14", c.fix)
+        find = [a for a in asked if a[1:3] == ["python", "find"]][-1]
+        self.assertEqual(find[3:], ["--project", str(self.repo), "--show-version"])
 
     def test_node_and_pi(self):
         for old in ("v18.19.0", "v22.12.0"):  # pi needs 22.19
