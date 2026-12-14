@@ -910,3 +910,40 @@ def test_main_tells_the_matrix_process_the_site_and_config_dir_never_the_token(m
         server_mod.main(argv)
     assert made[tickets.SITE_ENV] == "https://bench.example" and made[tickets.CONFIG_ENV] == str(tmp_path / "cfg")
     assert "bgb_token-for-tests" not in json.dumps(made)
+
+
+def main_site(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, argv: list[str]) -> tuple[str | None, str | None]:
+    """main()'s App.site and the site it tells the matrix process, for these arguments."""
+    made: dict[str, str] = {}
+    seen: list[App] = []
+    monkeypatch.setattr(server_mod.launch, "MatrixProcess", lambda repo, runtime, environ: made.update(environ) or None)
+
+    def fake_serve(app, port, verbose=False):
+        seen.append(app)
+        raise SystemExit(0)
+
+    monkeypatch.setattr(server_mod, "serve", fake_serve)
+    with pytest.raises(SystemExit):
+        server_mod.main(["--repo", str(tmp_path), "--config-dir", str(tmp_path / "cfg"), *argv])
+    return seen[0].site, made.get(tickets.SITE_ENV)
+
+
+def test_main_takes_the_site_bg3bench_login_saved_when_nothing_names_one(monkeypatch, tmp_path):
+    monkeypatch.delenv(tickets.SITE_ENV, raising=False)
+    (tmp_path / "cfg").mkdir()
+    (tmp_path / "cfg" / tickets.SITE_FILE).write_text("https://saved.example\n")
+    assert main_site(monkeypatch, tmp_path, []) == ("https://saved.example", "https://saved.example")
+
+
+def test_main_site_order_is_flag_then_environment_then_the_saved_file(monkeypatch, tmp_path):
+    (tmp_path / "cfg").mkdir()
+    (tmp_path / "cfg" / tickets.SITE_FILE).write_text("https://saved.example\n")
+    monkeypatch.setenv(tickets.SITE_ENV, "https://env.example")
+    assert main_site(monkeypatch, tmp_path, []) == ("https://env.example", "https://env.example")
+    flag = ["--site", "https://flag.example"]
+    assert main_site(monkeypatch, tmp_path, flag) == ("https://flag.example", "https://flag.example")
+
+
+def test_main_without_any_site_has_none(monkeypatch, tmp_path):
+    monkeypatch.delenv(tickets.SITE_ENV, raising=False)
+    assert main_site(monkeypatch, tmp_path, []) == (None, None)
