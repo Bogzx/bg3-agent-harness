@@ -835,19 +835,19 @@ def test_a_login_to_another_site_while_the_matrix_runs_never_sends_the_new_token
 
 def test_a_site_given_by_name_gets_no_token_saved_for_another_site(tmp_path):
     """A token goes only to the site `bg3bench login` saved it for: $BG3BENCH_SITE (the panel's --site) naming A after
-    a login to B leaves the matrix without a token, and the plan says why."""
+    a login to B is OtherSite, which the matrix refuses (review-201 F1), and the plan says why."""
     from bg3bench import matrix_cli
 
     cfg = tmp_path / "cfg"
     saved_login(cfg, "https://b.example", "bgb_tokenB")
     env = {tickets.CONFIG_ENV: str(cfg), tickets.SITE_ENV: "https://a.example"}
-    ticketed = tickets.from_env(lambda job: None, tmp_path, env)  # type: ignore[arg-type]
-    assert (ticketed.site.base, ticketed.token()) == ("https://a.example", None)
+    with pytest.raises(tickets.OtherSite, match="is for https://b.example, not https://a.example"):
+        tickets.from_env(lambda job: None, tmp_path, env)  # type: ignore[arg-type]
     assert matrix_cli.login_problem(env) == (
         f"the token in {cfg / tickets.SITE_TOKEN} is for https://b.example, not https://a.example"
     )
-    (cfg / tickets.SITE_FILE).write_text("https://a.example/\n")  # the same site: the token goes there
+    (cfg / tickets.SITE_FILE).write_text("https://A.example:443/\n")  # the same site: the token goes there
     assert tickets.from_env(lambda job: None, tmp_path, env).token() == "bgb_tokenB"  # type: ignore[arg-type]
-    assert matrix_cli.login_problem(env) is None
-    (cfg / tickets.SITE_FILE).unlink()  # a token saved in the panel's Settings, no site saved: as before
+    assert matrix_cli.login_problem(env) is None and tickets.other_site(env) is None
+    (cfg / tickets.SITE_FILE).unlink()  # a token saved with no site (an older panel's Settings): as before
     assert tickets.from_env(lambda job: None, tmp_path, env).token() == "bgb_tokenB"  # type: ignore[arg-type]

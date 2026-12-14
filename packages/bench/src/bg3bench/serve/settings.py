@@ -122,9 +122,13 @@ class Settings:
         set_dotenv(self.dotenv, name, value)
         return {"name": name, "masked": security.mask(value)}
 
-    def set_site_token(self, value: Any) -> dict[str, Any]:
+    def set_site_token(self, value: Any, site: str | None = None) -> dict[str, Any]:
+        """Saves the token for `site`, the panel's site in use, as `bg3bench login` does: the token, then the site, so
+        an older login's site never judges it (tickets.saved_login, review-201 F2)."""
         value = check_secret(value)
         security.write_private(self.config_dir / SITE_TOKEN, value + "\n")
+        if site:
+            security.write_private(self.config_dir / tickets.SITE_FILE, site + "\n")
         return {"site_token": security.mask(value)}
 
     def set_prefs(self, body: dict[str, Any]) -> dict[str, Any]:

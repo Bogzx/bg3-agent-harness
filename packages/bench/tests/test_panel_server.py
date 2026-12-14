@@ -834,7 +834,7 @@ FORM = {"profiles": ["deepseek-flash"], "scenarios": ["act1_get_item"], "max_cos
 
 def test_a_release_without_tickets_changes_nothing_on_new_run(server: App):
     _, plan = post(server, "/api/v1/plan", FORM)
-    assert plan["ticket"] == {"required": False, "token": False, "site": True, "will": False}
+    assert plan["ticket"] == {"required": False, "token": False, "site": True, "will": False, "other_site": None}
 
 
 @pytest.mark.parametrize(
@@ -844,7 +844,7 @@ def test_plan_says_whether_start_gives_a_ticket_and_the_matrix_file_follows(serv
     use_tickets(server, tmp_path, token)
     server.site = site
     _, plan = post(server, "/api/v1/plan", FORM)
-    assert plan["ticket"] == {"required": True, "token": bool(token), "site": True, "will": will}
+    assert plan["ticket"] == {"required": True, "token": bool(token), "site": True, "will": will, "other_site": None}
     code, started = post(server, "/api/v1/run/start", FORM)
     assert code == 200
     assert "ticket" not in Path(started["matrix_file"]).read_text()  # automatic: matrix_cli.auto_tickets

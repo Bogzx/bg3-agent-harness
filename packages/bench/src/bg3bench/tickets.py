@@ -88,6 +88,10 @@ FINAL = {
     TERMS_NOT_ACCEPTED: "accept the current terms on {site}/welcome, then run the same command again",
 }
 LOGIN_AGAIN = "run `bg3bench login` again, then the same command"  # a 401 on issue: FINAL too, whatever its code
+# a 401 to the token a matrix read at its start (from_env): a login since then counts from its next start (review-201 F3)
+HELD_LOGIN_AGAIN = (
+    "run `bg3bench login` again if you haven't yet, then the same command again: it starts with the new login"
+)
 SENTENCE_MAX = 300  # the site's sentence as printed: its printable characters, cut to this many
 STOP_BEATS = (401, 410)  # revoked, closed or expired: no later beat can land
 
@@ -138,22 +142,51 @@ def site_url(environ: Mapping[str, str]) -> str | None:
     return environ.get(SITE_ENV) or read_token(config_dir(environ) / SITE_FILE)
 
 
+class OtherSite(ValueError):
+    """The saved token is for another site than the one in use: `bg3bench login` saved it with another site, or the
+    panel's Settings saved it for its own --site. A run that would take a ticket refuses to start (review-201 F1)."""
+
+    def __init__(self, path: Path, saved: str, base: str):
+        super().__init__(f"the token in {path} is for {saved}, not {base}")
+        self.fix = f"run `bg3bench login --site {base}`, or drop --site and ${SITE_ENV} to use {saved}"
+
+
 def saved_login(environ: Mapping[str, str]) -> tuple[str, str | None]:
     """The site this machine takes tickets from and its token, read together, once (review-200 R1: a matrix fixed its
     site at its start and read the token at each run, so a `bg3bench login --site B` sent B's token to the matrix's
-    site A). A token goes only to the site `bg3bench login` saved it for: None when the saved site is another one than
-    $BG3BENCH_SITE names; with no saved site (a token saved in the panel's Settings) it goes to the site in use.
-    ValueError: no or a bad site URL. Not covered: a read between login's two writes (the token, then the site)."""
+    site A). A token goes only to the site it was saved for, the saved site: OtherSite when $BG3BENCH_SITE names
+    another one; with no saved site the token goes to the site in use. ValueError: no or a bad site URL. Not covered:
+    a read between login's two writes (the token, then the site)."""
     cfg = config_dir(environ)
     saved = read_token(cfg / SITE_FILE)
     base = base_url(environ.get(SITE_ENV) or saved)
     token = read_token(cfg / SITE_TOKEN)
-    return base, token if saved is None or _same_site(saved, base) else None
+    if token is not None and saved is not None and not same_site(saved, base):
+        raise OtherSite(cfg / SITE_TOKEN, saved, base)
+    return base, token
 
 
-def _same_site(url: str, base: str) -> bool:
+def other_site(environ: Mapping[str, str]) -> OtherSite | None:
+    """The saved token is for another site than the one in use (OtherSite), None: it isn't, or there is no usable
+    site URL or token."""
     try:
-        return base_url(url) == base
+        saved_login(environ)
+    except OtherSite as e:
+        return e
+    except ValueError:
+        return None
+    return None
+
+
+def same_site(url: str, other: str) -> bool:
+    """Whether two site URLs name one site: the scheme, the host in any case, the port (443 and 80 by default)."""
+
+    def key(u: str) -> tuple[str, str | None, int | None]:
+        parts = urlparse(base_url(u))
+        return parts.scheme, parts.hostname, parts.port or {"https": 443, "http": 80}[parts.scheme]
+
+    try:
+        return key(url) == key(other)
     except ValueError:
         return False
 
@@ -508,8 +541,10 @@ class Ticketed:
         start_beats: Callable[[Callable[[], None], float], Callable[[], None]] = thread_beats,
         optional: bool = False,
         warn: Callable[[str], None] = lambda msg: print(msg, file=sys.stderr, flush=True),
+        held: bool = False,
     ) -> None:
         self.run_one, self.site, self.token, self.values = run_one, site, token, values
+        self.held = held  # the token was read once, at the matrix's start (from_env)
         self.suite = suite_tag or suite.suite_version()
         self.now, self.start_beats = now, start_beats
         self.optional, self.warn = optional, warn
@@ -558,6 +593,9 @@ class Ticketed:
             said = _sentence(cast(Json, err).get("message") if isinstance(err, dict) else None)
             what = f"HTTP {status}{f' ({code})' if code else ''}{f': {said}' if said else ''}"
             if status == 401:  # the saved token is bad, revoked, expired or another site's: a person logs in again
+                if self.held:
+                    return Final(f"the site no longer accepts the token this matrix started with ({what}); nothing "
+                                 f"played: {HELD_LOGIN_AGAIN}")  # fmt: skip
                 return Final(f"the site doesn't know the saved token ({what}); nothing played: {LOGIN_AGAIN}")
             why = f"the site answered {what}"
             step = FINAL.get(code) if isinstance(code, str) else None
@@ -704,12 +742,13 @@ def from_env(
     optional: bool = False,
 ) -> Ticketed:
     """Ticketed against the site this machine was told about with its token, both read at the matrix's start
-    (saved_login). ValueError for a missing or bad URL."""
+    (saved_login). ValueError for a missing or bad URL, OtherSite for a token saved for another site."""
     base, token = saved_login(environ)
     return Ticketed(
         run_one,
         http_site(base, environ, urlopen),
         token=lambda: token,
+        held=True,
         values=lambda t: literals(repo / ".env", t),
         now=now,
         optional=optional,
