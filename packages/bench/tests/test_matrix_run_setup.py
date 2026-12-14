@@ -111,14 +111,26 @@ def test_before_play_runs_once_after_every_refusal_and_before_the_first_job(tmp_
 
     monkeypatch.setattr(host, "start", start)
 
-    def run(environ):
+    def before_play() -> None:
+        # review-hotfix11-prep 4th S3 (mutant K): before the queue is written, a ticket taken or the site asked
+        assert not (repo / "runtime" / "matrix" / "m" / "queue.jsonl").exists()
+        calls.append("before_play")
+
+    def run(environ, urlopen=None):
         return matrix_cli.main(["run", "--matrix", str(path)], repo=repo, host=host, now=Clock().now,
-                               sleep=Clock().sleep, out=io.StringIO(), environ=environ,
-                               before_play=lambda: calls.append("before_play"))  # fmt: skip
+                               sleep=Clock().sleep, out=io.StringIO(), environ=environ, urlopen=urlopen,
+                               before_play=before_play)  # fmt: skip
 
     environ = ready(repo)
     Path(environ["BG3AI_INPUT_LIB"]).unlink()  # a refused start: no shim
     assert run(environ) == 2 and calls == [] and "missing: no input shim" in capsys.readouterr().err
+    # mutant J: the bg3le refusal (a logged-in machine, a library that isn't the release's) comes first too
+    environ = ready(repo)
+    logged_in(environ)
+    Path(environ["BG3AI_BG3LE_LIB"]).write_bytes(b"\x7fELF built on this machine")
+    asked: list = []
+    assert run(environ, lambda *a, **k: asked.append(a)) == 2 and calls == [] and asked == []
+    assert "is not the one" in capsys.readouterr().err
     assert run(ready(repo)) == 0 and calls == ["before_play", "job"]
 
 

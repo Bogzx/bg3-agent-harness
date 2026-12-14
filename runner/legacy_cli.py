@@ -610,7 +610,9 @@ def cmd_bench(argv: list[str]) -> int:
     matrix CLI (python -m bg3bench.matrix) with the harness's live RunHost, so `--runner session` plays each job as
     one run_session on this machine's game (bg3harness.runner.run_host). The commands that drive the game
     (BENCH_LIVE: run, resume, start-states) take runtime/runner.lock like `run`, and the cutscene skipper and the
-    RAM watchdog run meanwhile, all from matrix_cli's before_play: a refused start starts none of them. runtime/STOP or a first SIGINT/SIGTERM ends
+    RAM watchdog run meanwhile, all from matrix_cli's before_play, which comes after its setup and bg3le refusals: a
+    start those refuse starts none of them (a later refusal, such as another plan's queue, stops them again).
+    runtime/STOP or a first SIGINT/SIGTERM ends
     the run playing now, recorded (invalid: operator), and starts no new one; a second signal exits at once. Either
     way the game a run brought up is stopped. Every run's game is screen-recorded into its run dir's recording/
     (BG3AI_BENCH_RECORD=0: off); a run whose recorder can't start doesn't start."""
