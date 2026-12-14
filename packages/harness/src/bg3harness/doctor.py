@@ -104,10 +104,25 @@ def _fix_build(ctx: Ctx, detail: str) -> str:
     want = preflight.pinned_build(ctx.repo)
     if "series" in detail:
         return "finish the series on the build it was frozen on, or start a new series (docs/GAME-UPDATES.md)"
-    return (
-        f"install the pinned build {want}: docs/GAME-UPDATES.md 'Getting the pinned build' (Steam's download_depot "
-        "with the depot and manifest ids recorded there)"
+    # walk 3 M2: the fix sent a machine without the game, or one Steam can still update, to a 155 GB download, and
+    # didn't say what that download gives
+    if any(status == FAIL for status, _, _ in preflight.check_install(ctx)):
+        return "install the game first (the install row's fix), then run the doctor again"
+    name = preflight.build_name(ctx.repo, want)
+    pinned = f"{want} ({name})" if name else want
+    depot = (
+        f"get the pinned build {pinned} with download_depot: docs/GAME-UPDATES.md 'Getting the pinned build with "
+        "download_depot' (~155 GB, Steam online while it downloads). That gives a game the harness plays and whose "
+        f"runs record {want}; a counted Linux run also needs the release's bg3le "
+        "(docs/SETUP.md#which-bg3le-a-counted-run-needs), and Steam neither updates nor verifies the copy"
     )
+    installed, _ = preflight.installed_build(ctx)
+    if installed and installed.isdigit() and want.isdigit() and int(installed) < int(want):
+        return (
+            f"update the game through Steam to {pinned} (online until it finishes, then offline again); if Steam "
+            f"already ships a newer build, {depot}"
+        )
+    return depot
 
 
 def _fix_bg3le(ctx: Ctx, detail: str) -> str:

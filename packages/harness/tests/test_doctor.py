@@ -18,7 +18,7 @@ from typing import NamedTuple
 from unittest import mock
 
 from bg3harness import bg3le_prebuilt, clients, doctor, pi_client
-from bg3harness.preflight import FAIL, PASS, WARN
+from bg3harness.preflight import FAIL, PASS, PINNED_BUILD, WARN
 from test_preflight import Fixture
 
 
@@ -336,6 +336,40 @@ class TestDoctor(DoctorFixture):
         self.assertEqual(c.status, FAIL)
         self.assertIn("download_depot", c.fix)
         self.assertIn("docs/GAME-UPDATES.md", c.fix)
+
+    def depot_table(self):
+        """The fixture repo's GAME-UPDATES.md depot table, naming the pinned build's release."""
+        (self.repo / "docs").mkdir(exist_ok=True)
+        (self.repo / "docs/GAME-UPDATES.md").write_text(
+            f"| buildid | game version | depot |\n|---|---|---|\n| {PINNED_BUILD} | 4.1.1.1 (Patch 8 Hotfix 11) | 1 |\n"
+        )
+
+    def test_a_newer_build_fix_says_what_the_downgrade_gives_and_what_it_does_not(self):
+        """walk 3 M2: the fix sent a reader to a 155 GB download_depot without saying a Linux run still can't count
+        after it, and didn't name the release it gets."""
+        self.depot_table()
+        self.install(build="99999999")
+        fix = self.checks()["build"].fix
+        self.assertIn(f"get the pinned build {PINNED_BUILD} (Patch 8 Hotfix 11) with download_depot", fix)
+        self.assertIn("~155 GB", fix)
+        self.assertIn("a counted Linux run also needs the release's bg3le", fix)
+        self.assertIn("docs/SETUP.md#which-bg3le-a-counted-run-needs", fix)
+        self.assertIn("Steam neither updates nor verifies the copy", fix)
+
+    def test_an_older_build_fix_updates_through_steam_first(self):
+        self.depot_table()
+        self.install(build="1")
+        fix = self.checks()["build"].fix
+        self.assertTrue(fix.startswith(f"update the game through Steam to {PINNED_BUILD} (Patch 8 Hotfix 11)"), fix)
+        self.assertIn("download_depot", fix)  # Steam may already ship a newer one
+
+    def test_no_installed_game_fix_says_install_it_first(self):
+        """walk 3 M2: with `install` FAILing, the build fix sent the reader to download_depot."""
+        (self.lib / "steamapps/appmanifest_1086940.acf").unlink()  # the fixture's install, without its manifest
+        c = self.checks()["build"]
+        self.assertEqual((c.status, self.checks()["install"].status), (FAIL, FAIL))
+        self.assertTrue(c.fix.startswith("install the game first (the install row's fix)"), c.fix)
+        self.assertNotIn("download_depot", c.fix)
 
     def test_bg3le_fix_offers_the_prebuilt_when_configured(self):
         self.build_bg3le(current=False)

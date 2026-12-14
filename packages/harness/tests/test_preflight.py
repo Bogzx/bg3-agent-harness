@@ -210,6 +210,15 @@ class TestBuild(Fixture):
     def test_real_first_launch_matches_fallback(self):
         self.assertEqual(P.pinned_build(REPO), P.PINNED_BUILD)
 
+    def test_build_name_reads_the_depot_table(self):
+        self.assertEqual(P.build_name(REPO, "25605617"), "Patch 8 Hotfix 10")
+        self.assertEqual(P.build_name(REPO, "27290467"), "Patch 8 Hotfix 11")
+        self.assertIsNone(P.build_name(REPO, "1"))
+        self.assertIsNone(P.build_name(self.repo, "25605617"))  # no GAME-UPDATES.md
+        (self.repo / "docs").mkdir(parents=True)
+        (self.repo / "docs/GAME-UPDATES.md").write_text("| 333 | TODO-VERSION (TODO-NAME) | 1 |\n")
+        self.assertIsNone(P.build_name(self.repo, "333"))  # pin_move.py's placeholder is no name
+
     def test_no_buildid_fails(self):
         self.install(build="")
         self.assertEqual(

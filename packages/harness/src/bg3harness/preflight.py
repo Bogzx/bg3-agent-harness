@@ -99,6 +99,18 @@ def pinned_build(repo: Path) -> str:
     return m.group(1) if m else PINNED_BUILD
 
 
+def build_name(repo: Path, build: str) -> str | None:
+    """The release a buildid is ("Patch 8 Hotfix 11"), from its row in docs/GAME-UPDATES.md's depot table (the game
+    version cell's last parenthesised part, which tools/dev/pin_move.py leaves a TODO- marker); None: no such row."""
+    try:
+        text = (repo / "docs/GAME-UPDATES.md").read_text(encoding="utf-8")
+    except OSError:
+        return None
+    m = re.search(rf"^\| {re.escape(build)} \| [^|(]*\(([^)|]*)\) \|", text, re.MULTILINE)
+    name = m.group(1).split(",")[-1].strip() if m else ""
+    return name if name and not name.startswith("TODO-") else None
+
+
 def app_state(ctx: Ctx) -> tuple[Path, dict]:
     m = ctx.steam.manifest(ctx.env, ctx.home)
     return m, read_vdf(ctx, m).get("AppState", {})
