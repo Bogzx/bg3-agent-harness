@@ -648,9 +648,10 @@ def test_plan_names_everything_a_community_run_still_needs_with_its_fix(tmp_path
             f"missing: no {lib}: run tools/build_bg3le.sh (about 6 GB of RAM at BG3LE_JOBS=4; set BG3LE_JOBS=2 on a "
             f"16 GB machine; never while the game runs): {launch}; build it: tools/build_bg3le.sh (Docker; set "
             "BG3LE_JOBS=2 on a 16 GB machine; 8-11 min the first time and about 12 GB of disk; never while the game "
-            "runs) (no prebuilt URL in patches/bg3le-prebuilt.toml yet); a counted Linux run needs the release's "
-            "exact bg3le (the sha256 its release file pins), which a build at the release's tag gives; any other build "
-            "plays local runs only (docs/SETUP.md#which-bg3le-a-counted-run-needs)"
+            "runs) (no prebuilt URL in patches/bg3le-prebuilt.toml yet); a counted Linux run needs the exact bg3le its "
+            "release file pins (a release that pins none yet is not published, and the site takes no run of it); from "
+            "bench-v0.13 on, a build at the release's tag gives it; any other build plays local runs only "
+            "(docs/SETUP.md#which-bg3le-a-counted-run-needs)"
         ),
         (
             f"missing: no input shim at {repo / 'bg3sdl' / 'libbg3sdl.so'} (the agent's clicks and keys go through "
