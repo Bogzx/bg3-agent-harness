@@ -410,9 +410,12 @@ def game_needs(repo: Path, environ: Mapping[str, str]) -> list[str]:
     if ctx.platform != "win32":
         found += preflight.check_native(ctx) + preflight.check_bg3le(ctx)
     out = []
+    no_install = found[0][0] == preflight.FAIL  # review-197 nit 1: then the native line's fix (untick Proton) is noise
     for status, name, detail in found:
-        if status != preflight.FAIL or (
-            name == "bg3le" and detail.startswith("stale") and environ.get("BG3AI_ALLOW_STALE_BG3LE") == "1"
+        if (
+            status != preflight.FAIL
+            or (name == "native" and no_install)
+            or (name == "bg3le" and detail.startswith("stale") and environ.get("BG3AI_ALLOW_STALE_BG3LE") == "1")
         ):
             continue
         out.append(f"{detail}: the run can't launch the game; {doctor.PREFLIGHT_FIXES[name](ctx, detail)}")
