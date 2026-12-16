@@ -930,6 +930,21 @@ def test_main_tells_the_matrix_process_the_site_and_config_dir_never_the_token(m
     assert "bgb_token-for-tests" not in json.dumps(made)
 
 
+def test_main_takes_the_config_dir_login_uses(monkeypatch, tmp_path):
+    """Newcomer walk 1216 #6: with $BG3BENCH_CONFIG_DIR set, `bg3bench login` and `saves install` used that folder,
+    but the panel kept ~/.config/bg3bench, wrote its panel-token there and handed it to the matrix it started. With no
+    --config-dir it now takes the folder login does (tickets.config_dir)."""
+    made = {}
+    monkeypatch.setattr(server_mod.launch, "MatrixProcess", lambda repo, runtime, environ: made.update(environ) or None)
+    monkeypatch.setattr(server_mod, "serve", lambda *a, **k: (_ for _ in ()).throw(SystemExit(0)))
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.setenv(tickets.CONFIG_ENV, str(tmp_path / "cfg"))
+    with pytest.raises(SystemExit):
+        server_mod.main(["--repo", str(tmp_path)])
+    assert made[tickets.CONFIG_ENV] == str(tmp_path / "cfg") and (tmp_path / "cfg" / "panel-token").exists()
+    assert not (tmp_path / "home").exists()
+
+
 def main_app(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, argv: list[str]) -> tuple[App, dict[str, str]]:
     """The App main() serves and the environment it gives the matrix process, for these arguments."""
     made: dict[str, str] = {}
