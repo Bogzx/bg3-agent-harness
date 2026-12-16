@@ -243,6 +243,63 @@ class WindowCapture(unittest.TestCase):
         self.assertEqual(S.game_target(Windows(win(hwnd=99)), outs), (0, 0, 99))
         self.assertIsNone(S.game_target(Windows(win(minimized=True)), outs))
 
+    def test_the_game_process_is_looked_up_once_while_it_lives(self) -> None:
+        # win, tudorpc 2026-12-16 (Task 6): with no runtime folder (the doctor, --check) every game_window() ran
+        # tasklist (~1.36 s of the 1.4 s per grab). Now once, again only when the process is gone or restarted.
+        from bg3ai import hostos, win32
+
+        tasklists: list[int] = []
+        born = {42: 7}
+        windows = {42: [9]}
+
+        def processes(_names: Any = None) -> list[tuple[int, int]]:
+            tasklists.append(1)
+            return [(42, 100)]
+
+        def info(hwnd: int) -> Any:
+            return types.SimpleNamespace(hwnd=hwnd, client=(0, 0, 1280, 720), monitor=MON, primary=True,
+                                         minimized=False)  # fmt: skip
+
+        with mock.patch.object(win32, "set_dpi_aware", lambda: True), \
+             mock.patch.object(hostos, "windows_processes", processes), \
+             mock.patch.object(hostos, "start_time", lambda pid: born.get(pid)):  # fmt: skip
+            w = S.Win32Windows()
+            w.w = types.SimpleNamespace(top_windows=lambda pid: windows.get(pid, []), window_info=info)  # type: ignore[assignment]
+            for _ in range(3):
+                self.assertEqual(w.game_window().hwnd, 9)
+            self.assertEqual(len(tasklists), 1)
+            born[42] = 8  # the game restarted under the same pid: looked up again
+            self.assertEqual(w.game_window().hwnd, 9)
+            self.assertEqual(len(tasklists), 2)
+            windows[42] = []  # its window is gone: looked up again, and the error names the game
+            with self.assertRaises(S.CaptureError):
+                w.game_window()
+            self.assertEqual(len(tasklists), 3)
+
+    def test_check_times_the_grab_not_the_game_lookup(self) -> None:
+        # win, tudorpc 2026-12-16 (Task 6): --check printed 1621 ms, mostly tasklist finding the game (~1.36 s)
+        now = [0.0]
+
+        class Find:
+            found = False
+
+            def game_window(self) -> S.GameWindow:
+                if not self.found:
+                    self.found, now[0] = True, now[0] + 1.4  # tasklist, once (Win32Windows keeps the process)
+                return win()
+
+        class OneFrame(Frames):
+            def grab(self, win: S.GameWindow) -> Image.Image | None:
+                now[0] += 0.2
+                return super().grab(win)
+
+        out = io.StringIO()
+        with mock.patch.object(S, "Win32Windows", lambda _runtime: Find()), \
+             mock.patch.object(S, "make_backend", lambda: OneFrame([Image.new("RGB", (64, 36), (90, 90, 90))])), \
+             mock.patch.object(S.time, "monotonic", lambda: now[0]), mock.patch("sys.stdout", out):  # fmt: skip
+            self.assertEqual(S.main(["--check"]), 0)
+        self.assertIn("backend fake, 64x36, 200 ms", out.getvalue())
+
 
 class ScreenCaptureOnWindows(unittest.TestCase):
     def test_capture_uses_the_window_grab_under_the_lock(self) -> None:

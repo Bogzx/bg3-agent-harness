@@ -191,6 +191,34 @@ class Win(unittest.TestCase):
         self.assertEqual(self.checks(probe=dxgi)["win-capture"][0].detail, "dxgi 2560x1440 in 21 ms, 1% black")
         self.assertEqual(asked, [])  # a DXGI grab that worked asks nothing more
 
+    def test_the_capture_time_is_the_grab_not_the_game_lookup(self) -> None:
+        # win, tudorpc 2026-12-16 (Task 6): "wgc 3840x2160 in 1759 ms" was mostly tasklist finding the game
+        # (~1.36 s); the window is found before the clock starts now.
+        from bg3ai import screen_win as S  # noqa: N812
+        from PIL import Image
+
+        now = [0.0]
+
+        class Find:
+            found = False
+
+            def game_window(self) -> S.GameWindow:
+                if not self.found:
+                    self.found, now[0] = True, now[0] + 1.4  # tasklist, once (Win32Windows keeps the process)
+                return S.GameWindow(9, (0, 0, 64, 36), (0, 0, 64, 36), True, False)
+
+        class OneFrame:
+            name = "wgc"
+
+            def grab(self, win: S.GameWindow) -> Image.Image | None:
+                now[0] += 0.2
+                return Image.new("RGB", (64, 36), (90, 90, 90))
+
+        with mock.patch.object(S, "default_capture", lambda: S.WinCapture(Find(), OneFrame())), \
+             mock.patch.object(D.time, "monotonic", lambda: now[0]):  # fmt: skip
+            backend, _w, _h, ms, _black = D._grab()
+        self.assertEqual((backend, round(ms)), ("wgc", 200))
+
     def test_ffmpeg_is_left_to_the_doctors_own_check(self) -> None:
         # doctor.check_ffmpeg already probes the recording's encoder (NVENC, AMF or libx264) and ddagrab on Windows;
         # a second encoder check here warned about h264_amf on NVIDIA machines that never use it (ctx's run raises)

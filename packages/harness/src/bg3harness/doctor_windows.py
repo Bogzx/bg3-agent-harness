@@ -52,6 +52,7 @@ def _grab() -> tuple[str, int, int, float, float]:
     from bg3ai import screen_win
 
     cap = screen_win.default_capture()
+    cap.windows.game_window()  # found once before the clock (Win32Windows keeps it): the time is the grab's
     t0 = time.monotonic()
     img = cap.grab()
     return cap.backend.name, img.width, img.height, (time.monotonic() - t0) * 1000, screen_win.black_fraction(img)
