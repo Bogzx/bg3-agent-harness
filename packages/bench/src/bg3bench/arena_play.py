@@ -221,6 +221,12 @@ class ArenaTicketed(tickets.Ticketed):
 
     streams = staticmethod(ticket_hash.is_arena_stream)
     reason = staticmethod(arena_reason)
+    # a 401 at match 2: the same command with the same --out refuses, its dir holds match 1 (review-202 N2)
+    holder = "this pairing"
+    held_step = (
+        "run `bg3bench login` again if you haven't yet, then `bg3bench arena` with another --out: a new pairing starts"
+        " with the new login"
+    )
 
     def __init__(self, run_one: MatchRun, site: tickets.Site, **kw: Any) -> None:
         super().__init__(run_one, site, suite_tag=run_one.rel.name, optional=False, **kw)

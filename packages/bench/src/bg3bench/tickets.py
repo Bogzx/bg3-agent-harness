@@ -528,6 +528,7 @@ class Ticketed:
 
     streams: Callable[[str], bool] = staticmethod(ticket_hash.is_stream)
     reason: Callable[[matrix.RunResult], str | None] = staticmethod(reason_of)  # the end's reason
+    holder, held_step = "this matrix", HELD_LOGIN_AGAIN  # a 401 to a held token: what read it, and what to do
 
     def __init__(
         self,
@@ -594,8 +595,8 @@ class Ticketed:
             what = f"HTTP {status}{f' ({code})' if code else ''}{f': {said}' if said else ''}"
             if status == 401:  # the saved token is bad, revoked, expired or another site's: a person logs in again
                 if self.held:
-                    return Final(f"the site no longer accepts the token this matrix started with ({what}); nothing "
-                                 f"played: {HELD_LOGIN_AGAIN}")  # fmt: skip
+                    return Final(f"the site no longer accepts the token {self.holder} started with ({what}); nothing "
+                                 f"played: {self.held_step}")  # fmt: skip
                 return Final(f"the site doesn't know the saved token ({what}); nothing played: {LOGIN_AGAIN}")
             why = f"the site answered {what}"
             step = FINAL.get(code) if isinstance(code, str) else None

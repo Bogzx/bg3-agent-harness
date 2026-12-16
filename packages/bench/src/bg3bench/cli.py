@@ -714,7 +714,7 @@ def arena_cmd(a: argparse.Namespace, deps: Deps, out: TextIO) -> int:
     site = replace(deps.ticket_site(base, deps.environ), prefix=arena_play.TICKETS_PREFIX)
     ticketed = arena_play.ArenaTicketed(
         run, site, token=lambda: token, values=lambda t: tickets.literals(repo / ".env", t),
-        now=deps.now,
+        now=deps.now, held=True,
     )  # fmt: skip
     try:
         return arena_play.play_pairing(ticketed, x, y, out_name, say=lambda m: print(m, file=out), now=deps.now)
