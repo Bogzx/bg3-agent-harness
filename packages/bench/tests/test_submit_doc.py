@@ -368,3 +368,13 @@ def test_the_guides_say_what_a_windows_bench_run_gets():
     depot = " ".join(depot.split("1. Check the disk", 1)[0].split())
     assert "On Windows the steps are untested" in depot
     assert 'a Windows run carries the "parity not checked" flag' in depot
+
+
+def test_the_windows_guide_says_a_monitor_means_a_whole_screen_recording():
+    # D200 / rev G4 (2026-12-17): with a monitor attached, bench-v0.13's Windows recorder grabs the whole screen
+    # (harness #213 records the game window only); until that ships the guide says so where a submitter reads it
+    windows = _flat((suite.PACKAGE_ROOT.parents[1] / "docs" / "WINDOWS.md").read_text(encoding="utf-8"))
+    assert (
+        "With a monitor attached, bench-v0.13 records the whole screen on Windows: close other windows and "
+        "notifications first." in windows
+    )
