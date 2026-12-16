@@ -45,6 +45,13 @@ winget install --id Git.Git -e
 winget install --id OpenJS.NodeJS.LTS -e
 ```
 
+An installed Node.js older than 22.19 needs a newer one in the same way. Node.js's winget package is a machine-wide
+installer, so it asks for administrator rights (a UAC prompt). Without them, use the portable build: download the
+`win-x64.zip` from https://nodejs.org/dist/latest-v22.x/ (Node.js 22, 22.19 or newer), check it against `SHASUMS256.txt`
+in the same folder (`certutil -hashfile <zip> SHA256` prints its sha256), unzip it to a folder of yours, and put that
+folder first on your user PATH (Settings > System > About > Advanced system settings > Environment Variables). In a new
+terminal, `node --version` then prints the new version.
+
 1. Install uv, get the repo and its Python:
 
    ```bat
@@ -230,8 +237,9 @@ and stops the game from there, but clicks and the recorder answer that they need
 started there warns about it at its start (on stderr, which an MCP client may not show the agent), and screenshots
 fail with the capture error (sections 5 and 6). Use a terminal on the desktop.
 
-Not yet tested on Windows: playthrough runs, Claude Code running on the Windows machine itself, and NVIDIA's
-`h264_nvenc`.
+Not yet tested on Windows: playthrough runs and Claude Code running on the Windows machine itself. NVIDIA's
+`h264_nvenc` is being checked: the doctor may pick it as the recording encoder on an NVIDIA card, and its first
+Windows recordings are being looked at now.
 
 ## 1. Prerequisites
 
@@ -265,7 +273,9 @@ Not yet tested on Windows: playthrough runs, Claude Code running on the Windows 
   On Windows this also installs `dxcam` (screenshots) and its numpy and comtypes dependencies.
 - ffmpeg, if you record (every bench run is recorded): a full build, version 6.1 or newer, because the recorder uses
   its `ddagrab` filter. The gyan.dev 9.1 build was tested (`winget install Gyan.FFmpeg`). AMD's `h264_amf` and the
-  CPU's `libx264` both worked; NVIDIA's `h264_nvenc` is not yet tested on Windows.
+  CPU's `libx264` both worked. On an NVIDIA card the doctor may pick NVIDIA's `h264_nvenc` (it saves the encoder that
+  encodes its test frame); its first Windows recordings are being checked now. To use another encoder, write its name
+  to `%LOCALAPPDATA%\bg3ai\record-encoder`.
 - For a run you can submit (`community-v013.toml`, section 6): Node.js 22.19 or newer, pi installed from the
   checkout with `cd tools\pi` then `npm.cmd ci --ignore-scripts`, and a DeepSeek API key in the repo's `.env` as
   `DEEPSEEK_API_KEY=<your key>` (step 7 at the top writes it) or in the environment. The doctor's `node` and `pi`
