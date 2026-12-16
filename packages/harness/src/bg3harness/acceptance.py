@@ -291,6 +291,8 @@ def recorder_row(out: Path, runtime: Path, env: Mapping[str, str], seconds: floa
         sizes = [(rdir / s["file"]).stat().st_size if (rdir / s["file"]).is_file() else 0 for s in segs]
         ok = bool(segs) and all(sizes)
         why = f"{len(segs)} segment(s) {sizes} B, ffmpeg exit {proc.poll() if proc else None}"
+        if rr.rec.no_frames:  # ffmpeg said nothing: the recorder's reading of it (Windows walk 1216)
+            why += f"; {rr.rec.no_frames}"
         row = Row("recorder", PASS if ok else FAIL, call, why)
     except Exception as e:  # no encoder set, ffmpeg not recording, no index
         log = rdir / "ffmpeg.log"
