@@ -18,7 +18,7 @@ from bg3bench.adapters import legacy_cli
 
 REPO = legacy_cli.REPO
 TAG = suite.suite_version()
-SECRET = "sk-wizard-test-0123456789abcdef"
+PASTED = "pasted-value-never-shown"
 SCEN = "fight_act1_windmill"
 SAVE = "Tav-26221264947__SCN-fight_act1_windmill"
 LSV = b"a fake windmill save"
@@ -66,7 +66,7 @@ def wizard(repo, tmp_path, answers=(), **kw) -> tuple[start.Wizard, Term]:
         repo=repo,
         environ=kw.pop("environ", env),
         ask=t.ask,
-        getpass=lambda prompt: SECRET,
+        getpass=lambda prompt: PASTED,
         run=kw.pop("run", lambda argv, cwd, env: pytest.fail(f"ran {argv}")),
         fetch=kw.pop("fetch", lambda url, env: pytest.fail(f"fetched {url}")),
         doctor=kw.pop("doctor", lambda: [Check("install", "PASS")]),
@@ -122,8 +122,8 @@ def test_model_offers_verified_pi_profiles_takes_a_known_cap_and_pastes_the_key_
     assert "$0.70 is what community-v013.toml gives this profile" in text
     state = json.loads((repo / start.STATE).read_text(encoding="utf-8"))
     assert state == {"profile": "profiles/deepseek-flash.toml", "scenario": SCEN, "max_cost": 0.7}
-    assert f"DEEPSEEK_API_KEY={SECRET}" in (repo / ".env").read_text(encoding="utf-8").splitlines()
-    assert SECRET not in text and SECRET not in json.dumps(state)
+    assert f"DEEPSEEK_API_KEY={PASTED}" in (repo / ".env").read_text(encoding="utf-8").splitlines()
+    assert PASTED not in text and PASTED not in json.dumps(state)
     # again: kept, and the key is there now: nothing asked but "Keep it?"
     w, t = wizard(repo, tmp_path, [""])
     start.step_model(w)
@@ -218,7 +218,7 @@ def test_login_opens_the_account_page_and_runs_bg3bench_login_with_the_hidden_pr
     w, _ = wizard(repo, tmp_path, [""], cli=lambda a, gp, e: calls.append((a, gp(""))) or 0, open_page=opened.append)
     start.step_login(w)
     assert opened == [f"{tickets.PUBLIC_SITE}/account"]
-    assert calls == [(["login", "--site", tickets.PUBLIC_SITE], SECRET)]
+    assert calls == [(["login", "--site", tickets.PUBLIC_SITE], PASTED)]
     w, _ = wizard(repo, tmp_path, ["https://staging.example"], cli=lambda a, gp, e: 1)
     with pytest.raises(start.Stop, match="login above failed"):
         start.step_login(w)
@@ -345,7 +345,7 @@ def test_the_whole_walk_twice_asks_and_spends_only_once_and_shows_no_secret(repo
     assert start.main(w) == 0
     assert len(run.calls) == 1 and [a[0] for a in submits] == ["submit", "submit"]
     for text in (t.out.getvalue(), t2.out.getvalue()):
-        assert SECRET not in text and text.isascii()  # cmd and PowerShell consoles
+        assert PASTED not in text and text.isascii()  # cmd and PowerShell consoles
 
 
 def test_ctrl_c_stops_with_a_line_saying_how_to_go_on(repo, tmp_path):
