@@ -1,0 +1,576 @@
+# pyright: basic
+"""bg3bench start: a guided walk in the terminal from a fresh clone (after the README's clone and `uv sync`) to a
+submitted bench run, one screen per step (packages/bench/docs/SUBMIT.md, "The easy way").
+
+    1 checks   the doctor's rows that aren't PASS, each with its fix; offers to install pi (npm ci in tools/pi)
+    2 model    a verified pi profile (a run that counts on the suite), its scenario and max_cost; a missing API key is
+               pasted (hidden) into the repo's .env, as the panel's Settings write it
+    3 budget   runtime/budget.json: offers {"cap": ..., "spent": 0}; an existing one is only read
+    4 save     the scenario's start save: downloaded from the site (its /api/config names the saves' storage) and
+               installed with `saves install`'s checks (size, sha256 and .lsv sha1 against packages/bench/saves.json)
+    5 login    `bg3bench login` (the token pasted hidden)
+    6 plan     `bench plan` of the matrix this writes under runtime/start/, then asks before anything is spent
+    7 play     `play.py bench run` of that matrix (it records the evidence video)
+    8 submit   `bg3bench submit` of the run: the video, YouTube, the upload; again: the submission's status
+
+Run it again at any time: each step checks the machine (not a log of what was done) and goes on when it is done. Its
+choices are kept in runtime/start/state.json, which never holds a secret; nothing here prints one. Ctrl-C stops it
+between writes, and a run in progress stops as its own command stops on Ctrl-C.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import os
+import subprocess
+import sys
+import tomllib
+import urllib.request
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, TextIO
+
+from bg3ai import hostos
+from bg3harness import client_setup, profiles, spend, steam_paths
+
+from bg3bench import guided, matrix, matrix_cli, saves, scenario, suite, tickets
+from bg3bench.adapters import legacy_cli
+from bg3bench.serve import settings
+
+Json = dict[str, Any]
+EXAMPLE = Path("packages/bench/matrices/community-v013.toml")  # the ready example: its profile and scenario are default
+COST_SOURCES = ("community-v013.toml", "launch-v1-*.toml")  # matrices whose max_cost a choice may take, in this order
+STATE = Path("runtime/start/state.json")
+BUDGET = Path(matrix_cli.BUDGET)
+DEFAULT_CAP = 1.5  # SUBMIT.md step 2's example: room for a second attempt of community-v013's $0.70
+AGAIN = "run `uv run bg3bench start` again"
+
+
+class Stop(Exception):
+    """A step that can't be done now: the message says what to do."""
+
+
+def _run(argv: Sequence[str], cwd: Path, env: Mapping[str, str]) -> int:
+    """A command in the foreground. Ctrl-C reaches it from the terminal too: wait for it to stop on its own (a run
+    closes its game and records its end) instead of killing it."""
+    p = subprocess.Popen(list(argv), cwd=cwd, env=dict(env))
+    while True:
+        try:
+            return p.wait()
+        except KeyboardInterrupt:
+            print("\nwaiting for the command to stop ...", flush=True)
+
+
+def _fetch(url: str, environ: Mapping[str, str]) -> bytes:
+    req = urllib.request.Request(url, headers=tickets.access_headers(environ))
+    with urllib.request.urlopen(req, timeout=60) as r:  # the site's and its storage's https URLs
+        return r.read(saves.MAX_ZIP_BYTES + 1)
+
+
+def _ask(prompt: str) -> str:
+    return guided.ask_line(prompt, sys.stdout).strip()
+
+
+def _doctor() -> list[Any]:
+    from bg3harness import doctor
+
+    return doctor.doctor()
+
+
+def _cli(argv: Sequence[str], getpass: Callable[[str], str], environ: Mapping[str, str]) -> int:
+    from bg3bench import cli
+
+    return cli.main(list(argv), deps=cli.Deps(getpass=getpass, environ=dict(environ)))
+
+
+def _secret(prompt: str) -> str:
+    from bg3bench.cli import read_secret
+
+    return read_secret(prompt)
+
+
+@dataclass
+class Wizard:
+    """What the steps reach outside this process; tests swap them."""
+
+    out: TextIO
+    repo: Path = legacy_cli.REPO
+    environ: Mapping[str, str] = field(default_factory=lambda: dict(os.environ))
+    ask: Callable[[str], str] = _ask
+    getpass: Callable[[str], str] = _secret
+    run: Callable[[Sequence[str], Path, Mapping[str, str]], int] = _run
+    fetch: Callable[[str, Mapping[str, str]], bytes] = _fetch
+    doctor: Callable[[], list[Any]] = _doctor
+    cli: Callable[[Sequence[str], Callable[[str], str], Mapping[str, str]], int] = _cli
+    open_page: Callable[[str], None] = guided.open_page
+    windows: bool = hostos.WINDOWS
+    python: str = sys.executable
+    ignored: Callable[[Path], bool] = settings.git_ignored
+    state: Json = field(default_factory=dict)
+
+    def say(self, *lines: str) -> None:
+        for ln in lines:
+            print(ln, file=self.out, flush=True)
+
+    def yes(self, question: str, default: bool = True) -> bool:
+        a = self.ask(f"{question} [{'Y/n' if default else 'y/N'}] ").lower()
+        return default if not a else a in ("y", "yes")
+
+    def save_state(self) -> None:
+        p = self.repo / STATE
+        p.parent.mkdir(parents=True, exist_ok=True)
+        tmp = p.with_suffix(".tmp")
+        tmp.write_text(json.dumps(self.state, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+        os.replace(tmp, p)  # a Ctrl-C leaves the old file or the new one, never half of one
+
+
+def load_state(repo: Path) -> Json:
+    try:
+        doc = json.loads((repo / STATE).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return doc if isinstance(doc, dict) else {}
+
+
+# ------------------------------------------------------------------------------------------------------- 1 checks
+
+
+def step_checks(w: Wizard) -> None:
+    checks = w.doctor()
+    bad = [c for c in checks if c.status != "PASS"]
+    w.say(f"{len(checks) - len(bad)} of {len(checks)} checks pass.")
+    for c in bad:
+        w.say(f"  {c.status} {c.name}: {c.detail}", *([f"       fix: {c.fix}"] if c.fix else []))
+    if any(c.name == "pi" and c.status != "PASS" for c in bad) and not any(
+        c.name == "node" and c.status != "PASS" for c in bad
+    ):
+        npm = "npm.cmd" if w.windows else "npm"  # Windows PowerShell refuses npm.ps1 (doctor's fix says the same)
+        if w.yes(f"Install pi now ({npm} ci --ignore-scripts in tools/pi)?"):
+            rc = w.run([npm, "ci", "--ignore-scripts"], w.repo / matrix_cli.PI_DIR, w.environ)
+            w.say("pi installed." if rc == 0 else f"{npm} ci ended with exit {rc}: see its output above.")
+    if any(c.status == "FAIL" for c in bad):
+        w.say("A FAIL above stops the run at step 6 or 7; the steps before it can be done now.")
+        if not w.yes("Go on with the other steps?"):
+            raise Stop(f"fix the FAIL lines, then {AGAIN}")
+
+
+# -------------------------------------------------------------------------------------------------------- 2 model
+
+
+@dataclass(frozen=True)
+class Choice:
+    path: str  # repo-relative, with / (the matrix file's models entry on Windows too)
+    profile: profiles.Profile
+
+
+def choices(repo: Path) -> tuple[list[Choice], list[str]]:
+    """(the pi profiles a counted run can play: status verified; the others' names with why they aren't offered)."""
+    ok, other = [], []
+    for p in sorted((repo / "profiles").glob("*.toml")):
+        try:
+            prof = profiles.load(p)
+        except (OSError, profiles.ProfileError):
+            continue
+        rel = p.relative_to(repo).as_posix()
+        if prof.client == "pi" and prof.status == "verified":
+            ok.append(Choice(rel, prof))
+        elif prof.client == "claude" and prof.status == "verified":
+            other.append(f"{p.name}: pilot (Claude Code plays its own prompt file): the site refuses it")
+        elif prof.client == "pi":
+            other.append(f"{p.name}: {prof.status}, never played live")
+    return ok, other
+
+
+def example(repo: Path) -> tuple[str, str]:
+    """community-v013's profile and scenario."""
+    raw = tomllib.loads((repo / EXAMPLE).read_text(encoding="utf-8"))
+    return raw["models"][0], raw["scenarios"][0]
+
+
+def known_cost(repo: Path, profile: str, scen: str) -> tuple[float, str] | None:
+    """(max_cost, the matrix it comes from) of the first matrix of COST_SOURCES that plays only `profile` and caps
+    `scen`; None when none does."""
+    for pattern in COST_SOURCES:
+        for p in sorted((repo / EXAMPLE.parent).glob(pattern)):
+            try:
+                raw = tomllib.loads(p.read_text(encoding="utf-8"))
+            except (OSError, tomllib.TOMLDecodeError):
+                continue
+            cost = ((raw.get("budget") or {}).get("max_cost") or {}).get(scen)
+            if raw.get("models") == [profile] and isinstance(cost, (int, float)) and not isinstance(cost, bool):
+                return float(cost), p.name
+    return None
+
+
+def playable(repo: Path) -> list[str]:
+    """The suite's scenarios with a published start save that are ready to play."""
+    out = []
+    for s in saves.load().get(suite.suite_version(), {}).values():
+        for name in s.scenarios:
+            try:
+                sc = scenario.load(repo / matrix_cli.SCENARIOS / f"{name}.json")
+            except (OSError, scenario.ScenarioError):
+                continue
+            if scenario.not_ready(sc) is None and name not in out:
+                out.append(name)
+    return sorted(out)
+
+
+def _pick(w: Wizard, what: str, names: list[str], default: str, labels: list[str] | None = None) -> str:
+    for i, n in enumerate(labels or names, 1):
+        w.say(f"  {i:2}  {n}")
+    while True:
+        a = w.ask(f"{what} (number, Enter for {default}): ")
+        if not a:
+            return default
+        if a.isdigit() and 1 <= int(a) <= len(names):
+            return names[int(a) - 1]
+        w.say(f"  give a number from 1 to {len(names)}")
+
+
+def _number(w: Wizard, prompt: str, default: float | None, minimum: float = 0.0) -> float:
+    while True:
+        a = w.ask(prompt)
+        if not a and default is not None:
+            return default
+        try:
+            v = float(a.lstrip("$"))
+        except ValueError:
+            v = -1.0
+        if math.isfinite(v) and v > minimum:
+            return round(v, 2)
+        w.say(f"  give a number of US dollars above {minimum:g}")
+
+
+def key_missing(w: Wizard, prof: profiles.Profile) -> str | None:
+    """The profile's key variable when neither the environment nor the repo's .env sets it (never its value)."""
+    try:
+        client_setup.api_key_env(prof, w.environ, w.repo / ".env")
+    except client_setup.SetupRefused:
+        return prof.endpoint.api_key_env if prof.endpoint else None
+    return None
+
+
+def step_model(w: Wizard) -> None:
+    ok, other = choices(w.repo)
+    ex_profile, ex_scenario = example(w.repo)
+    st = w.state
+    if st.get("profile") and st.get("scenario") and st.get("max_cost"):
+        w.say(f"Chosen: {st['profile']} on {st['scenario']}, max_cost ${st['max_cost']:.2f} a run.")
+        if not w.yes("Keep it?"):
+            st.clear()
+    if not st.get("profile"):
+        w.say("The model you benchmark: a profile that has played the game live through pi, so its run counts.")
+        names = [c.path for c in ok]
+        labels = [f"{c.path}: {c.profile.model}, key {c.profile.endpoint.api_key_env if c.profile.endpoint else '-'}"
+                  for c in ok]  # fmt: skip
+        if other:
+            w.say("Not offered here (packages/bench/docs/SUBMIT.md says how to play them):", *(f"  {o}" for o in other))
+        st["profile"] = _pick(w, "Profile", names, ex_profile if ex_profile in names else names[0], labels)
+        scen = playable(w.repo)
+        w.say("The scenario it plays:")
+        st["scenario"] = _pick(w, "Scenario", scen, ex_scenario if ex_scenario in scen else scen[0])
+        known = known_cost(w.repo, st["profile"], st["scenario"])
+        w.say(
+            "max_cost is the run's cap in US dollars: the run stops there and counts as a fail (over_budget), so it "
+            "must cover the whole scenario.",
+            *(
+                [f"  ${known[0]:.2f} is what {known[1]} gives this profile on {st['scenario']}."]
+                if known
+                else ["  No matrix here caps this profile on that scenario: SUBMIT.md says how to size one."]
+            ),
+        )
+        st["max_cost"] = _number(w, f"max_cost{f' (Enter for {known[0]:.2f})' if known else ''}: ", known and known[0])
+        st.pop("matrix", None)  # another choice: another matrix (step 6 names it)
+        w.save_state()
+    prof = profiles.load(w.repo / st["profile"])
+    name = key_missing(w, prof)
+    if name is None:
+        w.say(f"API key: {prof.endpoint.api_key_env if prof.endpoint else 'none needed'} is set.")
+        return
+    dotenv = w.repo / ".env"
+    w.say(f"{name} is set neither in the environment nor in {dotenv}.")
+    if not w.yes(f"Paste it now? It goes into {dotenv} and isn't shown."):
+        raise Stop(f"put {name}=<your key> in {dotenv}, then {AGAIN}")
+    s = settings.Settings(dotenv, tickets.config_dir(w.environ), lambda: [name], ignored=w.ignored)
+    try:
+        s.set_key(name, w.getpass(f"{name}: ").strip())
+    except settings.SettingsError as e:
+        raise Stop(f"not saved: {e}; {AGAIN}") from None
+    w.say(f"Saved {name} in {dotenv}.")
+
+
+# ------------------------------------------------------------------------------------------------------- 3 budget
+
+
+def default_cap(max_cost: float) -> float:
+    """SUBMIT.md's $1.50, or room for two attempts of a dearer run (an invalid one is played again)."""
+    return max(DEFAULT_CAP, math.ceil(2 * max_cost * 10) / 10)
+
+
+def step_budget(w: Wizard) -> None:
+    path, need = w.repo / BUDGET, float(w.state["max_cost"])
+    try:
+        b = spend.read_budget(path)
+    except spend.BudgetError as e:
+        raise Stop(f'{e}: fix the file (for example {{"cap": {default_cap(need)}, "spent": 0}}), then {AGAIN}')
+    if b is not None:
+        left = round(b["cap"] - b["spent"], 6)
+        w.say(f"{BUDGET}: ${b['spent']:.2f} of ${b['cap']:g} spent, ${left:.2f} free; a run holds back ${need:.2f}.")
+        if left < need:
+            raise Stop(f"raise cap in {path} (a live budget changes only by editing it), then {AGAIN}")
+        return
+    cap = default_cap(need)
+    w.say(
+        f"{BUDGET} caps what every paid run on this computer may spend. There is none yet.",
+        f"Each attempt holds back ${need:.2f}; an invalid run is played again, so ${cap:.2f} leaves room for two.",
+    )
+    cap = _number(w, f"Cap in US dollars (Enter for {cap:.2f}): ", cap, minimum=need - 0.005)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    spend.ensure_budget(path, cap)
+    w.say(f'Wrote {path}: {{"cap": {cap:g}, "spent": 0}}.')
+
+
+# --------------------------------------------------------------------------------------------------------- 4 save
+
+
+@dataclass(frozen=True)
+class Downloads:
+    """saves.Store over the site's storage (its /api/config's saves_base_url)."""
+
+    base: str
+    fetch: Callable[[str], bytes]
+
+    def get(self, key: str) -> bytes:
+        return self.fetch(f"{self.base.rstrip('/')}/{key}")
+
+
+def site(w: Wizard) -> str:
+    """The site of `bg3bench login` or $BG3BENCH_SITE, else the public one."""
+    return tickets.site_url(w.environ) or tickets.PUBLIC_SITE
+
+
+def step_save(w: Wizard) -> None:
+    from bg3bench.cli import INSTALLED_SAVES
+
+    sc = scenario.load(w.repo / matrix_cli.SCENARIOS / f"{w.state['scenario']}.json")
+    start = sc["start"]
+    if start["kind"] != "save":
+        w.say("This scenario starts a new game: no save needed.")
+        return
+    name, tag = start["save"], suite.suite_version()
+    index = saves.load().get(tag, {})
+    story = steam_paths.saves_dir(w.environ)
+    s = saves.Saves(index, saves.DirStory(story), saves.FileRecord(tickets.config_dir(w.environ) / INSTALLED_SAVES))
+    got = s.status(name, start.get("save_sha1"))
+    if got["status"] in ("installed", "stray"):
+        w.say(f"Start save {name} is in {story} ({got['detail']}).")
+        return
+    if got["status"] == "wrong_hash":
+        raise Stop(f"{story / name}: {got['detail']}: move that folder out of {story}, then {AGAIN}")
+    if not story.is_dir():
+        raise Stop(f"no Story save folder at {story}: {saves.NO_STORY_STEP}")
+    nbytes = index[name].bytes if name in index else None
+    size = f"{nbytes / 1e6:.0f} MB" if nbytes else "its zip"
+    w.say(f"Start save {name} is not in {story}.")
+    if not w.yes(f"Download it ({size}) from {site(w)} and install it?"):
+        raise Stop(
+            f"download {name}.zip from {site(w)}/submit, run `uv run bg3bench saves install <the zip>`, then {AGAIN}"
+        )
+    try:
+        cfg = json.loads(w.fetch(f"{site(w)}/api/config", w.environ))
+        base = cfg.get("saves_base_url") if isinstance(cfg, dict) else None
+        if not base:
+            raise Stop(f"{site(w)} names no download place for saves yet: try again later")
+        done = s.install(name, Downloads(base, lambda url: w.fetch(url, w.environ)))
+    except (OSError, ValueError) as e:  # saves.SavesError is a ValueError: its message says what differs
+        raise Stop(f"not installed: {e}; {AGAIN}") from None
+    w.say(f"{done}: {name} (size, sha256 and the .lsv's sha1 match packages/bench/saves.json).")
+
+
+# -------------------------------------------------------------------------------------------------------- 5 login
+
+
+def step_login(w: Wizard) -> None:
+    why = matrix_cli.login_problem(w.environ)
+    if why is None:
+        w.say(f"Logged in to {tickets.site_url(w.environ)}.")
+        return
+    w.say(f"Not logged in to the site ({why}).", "The run takes its ticket from the site with this login.")
+    a = w.ask(f"Site (Enter for {tickets.PUBLIC_SITE}): ")
+    base = a or tickets.PUBLIC_SITE
+    try:
+        w.open_page(f"{base}/account")
+        w.say(f"Opened {base}/account in your browser.")
+    except OSError:
+        w.say(f"Open {base}/account in your browser.")
+    if w.cli(["login", "--site", base], w.getpass, w.environ) != 0:
+        raise Stop(f"the login above failed: {AGAIN}")
+
+
+# --------------------------------------------------------------------------------------------------------- 6 plan
+
+
+def matrix_text(name: str, profile: str, scen: str, max_cost: float, offline: bool) -> str:
+    return (
+        f"# Written by `bg3bench start` ({STATE}): one run of {profile} on {scen}, like {EXAMPLE.name}.\n"
+        f'name = "{name}"\n'
+        "allow_gaps = false\n"
+        f"allow_unverified = {'true' if offline else 'false'}\n"
+        f'models = ["{profile}"]\n'
+        f'scenarios = ["{scen}"]\n'
+        'conditions = ["rules"]\n'
+        "repeats = 1\n\n"
+        "[budget]\n"
+        f"max_cost = {{ {scen} = {max_cost} }}\n"
+    )
+
+
+def matrix_path(w: Wizard) -> Path:
+    """runtime/start/<name>.toml for the current choice: the name the state keeps, else the first start-<n> with no
+    matrix folder yet (a matrix keeps its plan: another choice under an old name would be refused)."""
+    name = w.state.get("matrix")
+    if not name:
+        n = 1
+        while (w.repo / "runtime" / "matrix" / f"start-{n}").exists() or (
+            w.repo / f"runtime/start/start-{n}.toml"
+        ).exists():
+            n += 1
+        name = w.state["matrix"] = f"start-{n}"
+        w.save_state()
+    p = w.repo / "runtime" / "start" / f"{name}.toml"
+    prof = profiles.load(w.repo / w.state["profile"])
+    text = matrix_text(name, w.state["profile"], w.state["scenario"], w.state["max_cost"], prof.status != "verified")
+    if not p.is_file() or p.read_text(encoding="utf-8") != text:
+        p.parent.mkdir(parents=True, exist_ok=True)
+        tmp = p.with_suffix(".tmp")
+        tmp.write_text(text, encoding="utf-8")
+        os.replace(tmp, p)
+    return p
+
+
+def job_state(w: Wizard) -> Json | None:
+    """The matrix's one job as matrix.Matrix.state() folds it, None before it was first played."""
+    root = w.repo / "runtime" / "matrix" / w.state["matrix"]
+    if not (root / "queue.jsonl").is_file():
+        return None
+    st = matrix.Matrix(root, matrix_cli._no_run, w.repo / BUDGET, now=lambda: 0.0, sleep=lambda s: None).state()
+    return next(iter(st.values()), None)
+
+
+def step_plan(w: Wizard) -> None:
+    p = matrix_path(w)
+    rel = p.relative_to(w.repo).as_posix()
+    js = job_state(w)
+    if js is not None and js["status"] == "done":
+        w.say(f"{rel} has played its run.")
+        return
+    if matrix_cli.main(["plan", "--matrix", str(p)], repo=w.repo, out=w.out, environ=w.environ) != 0:
+        raise Stop(f"the plan above refuses: {AGAIN} after fixing it")
+    m = matrix_cli.load(p, w.repo)
+    blockers = matrix_cli.setup_needs(m, w.repo, w.environ)
+    if (why := matrix_cli.bg3le_problem(w.repo, w.environ)) is not None:
+        blockers.append(f"bg3le: {why}")
+    if (why := matrix_cli.login_problem(w.environ)) is not None:
+        blockers.append(f"not logged in: {why}")
+    if blockers:
+        raise Stop(f"{len(blockers)} thing(s) above are missing (each line names its fix): fix them, then {AGAIN}")
+    w.say(
+        f"Ready: 1 run of {w.state['profile']} on {w.state['scenario']}; it may spend up to ${w.state['max_cost']:.2f} "
+        "(a little more if its last call ends past the cap), and again for each attempt an invalid run needs.",
+        "Submit every valid run of a cell or none of them (the site's terms): picking the best of several attempts "
+        "is a false submission.",
+    )
+    if not w.yes("Play it now? This starts the game and spends money.", default=False):
+        raise Stop(f"nothing was played: {AGAIN} when you want to play it")
+    w.state["confirmed"] = w.state["matrix"]
+    w.save_state()
+
+
+# --------------------------------------------------------------------------------------------------------- 7 play
+
+
+def step_play(w: Wizard) -> None:
+    js = job_state(w)
+    rel = (w.repo / "runtime" / "start" / f"{w.state['matrix']}.toml").relative_to(w.repo).as_posix()
+    if js is not None and js["status"] == "gave_up":
+        raise Stop(
+            f"its job gave up after {len(js['attempts'])} attempts (their lines say why); to play it again: "
+            f"uv run python runner/play.py bench run --matrix {rel} --retry-gave-up"
+        )
+    if js is None or js["status"] != "done":
+        if w.state.get("confirmed") != w.state.get("matrix"):
+            raise Stop(f"step 6 wasn't confirmed: {AGAIN}")
+        env = dict(w.environ)
+        if env.pop("BG3AI_BENCH_RECORD", None) == "0":
+            w.say("BG3AI_BENCH_RECORD=0 is set: ignored here, a run you submit needs its video.")
+        w.say(f"Playing: python runner/play.py bench run --matrix {rel}", "Leave the game window alone while it plays.")
+        rc = w.run([w.python, "runner/play.py", "bench", "run", "--matrix", rel], w.repo, env)
+        js = job_state(w)
+        if js is None or js["status"] != "done":
+            status = js["status"] if js else "not started"
+            raise Stop(
+                f"the run didn't end valid ({status}, exit {rc}): its lines above say why; {AGAIN} to play again"
+            )
+    w.state["run_dir"] = str(run_dir(w, js))
+    w.save_state()
+    w.say(f"Run done: {w.state['run_dir']}")
+
+
+def run_dir(w: Wizard, js: Json) -> Path:
+    """The folder of the job's valid attempt (the matrix's start record names it)."""
+    for a in reversed(js["attempts"]):
+        if a["result"] and a["result"]["valid"] and a.get("run_dir"):
+            d = Path(a["run_dir"])
+            return d if d.is_absolute() else w.repo / d
+    raise Stop("the matrix records no folder for its valid run: run `uv run bg3bench submit runtime/sessions/<run>`")
+
+
+# ------------------------------------------------------------------------------------------------------- 8 submit
+
+
+def step_submit(w: Wizard) -> None:
+    d = w.state["run_dir"]
+    w.say(
+        "bg3bench submit packs and checks the run, renders its evidence video and opens YouTube's upload page.",
+        "Upload the video to your own channel, unlisted or public, with embedding on, and keep the title it gives you",
+        "(it holds the run id). YouTube takes videos over 15 minutes only from a phone-verified account.",
+        "Paste the video's URL when it asks; Enter without one stops there, and this command goes on from there.",
+    )
+    if w.cli(["submit", d], w.getpass, w.environ) != 0:
+        raise Stop(f"submit stopped: its next: line says what to do; {AGAIN} after that")
+
+
+STEPS: tuple[tuple[str, Callable[[Wizard], None]], ...] = (
+    ("Check this computer", step_checks),
+    ("The model you benchmark", step_model),
+    ("The budget", step_budget),
+    ("The start save", step_save),
+    ("Log in to the site", step_login),
+    ("The plan and its cost", step_plan),
+    ("Play the run (it records the video)", step_play),
+    ("Upload the video and submit", step_submit),
+)
+
+
+def main(w: Wizard | None = None) -> int:
+    w = w or Wizard(out=sys.stdout)
+    w.state = load_state(w.repo)
+    w.say("bg3bench start: from this checkout to a submitted run. Run it again at any time to go on.")
+    try:
+        for i, (title, step) in enumerate(STEPS, 1):
+            w.say("", f"== Step {i} of {len(STEPS)}: {title}")
+            step(w)
+    except Stop as e:
+        w.say("", f"Stopped at step {i}: {e}")
+        return 1
+    except KeyboardInterrupt:
+        w.say("", f"Stopped (Ctrl-C). What is done stays done: {AGAIN} to go on.")
+        return 130
+    except client_setup.SetupRefused as e:  # a .env that isn't UTF-8 and the like: it says what to fix
+        w.say("", f"Stopped: {e}; {AGAIN}")
+        return 1
+    w.say("", "Done. The status page above shows the site's checks; this command shows it again.")
+    return 0
