@@ -226,6 +226,16 @@ def test_the_verdict_chip_says_not_yet_then_passed_or_the_ending():
     assert draw.verdict(T.Strip(70, passed_s=65.0), meta, 100)[:2] == ("PASSED 1:05", draw.TEAL)
 
 
+def test_an_arena_match_shows_its_ending_from_its_arena_end():
+    """e2e-v2-linux~m2 (2026-12-16): A won by a wipe at 823.3 s of an 841.9 s video, and its chip said "GOAL: NOT YET"
+    at 13:45 and every second before the last five."""
+    meta = dataclasses.replace(META, ending="A won: wipe")
+    assert draw.verdict(T.Strip(823, ended_s=823.3), meta, 841.9)[0] == "GOAL: NOT YET"
+    assert draw.verdict(T.Strip(824, ended_s=823.3), meta, 841.9)[:2] == ("A WON: WIPE", draw.RUST)
+    assert draw.verdict(T.Strip(825, ended_s=823.3), meta, 841.9)[:2] == ("A WON: WIPE", draw.RUST)
+    assert draw.verdict(T.Strip(825), meta, 841.9)[0] == "GOAL: NOT YET"  # no arena_end: the last seconds, as before
+
+
 def test_wrap_keeps_lines_in_the_width_and_marks_a_cut():
     lines = draw.wrap("word " * 200 + "x" * 400, "sans", 18, 300, 4)
     assert len(lines) == 4 and lines[-1].endswith(" …")
