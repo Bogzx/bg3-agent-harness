@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -128,6 +129,15 @@ def test_needed_prints_the_baseline_and_builds_a_missing_image(tree: Path, capsy
     assert lua_lint.main(["--needed"], run=docker, root=tree) == 0
     assert lua_lint.load_baseline(capsys.readouterr().out) == lua_lint.parse(MOD_OUT)[0]
     assert docker.calls[1][0] == "sh" and "docker build" in docker.calls[1][2]
+    # the base image first, by its pinned digest (cached or pulled), so the build asks no registry (2026-12-16)
+    assert docker.calls[1][2].startswith("bash tools/ci/lua_images.sh 5.4.9-luarocks && docker build -q -t ")
+
+
+@pytest.mark.unit
+def test_the_dockerfile_builds_on_the_base_lua_images_pins() -> None:
+    assert f"\nFROM nickblah/lua:{lua_lint.BASE}\n" in lua_lint.DOCKERFILE.read_text()
+    pin = rf"^  \[{re.escape(lua_lint.BASE)}\]=sha256:[0-9a-f]{{64}}$"
+    assert re.search(pin, lua_lint.LUA_IMAGES.read_text(), re.M)
 
 
 @pytest.mark.integration

@@ -78,7 +78,14 @@ jobs:
           # apt-get update with exit 100 and the job with it.
           sudo find /etc/apt/sources.list.d -type f -exec grep -q packages.microsoft.com {} \; -print -delete
           sudo apt-get update -q && sudo apt-get install -y --no-install-recommends ffmpeg
+      # The Lua image as an earlier run saved it: no registry asked (tools/ci/lua_images.sh)
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/lua-images
+          key: lua-images-test-${{ hashFiles('tools/ci/lua_images.sh') }}
       - name: The Lua image, by digest (test_probe_arena's and test_acceptance_check's Lua tests run in nickblah/lua:5.4)
+        env:
+          LUA_IMAGES_CACHE: ${{ runner.temp }}/lua-images
         run: bash tools/ci/lua_images.sh 5.4
       - name: pytest -m "not live and not e2e"
         run: uv run pytest -m "not live and not e2e" --cov --cov-report=
@@ -143,9 +150,18 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
-      - name: The Lua images, by digest (mirror.gcr.io, else Docker Hub)
+      # The Lua images as an earlier run saved them: no registry asked (tools/ci/lua_images.sh)
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/lua-images
+          key: lua-images-lua-${{ hashFiles('tools/ci/lua_images.sh') }}
+      - name: The Lua images, by digest (cached, else mirror.gcr.io, else Docker Hub)
+        env:
+          LUA_IMAGES_CACHE: ${{ runner.temp }}/lua-images
         run: bash tools/ci/lua_images.sh
       - name: Run the suites
+        env:
+          LUA_IMAGES_CACHE: ${{ runner.temp }}/lua-images # luacheck's base, which lua_lint.py asks lua_images.sh for
         run: bash tools/ci/lua_suites.sh
 
   typescript:
