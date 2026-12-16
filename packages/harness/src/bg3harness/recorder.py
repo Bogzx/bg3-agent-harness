@@ -34,7 +34,7 @@ TerminateProcess on Windows, which would cut the segment's last fragment.
 
 Windows without a presented display (no monitor attached, or it is off: tudorpc 2026-12-16) gives DXGI duplication no
 frame at all, so ddagrab waits forever. There the recorder captures the game window itself with ffmpeg's `gfxcapture`
-(Windows.Graphics.Capture, ffmpeg >= 8.0) by its hwnd: the same graph and encoders after the source, and other windows
+(Windows.Graphics.Capture, ffmpeg >= 8.1) by its hwnd: the same graph and encoders after the source, and other windows
 and overlays stay out of the video. ddagrab stays the default where it works; the probe switches when the ffmpeg has
 gfxcapture and either no monitor is present or a ddagrab probe gets no frame in DDAGRAB_PROBE_S (grab_chooser). A run
 whose ffmpeg writes no segment and no log line gets that named ("no frame from ..."): ffmpeg at -loglevel warning

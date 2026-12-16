@@ -264,7 +264,8 @@ def monitors_present(run: Callable[..., Any] = subprocess.run) -> int | None:
 
 def wgc_args(ffmpeg: str, hwnd: int, size: tuple[int, int], fps: int) -> list[str]:
     """ffmpeg's gfxcapture of one window's client area (no cursor, no border) as raw BGRA frames of exactly `size` on
-    stdout, at most `fps` a second (it repeats the last frame when the window shows nothing new)."""
+    stdout, at most `fps` a second. ffmpeg 8.1 gives a frame only when the window presents one (its dup_frames option,
+    which repeats the last frame, is newer than 8.1.4): a window that shows nothing new gives none, and grab waits."""
     w, h = size
     graph = (f"gfxcapture=hwnd={hwnd}:capture_cursor=0:capture_border=0:max_framerate={fps}:width={w}:height={h},"
              "hwdownload,format=bgra")  # fmt: skip
