@@ -13,7 +13,8 @@ and display checks when sys.platform is win32; on Linux it is not run, so the Li
                 window capture, which needs no presented display), size, time, not black; "no monitor attached" when
                 Windows sees none present (DXGI duplication then gets no frames)
   win-checkout  the checkout's mod/ files have LF line ends, so the pak and the run's mod pin match Linux's
-ffmpeg (the recording's encoder and ddagrab) is the doctor's own ffmpeg check on both OSes, not repeated here.
+ffmpeg (the recording's encoder, ddagrab and gfxcapture) is the doctor's own ffmpeg check on both OSes, not
+repeated here.
 """
 
 from __future__ import annotations
