@@ -128,11 +128,15 @@ class TestDoctor(DoctorFixture):
         self.assertNotIn("~/", fixes["updates"])
         self.assertIn("makes the runner refuse", fixes["updates"])  # review nit 1: winlaunch checks no Steam state
         self.assertNotIn("nvidia-smi", fixes["vram"])
+        # Windows walk 1216 #3: the install fix (also bench plan's missing: line) said "native Linux build"
+        install = doctor.PREFLIGHT_FIXES["install"](ctx, "no Steam manifest at x")
+        self.assertEqual(install, "install Baldur's Gate 3 through Steam and let Steam finish")
         # review should-fix: the container recipe is Linux only, so Windows has nothing to install (no WARN, no fix)
         (docker,) = [c for c in doctor.from_preflight(ctx) if c.name == "docker"]
         self.assertEqual((docker.status, docker.fix), (PASS, ""))
         self.assertIn("not used on Windows", docker.detail)
         ctx.platform = "linux"  # Linux keeps its advice
+        self.assertIn("(native Linux build)", doctor.PREFLIGHT_FIXES["install"](ctx, "no Steam manifest at x"))
         self.assertIn("docker group", doctor.PREFLIGHT_FIXES["docker"](ctx, ""))
         self.assertIn("makes the launcher refuse", doctor.PREFLIGHT_FIXES["updates"](ctx, ""))
 

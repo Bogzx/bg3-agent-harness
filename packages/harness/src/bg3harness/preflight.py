@@ -225,7 +225,10 @@ def check_build(ctx: Ctx, series: str | None = None) -> list[tuple[str, str, str
     if not build:
         return [(FAIL, "build", "no buildid (no manifest), and the files don't match the pinned build's fingerprint")]
     if build != want:
-        why = f"buildid {build}, pinned {want}: bg3le was verified on {want} only, and runs on another build don't "
+        # Windows walk 1216 #3: bg3le is the Linux extender
+        win = ctx.platform == "win32"
+        held = f"the harness supports the pinned build {want} only" if win else f"bg3le was verified on {want} only"
+        why = f"buildid {build}, pinned {want}: {held}, and runs on another build don't "
         out = [(FAIL, "build", why + "compare with published ones")]
     elif how == "fingerprint":
         fp = f"the game's files match the pinned build {want}'s fingerprint (tools/dev/game_fingerprints.json)"

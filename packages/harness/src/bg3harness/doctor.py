@@ -152,7 +152,8 @@ def _fix_bg3le(ctx: Ctx, detail: str) -> str:
 # A fix per preflight check name, for its WARN or FAIL line (the line's detail says what is wrong)
 PREFLIGHT_FIXES: dict[str, Callable[[Ctx, str], str]] = {
     "install": lambda c, d: (
-        "install Baldur's Gate 3 through Steam (native Linux build) and let Steam finish"
+        f"install Baldur's Gate 3 through Steam{'' if c.platform == 'win32' else ' (native Linux build)'} and let "
+        "Steam finish"
         if "not fully" in d or "no Steam manifest" in d
         else "keep Steam offline so it can't apply the pending update (docs/GAME-UPDATES.md)"
     ),

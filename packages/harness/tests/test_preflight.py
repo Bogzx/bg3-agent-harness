@@ -203,6 +203,20 @@ class TestBuild(Fixture):
         self.install(build="111")
         self.assertEqual(self.statuses(P.check_build(self.ctx())), [P.PASS])
 
+    def test_another_build_names_what_the_platform_pins(self):
+        # Windows walk 1216 #3: on Windows the build row said "bg3le was verified on ... only"; bg3le is Linux's
+        (self.repo / "tools/dev").mkdir(parents=True)
+        (self.repo / "tools/dev/first_launch.sh").write_text("#!/bin/bash\nWANT_BUILD=111\n")
+        ((s, _, d),) = P.check_build(self.ctx())
+        self.assertEqual(s, P.FAIL)
+        self.assertIn("bg3le was verified on 111 only", d)
+        ctx = self.ctx()
+        ctx.platform = "win32"
+        ((s, _, d),) = P.check_build(ctx)
+        self.assertEqual(s, P.FAIL)
+        self.assertNotIn("bg3le", d)
+        self.assertIn("the harness supports the pinned build 111 only", d)
+
     def test_fallback_pin(self):
         self.assertEqual(P.pinned_build(self.repo), P.PINNED_BUILD)
         self.assertEqual(self.statuses(P.check_build(self.ctx())), [P.PASS])
