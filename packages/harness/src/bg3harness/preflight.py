@@ -446,10 +446,8 @@ def check_ram(ctx: Ctx) -> list[tuple[str, str, str]]:
 
 def check_vram(ctx: Ctx) -> list[tuple[str, str, str]]:
     smi = ctx.which("nvidia-smi")
-    if not smi:
-        if ctx.platform == "win32":  # QA Q1-06: an AMD box read "only NVIDIA was tested" as a problem
-            return [(WARN, "vram", "VRAM not checked: only NVIDIA's nvidia-smi is read (BG3 needs a 4 GB card)")]
-        return [(WARN, "vram", "no nvidia-smi: VRAM unknown (only NVIDIA was tested; BG3 needs a 4 GB card)")]
+    if not smi:  # QA Q1-06, walk 1216 #4: an AMD box read "only NVIDIA was tested" as a problem
+        return [(WARN, "vram", "VRAM not checked: only NVIDIA's nvidia-smi is read (BG3 needs a 4 GB card)")]
     rc, out = ctx.run([smi, "--query-gpu=name,memory.total,memory.free", "--format=csv,noheader,nounits"])
     rows = [[c.strip() for c in ln.split(",")] for ln in out.splitlines() if ln.count(",") == 2] if rc == 0 else []
     if not rows:

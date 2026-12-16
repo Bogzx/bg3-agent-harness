@@ -465,6 +465,15 @@ class TestMemory(Fixture):
         self.have.discard("nvidia-smi")
         self.assertEqual(self.statuses(P.check_vram(self.ctx())), [P.WARN])
 
+    def test_linux_vram_warn_without_nvidia_smi_says_what_windows_says(self):
+        # newcomer walk 1216 #4: on a Linux AMD card the WARN said "only NVIDIA was tested", while SETUP.md says the
+        # harness was tested first on an AMD card; the check only reads nvidia-smi, as the Windows row says
+        self.have.discard("nvidia-smi")
+        ((s, _, d),) = P.check_vram(self.ctx())
+        self.assertEqual(s, P.WARN)
+        self.assertNotIn("only NVIDIA was tested", d)
+        self.assertIn("not checked", d)
+
     def test_windows_texts_name_no_linux_only_path_or_tool(self):
         # QA Q1-06 (2026-12-04, Windows): the updates WARN named ~/.config/bg3ai/require-steam-offline and the vram
         # WARN said "only NVIDIA was tested" on an AMD box, so a player couldn't tell which WARNs mattered
