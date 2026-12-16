@@ -706,7 +706,12 @@ game unless it says so.
   held. The lock stays held while either process lives: if play.py bench dies while a job plays, a second runner is
   still refused until the job ends. It stays held across the runner's self-restart too. POSIX only: on Windows nothing
   is handed over, so a job there still refuses as a second runner (read from the code, not run on Windows). Checked
-  offline with real processes; no legacy bench run was played (review-hotfix11-prep N5, N5-1, N5-2).
+  offline with real processes; no legacy bench run was played (review-hotfix11-prep N5, N5-1, N5-2). A process that
+  has the variable but not the descriptor (a descendant other than a job) passes nothing on, where its job start
+  failed with "Bad file descriptor" (N6-2).
+- A runner refused at `runtime/runner.lock` leaves the holder's pid in it. It opened the file for writing before it
+  tried the lock, which emptied it, so after a refused `play.py run` the panel no longer showed or could stop the
+  matrix `play.py bench` was playing (review-hotfix11-prep N6-4).
 
 ### Benchmark (`packages/bench`)
 

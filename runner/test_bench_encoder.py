@@ -224,6 +224,26 @@ class RunnerLockHandover(unittest.TestCase):
             code, said = self.job("other")
         self.assertEqual((code, said), (1, "refused: another runner is already active (runtime/runner.lock)"))
 
+    def test_a_refused_runner_leaves_the_holders_pid(self):
+        """review-hotfix11-prep N6-4: the refused runner opened the file with "w", which emptied the holder's pid, so
+        the panel (serve/launch.py found) no longer saw the running matrix."""
+        self.lockfile.write_text("123456789", encoding="utf-8")  # a dead runner's: the taker replaces it
+        self.hold()
+        with self.assertRaisesRegex(SystemExit, "another runner is already active"):
+            P.lcli.acquire_lock()
+        self.assertEqual(self.lockfile.read_text(encoding="utf-8"), str(os.getpid()))
+
+    def test_a_stale_descriptor_number_is_not_passed_on(self):
+        """N6-2: the variable reaches every descendant of play.py bench, the descriptor only its jobs; one that wasn't
+        handed it (the number closed here) starts its job as if nothing was handed, it doesn't crash (EBADF)."""
+        fd = 1000  # high: subprocess's own pipes take the lowest free numbers
+        with self.assertRaises(OSError):
+            os.fstat(fd)
+        os.environ[P.lcli.LOCK_FD_ENV] = str(fd)
+        code, said = self.job("stale")
+        self.assertEqual(code, 0, said)
+        self.assertTrue(said.startswith("taken "), said)
+
     def test_a_handed_descriptor_of_the_lock_file_that_holds_no_lock_is_refused(self):
         """N5-2: the job locks what it was handed; a descriptor of runtime/runner.lock that isn't the held one (its
         holder another runner) gets no lock."""

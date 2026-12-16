@@ -44,9 +44,21 @@ def _records(sessions: Path, series: str) -> list[dict]:
 LOCK_FD_ENV = "BG3AI_RUNNER_LOCK_FD"
 
 
-def _execute(cmd: Sequence[str], env: Mapping[str, str]) -> int:  # pragma: no cover - runs the game
+def _handed_lock() -> tuple[int, ...]:
+    """The descriptor LOCK_FD_ENV names, if this process has it open: the variable reaches every descendant of play.py
+    bench, the descriptor only its jobs (review-hotfix11-prep N6-2: pass_fds of a closed one raised EBADF)."""
     fd = os.environ.get(LOCK_FD_ENV, "")
-    handed = (int(fd),) if fd.isdigit() else ()
+    if not fd.isdigit():
+        return ()
+    try:
+        os.fstat(int(fd))
+    except OSError:
+        return ()
+    return (int(fd),)
+
+
+def _execute(cmd: Sequence[str], env: Mapping[str, str]) -> int:  # pragma: no cover - runs the game
+    handed = _handed_lock()
     return subprocess.run(list(cmd), cwd=REPO, check=False, env={**os.environ, **env}, pass_fds=handed).returncode
 
 

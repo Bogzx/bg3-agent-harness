@@ -83,7 +83,6 @@ def inherited_lock(path: Path, environ):
         return None
     if (handed.st_dev, handed.st_ino) != (here.st_dev, here.st_ino):
         return None
-    os.set_inheritable(int(fd), True)  # kept across exec_new_runner: the successor finds it again
     f = os.fdopen(int(fd), "a", encoding="utf-8")
     try:
         hostos.lock(f, blocking=False)
@@ -100,11 +99,12 @@ def acquire_lock():
     inherited = inherited_lock(renv.RUNTIME / "runner.lock", os.environ)
     if inherited is not None:
         return inherited
-    f = open(renv.RUNTIME / "runner.lock", "w", encoding="utf-8")
+    f = open(renv.RUNTIME / "runner.lock", "a", encoding="utf-8")  # "w" emptied the holder's pid (review N6-4)
     try:
         hostos.lock(f, blocking=False)
     except BlockingIOError:
         raise SystemExit("another runner is already active (runtime/runner.lock)") from None
+    f.truncate(0)
     f.write(str(os.getpid()))
     f.flush()
     return f
