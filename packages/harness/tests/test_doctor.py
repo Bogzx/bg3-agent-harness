@@ -235,17 +235,19 @@ class TestDoctor(DoctorFixture):
     def test_windows_checks_the_screen_grab(self):
         self.assertNotIn("grab", self.checks())  # Linux records with x11grab
         with mock.patch.object(doctor.hostos, "WINDOWS", True):
-            self.assertEqual(self.checks()["grab"].status, PASS)
-            self.assertIn("no gfxcapture", self.checks()["grab"].detail)
-            # win, tudorpc 2026-12-16 (Task 6): the row named only ddagrab while the recorder used gfxcapture
+            # tudorpc 2026-12-16 (win-report.md Task 7): a ddagrab-only ffmpeg recorded the whole screen; Windows
+            # records and screenshots the game window only, through gfxcapture, so without it the row fails
+            c = self.checks()["grab"]
+            self.assertEqual(c.status, FAIL)
+            self.assertIn("ffmpeg lists no gfxcapture", c.detail)
+            self.assertIn("ffmpeg 8.1+", c.fix)
             self.grabs = (0, self.grabs[1] + " ... gfxcapture        |->V       Windows.Graphics.Capture\n")
             c = self.checks()["grab"]
             self.assertEqual(c.status, PASS)
-            self.assertIn("ddagrab", c.detail)
-            self.assertIn("and gfxcapture (its window capture", c.detail)
+            self.assertIn("gfxcapture (window capture: the bench recording and the screenshots take the game window "
+                          "only)", c.detail)  # fmt: skip
             self.grabs = (0, " ... gdigrab\n")
-            c = self.checks()["grab"]
-            self.assertEqual((c.status, c.detail), (FAIL, "ffmpeg lists no ddagrab"))
+            self.assertEqual(self.checks()["grab"].status, FAIL)
             self.assertEqual(self.checks(BG3AI_RECORD_GRAB="gdigrab")["grab"].status, FAIL)  # no GDI grab switch
 
     def test_the_encoder_variable_is_the_bench_hosts(self):

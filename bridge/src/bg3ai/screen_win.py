@@ -1,23 +1,15 @@
 """Screenshots of the game window on Windows, behind ScreenCapture (bg3ai.screen).
 
 On Linux the frame comes from Mesa's screenshot layer inside the game's own Vulkan swapchain. Windows has no Mesa
-layer, so this captures what the desktop shows inside the game window's client area with
-DXGI Desktop Duplication, through dxcam
-(https://github.com/ra1nty/DXcam, MIT, 0.3.0 has a cp314 win_amd64 wheel; read 2026-12-03). Microsoft documents it as
-the API that also sees DirectX full-screen and flip-model content
-(https://learn.microsoft.com/en-us/windows/win32/direct3ddxgi/desktop-dup-api, read 2026-12-03). dxcam's
-`processor_backend="numpy"` uses its bundled compiled kernels, so OpenCV is not needed. It passed live
-(2026-12-03), so there is no GDI fallback (a GDI grab can miss flip-model frames).
-
-It captures the screen, not the swapchain: the game window must be visible, not minimized and not covered (the
-input backend needs it in front anyway).
-
-Without a presented display (no monitor attached, or it is off) DXGI duplication gives no frame at all (tudorpc
-2026-12-16). Then WgcBackend captures the game window itself with Windows.Graphics.Capture, through one long-lived
-ffmpeg `gfxcapture` process on the window's hwnd that writes raw frames to a pipe (no new Python dependency: no
-small, dependable WGC binding was found on 2026-12-03). It sees only that window's client area, without the cursor:
-other windows on the desktop never reach a screenshot. make_backend picks it when no monitor is present, and
-otherwise falls back to it when DXGI has given no frame for FALLBACK_S.
+layer, so WgcBackend captures the game window itself with Windows.Graphics.Capture, through one long-lived ffmpeg
+`gfxcapture` process (ffmpeg 8.1 or newer) on the window's hwnd that writes raw frames to a pipe (no new Python
+dependency: no small, dependable WGC binding was found on 2026-12-03). It sees only that window's client area, without
+the cursor, even covered: other windows on the desktop never reach a screenshot (fairness), with or without a monitor.
+Until 2026-12-17 a machine with a monitor took DXGI Desktop Duplication (dxcam) of the window's rectangle on the
+screen, which shows whatever covers the game there; window capture first served PCs with no presented display, where
+duplication gives no frame at all (tudorpc 2026-12-16). No GDI grab (it can miss flip-model frames). It still can't
+capture a minimized window. dxcam stays for the DXGI adapter and output that show the window (game_target, which the
+recorder's gfxcapture uses).
 
 `python -m bg3ai.screen_win --check` grabs one frame. The window is the largest visible top-level window of the
 game process (the pid in runtime/game-current.json from bg3harness.game.winlaunch, else any bg3.exe/bg3_dx11.exe).
@@ -86,19 +78,6 @@ def pick_window(cands: Iterable[GameWindow]) -> GameWindow | None:
 def check_window(win: GameWindow) -> None:
     if win.minimized:
         raise CaptureError("the game window is minimized: nothing to capture (restore it)")
-
-
-def relative(rect: Rect, origin: Rect) -> Rect:
-    """`rect` in the coordinates of a monitor whose rectangle is `origin`."""
-    return rect[0] - origin[0], rect[1] - origin[1], rect[2] - origin[0], rect[3] - origin[1]
-
-
-def clip(rect: Rect, bound: Rect) -> Rect:
-    left, top = max(rect[0], bound[0]), max(rect[1], bound[1])
-    right, bottom = min(rect[2], bound[2]), min(rect[3], bound[3])
-    if right <= left or bottom <= top:
-        raise CaptureError(f"the game window {rect} is off its monitor {bound}")
-    return left, top, right, bottom
 
 
 def recorded_pid(runtime: Path) -> int | None:
@@ -186,39 +165,6 @@ def output_for(win: GameWindow, outputs: list[tuple[int, int, Rect]]) -> tuple[i
     raise CaptureError(f"no DXGI output shows the game window {win.client} (outputs: {[o[2] for o in outputs]})")
 
 
-class DxgiBackend:
-    """DXGI Desktop Duplication through dxcam, on the output (monitor) that shows the game window. dxcam regions are
-    relative to that output."""
-
-    name = "dxgi"
-
-    def __init__(self, mod: Any = None):
-        if mod is None:
-            import dxcam  # pyright: ignore[reportMissingImports]
-
-            mod = dxcam
-        self.mod = mod
-        self.outputs = dxcam_outputs(mod)
-        self.cams: dict[tuple[int, int], Any] = {}
-
-    def camera(self, device: int, output: int) -> Any:
-        if (device, output) not in self.cams:
-            self.cams[(device, output)] = self.mod.create(
-                device_idx=device, output_idx=output, output_color="RGB", processor_backend="numpy"
-            )
-        return self.cams[(device, output)]
-
-    def grab(self, win: GameWindow) -> Image.Image | None:
-        device, output, rect = output_for(win, self.outputs)
-        region = relative(clip(win.client, rect), rect)
-        frame = self.camera(device, output).grab(region=region)
-        if frame is None:  # the screen hasn't changed since the last grab
-            return None
-        from PIL import Image
-
-        return Image.fromarray(frame)
-
-
 def game_output(windows: WindowSource, outputs: list[tuple[int, int, Rect]]) -> tuple[int, int] | None:
     """(DXGI adapter index, output index) of the monitor showing the game window; None while there is no window to
     capture (not up yet, minimized, on no output). The recorder's ddagrab takes the same two indices."""
@@ -232,7 +178,7 @@ def game_output(windows: WindowSource, outputs: list[tuple[int, int, Rect]]) -> 
 
 
 def game_target(windows: WindowSource, outputs: list[tuple[int, int, Rect]]) -> tuple[int, int, int] | None:
-    """game_output plus the window's hwnd: (adapter, output, hwnd), what the recorder's ddagrab or gfxcapture needs."""
+    """game_output plus the window's hwnd: (adapter, output, hwnd), what the recorder's gfxcapture needs."""
     try:
         win = windows.game_window()
         check_window(win)
@@ -248,18 +194,6 @@ def target_locator(runtime: Path | None = None) -> Callable[[], tuple[int, int, 
 
     windows, outputs = Win32Windows(runtime), dxcam_outputs(dxcam)
     return lambda: game_target(windows, outputs)
-
-
-def monitors_present(run: Callable[..., Any] = subprocess.run) -> int | None:
-    """How many monitors Windows sees as present (PnP class Monitor, present only: a monitor that is off or unplugged
-    is not); None when it can't tell. 0 means DXGI duplication has no frame to give."""
-    cmd = ["powershell", "-NoProfile", "-NonInteractive", "-Command",
-           "@(Get-PnpDevice -PresentOnly -Class Monitor -ErrorAction SilentlyContinue).Count"]  # fmt: skip
-    try:
-        r = run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30, check=False)
-        return int((r.stdout or "").strip()) if r.returncode == 0 else None
-    except (OSError, ValueError, subprocess.TimeoutExpired):
-        return None
 
 
 def wgc_args(ffmpeg: str, hwnd: int, size: tuple[int, int], fps: int) -> list[str]:
@@ -347,38 +281,6 @@ class WgcBackend:
             proc.wait()
 
 
-FALLBACK_S = 2.0  # DXGI that has given no frame at all for this long has none to give (no presented display)
-
-
-class FallbackBackend:
-    """DXGI first; WGC for good once DXGI has given no frame at all for FALLBACK_S (a DXGI that delivered a frame
-    once keeps its "no new frame" answers: the screen just hasn't changed)."""
-
-    def __init__(self, first: Backend, second: Callable[[], Backend], clock: Callable[[], float] = time.monotonic,
-                 after_s: float = FALLBACK_S):  # fmt: skip
-        self.first, self.second, self.clock, self.after_s = first, second, clock, after_s
-        self.active: Backend = first
-        self.got_one = False
-        self.since: float | None = None
-
-    @property
-    def name(self) -> str:
-        return self.active.name
-
-    def grab(self, win: GameWindow) -> Image.Image | None:
-        if self.active is self.first:
-            img = self.first.grab(win)
-            if img is not None:
-                self.got_one = True
-                return img
-            now = self.clock()
-            self.since = now if self.since is None else self.since
-            if self.got_one or now - self.since < self.after_s:
-                return None
-            self.active = self.second()
-        return self.active.grab(win)
-
-
 def output_locator(runtime: Path | None = None) -> Callable[[], tuple[int, int] | None]:
     """game_output over this desktop: the game window by bg3ai.win32, the outputs dxcam enumerated (Windows only)."""
     import dxcam  # pyright: ignore[reportMissingImports]
@@ -387,19 +289,9 @@ def output_locator(runtime: Path | None = None) -> Callable[[], tuple[int, int] 
     return lambda: game_output(windows, outputs)
 
 
-def make_backend(
-    monitors: Callable[[], int | None] = monitors_present,
-    dxgi: Callable[[], Backend] = DxgiBackend,
-    wgc: Callable[[], Backend] = WgcBackend,
-) -> Backend:
-    """WGC when no monitor is present (DXGI has nothing to give then); else DXGI (the dxcam package: `uv sync
-    --locked` installs it on Windows), falling back to WGC if DXGI never gives a frame."""
-    if monitors() == 0:
-        return wgc()
-    try:
-        return FallbackBackend(dxgi(), wgc)
-    except ImportError:
-        raise CaptureError("screenshots need the dxcam package (uv sync --locked installs it)") from None
+def make_backend() -> Backend:
+    """Window capture (WGC) on every route: only the game window reaches a screenshot."""
+    return WgcBackend()
 
 
 class WinCapture:

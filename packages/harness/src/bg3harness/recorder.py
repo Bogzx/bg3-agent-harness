@@ -22,23 +22,18 @@ Live probe 2026-10-21 (research/ovh/live1.md 7): `-window_id` on the BG3 window 
 (Vulkan) ...") gives real frames under rootless Xwayland; the root window is black, so "window" is the default mode.
 Cost with the game running: ffmpeg ~60 % of one core, RSS ~300 MB, +162 MiB VRAM, NVENC 0-4 %.
 
-Windows (no X): the probe waits for bg3.exe / bg3_dx11.exe and grabs the monitor showing the game window with ffmpeg's
-`ddagrab` (DXGI desktop duplication, ffmpeg >= 6.1; sees GPU-presented windows; the game must be in front): the
-window's DXGI adapter and output come from bg3ai.screen_win.output_locator (the screenshot tool's mapping), since
-output order isn't screen order and a machine can have two (live, 2026-12-03). ddagrab runs as the filter
-graph's source on that adapter's D3D11 device (-init_hw_device d3d11va=dda:<adapter> -filter_hw_device dda). No GDI
-grab: gdigrab of BG3's Vulkan window was all black and ddagrab passed live (2026-12-03). Encoder:
-h264_amf (AMD), h264_nvenc (NVIDIA) or libx264, whichever bg3harness.doctor's test encode found. ffmpeg's stdin is a
-pipe there and stop() sends it "q" (ffmpeg closes the open segment and its list row): Popen.terminate is
-TerminateProcess on Windows, which would cut the segment's last fragment.
-
-Windows without a presented display (no monitor attached, or it is off: tudorpc 2026-12-16) gives DXGI duplication no
-frame at all, so ddagrab waits forever. There the recorder captures the game window itself with ffmpeg's `gfxcapture`
-(Windows.Graphics.Capture, ffmpeg >= 8.1) by its hwnd: the same graph and encoders after the source, and other windows
-and overlays stay out of the video. ddagrab stays the default where it works; the probe switches when the ffmpeg has
-gfxcapture and either no monitor is present or a ddagrab probe gets no frame in DDAGRAB_PROBE_S (grab_chooser). A run
-whose ffmpeg writes no segment and no log line gets that named ("no frame from ..."): ffmpeg at -loglevel warning
-prints nothing while its source waits for a first frame.
+Windows (no X): the probe waits for bg3.exe / bg3_dx11.exe and captures the game window itself with ffmpeg's
+`gfxcapture` (Windows.Graphics.Capture, ffmpeg >= 8.1) by its hwnd, with or without a monitor: only the game window
+reaches the video, never the rest of the desktop (fairness; D175). Until 2026-12-17 a machine with a monitor got
+ddagrab, the whole DXGI output, and tudorpc's paid runs of 2026-12-16 recorded its whole screen (win-report.md Task 7).
+The window's DXGI adapter comes from bg3ai.screen_win.target_locator; gfxcapture runs as the filter graph's source on
+that adapter's D3D11 device (-init_hw_device d3d11va=dda:<adapter> -filter_hw_device dda). An ffmpeg without
+gfxcapture can't record on Windows: run_recording refuses. No GDI grab: gdigrab of BG3's Vulkan window was all black
+(2026-12-03). Encoder: h264_amf (AMD), h264_nvenc (NVIDIA) or libx264, whichever bg3harness.doctor's test encode
+found. ffmpeg's stdin is a pipe there and stop() sends it "q" (ffmpeg closes the open segment and its list row):
+Popen.terminate is TerminateProcess on Windows, which would cut the segment's last fragment. A run whose ffmpeg writes
+no segment and no log line gets that named ("no frame from ..."): ffmpeg at -loglevel warning prints nothing while its
+source waits for a first frame.
 """
 
 from __future__ import annotations
@@ -65,8 +60,7 @@ GAME_TITLE_RE = re.compile(r"Baldur's Gate 3")
 BACKOFF_S = (5.0, 10.0, 20.0, 40.0, 60.0)
 STABLE_RUN_S = 60.0  # a run that lasted this long resets the crash backoff
 NO_FRAME_S = 20.0  # a run with no segment bytes and no ffmpeg log line after this long gets "no frame" named
-DDAGRAB_PROBE_S = 5.0  # Windows: a ddagrab probe that gets no frame in this long means DXGI has nothing to give
-WINDOWS_GRABS = ("ddagrab", "gfxcapture")  # ffmpeg's stdin stays a pipe for stop()'s "q"
+WINDOWS_GRABS = ("gfxcapture",)  # ffmpeg's stdin stays a pipe for stop()'s "q"
 GUARD_COOLDOWN_S = 5.0  # after the guard trips, stay stopped this long after it clears (its hysteresis keeps a
 # level hovering at a limit from restarting ffmpeg every few seconds). Was 120 s: launch pilot 2026-10-29, Opus's run
 # lost its last 81 s (the win) to a RAM dip.
@@ -79,9 +73,8 @@ def is_obj(v: object) -> TypeGuard[dict[str, Any]]:
 
 @dataclass(frozen=True)
 class Capture:
-    """What to grab: the whole X display, or one window on it (x11grab). Windows: grab="ddagrab" (display =
-    "<DXGI adapter index>:<output index>"), or grab="gfxcapture" (display = the adapter index, window_id = the game
-    window's hwnd in decimal; None: the game's exe name)."""
+    """What to grab: the whole X display, or one window on it (x11grab). Windows: grab="gfxcapture" (display = the
+    DXGI adapter index, window_id = the game window's hwnd in decimal; None: the game's exe name)."""
 
     display: str = ":1"
     window_id: str | None = None
@@ -169,10 +162,6 @@ def ffmpeg_args(spec: RecordSpec, capture: Capture, prefix: str, ffmpeg: str = "
     pre = "[0:v]"  # the graph's source: the input, or a source filter and what its frames need first
     if spec.source:
         src = list(spec.source)
-    elif capture.grab == "ddagrab":  # D3D11 frames on the GPU: download them for the scale/pad/split below
-        adapter, _, output = capture.display.rpartition(":")
-        src = ["-init_hw_device", f"d3d11va=dda:{adapter or 0}", "-filter_hw_device", "dda"]
-        pre = f"ddagrab=output_idx={output}:framerate={spec.fps}:draw_mouse=0,hwdownload,format=bgra,"
     elif capture.grab == "gfxcapture":  # Windows.Graphics.Capture of the game window alone, client area, no cursor
         src = ["-init_hw_device", f"d3d11va=dda:{capture.display or 0}", "-filter_hw_device", "dda"]
         target = f"hwnd={capture.window_id}" if capture.window_id else "window_exe=^bg3(_dx11)?\\.exe$"
@@ -384,7 +373,7 @@ class Proc(Protocol):
 
 def spawn_ffmpeg(args: list[str], log: Path) -> Proc:
     """ffmpeg with its stderr in log, and a stdin pipe for Recorder.stop's "q" when ffmpeg_args left out -nostdin
-    (Windows: ddagrab), so the args alone decide both."""
+    (Windows: gfxcapture), so the args alone decide both."""
     stdin = subprocess.DEVNULL if "-nostdin" in args else subprocess.PIPE
     with log.open("ab") as err:
         return subprocess.Popen(args, stdin=stdin, stdout=subprocess.PIPE, stderr=err)
@@ -456,21 +445,6 @@ def game_probe(
     return probe
 
 
-def ddagrab_gets_frame(ffmpeg: str, adapter: int, output: int, timeout: float = DDAGRAB_PROBE_S,
-                       run: Callable[..., Any] = subprocess.run) -> bool:  # fmt: skip
-    """One ddagrab frame from that output within `timeout` (DXGI gives a new duplication its first frame at once
-    when a display is presented; with none, ffmpeg waits forever and is killed here)."""
-    graph = f"ddagrab=output_idx={output}:framerate=5:draw_mouse=0,hwdownload,format=bgra"
-    args = [ffmpeg, "-hide_banner", "-loglevel", "error", "-nostdin", "-init_hw_device", f"d3d11va=dda:{adapter}",
-            "-filter_hw_device", "dda", "-filter_complex", graph, "-frames:v", "1", "-f", "null", "-"]  # fmt: skip
-    try:
-        return run(args, capture_output=True, timeout=timeout, check=False).returncode == 0
-    except subprocess.TimeoutExpired:
-        return False
-    except OSError:
-        return False
-
-
 def ffmpeg_has_filter(ffmpeg: str, name: str, run: Callable[..., Any] = subprocess.run) -> bool:
     try:
         r = run([ffmpeg, "-hide_banner", "-filters"], capture_output=True, text=True, encoding="utf-8",
@@ -480,76 +454,24 @@ def ffmpeg_has_filter(ffmpeg: str, name: str, run: Callable[..., Any] = subproce
     return r.returncode == 0 and re.search(rf"\b{re.escape(name)}\b", r.stdout or "") is not None
 
 
-def choose_grab(has_gfx: bool, monitors: int | None, ddagrab_ok: Callable[[], bool]) -> tuple[str, str]:
-    """(grab, why): ddagrab where it works, gfxcapture when this ffmpeg has it and DXGI duplication has nothing to
-    give (no monitor present, or the ddagrab probe got no frame). Without gfxcapture, ddagrab (its own error then)."""
-    if not has_gfx:
-        return "ddagrab", "this ffmpeg has no gfxcapture"
-    if monitors == 0:
-        return "gfxcapture", "no monitor attached: DXGI duplication gets no frames"
-    if ddagrab_ok():
-        return "ddagrab", "a ddagrab probe got a frame"
-    return "gfxcapture", f"a ddagrab probe got no frame in {DDAGRAB_PROBE_S:g} s"
-
-
-def grab_chooser(
-    ffmpeg: str = "ffmpeg",
-    has_gfx: Callable[[], bool] | None = None,
-    monitors: Callable[[], int | None] | None = None,
-    ddagrab_ok: Callable[[int, int], bool] | None = None,
-    warn: Callable[[str], None] = lambda _msg: None,
-) -> Callable[[tuple[int, int]], str]:
-    """choose_grab per (adapter, output), decided once each (the probe runs every second) and said through warn.
-    Defaults: `ffmpeg -filters`, bg3ai.screen_win.monitors_present, ddagrab_gets_frame."""
-    machine: list[tuple[bool, int | None]] = []
-    chosen: dict[tuple[int, int], str] = {}
-
-    def probe_ddagrab(adapter: int, output: int) -> bool:
-        return ddagrab_gets_frame(ffmpeg, adapter, output)
-
-    def pick(at: tuple[int, int]) -> str:
-        if at not in chosen:
-            if not machine:
-                if monitors is None:
-                    from bg3ai import screen_win
-
-                    count = screen_win.monitors_present()
-                else:
-                    count = monitors()
-                machine.append(((has_gfx or (lambda: ffmpeg_has_filter(ffmpeg, "gfxcapture")))(), count))
-            gfx, count = machine[0]
-            grab, why = choose_grab(gfx, count, lambda: (ddagrab_ok or probe_ddagrab)(*at))
-            chosen[at] = grab
-            warn(f"recorder: {grab} capture of the game ({why})")
-        return chosen[at]
-
-    return pick
-
-
 def windows_probe(
     running: Callable[[], bool] = game_running,
     locate: Callable[[], tuple[int, int, int] | None] | None = None,
     runtime: Path | None = None,
-    choose: Callable[[tuple[int, int]], str] | None = None,
-    warn: Callable[[str], None] = lambda _msg: None,
 ) -> Callable[[], Capture | None]:
-    """Windows' probe: None while no game process runs, else the capture of the game window (None while it has no
-    window to capture): ddagrab of the DXGI adapter and output showing it, or gfxcapture of its hwnd (choose; default
-    grab_chooser(warn=warn)). locate: (adapter, output, hwnd) of the game window, default
+    """Windows' probe: None while no game process runs, else gfxcapture of the game window's hwnd on its DXGI adapter
+    (None while it has no window to capture). locate: (adapter, output, hwnd) of the game window, default
     bg3ai.screen_win.target_locator(runtime) (runtime/game-current.json names the game's pid)."""
     if locate is None:
         from bg3ai import screen_win
 
         locate = screen_win.target_locator(runtime)
-    where, pick = locate, choose or grab_chooser(warn=warn)
 
     def probe() -> Capture | None:
-        at = where() if running() else None
+        at = locate() if running() else None
         if not at:
             return None
-        if pick((at[0], at[1])) == "gfxcapture":
-            return Capture(str(at[0]), str(at[2]), grab="gfxcapture")
-        return Capture(f"{at[0]}:{at[1]}", grab="ddagrab")
+        return Capture(str(at[0]), str(at[2]), grab="gfxcapture")
 
     return probe
 
@@ -835,10 +757,8 @@ class Recorder:
             return None
         if any(self.out.glob(f"{run.prefix}-*.mp4")):
             return None
-        hint = ("; on Windows that is usually no monitor attached or the display off (docs/WINDOWS.md, Known limits)"
-                if run.capture.grab == "ddagrab" else "")  # fmt: skip
         return (f"no frame from {run.capture.grab} in {now - run.t0:.0f} s (ffmpeg opened no segment and wrote no log "
-                f"line){hint}")  # fmt: skip
+                "line)")  # fmt: skip
 
     # -------------------------------------------------- index, cap
 
@@ -977,17 +897,24 @@ def run_recording(
     encoder: str = "h264_nvenc",
     warn: Callable[[str], None] = lambda _msg: None,
     session_id: Callable[[], int | None] | None = None,
+    has_gfx: Callable[[], bool] | None = None,
 ) -> RunRecording:
     """A bench run's recording into out_dir: the game's window on env's DISPLAY at RUN_W x RUN_H, no live view, the
     resource guard on runtime/thermal.log and out_dir's free space (low RAM, heat or under 1 GB free stops it until it
     clears: the run's video then has a gap with its reason in index.json's events, which the evidence video shows as
     a pause card; bg3harness.video.timeline.cuts). warn: the runner log (Recorder.warn). Windows session 0 (ssh, a
-    service) raises RecordingError: DXGI capture there fails with a COM error that names no cause (QA Q1-14).
+    service) raises RecordingError: DXGI capture there fails with a COM error that names no cause (QA Q1-14). So does
+    an ffmpeg without gfxcapture (has_gfx; default `ffmpeg -filters`): Windows records the game window only.
     session_id: hostos.off_desktop's."""
     if hostos.WINDOWS and hostos.off_desktop(session_id):
         raise RecordingError("screen capture needs the desktop session: this process runs in Windows session 0 (ssh "
                              "or a service); run it from a terminal on the desktop")  # fmt: skip
+    if hostos.WINDOWS and not (has_gfx or (lambda: ffmpeg_has_filter("ffmpeg", "gfxcapture")))():
+        raise RecordingError("recording needs ffmpeg's gfxcapture (window capture, ffmpeg 8.1 or newer, a full build): "
+                             "only the game window may be recorded, never the whole screen")  # fmt: skip
     spec = RecordSpec(out_dir, RUN_W, RUN_H, encoder=encoder, live=False)
-    probe = windows_probe(runtime=runtime, warn=warn) if hostos.WINDOWS else game_probe(env.get("DISPLAY") or ":1")
+    if hostos.WINDOWS:
+        warn("recorder: gfxcapture capture of the game window")
+    probe = windows_probe(runtime=runtime) if hostos.WINDOWS else game_probe(env.get("DISPLAY") or ":1")
     guard = resource_guard(runtime / "thermal.log", disk=out_dir)
     return RunRecording(Recorder(spec, probe, time.time, guard, warn=warn))
