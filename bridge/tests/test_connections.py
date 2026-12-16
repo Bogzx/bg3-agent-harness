@@ -56,12 +56,16 @@ class Probe(unittest.TestCase):
         """The fake reproduces the live leak (so the next test means something)."""
         fake = _fake()
         try:
-            for _ in range(20):
-                with socket.create_connection(("127.0.0.1", fake.port), timeout=5):
+            for i in range(20):
+                # Live, the probe is gone long before bg3le starts its replay. The fake's client thread takes
+                # _cv before replaying, so holding it across connect and close keeps that order on a loaded CPU
+                # too: otherwise the replay can fit in the socket buffer before the probe hangs up, and nothing leaks.
+                with fake._cv, socket.create_connection(("127.0.0.1", fake.port), timeout=5):
                     pass
-                time.sleep(0.01)  # live probes are seconds apart; don't overflow the fake's accept backlog
-            time.sleep(0.3)
-            self.assertGreater(fake.leaked, 10)
+                end = time.monotonic() + 10  # one probe at a time, so the fake's accept backlog never fills
+                while fake.leaked <= i and time.monotonic() < end:
+                    time.sleep(0.01)
+                self.assertEqual(fake.leaked, i + 1)
         finally:
             fake.stop()
 
