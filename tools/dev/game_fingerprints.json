@@ -35,7 +35,43 @@
   ]
  },
  "27290467": {
-  "sha256": "TODO-FINGERPRINT",
-  "files": []
+  "sha256": "cc7aebc1c0f5b8e2350a4f13d4ba9fb1aac095249cbe2f290b637670c0e3ef7c",
+  "files": [
+   {
+    "path": "Data/Game.pak",
+    "bytes": 1116598983,
+    "sha256": "2c26183717b4511dadc00e07906932720b4f813c6a412fb4ea408cb02a08ec11"
+   },
+   {
+    "path": "Data/GustavX.pak",
+    "bytes": 185129297,
+    "sha256": "bfa9f21a8542b80e8a103479cc3c4943f40b4644a2d74968fdd85ec2d0570425"
+   },
+   {
+    "path": "Data/Patch8_HotFix10.pak",
+    "bytes": 131714609,
+    "sha256": "070c292d6b4ce310ae73fa6b967014b68bacba85f6b8abc1ade959978d1b4fb5"
+   },
+   {
+    "path": "Data/Patch8_HotFix11.pak",
+    "bytes": 131468170,
+    "sha256": "9fc92afd9d3bf2b27206ba65957ea6159c1d3e3e9120cb5beb931d2c1f044f92"
+   },
+   {
+    "path": "Data/Patch8_HotFix9.pak",
+    "bytes": 136753912,
+    "sha256": "9ef03d48751682f3d06443d435a760240bb41faddd96e43f1530a660e7ffe7f4"
+   },
+   {
+    "path": "Data/Shared.pak",
+    "bytes": 162779988,
+    "sha256": "9d63d634dac98f1e864ead6b8ff6452b566372997d61c1bf3a9b156a61536aa7"
+   },
+   {
+    "path": "bin/bg3",
+    "bytes": 224177416,
+    "sha256": "ba6ca8d5fc5568aeb4f3cdca96759fc9dc31dd70d3341cda1d919cadcc5a899b"
+   }
+  ]
  }
 }

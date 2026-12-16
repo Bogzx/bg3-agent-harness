@@ -662,17 +662,18 @@ game unless it says so.
   `test_a_loaded_server_and_bg3le_are_asked_as_before`). The runner also logs a play setting the mod answered with
   errors (`ui.settings` lists a switch it could not set in its reply instead of failing the call), so a run log says
   whether tutorials were turned off (QA Q7-24).
-- The game build pin moves to Patch 8 Hotfix 11: Steam buildid 27290467, game version 4.1.1.7854485 (owner,
-  2026-12-13: "we need to move to the newer version"). Steam has installed it since 2026-12-10; we found no patch notes.
+- The game build pin moves to Patch 8 Hotfix 11: Steam buildid 27290467, game version 4.1.1.7854485 (owner, 2026-12-13:
+  "we need to move to the newer version"). Steam has installed it since 2026-12-10; we found no patch notes.
   `WANT_BUILD` in `tools/dev/first_launch.sh`, `PINNED_BUILD` in `bg3harness.preflight`, the build's fingerprint in
-  `tools/dev/game_fingerprints.json` (TODO-FINGERPRINT), its depots in docs/GAME-UPDATES.md, and the build named in
-  README.md, docs/SETUP.md, docs/BENCHMARK.md, docs/HUMAN-BASELINE.md and runner/README.md. GAME-UPDATES.md step 3
-  (bg3le resolve) and step 4's offline part (acceptance --check without the 7 checks that need the acceptance saves,
-  the Lua and offline suites) passed on TODO-MACHINE on TODO-DATE (TODO-SUMMARY). Step 4's live acceptance was not run:
-  its 7 `Claude-*` acceptance saves exist on no machine of ours. In its place, one bench start save was loaded and
-  `smoke.py`, `check_vis.py`, `check_act.py` and `check_se.py` ran on it, compared with Hotfix 10. Steps 5 to 7 (the fake-mod fixtures recorded again, the stress matrix, the start saves
-  with their oracle and baseline runs) were not run for this move (owner, 2026-12-13). bg3le: TODO-BG3LE (no patch
-  changed, or which). bench-v0.13 is the first suite on this build.
+  `tools/dev/game_fingerprints.json` (fingerprint cc7aebc1c0f5b8e2), its depots in docs/GAME-UPDATES.md, and the build
+  named in README.md, docs/SETUP.md, docs/BENCHMARK.md, docs/HUMAN-BASELINE.md and runner/README.md. GAME-UPDATES.md
+  step 3 (bg3le resolve) and step 4's offline part (acceptance --check without the 7 checks that need the acceptance
+  saves, the Lua and offline suites) passed on TODO-MACHINE on TODO-DATE (TODO-SUMMARY). Step 4's live acceptance was
+  not run: its 7 `Claude-*` acceptance saves exist on no machine of ours. In its place, one bench start save was loaded
+  and `smoke.py`, `check_vis.py`, `check_act.py` and `check_se.py` ran on it, compared with Hotfix 10. Steps 5 to 7 (the
+  fake-mod fixtures recorded again, the stress matrix, the start saves with their oracle and baseline runs) were not run
+  for this move (owner, 2026-12-13). bg3le: TODO-BG3LE (no patch changed, or which). bench-v0.13 is the first suite on
+  this build.
 - `tools/build_bg3le.sh` builds the same `libbg3le.so` bytes from the same sources, however the repo is cloned
   (checked on two Debian 13 machines, not on another distribution: docs/SETUP.md). The repo is mounted at `/bg3ai`
   in the build container and SOURCE_DATE_EPOCH is the bg3le commit's. The sniper SDK is pinned by digest

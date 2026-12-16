@@ -55,7 +55,7 @@ section, which nobody has run. On Windows ([WINDOWS.md](WINDOWS.md)):
 - The only file fingerprint is the Linux build's, so the build check can't recognise a `download_depot` copy of the
   Windows build by its files. Nobody has moved a Windows machine to a new build with this procedure.
 
-The pinned build today: Steam buildid **27290467** (game version 4.1.1.7854485, shown by bg3le as TODO-BG3LE-VERSION,
+The pinned build today: Steam buildid **27290467** (game version 4.1.1.7854485, shown by bg3le as v4.78.54.485,
 Patch 8 Hotfix 11). The one before it: 25605617 (4.1.1.7631656, shown by bg3le as v4.76.31.656, Patch 8 Hotfix 10).
 
 ## The pinned build's depots
