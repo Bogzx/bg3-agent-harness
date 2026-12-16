@@ -832,7 +832,12 @@ def parser() -> argparse.ArgumentParser:
         help="the suite's release file (default: the installed suite's)",
     )
     sm.add_argument("--plumbing", action="store_true", help="an arena plumbing test with a scripted side (staging)")
-    sm.add_argument("--arena-release", type=Path, help="the community arena's release file (default: the shipped one)")
+    sm.add_argument(
+        "--arena-release",
+        type=Path,
+        help="the community arena's release file (default: the release the pairing's pairing.json or the match's"
+        f" ticket.json names, else {community_arena.DEFAULT})",
+    )
     ar = sub.add_parser("arena", help="play one pairing of the community arena (docs/SUBMIT-ARENA.md)")
     ar.add_argument("--pair", nargs=2, required=True, metavar=("X", "Y"), help="two client profiles (profiles/*.toml)")
     ar.add_argument("--out", help="the pairing's name under runtime/sessions/ (default arena-<release>-<time>)")
