@@ -706,6 +706,24 @@ def test_default_checks_add_the_panels_own(monkeypatch, tmp_path):
     assert lines[0] == ("PASS", "game", str(tmp_path)) and {name for _, name, _ in lines[1:]} >= {"ffmpeg"}
 
 
+def test_default_checks_on_a_clone_without_runtime(monkeypatch, tmp_path):
+    """Newcomer walk 1216 #1: a fresh clone has no runtime/ yet, and Preflight showed FileNotFoundError instead of its
+    checks. The disk check measures the nearest folder that exists, as the doctor's does."""
+    from bg3bench.serve import server as srv_mod
+
+    monkeypatch.setattr(srv_mod.preflight, "preflight", lambda ctx: [])
+    measured: list[Path] = []
+    real = shutil.disk_usage
+
+    def usage(path):
+        measured.append(Path(path))
+        return real(path)
+
+    monkeypatch.setattr(srv_mod.shutil, "disk_usage", usage)
+    lines = srv_mod.default_checks(tmp_path, tmp_path / "runtime")()
+    assert "disk" in {name for _, name, _ in lines} and measured == [tmp_path]
+
+
 def test_main_serves_until_interrupted(monkeypatch, tmp_path, capsys):
     from types import SimpleNamespace
 

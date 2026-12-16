@@ -643,11 +643,15 @@ def ticker(app: App, stop: threading.Event, every: float = TICK_S) -> threading.
 
 
 def default_checks(repo: Path, runtime: Path) -> Callable[[], list[panel.Check]]:
+    def disk_free() -> int:
+        where = runtime  # a fresh clone has no runtime/ yet: measure the nearest folder that exists, as the doctor does
+        while not where.exists() and where != where.parent:
+            where = where.parent
+        return shutil.disk_usage(where).free
+
     def run() -> list[panel.Check]:
         ctx = preflight.Ctx(repo=repo, steam=steam_paths, bg3le=bg3le_buildinfo)
-        return preflight.preflight(ctx) + panel.panel_checks(
-            which=shutil.which, env=os.environ, disk_free=lambda: shutil.disk_usage(runtime).free
-        )
+        return preflight.preflight(ctx) + panel.panel_checks(which=shutil.which, env=os.environ, disk_free=disk_free)
 
     return run
 
