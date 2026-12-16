@@ -117,10 +117,7 @@ def check_mod(ctx: Ctx) -> list[Check]:
     profile = hostos.profile_dir(ctx.env)
     c = winlaunch.Checks()
     winlaunch.check_mod(profile, c, ctx.repo / "mod")
-    fix = (
-        "install the mod from this checkout (core.autocrlf false): uv run tools/install_mod.py (docs/WINDOWS.md "
-        "section 3)"
-    )
+    fix = "install the mod from this checkout: uv run tools/install_mod.py (docs/WINDOWS.md section 3)"
     return _from_checks("win-mod", c, f"BG3AI pak and modsettings entry in {profile}", fix)
 
 

@@ -135,6 +135,8 @@ class Win(unittest.TestCase):
         (self.repo / "mod/Mods/BG3AI/meta.lsx").write_bytes(b"<save version='2'/>\n")
         (c,) = self.checks()["win-mod"]
         self.assertEqual((c.status, "another mod tree" in c.detail, "install_mod.py" in c.fix), (FAIL, True, True))
+        # Windows walk 1216 #4: WINDOWS.md says no git setting is needed (.gitattributes); the fix named core.autocrlf
+        self.assertNotIn("autocrlf", c.fix)
 
     def test_ssh_session_warns(self) -> None:
         self.env["SSH_CONNECTION"] = "192.0.2.2 5000 192.0.2.70 22"
