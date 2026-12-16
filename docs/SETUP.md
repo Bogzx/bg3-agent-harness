@@ -13,18 +13,15 @@ with an NVIDIA RTX 3050 4 GB under PRIME offload.
 Install Baldur's Gate 3 through Steam. Use the **native Linux build** (Larian's Vulkan port, `bin/bg3`), not the
 Windows build under Proton. Steam installs **Steam Linux Runtime 3.0 (sniper)** with it.
 
-The harness is pinned to Steam buildid **25605617** (v4.76.31.656, Patch 8 Hotfix 10). Check yours with
+The harness is pinned to Steam buildid **27290467** (game version 4.1.1.7854485, Patch 8 Hotfix 11). Check yours with
 `python3 tools/ci/game_build.py`: it says whether the installed build is the pinned one and, when it can't tell, why
-(`python3 tools/steam_paths.py buildid` prints only the number, and nothing when it finds no install). The scripts
-find the install through `$BG3_DIR`, else Steam's `libraryfolders.vdf` (any library), else `~/.local/share/Steam`.
-On another build, bg3le may need its addresses re-resolved (it logs `WARNING: resolve:` lines when they don't
-match), and the launcher refuses to start the game.
-
-Since 2026-12-10, Steam installs a newer build (Patch 8 Hotfix 11, buildid 27290467 by api.steamcmd.net) than the pinned
-one. We are moving the pin to Hotfix 11. Until then, getting the pinned build back takes about 155 GB of extra disk, a
-download of that size with Steam online (about 3.5 hours at 100 Mbit/s), and merging three folders by hand.
-[GAME-UPDATES.md](GAME-UPDATES.md) has the steps ("Getting the pinned build with download_depot"), how to keep Steam
-from updating the game ("Staying on the pinned build"), and how to move to a new build.
+(`python3 tools/steam_paths.py buildid` prints only the number, nothing when it finds no install, and "download not
+finished" with exit 3 while Steam is still downloading the game). The scripts find the install through `$BG3_DIR`,
+else Steam's `libraryfolders.vdf` (any library), else `~/.local/share/Steam`.
+On another build, bg3le may need its addresses re-resolved (it logs `WARNING: resolve:` lines when they don't match),
+and the launcher refuses to start the game. [GAME-UPDATES.md](GAME-UPDATES.md) says how to get the pinned build
+("Getting the pinned build with download_depot"), how to keep Steam from updating the game ("Staying on the pinned
+build"), and how to move to a new one.
 
 If the same Steam account plays on another machine, keep Steam in offline mode on this one: an online launch here
 kicks the other session. `touch ~/.config/bg3ai/require-steam-offline` (or `BG3AI_REQUIRE_STEAM_OFFLINE=1`) makes
@@ -47,7 +44,10 @@ You need 16 GB of RAM, a GPU with 4 GB or more, and a Linux with systemd user se
   `.python-version`, the one CI tests (`uv run python -V` in the repo says which one runs). The system `python3` only
   runs the standard-library tools (`tools/steam_paths.py`, `tools/bg3le_prebuilt.py`, ...).
 - Node.js 22.19 or newer with npm, for the pi client (non-Claude models) and to build the web apps (the bench panel
-  and the playthrough app). You don't need it to play with Claude Code.
+  and the playthrough app). You don't need it to play with Claude Code. Debian 13's `nodejs` package is 20.19.2, too
+  old: take the Linux x64 tarball of the current Node.js 22 LTS from https://nodejs.org/dist/latest-v22.x/, check it
+  against `SHASUMS256.txt` in the same folder (`sha256sum -c --ignore-missing SHASUMS256.txt`), unpack it and put its
+  `bin/` first on your PATH.
 - An MCP client for the agent. The runner drives Claude Code (`claude`) by default. `--client codex` and
   `--client gemini` are wired but not tested live.
 
@@ -55,26 +55,30 @@ On hybrid NVIDIA laptops, `runner/launch_game.sh` turns on PRIME offload by itse
 
 ## 3. Clone and build
 
-The bg3le you build here plays, and it is fine for local runs. A benchmark run counts on the site only when it was
-played with the release's own bg3le, which is not published yet, so a Linux run can't count for now
-([Which bg3le a counted run needs](#which-bg3le-a-counted-run-needs)).
+A benchmark run counts on the site only when it was played with the release's own bg3le. From bench-v0.13 on, the
+bg3le you build here at the release's tag is that bg3le. One built from other code, or for bench-v0.12 or earlier,
+plays and is fine for local runs only ([Which bg3le a counted run needs](#which-bg3le-a-counted-run-needs)).
 
 ```bash
 git clone https://github.com/Bogzx/bg3-agent-harness.git && cd bg3-agent-harness
-git checkout bench-v0.12.4           # the benchmark's release; stay on main for development
+git checkout bench-v0.13             # the benchmark's release; stay on main for development
 git submodule update --init --recursive
-tools/build_bg3le.sh                 # ~11 min the first time with BG3LE_JOBS=2 (below) -> build/bg3le/dist/libbg3le.so
+tools/build_bg3le.sh                 # 11-14 min at first with BG3LE_JOBS=2 (below) -> build/bg3le/dist/libbg3le.so
 native/bg3sdl/build.sh               # -> build/bg3sdl/libbg3sdl.so (the input shim; needs the bg3le build's sysroot)
 uv sync --locked                     # every package and the dev tools, into .venv (from the repo root)
 ```
 
 The first bg3le build, measured in a fresh clone on 2026-12-13 (16-core laptop, 15 GB RAM): 645 s with `BG3LE_JOBS=2`,
-plus the SDK image's 1.4 GB download. The `bg3ai/bg3le-builder` image was already built on that machine; on a new one
-the first build also downloads `debian:trixie` and builds that image, which wasn't timed. Set `BG3LE_JOBS=2` on a 16 GB
-machine (the default is 6, and each clang job takes 1-2 GB). The compile runs inside Docker, so `systemd-run -p
-MemoryMax=...` or `ulimit` on your shell doesn't limit it: `BG3LE_JOBS` is the only cap. It also needs about 12 GB of
-disk in two places. In the clone: `build/bg3le` (about 4 GB, the SDK's sysroot and the build) and the fetched externals
-in `third_party/bg3le` (0.4 GB). In Docker's data root (`docker info -f '{{.DockerRootDir}}'`, usually `/var/lib/docker`
+plus the SDK image's 1.4 GB download; on a 16-core desktop with `BG3LE_JOBS=4` it took 7.9 min, the download included,
+and about 6 GB of RAM. The `bg3ai/bg3le-builder` image was already built on both machines. On 2026-12-16 a third fresh
+clone on the desktop took 796 s with `BG3LE_JOBS=2` while other jobs ran, including the SDK's 1.4 GB download and the
+builder image's build. The script builds that image quietly, so after its "building the bg3le-builder image" line it
+prints nothing for 1-2.5 min. Set `BG3LE_JOBS=2` on a 16 GB machine (the default is 6, and each clang job takes 1-2
+GB). The compile runs inside Docker, so `systemd-run -p MemoryMax=...` or `ulimit` on your shell doesn't limit it: cap
+it with `BG3LE_JOBS`, and with `BG3LE_MEMORY` (for example `BG3LE_MEMORY=6g`, passed to `docker run --memory`), which
+makes the build fail instead of the machine running out of RAM. It also needs about 12 GB of disk in two
+places. In the clone: `build/bg3le` (about 4 GB, the SDK's sysroot and the build) and the fetched externals in
+`third_party/bg3le` (0.4 GB). In Docker's data root (`docker info -f '{{.DockerRootDir}}'`, usually `/var/lib/docker`
 on the root disk): the Steam Runtime sniper SDK image (5.4 GB, pulled on the first build) and the `bg3ai/bg3le-builder`
 image (1.3 GB). Check the root disk's free space first: that pull can fill a small root disk. When the build fails, its
 last line names the first compiler error.
@@ -90,6 +94,15 @@ a stale build (exit 4) unless `BG3AI_ALLOW_STALE_BG3LE=1`. It also refuses a gam
 prints the paths of the game log and the bg3le log, and after a crash the first `crash:` and `WARNING: resolve`
 lines.
 
+From bench-v0.13 on, the build is reproducible: building a release's tag gives the `libbg3le.so` whose sha256 the
+release pins (`bg3le_sha256` in `packages/bench/releases/<suite>.json`), however the repo is cloned (which machines
+this was checked on: [Which bg3le a counted run needs](#which-bg3le-a-counted-run-needs)). The
+script pins what it builds with: the toolchain image (`tools/bg3le-builder`), the Steam Runtime sniper SDK by
+digest, bg3le's externals by commit and the Noesis SDK zip by sha256. It stops with a sentence when it finds
+something else: an external at another commit or a Noesis folder it did not unpack (move that folder aside and
+rerun, it fetches the pinned one), or a sysroot from another SDK image (rerun with `--clean`). A run records the
+sha256 of the library's own bytes.
+
 Instead of the two builds, `python3 tools/bg3le_prebuilt.py fetch` can install a prebuilt package: bg3le into
 `build/bg3le/dist` and the input shim into `build/bg3sdl`. It needs `patches/bg3le-prebuilt.toml` to name one (its
 URL and sha256), and that file is empty until a release carries a package. `fetch` checks the download's sha256,
@@ -103,11 +116,19 @@ binary. The release file pins its sha256 (`bg3le_sha256` in `packages/bench/rele
 community arena's release), and the site rejects a run that recorded another one (check P02, R05 for an arena
 match).
 
-A bg3le you build yourself with `tools/build_bg3le.sh` has another sha256, even from the same sources: the binary
-holds the checkout's path and the build's date, and the build pulls a compiler and an SDK image that change over
-time. Your own build plays well and is fine for local runs, but the site rejects a run played on it. A prebuilt
-package of the release's binary is not published yet, so for now a Linux run can't count. bench-v0.13 will make the
-build reproducible, so that a build from its tag gives the release's binary.
+From bench-v0.13 on, a bg3le you build with `tools/build_bg3le.sh` at the release's tag is the release's binary.
+The build pins its toolchain, SDK and externals, and keeps the checkout's path, the clone's git state and the build
+date out of the library (section 3). This was checked on 2026-12-14 on two machines, a desktop and a laptop, both
+Debian 13 with Docker 29. A plain `git clone --recursive` on each machine, plus a clone on the laptop that borrows
+objects from another checkout, built the same commit into byte-identical libraries (sha256 `1619f67b...` for that
+commit). It has not been tried on another Linux distribution. If your build's sha256 is not the release's, `bench run`
+says so before the run (below), and a run played on it is a local run.
+
+Up to bench-v0.12 and community-arena-v1, the build is not reproducible. A bg3le you build yourself for those releases
+has another sha256, even from the same sources: the binary holds the checkout's path and the build's date, and the
+build pulls a compiler and an SDK image that change over time. It plays well and is fine for local runs, but the site
+rejects a run played on it. No prebuilt of those releases' binary is published, so a Linux run of those releases
+can't count.
 
 `bench run` on a machine logged in to the site (or with `ticket = "required"` in the matrix), the panel's Start and
 `bg3bench arena` compare the two sha256s and refuse such a run before its first ticket and before any model call.

@@ -58,14 +58,53 @@ from bg3harness.runner import judging
 from bg3harness.runner import policy as rpolicy
 from bg3harness.runner import state as rstate
 
+# the descriptor of runtime/runner.lock play.py bench holds; bg3bench's legacy adapter passes that descriptor to each
+# `play.py run` job (pass_fds), so the flock stays held while either process lives (review-hotfix11-prep N5). POSIX:
+# on Windows nothing is handed over, and a job refuses as a second runner.
+LOCK_FD_ENV = "BG3AI_RUNNER_LOCK_FD"
 
-def acquire_lock():
-    renv.RUNTIME.mkdir(parents=True, exist_ok=True)
-    f = open(renv.RUNTIME / "runner.lock", "w", encoding="utf-8")
+
+def hand_over(lock) -> None:
+    """play.py bench: name the held lock's descriptor for the `play.py run` jobs --runner legacy starts."""
+    if not hostos.WINDOWS:
+        os.environ[LOCK_FD_ENV] = str(lock.fileno())
+
+
+def inherited_lock(path: Path, environ):
+    """The runner lock play.py bench handed to this process: LOCK_FD_ENV names an open descriptor of path (same
+    device and inode), which is locked here too: a no-op on the holder's locked description; a description that holds
+    no lock gets one, or is refused while another runner holds it. None when nothing was handed over."""
+    fd = environ.get(LOCK_FD_ENV, "")
+    if not fd.isdigit():
+        return None
+    try:
+        handed, here = os.fstat(int(fd)), os.stat(path)
+    except OSError:
+        return None
+    if (handed.st_dev, handed.st_ino) != (here.st_dev, here.st_ino):
+        return None
+    f = os.fdopen(int(fd), "a", encoding="utf-8")
     try:
         hostos.lock(f, blocking=False)
     except BlockingIOError:
         raise SystemExit("another runner is already active (runtime/runner.lock)") from None
+    return f
+
+
+def acquire_lock():
+    """runtime/runner.lock for the process lifetime; a second runner exits. A `play.py run` job of play.py bench goes
+    on under the lock it was handed (inherited_lock), which play.py bench keeps for the whole matrix, so no runner
+    starts between jobs, and which stays held while the job lives, also if play.py bench dies."""
+    renv.RUNTIME.mkdir(parents=True, exist_ok=True)
+    inherited = inherited_lock(renv.RUNTIME / "runner.lock", os.environ)
+    if inherited is not None:
+        return inherited
+    f = open(renv.RUNTIME / "runner.lock", "a", encoding="utf-8")  # "w" emptied the holder's pid (review N6-4)
+    try:
+        hostos.lock(f, blocking=False)
+    except BlockingIOError:
+        raise SystemExit("another runner is already active (runtime/runner.lock)") from None
+    f.truncate(0)
     f.write(str(os.getpid()))
     f.flush()
     return f
@@ -610,7 +649,9 @@ def cmd_bench(argv: list[str]) -> int:
     matrix CLI (python -m bg3bench.matrix) with the harness's live RunHost, so `--runner session` plays each job as
     one run_session on this machine's game (bg3harness.runner.run_host). The commands that drive the game
     (BENCH_LIVE: run, resume, start-states) take runtime/runner.lock like `run`, and the cutscene skipper and the
-    RAM watchdog run meanwhile. runtime/STOP or a first SIGINT/SIGTERM ends
+    RAM watchdog run meanwhile, all from matrix_cli's before_play, which comes after its setup and bg3le refusals: a
+    start those refuse starts none of them (a later refusal, such as another plan's queue, stops them again).
+    runtime/STOP or a first SIGINT/SIGTERM ends
     the run playing now, recorded (invalid: operator), and starts no new one; a second signal exits at once. Either
     way the game a run brought up is stopped. Every run's game is screen-recorded into its run dir's recording/
     (BG3AI_BENCH_RECORD=0: off); a run whose recorder can't start doesn't start."""
@@ -625,17 +666,24 @@ def cmd_bench(argv: list[str]) -> int:
                        start_check=start_problem if live else None)  # fmt: skip
     if not live:
         return matrix_cli.main(argv, repo=renv.REPO, host=host, out=sys.stdout)
-    lock = acquire_lock()  # noqa: F841 - held (runtime/runner.lock) until the process exits
-    stop_file().unlink(missing_ok=True)  # a STOP left from before would stop the first run
-    stop_on_signals(host)
-    from bg3ai.skipper import start_background
-    skip_stop = start_background(DEBUG_PORT, lambda m: renv.log(f"autoskip: {m}"), renv.RUNTIME / "skipper.lock")
-    # Windows: no RAM watchdog (its /proc logic is Linux-only by design)
-    ram_stop = None if hostos.WINDOWS else ramwatch.start_background(renv.log)
+    held: list = []  # runtime/runner.lock, held until the process exits
+    stops: list = []
+
+    def before_play() -> None:  # review-197 F3: only once matrix_cli's refusals have passed
+        held.append(acquire_lock())
+        hand_over(held[-1])  # --runner legacy's play.py run jobs go on under it
+        stop_file().unlink(missing_ok=True)  # a STOP left from before would stop the first run
+        stop_on_signals(host)
+        from bg3ai.skipper import start_background
+
+        stops.append(start_background(DEBUG_PORT, lambda m: renv.log(f"autoskip: {m}"), renv.RUNTIME / "skipper.lock"))
+        # Windows: no RAM watchdog (its /proc logic is Linux-only by design)
+        stops.append(None if hostos.WINDOWS else ramwatch.start_background(renv.log))
+
     try:
-        return matrix_cli.main(argv, repo=renv.REPO, host=host, out=sys.stdout)
+        return matrix_cli.main(argv, repo=renv.REPO, host=host, out=sys.stdout, before_play=before_play)
     finally:
         host.abort()  # a second signal or an exception left a run open: its play process and game go
-        for stop in (skip_stop, ram_stop):
+        for stop in stops:
             if stop is not None:
                 stop.set()

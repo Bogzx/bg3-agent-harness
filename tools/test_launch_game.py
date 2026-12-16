@@ -7,6 +7,7 @@ Run: python3 -m unittest tools/test_launch_game.py
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import subprocess
@@ -16,6 +17,7 @@ import unittest
 from pathlib import Path
 
 import bg3le_buildinfo as B  # noqa: N812
+from bg3harness import game_fingerprint
 from bg3harness.preflight import pinned_build
 from test_bg3le_buildinfo import buildinfo
 
@@ -67,11 +69,19 @@ class LaunchGameTest(unittest.TestCase):
                     "BG3AI_CONFIG_DIR": str(self.tmp / "config"), "BG3AI_REQUIRE_STEAM_OFFLINE": "0",
                     "BG3AI_GAME_SCOPE": "0", "BG3LE_DEBUG_PORT": "59996", "BG3AI_LAUNCH_STAMP": "t1",
                     "DISPLAY": "localhost:96", "XAUTHORITY": str(xauth)}  # fmt: skip
-        for k in ("BG3AI_ALLOW_STALE_BG3LE", "BG3AI_ALLOW_OTHER_BUILD"):
+        for k in ("BG3AI_ALLOW_STALE_BG3LE", "BG3AI_ALLOW_OTHER_BUILD", "BG3AI_GAME_FINGERPRINTS"):
             self.env.pop(k, None)
 
     def installed(self, build: str) -> None:
         self.manifest.write_text(ACF.format(build=build))
+        if build == PIN:  # the fake game is the pinned build: the repo's fingerprint of it names the real bin/bg3
+            self.pin_fingerprint(game_fingerprint.make(self.game, [game_fingerprint.EXE]))
+
+    def pin_fingerprint(self, fp: dict[str, object]) -> None:
+        """The build check reads this {buildid: fingerprint} file instead of tools/dev/game_fingerprints.json."""
+        path = self.tmp / "game_fingerprints.json"
+        path.write_text(json.dumps({PIN: fp}))
+        self.env["BG3AI_GAME_FINGERPRINTS"] = str(path)
 
     def launch(self, *args: str, **env: str) -> subprocess.CompletedProcess[str]:
         return subprocess.run(["bash", str(LAUNCH), "--no-input-shim", *args], capture_output=True, text=True,
@@ -87,6 +97,7 @@ class LaunchGameTest(unittest.TestCase):
             self.assertIn(f"REFUSING TO LAUNCH: installed buildid {OTHER} is not the pinned {PIN}", r.stderr)
             self.assertIn("docs/GAME-UPDATES.md", r.stderr)
             self.assertIn("BG3AI_ALLOW_OTHER_BUILD=1", r.stderr)
+            self.assertNotIn("BG3AI_GAME_FINGERPRINTS", r.stderr)  # the repo's file: no warning about another
             self.assertNotIn("bin/bg3", r.stdout)
         self.assertFalse((self.runtime / "logs").exists())  # nothing launched
 
@@ -104,6 +115,33 @@ class LaunchGameTest(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertNotIn("game build", r.stderr.lower())
         self.assertIn("./bin/bg3", r.stdout)
+
+    def test_a_fingerprint_file_of_its_own_warns_that_the_run_wont_count(self):
+        # review-hotfix11-prep round 8 N1: like BG3AI_ALLOW_OTHER_BUILD, the variable gets past the launcher's build
+        # check, but a run's pins read the repo's file (game_fingerprint.machine_build), so say so at the launch
+        self.installed(PIN)
+        r = self.launch("--dry-run")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        want = (f"WARNING !!! checking the game against BG3AI_GAME_FINGERPRINTS={self.tmp}/game_fingerprints.json, "
+                "not the repo's tools/dev/game_fingerprints.json: a run's pins use the repo's, so a game only this "
+                "file accepts plays a run that won't count !!!")  # fmt: skip
+        self.assertIn(want, r.stderr)
+        self.assertIn("./bin/bg3", r.stdout)
+
+    def test_the_pinned_buildid_over_another_builds_executable_is_refused(self):
+        self.installed(PIN)
+        other = self.tmp / "other-bg3"
+        other.write_text("another build's executable\n")
+        files = [{"path": game_fingerprint.EXE, "bytes": other.stat().st_size,
+                  "sha256": game_fingerprint.sha256_file(other)}]  # fmt: skip
+        self.pin_fingerprint({"sha256": game_fingerprint.digest(files), "files": files})
+        for args in ((), ("--dry-run",)):
+            r = self.launch(*args)
+            self.assertEqual(r.returncode, 6, r.stderr)
+            self.assertIn(f"REFUSING TO LAUNCH: installed buildid {PIN} = the pin, but bin/bg3 is not the pinned build "
+                          f"{PIN}'s (its fingerprint)", r.stderr)  # fmt: skip
+            self.assertNotIn("bin/bg3", r.stdout)
+        self.assertFalse((self.runtime / "logs").exists())  # nothing launched
 
     def test_no_bg3le_skips_the_check(self):
         self.installed(OTHER)

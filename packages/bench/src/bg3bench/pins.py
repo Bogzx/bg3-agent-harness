@@ -53,10 +53,12 @@ def version_pins(
     mod_hashes: dict[str, str],
     git=_git,
     game: Path | None = None,
+    lib: Path | None = None,
 ) -> dict:
-    """What one run plays with: the BG3 Steam buildid, bg3le, the mod (version + tree sha1), the repo
-    (bg3harness.pins.run_pins; with the game dir also the platform) and the versions (versions())."""
-    return {**run_pins(repo, game_build, dist, mod_meta, mod_hashes, git, game=game), "versions": versions()}
+    """What one run plays with: the BG3 Steam buildid, bg3le (lib: the library the launcher preloads, default
+    dist/libbg3le.so), the mod (version + tree sha1), the repo (bg3harness.pins.run_pins; with the game dir also the
+    platform) and the versions (versions())."""
+    return {**run_pins(repo, game_build, dist, mod_meta, mod_hashes, git, game=game, lib=lib), "versions": versions()}
 
 
 def versions() -> dict[str, str]:

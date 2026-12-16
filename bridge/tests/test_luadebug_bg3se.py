@@ -208,6 +208,27 @@ class Bg3seHandshake(unittest.TestCase):
         self.assertEqual(self.fake.dropped, [])
         self.assertEqual(len(results), 200)
 
+    def test_a_connect_reply_read_before_the_send_returns_still_connects(self):
+        # bg3se's connect reply has no reply_seq_no, so it is matched to the connect's seq. The reader thread can
+        # dispatch it before _request returns (CI run 48503739190: "no connect response" after 2 s): here _request
+        # returns only once the reader has dispatched the reply.
+        client = LuaDebugClient(port=self.fake.port, protocol_version=BG3SE_VERSION, connect_timeout=2.0)
+        self.addCleanup(client.close)
+        dispatched = threading.Event()
+        real_dispatch, real_request = client._dispatch, client._request
+
+        def dispatch(msg: dict) -> None:
+            real_dispatch(msg)
+            dispatched.set()
+
+        def request(payload: bytes, server: bool = False):
+            pending = real_request(payload, server)
+            dispatched.wait(2.0)
+            return pending
+
+        client._dispatch, client._request = dispatch, request
+        self.assertEqual(client.connect(), BG3SE_VERSION)
+
 
 if __name__ == "__main__":
     unittest.main()

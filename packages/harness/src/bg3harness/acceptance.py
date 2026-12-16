@@ -274,12 +274,14 @@ def _launch_or_load(ctl: gamectl.GameController, launch: bool, save: str | None)
 
 
 def recorder_row(out: Path, runtime: Path, env: Mapping[str, str], seconds: float) -> Row:
-    """The bench recorder on for `seconds`, then off: PASS when its index lists a segment and the file holds data."""
+    """The bench recorder on for `seconds`, then off: PASS when its index lists a segment and the file holds data.
+    The recorder's log lines (the runner log in a run: which capture it chose and why, a restart) end the row."""
     t0 = time.monotonic()
     rdir = out / "recording"
     call = f"recorder.run_recording({rdir}) for {seconds:g} s, stop"
+    said: list[str] = []
     try:
-        rr = recorder.run_recording(rdir, env, runtime, recorder.bench_encoder(env))
+        rr = recorder.run_recording(rdir, env, runtime, recorder.bench_encoder(env), warn=said.append)
         rr.start()
         end = time.monotonic() + seconds
         while time.monotonic() < end:
@@ -291,11 +293,11 @@ def recorder_row(out: Path, runtime: Path, env: Mapping[str, str], seconds: floa
         sizes = [(rdir / s["file"]).stat().st_size if (rdir / s["file"]).is_file() else 0 for s in segs]
         ok = bool(segs) and all(sizes)
         why = f"{len(segs)} segment(s) {sizes} B, ffmpeg exit {proc.poll() if proc else None}"
-        row = Row("recorder", PASS if ok else FAIL, call, why)
+        row = Row("recorder", PASS if ok else FAIL, call, excerpt("; ".join([why, *said])))
     except Exception as e:  # no encoder set, ffmpeg not recording, no index
         log = rdir / "ffmpeg.log"
         tail = log.read_text(encoding="utf-8", errors="replace")[-200:] if log.is_file() else ""
-        row = Row("recorder", FAIL, call, excerpt(f"{type(e).__name__}: {e} {tail}"))
+        row = Row("recorder", FAIL, call, excerpt("; ".join([f"{type(e).__name__}: {e} {tail}", *said])))
     row.seconds = round(time.monotonic() - t0, 1)
     return row
 

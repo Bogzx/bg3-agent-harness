@@ -11,15 +11,13 @@ Windows, and `uv run python -m bg3harness.doctor` shows no FAIL line. It covers 
 To submit a benchmark run to the bench site, read
 [packages/bench/docs/SUBMIT.md](../packages/bench/docs/SUBMIT.md) instead.
 
-Status on 2026-12-14: bench-v0.12 (`packages/bench/releases/bench-v0.12.json`) is the suite the bench site takes
-community runs of ([SUBMIT.md](../packages/bench/docs/SUBMIT.md)). Play it from the tag `bench-v0.12.4`, made on
-2026-12-14 with the same suite as bench-v0.12.3. On Linux a run counts only on the release's own bg3le, and a prebuilt
-of it is not published yet ([SETUP.md](SETUP.md#which-bg3le-a-counted-run-needs)). bench-v0.11
-(`packages/bench/releases/bench-v0.11.json`) has the same scenarios and grading but an older harness, so the results
+Status on 2026-12-16: bench-v0.13 (`packages/bench/releases/bench-v0.13.json`) is the current community suite
+([SUBMIT.md](../packages/bench/docs/SUBMIT.md)). It opens on the bench site when its release is published, and
+bench-v0.12 stays open until then (play it from the tag `bench-v0.12.4`). Play bench-v0.13 from the tag
+`bench-v0.13`. On Linux a run counts only on the release's own bg3le, which a build at the tag gives
+([SETUP.md](SETUP.md#which-bg3le-a-counted-run-needs)). bench-v0.12 (`packages/bench/releases/bench-v0.12.json`)
+has the same scenarios and grading on the previous game build (Patch 8 Hotfix 10) and an older harness, so the results
 of the two are not directly comparable.
-
-Since 2026-12-10, Steam installs a newer game build than the pinned one: the doctor flags it and the launcher
-refuses it. We are moving the pin to Hotfix 11; until then, [GAME-UPDATES.md](GAME-UPDATES.md) says what to do.
 
 ## Test your own model
 
@@ -78,7 +76,7 @@ uv run python runner/play.py runs --playthrough naut-my-model
 The first command checks the machine (the same doctor as in SETUP.md; the bench preflight,
 `tools/bench_preflight.py`, runs a subset of its checks). The second plays three runs. The third prints their
 results. The block is for a Linux shell (bash), and this path has been tested on Linux only. On Windows, the tested
-run is the bench run in [WINDOWS.md](WINDOWS.md) (`community-v012.toml`: the steps at the top and section 6).
+run is the bench run in [WINDOWS.md](WINDOWS.md) (`community-v013.toml`: the steps at the top and section 6).
 
 Add `--plan` to the `run` line first. It checks the profile and the key, and prints what the series would freeze and
 the first session's pi command. It launches nothing and writes nothing.
@@ -161,18 +159,18 @@ The panel runs the same matrix from a local web page instead of the command line
 
 ```bash
 (cd packages/bench/web && npm ci && npm run build)    # once
-uv run --project packages/bench bg3bench-serve --site https://benchmark.bogdantruta.com   # http://127.0.0.1:8790/
+uv run --project packages/bench bg3bench-serve        # http://127.0.0.1:8790/
 ```
 
 `--port` changes the port. `--repo` and `--runtime` point it at another checkout. `--site` (or `$BG3BENCH_SITE`) names
-the submissions site. Without either, the panel in main since PR #200 uses the site `bg3bench login` saved, read when it
-is used, together with the saved token, for New run's tickets, the runs Start launches and Upload. The runs one Start
-launches read the site and the token once, when they start: a login while they play counts from the next Start, and they
-send no token `bg3bench login` saved for another site than the one they use. The panel at the tag
-bench-v0.12.4 doesn't read that saved site, so the command above passes `--site`: without it, that panel's New run
-screen says the runs play without a ticket (the run Start launches still takes one from the saved login), and Upload has
-no site to send to. `--release` names the suite's release file that Validate checks against (default
-`packages/bench/releases/<suite>.json`).
+the submissions site. Without either, the panel uses the site `bg3bench login` saved (from bench-v0.13 on, and in main
+since PR #200), read when it is used, together with the saved token, for New run's tickets, the runs Start launches and
+Upload. The runs one Start launches read the site and the token once, when they start: a login while they play counts
+from the next Start, and they send no token `bg3bench login` saved for another site than the one they use. The panel at
+the tag bench-v0.12.4 doesn't read that saved site, so start that one with `--site https://benchmark.bogdantruta.com`:
+without it, that panel's New run screen says the runs play without a ticket (the run Start launches still takes one from
+the saved login), and Upload has no site to send to. `--release` names the suite's release file that Validate checks
+against (default `packages/bench/releases/<suite>.json`).
 
 The screens:
 

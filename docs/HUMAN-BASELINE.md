@@ -11,7 +11,7 @@ no reload, inside the scenario's cap.
 
 ## Before a session
 
-- Play on the game build the models use (Steam build 25605617, [BENCHMARK.md](BENCHMARK.md), "What stays fixed"),
+- Play on the game build the models use (Steam build 27290467, [BENCHMARK.md](BENCHMARK.md), "What stays fixed"),
   with Steam in Offline Mode so it can't update. Note the game version from the main menu.
 - Settings as the scenario says (`game_settings` in `packages/bench/scenarios/<name>.json`): Balanced, Karmic Dice
   off. Leave everything else at your normal settings and write down anything unusual in `notes`.

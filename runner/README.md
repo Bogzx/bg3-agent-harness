@@ -88,7 +88,7 @@ next run):
 - `caps` (`run_hours`, `max_cost`, `max_tokens`): later runs take them from series.json; a cap flag left out uses the
   frozen value, a different value is refused (exit 2) unless `--allow-cap-change` (recorded in `cap_changes`).
 - `pins`, the versions every run plays with (`runs.version_pins`): `game_build` (the Steam buildid from
-  `appmanifest_1086940.acf`, `tools/steam_paths.py buildid`; bg3le was verified on 25605617, see
+  `appmanifest_1086940.acf`, `tools/steam_paths.py buildid`; the pinned build is `WANT_BUILD` in
   `tools/dev/first_launch.sh`), `bg3le` (`source`: `git describe --tags --dirty` of third_party/bg3le, `local_changes`
   = `-dirty`; `commit`, `sha256` and the patch count from `build/bg3le/dist/BUILDINFO`), `mod` (meta.lsx `version`,
   `sha1` over the mod/ tree) and `repo` (`commit`, `dirty` and a `diff` hash over the code paths: runner, bridge, mod,

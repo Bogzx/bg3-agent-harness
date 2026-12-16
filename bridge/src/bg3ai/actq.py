@@ -669,6 +669,7 @@ class CharQueue:
     ran: int = 0
     last_report: Report | None = None
     finished_at: float = 0.0
+    gen: int = 0  # bumped by cancel() and add(replace=True): a run takes steps only of the generation it began in
 
 
 class QueueManager:
@@ -689,6 +690,7 @@ class QueueManager:
             q = self.queues.setdefault(who, CharQueue(who))
             if replace:
                 q.steps.clear()
+                q.gen += 1
                 if q.executor is not None:
                     q.executor.stop.set()
                     q.executor.halt("cancel", "replaced by a new queue")
@@ -696,7 +698,7 @@ class QueueManager:
             q.steps.extend(steps)
             if q.thread is None or not q.thread.is_alive():
                 q.executor = self.make_executor(who)
-                q.thread = threading.Thread(target=self._work, args=(q, q.executor), name=f"actq-{who[:8]}",
+                q.thread = threading.Thread(target=self._work, args=(q, q.executor, q.gen), name=f"actq-{who[:8]}",
                                             daemon=True)
                 q.thread.start()
             return q
@@ -710,19 +712,35 @@ class QueueManager:
             finally:
                 self.lock.acquire()
 
-    def _work(self, q: CharQueue, ex: Executor) -> None:
-        q.ran = 0
-
-        def nxt() -> Step | None:
+    def _work(self, q: CharQueue, ex: Executor, gen: int) -> None:
+        # gen is taken with ex, under the lock that made it: a cancel or replace after that starts a newer one
+        # (review-hotfix11-prep H19: read at the run's start, it was the newer one, and the run drained its steps)
+        while True:
+            self._run_once(q, ex, gen)
+            # add() starts no worker while this thread is alive, so steps added after the run took its last one
+            # (while it reported) are this thread's: run them, or give up the queue under the same lock
             with self.lock:
                 if not q.steps:
+                    q.thread = None
+                    return
+                ex = q.executor = self.make_executor(q.who)
+                gen = q.gen
+
+    def _run_once(self, q: CharQueue, ex: Executor, gen: int) -> None:
+        q.ran = 0
+
+        # after a cancel or a replace, the steps queued are the next run's: this run's report must not drain them
+        # as its leftovers while its halted call returns (review-hotfix11-prep H9); _work runs them
+        def nxt() -> Step | None:
+            with self.lock:
+                if not q.steps or q.gen != gen:
                     return None
                 q.ran += 1
                 return q.steps.popleft()
 
         def peek() -> Step | None:
             with self.lock:
-                return q.steps[0] if q.steps else None
+                return q.steps[0] if q.steps and q.gen == gen else None
 
         try:
             ex.watcher.baseline()
@@ -746,6 +764,7 @@ class QueueManager:
                     continue
                 n = len(q.steps)
                 q.steps.clear()
+                q.gen += 1
                 running = None
                 if q.thread is not None and q.thread.is_alive() and q.executor is not None:
                     st = q.executor.current_step

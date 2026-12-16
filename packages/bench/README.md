@@ -15,16 +15,16 @@ Where to start:
 
 The version is in `pyproject.toml`. A suite version `bench-vX.Y` belongs to bg3bench `X.Y.*`, and `suite.json` pins
 the files each suite version was made of ([docs/RELEASING.md](../../docs/RELEASING.md)). The current suite is
-bench-v0.12; its release file is [releases/bench-v0.12.json](releases/bench-v0.12.json).
+bench-v0.13; its release file is [releases/bench-v0.13.json](releases/bench-v0.13.json).
 
 ## Playing a matrix
 
 A matrix is a TOML file that lists models (profile files), scenarios, conditions and repeats. From the repo root:
 
 ```bash
-uv run python runner/play.py bench plan --matrix packages/bench/matrices/community-v012.toml    # dry run
-uv run python runner/play.py bench run --matrix packages/bench/matrices/community-v012.toml     # play it
-uv run python runner/play.py bench status --matrix packages/bench/matrices/community-v012.toml  # where it is
+uv run python runner/play.py bench plan --matrix packages/bench/matrices/community-v013.toml    # dry run
+uv run python runner/play.py bench run --matrix packages/bench/matrices/community-v013.toml     # play it
+uv run python runner/play.py bench status --matrix packages/bench/matrices/community-v013.toml  # where it is
 ```
 
 `plan` writes nothing. It prints the jobs, the money each paid run holds back, the budget left, any scenario it skips
@@ -32,7 +32,7 @@ and why, and what this machine still lacks (the start save, an API key, pi, the 
 refuses with all of those fixes at once. `resume` continues a matrix that already has a queue. `runtime/STOP` or
 Ctrl-C ends the run playing now (it is recorded invalid) and starts no new one.
 
-`matrices/community-v012.toml` is an example: one bench-v0.12 run you can submit, DeepSeek V4.1 Flash through pi on
+`matrices/community-v013.toml` is an example: one bench-v0.13 run you can submit, DeepSeek V4.1 Flash through pi on
 `fight_act1_windmill`. Its comments list what it needs. `matrices/try-claude-code.toml` is one run for a Claude Code
 login; Claude Code runs are pilots, so they can't be submitted. The other files in `matrices/` are the matrices we
 played for past releases, kept as a record.

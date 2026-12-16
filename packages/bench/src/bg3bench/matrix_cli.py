@@ -340,14 +340,25 @@ def run_refusals(m: dict, unverified: Sequence[str], runner: str, dotenv: Path |
     return out
 
 
-def setup_needs(m: dict, repo: Path, environ: Mapping[str, str]) -> list[str]:
+def setup_needs(m: dict, repo: Path, environ: Mapping[str, str], local: bool = False) -> list[str]:
     """What this machine lacks that the matrix's runs need, found as the runner finds it, each with its fix (QA Q7-04:
     the plan named only the budget file; plan also names a missing site login, login_problem): a start save not in
     the Story folder (steam_paths.saves_dir) or one whose .lsv isn't the scenario's save_sha1 (saves.json's),
     the game, bg3le and the input shim (game_needs), a profile's API key neither in the environment nor in the repo's .env
     (client_setup.api_key_env), pi not installed. Never a key's value."""
-    out = game_needs(repo, environ)
+    out = game_needs(repo, environ, submitted(m, environ, local))
     story = saves.DirStory(steam_paths.saves_dir(environ))
+    tag = suite.suite_version()
+    published = saves.load().get(tag, {})
+
+    def get(save: str) -> str:  # review-197 nit 3: a save the suite doesn't publish has no download on the site
+        if save in published:
+            return f"download {save}.zip from the site's Submit page, then run bg3bench saves install <the zip>"
+        return (
+            f"the site has no download for it: {save} is not one of {tag}'s published saves (packages/bench/saves.json); "
+            "put that save in the folder yourself, or leave the scenario out of the matrix"
+        )
+
     for name in dict.fromkeys(j["scenario"] for j in m["jobs"]):
         start = m["scenarios"][name]["start"]
         if start["kind"] != "save":
@@ -358,8 +369,7 @@ def setup_needs(m: dict, repo: Path, environ: Mapping[str, str]) -> list[str]:
         elif start["save"] not in story.folders():
             out.append(
                 f"start save {start['save']} (scenario {name}) is not in the Story save folder {story.root}: the run's "
-                f"start fails; download {start['save']}.zip from the site's Submit page, then run bg3bench saves "
-                "install <the zip>"
+                f"start fails; {get(start['save'])}"
             )
         elif (got := story.lsv_sha1(start["save"])) is None or got != (start.get("save_sha1") or got):
             # walk 2 M4: an empty folder of that name passed, and the runner, finding no save in it, left the game at
@@ -367,8 +377,7 @@ def setup_needs(m: dict, repo: Path, environ: Mapping[str, str]) -> list[str]:
             held = "holds no single .lsv" if got is None else f"holds a .lsv of sha1 {got}, not {start['save_sha1']}"
             out.append(
                 f"start save {start['save']} (scenario {name}) in {story.root} {held}: the run would not start from "
-                f"the published save; move that folder out of {story.root}, download {start['save']}.zip from the "
-                "site's Submit page, then run bg3bench saves install <the zip>"
+                f"the published save; move that folder out of {story.root}, {get(start['save'])}"
             )
     dotenv = repo / ".env"
     try:
@@ -396,21 +405,28 @@ def setup_needs(m: dict, repo: Path, environ: Mapping[str, str]) -> list[str]:
     return out
 
 
-def game_needs(repo: Path, environ: Mapping[str, str]) -> list[str]:
+def game_needs(repo: Path, environ: Mapping[str, str], submitted: bool = False) -> list[str]:
     """The doctor's FAIL lines, each with its fix, for the game a run launches (walk 2 M4: with no game, bg3le or shim,
     `bench run` made the run's folders, snapshot and movie skipper, then the launch refused for "Steam"): the
     install, the native build and its sniper runtime, bg3le (stale too, unless $BG3AI_ALLOW_STALE_BG3LE=1, as the
     launcher allows) and the input shim. bg3harness.preflight's and doctor's own checks and fixes, run with
     `environ`; on Windows the install only, as the doctor checks the rest there in bg3harness.doctor_windows."""
-    from bg3harness import bg3le_buildinfo, doctor, preflight
+    from bg3harness import bg3le_buildinfo, doctor, game_fingerprint, preflight
 
     platform = "win32" if hostos.WINDOWS else "linux"
     ctx = doctor.Ctx(repo=repo, steam=steam_paths, bg3le=bg3le_buildinfo, env=dict(environ), platform=platform)
-    found = preflight.check_install(ctx)
+    _, state = preflight.app_state(ctx)
+    exe = steam_paths.game_dir(ctx.env, ctx.home) / game_fingerprint.exe_for(platform)
+    # review-197 F2: a game folder without a Steam manifest (a download_depot copy) only gets a warning from the
+    # launchers that they can't tell its build, so it is no refusal for a local run; nit 2: and its paks aren't
+    # fingerprinted. A run that will be submitted keeps the full check: P02 would reject another build after the
+    # ticket and the model spend (review-hotfix11-prep 4th S5)
+    found = [] if not submitted and not state and exe.is_file() else preflight.check_install(ctx)
     if ctx.platform != "win32":
         found += preflight.check_native(ctx) + preflight.check_bg3le(ctx)
     out = []
-    no_install = found[0][0] == preflight.FAIL  # review-197 nit 1: then the native line's fix (untick Proton) is noise
+    # review-197 nit 1: with the install line failing, the native line's fix (untick Proton) is noise
+    no_install = any(name == "install" and status == preflight.FAIL for status, name, _ in found)
     for status, name, detail in found:
         if (
             status != preflight.FAIL
@@ -465,18 +481,28 @@ def bg3le_problem(repo: Path, environ: Mapping[str, str]) -> str | None:
     return bg3le_pin.mismatch(repo, environ, bg3le_pin.release_sha256(RELEASES / f"{tag}.json"), tag, "P02")
 
 
+def bg3le_next() -> str | None:
+    """What gets this machine the installed suite's bg3le (bg3le_pin.next_step; None while its pin is a placeholder)."""
+    return bg3le_pin.next_step(bg3le_pin.release_sha256(RELEASES / f"{suite.suite_version()}.json"))
+
+
 LOCAL_FIX = "to play a local run you won't submit, run the same command with --local"
 
 
-def login_line(m: dict, environ: Mapping[str, str], runner: str) -> str | None:
+def login_line(
+    m: dict, environ: Mapping[str, str], runner: str, local: bool = False, unpinned: bool = False
+) -> str | None:
     """The plan's line for a machine not logged in to the site when `runner`'s runs take tickets (the session runner:
-    ticket = "required", or the suite takes them, auto_tickets), with what happens to the run; None otherwise."""
+    ticket = "required", or the suite takes them, auto_tickets), with what happens to the run; None otherwise, and
+    for a run that is local anyway (`local`: --local, or `unpinned`: a bg3le the release doesn't pin, which the plan's
+    bg3le line names). A token saved for another site refuses the run unless it is --local (review-201 F1)."""
     if runner != "session" or not (m["ticket"] or takes_tickets(suite.suite_version())):
         return None
-    if (
-        other := tickets.other_site(environ)
-    ) is not None:  # review-201 F1: refused before anything plays, whatever `ticket`
+    # review-201 F1: refused before anything plays, whatever `ticket`; --local takes no token
+    if not local and (other := tickets.other_site(environ)) is not None:
         return f"{other}: run refuses to start; {other.fix}"
+    if (local or unpinned) and not m["ticket"]:  # walk 3 M3: "the site takes it into review" beside "a local run"
+        return None
     if (why := login_problem(environ)) is None:
         return None
     what = ('run refuses to start (ticket = "required")' if m["ticket"]
@@ -667,10 +693,15 @@ def main(
     out: TextIO = sys.stdout,
     environ: Mapping[str, str] = os.environ,
     urlopen: tickets.Open | None = None,
+    before_play: Callable[[], None] | None = None,
 ) -> int:
+    """before_play: called once, after the setup and bg3le refusals and before the queue, a ticket or a job (play.py
+    bench takes runtime/runner.lock and starts the cutscene skipper and the RAM watchdog there: review-197 F3)."""
     argv = list(sys.argv[1:] if argv is None else argv)
     if argv[:1] == [START_STATES]:
         live = cast(start_states.LiveHost, host) if host is not None else None
+        if before_play is not None:
+            before_play()
         return start_states.main(argv[1:], repo=repo, host=live, sleep=sleep, out=out)
     ap = argparse.ArgumentParser(prog="python -m bg3bench.matrix", description=__doc__.splitlines()[0])
     ap.add_argument("command", choices=("plan", "run", "status", "resume"))
@@ -690,14 +721,16 @@ def main(
         return 2
     if args.command == "plan":
         print_plan(m, out, args.runner)
-        for need in setup_needs(m, repo, environ):
+        for need in setup_needs(m, repo, environ, args.local):
             print(f"missing: {need}", file=out)
-        if (line := login_line(m, environ, args.runner)) is not None:
+        bg3le_why = bg3le_problem(repo, environ)
+        if (line := login_line(m, environ, args.runner, args.local, bg3le_why is not None)) is not None:
             print(line, file=out)
-        if (why := bg3le_problem(repo, environ)) is not None:
+        if (why := bg3le_why) is not None:
             sub = args.runner == "session" and submitted(m, environ, args.local)
-            what = f"run refuses to start (its runs take tickets); {LOCAL_FIX}" if sub else "a local run"
-            print(f"bg3le: {why}: {what}; {bg3le_pin.NOT_PUBLISHED}", file=out)
+            what = (f"run refuses to start (its runs take tickets); {LOCAL_FIX}" if sub
+                    else "a local run: bg3bench submit refuses it")  # fmt: skip
+            print(f"bg3le: {why}: {what}" + (f"; {nxt}" if (nxt := bg3le_next()) else ""), file=out)
         for why in unverified:
             print(f"refusing: {why}", file=sys.stderr)
         return 2 if unverified else 0  # tools/pi/test_pilot.py: a plan with missing lines is still 0
@@ -725,7 +758,9 @@ def main(
             print(f"  {why}", file=sys.stderr)
         return 2
     todo = {**m, "jobs": jobs_to_play(m, root, args.retry_gave_up, now, sleep)}
-    if run_one is None and (needs := setup_needs(todo, repo, environ)):  # a given run_one: the caller's own setup
+    if run_one is None and (
+        needs := setup_needs(todo, repo, environ, args.local)
+    ):  # a given run_one: the caller's own setup
         # QA walk-1213 M2: each job's start failed on what plan names, three attempts each, a ticket each when logged
         # in, and the job ended gave_up with exit 0; refused here, nothing is written and no ticket is taken
         print("refusing: this machine can't start this matrix's runs yet; nothing played, no attempt was used:",
@@ -748,9 +783,11 @@ def main(
     if run_one is None and (why := bg3le_problem(repo, environ)) is not None:
         if args.runner == "session" and submitted(m, environ, args.local):  # before its first ticket and model call
             print(f"refusing: {why}; nothing played, no ticket was taken", file=sys.stderr)
-            print(f"next: {bg3le_pin.NOT_PUBLISHED}; {LOCAL_FIX}", file=sys.stderr)
+            print(f"next: {f'{nxt}; ' if (nxt := bg3le_next()) else ''}{LOCAL_FIX}", file=sys.stderr)
             return 2
         print(f"warning: {why}; this is a local run: bg3bench submit refuses it", file=sys.stderr)
+    if before_play is not None:
+        before_play()
     if run_one is None and args.runner == "session":
         run_one = session_run.SessionRun(m["name"], host, scenarios=m["scenarios"], sessions=repo / SESSIONS)
     elif run_one is None:

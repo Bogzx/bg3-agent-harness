@@ -1,16 +1,20 @@
 """The doctor's Windows section (bg3harness.doctor runs it instead of the Linux-only screenshot-layer, input-shim
 and display checks when sys.platform is win32; on Linux it is not run, so the Linux doctor is unchanged).
 
-  win-game      bin/bg3.exe (and bg3_dx11.exe) in the game dir, and Steam's buildid against the pin
+  win-game      bin/bg3.exe (and bg3_dx11.exe) in the game dir, and its build against the pin (Steam's buildid, or the
+                pinned build when the files match its Windows fingerprint, as the run pins and the launcher decide)
   win-bg3se     bg3se's DWrite.dll, its pinned ScriptExtenderUpdaterConfig.json, EnableLuaDebugger on our port
                 (the same checks the Windows launcher refuses on: bg3harness.game.winlaunch)
   win-mod       one BG3AI*.pak in the profile's Mods folder, its module in modsettings.lsx and its build record
                 matching the checkout's mod/ (the launcher's check)
   win-session   this shell is on the logged-in desktop (not session 0 / ssh): the game, the capture and SendInput
                 need that desktop; from ssh the launcher goes through a scheduled task
-  win-capture   one screenshot of the running game window (bg3ai.screen_win): backend, size, time, not black
+  win-capture   one screenshot of the running game window (bg3ai.screen_win): the backend that gave it (dxgi, or wgc:
+                window capture, which needs no presented display), size, time, not black; "no monitor attached" when
+                Windows sees none present (DXGI duplication then gets no frames)
   win-checkout  the checkout's mod/ files have LF line ends, so the pak and the run's mod pin match Linux's
-ffmpeg (the recording's encoder and ddagrab) is the doctor's own ffmpeg check on both OSes, not repeated here.
+ffmpeg (the recording's encoder, ddagrab and gfxcapture) is the doctor's own ffmpeg check on both OSes, not
+repeated here.
 """
 
 from __future__ import annotations
@@ -22,6 +26,7 @@ from typing import Any
 
 from bg3ai import hostos
 
+from bg3harness import game_fingerprint
 from bg3harness.doctor import Check, Ctx
 from bg3harness.game import winlaunch
 from bg3harness.preflight import FAIL, PASS, WARN, pinned_build
@@ -37,11 +42,18 @@ def _game_running() -> bool:
     return bool(hostos.windows_processes(tuple(winlaunch.GAME_NAMES)))
 
 
+def _monitors() -> int | None:
+    from bg3ai import screen_win
+
+    return screen_win.monitors_present()
+
+
 def _grab() -> tuple[str, int, int, float, float]:
     """(backend, width, height, ms, black fraction) of one grab of the game window."""
     from bg3ai import screen_win
 
     cap = screen_win.default_capture()
+    cap.windows.game_window()  # found once before the clock (Win32Windows keeps it): the time is the grab's
     t0 = time.monotonic()
     img = cap.grab()
     return cap.backend.name, img.width, img.height, (time.monotonic() - t0) * 1000, screen_win.black_fraction(img)
@@ -55,6 +67,7 @@ class WinProbe:
     game_running: Callable[[], bool] = _game_running
     grab: Callable[[], tuple[str, int, int, float, float]] = _grab
     dxcam_ok: Callable[[], bool] = field(default=lambda: _importable("dxcam"))
+    monitors: Callable[[], int | None] = _monitors
 
 
 def _importable(mod: str) -> bool:
@@ -76,8 +89,13 @@ def check_game(ctx: Ctx) -> Check:
         state: Any = ctx.steam.parse_vdf(manifest.read_text(encoding="utf-8", errors="replace")).get("AppState", {})
     except OSError:
         state = {}
-    build, want = str(state.get("buildid") or ""), pinned_build(ctx.repo)
-    detail = f"{', '.join(exes)} in {game / 'bin'}; buildid {build or '?'} (pin {want})"
+    listed, want = str(state.get("buildid") or ""), pinned_build(ctx.repo)
+    # the run pins' answer, which the launcher's build check (tools/ci/game_build.py) shares: Steam's buildid, or the
+    # pinned build when the files match its "<build>/windows" fingerprint (a download_depot copy)
+    pins = ctx.repo / "tools" / "dev" / "game_fingerprints.json"
+    build, how = game_fingerprint.installed_build(want, game, listed, pins, "win32")
+    by = f", build {build} by its files' fingerprint" if how == "fingerprint" else ""
+    detail = f"{', '.join(exes)} in {game / 'bin'}; buildid {listed or '?'}{by} (pin {want})"
     if build != want:
         return Check("win-game", WARN, detail, "install the pinned build (docs/GAME-UPDATES.md); the launcher "
                                                "refuses another build")  # fmt: skip
@@ -110,10 +128,7 @@ def check_mod(ctx: Ctx) -> list[Check]:
     profile = hostos.profile_dir(ctx.env)
     c = winlaunch.Checks()
     winlaunch.check_mod(profile, c, ctx.repo / "mod")
-    fix = (
-        "install the mod from this checkout (core.autocrlf false): uv run tools/install_mod.py (docs/WINDOWS.md "
-        "section 3)"
-    )
+    fix = "install the mod from this checkout: uv run tools/install_mod.py (docs/WINDOWS.md section 3)"
     return _from_checks("win-mod", c, f"BG3AI pak and modsettings entry in {profile}", fix)
 
 
@@ -137,8 +152,15 @@ def check_capture(probe: WinProbe) -> Check:
     try:
         backend, w, h, ms, black = probe.grab()
     except Exception as e:
+        if probe.monitors() == 0:
+            return Check("win-capture", FAIL, f"grab failed: {e}; no monitor attached: DXGI duplication gets no frames",
+                         "turn the display on or plug in a dummy display; without one, window capture (wgc) needs an "
+                         "ffmpeg 8.1+ full build with gfxcapture on PATH")  # fmt: skip
         return Check("win-capture", FAIL, f"grab failed: {e}", "see bg3ai.screen_win (window visible, not minimized)")
     detail = f"{backend} {w}x{h} in {ms:.0f} ms, {black:.0%} black"
+    if backend == "wgc":
+        none = probe.monitors() == 0
+        detail += " (window capture" + (": no monitor attached, DXGI duplication gets no frames)" if none else ")")
     if black > 0.98:
         fix = "the grab shows the screen: bring the game window to the front, uncovered, not minimized"
         return Check("win-capture", FAIL, f"black frame: {detail}", fix)

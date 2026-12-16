@@ -327,7 +327,7 @@ def machine_pins(env: Mapping[str, str]) -> Json:
     meta = rcode.MOD_DIR / "Mods" / "BG3AI" / "meta.lsx"
     build, how = game_fingerprint.machine_build(env, renv.REPO)
     game = steam_paths.game_dir(env)  # pyright: ignore[reportUnknownMemberType]
-    pins = hpins.run_pins(renv.REPO, build, lib.parent, meta, rcode.mod_tree_hashes(), game=game)
+    pins = hpins.run_pins(renv.REPO, build, lib.parent, meta, rcode.mod_tree_hashes(), game=game, lib=lib)
     return {**pins, "game_build_by": how}
 
 

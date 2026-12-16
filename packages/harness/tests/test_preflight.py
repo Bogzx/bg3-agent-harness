@@ -77,7 +77,7 @@ class Fixture(unittest.TestCase):
         self.install()
 
     # ---- fixture builders
-    def install(self, build="25605617", flags=4, target=None, behavior="0", native=True, sniper=True):
+    def install(self, build=P.PINNED_BUILD, flags=4, target=None, behavior="0", native=True, sniper=True):
         (self.steam / "steamapps").mkdir(parents=True, exist_ok=True)
         (self.steam / "config").mkdir(parents=True, exist_ok=True)
         (self.steam / "config/libraryfolders.vdf").write_text(
@@ -203,12 +203,36 @@ class TestBuild(Fixture):
         self.install(build="111")
         self.assertEqual(self.statuses(P.check_build(self.ctx())), [P.PASS])
 
+    def test_another_build_names_what_the_platform_pins(self):
+        # Windows walk 1216 #3: on Windows the build row said "bg3le was verified on ... only"; bg3le is Linux's
+        (self.repo / "tools/dev").mkdir(parents=True)
+        (self.repo / "tools/dev/first_launch.sh").write_text("#!/bin/bash\nWANT_BUILD=111\n")
+        ((s, _, d),) = P.check_build(self.ctx())
+        self.assertEqual(s, P.FAIL)
+        self.assertIn("bg3le was verified on 111 only", d)
+        ctx = self.ctx()
+        ctx.platform = "win32"
+        ((s, _, d),) = P.check_build(ctx)
+        self.assertEqual(s, P.FAIL)
+        self.assertNotIn("bg3le", d)
+        self.assertIn("the harness supports the pinned build 111 only", d)
+
     def test_fallback_pin(self):
         self.assertEqual(P.pinned_build(self.repo), P.PINNED_BUILD)
         self.assertEqual(self.statuses(P.check_build(self.ctx())), [P.PASS])
 
     def test_real_first_launch_matches_fallback(self):
         self.assertEqual(P.pinned_build(REPO), P.PINNED_BUILD)
+
+    def test_build_name_reads_the_depot_table(self):
+        self.assertEqual(P.build_name(REPO, "25605617"), "Patch 8 Hotfix 10")
+        self.assertEqual(P.build_name(REPO, "27290467"), "Patch 8 Hotfix 11")
+        self.assertIsNone(P.build_name(REPO, "1"))
+        self.assertIsNone(P.build_name(self.repo, "25605617"))  # no GAME-UPDATES.md
+        (self.repo / "docs").mkdir(parents=True)
+        # split so that tools/ci/test_no_todo_markers.py does not take the fixture for a placeholder left in the repo
+        (self.repo / "docs/GAME-UPDATES.md").write_text("| 333 | TODO" + "-VERSION (TODO" + "-NAME) | 1 |\n")
+        self.assertIsNone(P.build_name(self.repo, "333"))  # pin_move.py's placeholder is no name
 
     def test_no_buildid_fails(self):
         self.install(build="")
@@ -253,13 +277,26 @@ class TestBuild(Fixture):
         (self.lib / "steamapps/appmanifest_1086940.acf").unlink()
         self.assertEqual(self.statuses(P.check_install(self.ctx())), [P.FAIL])
 
+    def test_another_builds_executable_under_a_manifest_naming_the_pin_fails(self):
+        """review-hotfix11-prep 4th M4: Hotfix 10's files copied over an install Steam updated to the pin."""
+        game = self.install(build="25605617")
+        self.pin_fingerprint(game)
+        (game / "bin/bg3").write_bytes(b"\x7fELF\x02\x01\x02")  # the fixture's size, another build's bytes
+        [(status, _, detail)] = P.check_build(self.ctx())
+        self.assertEqual(status, P.FAIL)
+        self.assertEqual(
+            detail,
+            "the appmanifest says 25605617, the pinned build, but bin/bg3 is not that build's (its fingerprint in "
+            "tools/dev/game_fingerprints.json): another build's files were copied over the install",
+        )
+
     def series(self, pins):
         d = self.repo / "runtime/sessions/s1"
         d.mkdir(parents=True)
         (d / "series.json").write_text(json.dumps({"series": "s1", **({"pins": pins} if pins else {})}))
 
     def test_series_pins(self):
-        self.series({"game_build": "25605617"})
+        self.series({"game_build": P.PINNED_BUILD})
         self.assertEqual(self.statuses(P.check_build(self.ctx(), "s1")), [P.PASS, P.PASS])
 
     def test_series_drift_fails(self):
@@ -294,6 +331,17 @@ class TestUpdates(Fixture):
     def test_no_logs_is_not_offline(self):
         self.assertEqual(self.statuses(P.check_updates(self.ctx())), [P.WARN])
 
+    def test_no_steam_install_is_one_short_line(self):
+        # walk 2 minor 8 (2026-12-13): a machine without Steam got ~400 characters on Steam offline mode and
+        # AutoUpdateBehavior while the install line FAILed; Steam can't update a game it has no manifest for
+        (self.lib / "steamapps/appmanifest_1086940.acf").unlink()
+        self.login(offline_log=False, wants="0")
+        ((s, _, d),) = P.check_updates(self.ctx())
+        self.assertEqual(s, P.PASS)
+        self.assertIn("no BG3 install", d)
+        self.assertNotIn("AutoUpdateBehavior", d)
+        self.assertLess(len(d), 120)
+
     def test_wants_offline_most_recent_user(self):
         self.login(offline_log=True, wants="0")
         self.assertFalse(P.wants_offline(self.ctx()))
@@ -303,6 +351,30 @@ class TestUpdates(Fixture):
         self.assertIsNone(P.wants_offline(self.ctx()))  # two users, none marked MostRecent
         (self.steam / "config/loginusers.vdf").unlink()
         self.assertIsNone(P.wants_offline(self.ctx()))
+
+    def test_wants_offline_unknown_says_why(self):
+        # newcomer walk 1216 #9: two remembered accounts and none marked MostRecent printed a bare "WantsOfflineMode
+        # unknown"; the row now says which of the two cases it is
+        self.login(offline_log=True, wants="0")
+        (self.steam / "config/loginusers.vdf").write_text(
+            '"users"\n{\n "1"\n {\n  "WantsOfflineMode" "1"\n }\n "2"\n {\n  "WantsOfflineMode" "0"\n }\n}\n'
+        )
+        d = P.check_updates(self.ctx())[0][2]
+        self.assertIn("WantsOfflineMode unknown (2 accounts in loginusers.vdf, none marked MostRecent)", d)
+        (self.steam / "config/loginusers.vdf").unlink()
+        d = P.check_updates(self.ctx())[0][2]
+        self.assertIn("WantsOfflineMode unknown (no account in loginusers.vdf)", d)
+
+    def test_not_offline_warn_keeps_steams_reason_when_wants_offline_is_unknown(self):
+        # review-hotfix11-prep-6 F11-1: the WantsOfflineMode-unknown text reused steam_offline's `why`, so the WARN
+        # said "Steam is not offline (no account in loginusers.vdf)" instead of why Steam is online
+        self.login(offline_log=False)
+        (self.steam / "config/loginusers.vdf").unlink()
+        offline, why = steam_paths.steam_offline(self.home)
+        ((s, _, d),) = P.check_updates(self.ctx())
+        self.assertEqual((offline, s), (False, P.WARN))
+        self.assertIn(f"Steam is not offline ({why})", d)
+        self.assertIn("WantsOfflineMode unknown (no account in loginusers.vdf)", d)
 
     def test_unknown_behavior_value(self):
         self.install(behavior="7")
@@ -327,6 +399,13 @@ class TestRepoChecks(Fixture):
         self.assertIn("changed a.patch", d)
         self.build_bg3le(current=True)
         self.assertEqual(self.statuses(P.check_bg3le(self.ctx())), [P.PASS])
+
+    def test_no_bg3le_gives_the_measured_build_numbers(self):
+        """walk 3: "needs ~10 GB RAM" against docs/SETUP.md's measured build (about 6 GB at BG3LE_JOBS=4)."""
+        ((s, _, d),) = P.check_bg3le(self.ctx())
+        self.assertEqual(s, P.FAIL)
+        self.assertIn("about 6 GB of RAM at BG3LE_JOBS=4; set BG3LE_JOBS=2 on a 16 GB machine", d)
+        self.assertNotIn("10 GB", d)
 
     def test_mod(self):
         self.assertEqual(self.statuses(P.check_mod(self.ctx())), [P.FAIL])
@@ -424,6 +503,15 @@ class TestMemory(Fixture):
         self.have.discard("nvidia-smi")
         self.assertEqual(self.statuses(P.check_vram(self.ctx())), [P.WARN])
 
+    def test_linux_vram_warn_without_nvidia_smi_says_what_windows_says(self):
+        # newcomer walk 1216 #4: on a Linux AMD card the WARN said "only NVIDIA was tested", while SETUP.md says the
+        # harness was tested first on an AMD card; the check only reads nvidia-smi, as the Windows row says
+        self.have.discard("nvidia-smi")
+        ((s, _, d),) = P.check_vram(self.ctx())
+        self.assertEqual(s, P.WARN)
+        self.assertNotIn("only NVIDIA was tested", d)
+        self.assertIn("not checked", d)
+
     def test_windows_texts_name_no_linux_only_path_or_tool(self):
         # QA Q1-06 (2026-12-04, Windows): the updates WARN named ~/.config/bg3ai/require-steam-offline and the vram
         # WARN said "only NVIDIA was tested" on an AMD box, so a player couldn't tell which WARNs mattered
@@ -446,7 +534,7 @@ class TestMemory(Fixture):
         ctx = self.ctx()
         ctx.platform = "win32"
         ((s, _, d),) = P.check_build(ctx)
-        self.assertEqual((s, d), (P.PASS, "buildid 25605617 = the pinned build"))
+        self.assertEqual((s, d), (P.PASS, f"buildid {P.PINNED_BUILD} = the pinned build"))
         self.assertIn("first_launch.sh", P.check_build(self.ctx())[0][2])  # Linux keeps its source
         with mock.patch.dict(os.environ, {"LOCALAPPDATA": str(self.tmp / "Local")}), \
                 mock.patch.object(hostos, "WINDOWS", True):  # fmt: skip

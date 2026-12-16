@@ -23,26 +23,22 @@ that scores models on short scenarios and an app for watching an agent play the 
 
 Which version to check out:
 
-- Benchmark runs: the tag `bench-v0.12.4`. Its
-  [release](https://github.com/Bogzx/bg3-agent-harness/releases/tag/bench-v0.12.4) lists which other code also
-  counts.
-  bench-v0.12 is the first suite that takes community runs, and its start saves are on the bench site's
+- Benchmark runs: the tag `bench-v0.13`. Its
+  [release](https://github.com/Bogzx/bg3-agent-harness/releases/tag/bench-v0.13) lists which other code also counts.
+  bench-v0.13 is the current community suite: bench-v0.12's scenarios on Patch 8 Hotfix 11. It opens on the bench site
+  when its release is published, and bench-v0.12 (on Hotfix 10, [docs/GAME-UPDATES.md](docs/GAME-UPDATES.md); the tag
+  `bench-v0.12.4`) stays open until then; its start saves are on the bench site's
   [/submit page](https://benchmark.bogdantruta.com/submit).
 - Community arena matches: the tag `community-arena-v1`. A match played from other code fails the site's check.
 
 Read the guides here on GitHub, on the main branch, also when you play from a tag: a tag checkout holds the guides
 as they were on the day of the tag, and they can be out of date.
 
-You need a copy of the game bought on Steam, at build 25605617 (Patch 8 Hotfix 10), 16 GB of RAM and a GPU with
+You need a copy of the game bought on Steam, at build 27290467 (Patch 8 Hotfix 11), 16 GB of RAM and a GPU with
 4 GB or more. Linux with the game's native build is the reference platform. Windows works but is experimental.
-On Linux, a run counts on the site only when it was played with the release's exact bg3le binary: a bg3le you build
-yourself plays and is fine for local runs but is rejected on submit, and a prebuilt of the release's binary is not
-published yet ([docs/SETUP.md](docs/SETUP.md#which-bg3le-a-counted-run-needs)).
-
-Since 2026-12-10, Steam installs a newer build (Patch 8 Hotfix 11) than the pinned one, and the harness refuses it.
-We are moving the pin to Hotfix 11. Until then, getting the pinned build back on Linux takes about 155 GB of extra
-disk and a download of that size ([docs/GAME-UPDATES.md](docs/GAME-UPDATES.md)). A Windows bench run waits until
-the pin has moved.
+On Linux, a run counts on the site only when it was played with the release's own bg3le, which a build at the tag
+gives ([docs/SETUP.md](docs/SETUP.md#which-bg3le-a-counted-run-needs)). bench-v0.13's release has Windows pins too,
+measured on Hotfix 11 with the Script Extender 33.0.0.0, and a Windows run carries the "parity not checked" flag.
 
 ![The playthrough app replaying a recorded session: the game on the left, the agent's tool calls on the right](docs/img/cover.jpg)
 

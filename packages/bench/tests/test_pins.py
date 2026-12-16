@@ -4,6 +4,7 @@ runner/test_runs.py)."""
 
 from __future__ import annotations
 
+import hashlib
 import json
 import shutil
 import subprocess
@@ -12,11 +13,14 @@ import unittest
 from pathlib import Path
 
 import bg3harness
+from bg3harness import game_fingerprint
 from bg3harness import pins as harness_pins
 
 import bg3bench
 from bg3bench import pins as R
 from bg3bench import suite
+
+FINGERPRINTS = "tools/dev/game_fingerprints.json"
 
 
 def _git(answers: dict):
@@ -68,6 +72,7 @@ class Pins(TmpDir):
         dist = self.tmp / "dist"
         dist.mkdir()
         (dist / "BUILDINFO").write_text("bg3le commit: abc\npatch: 0001-x.patch 1\nsha256: feed\n")
+        (dist / "libbg3le.so").write_bytes(b"the library")
         meta = self.tmp / "meta.lsx"
         meta.write_text('<attribute id="Version64" type="int64" value="36028797018963968"/>')
         git = _git(
@@ -82,7 +87,13 @@ class Pins(TmpDir):
         self.assertEqual(pins["game_build"], "25605617")
         self.assertEqual(
             pins["bg3le"],
-            {"source": "v0.3.6-dirty", "local_changes": True, "commit": "abc", "sha256": "feed", "patches": 1},
+            {
+                "source": "v0.3.6-dirty",
+                "local_changes": True,
+                "commit": "abc",
+                "patches": 1,
+                "sha256": hashlib.sha256(b"the library").hexdigest(),
+            },  # the bytes, not BUILDINFO's "feed" (review-195)
         )
         self.assertEqual(pins["mod"]["version"], "1.0.0.0")
         self.assertEqual((pins["repo"]["commit"], pins["repo"]["dirty"]), ("92634f4", True))
@@ -109,6 +120,10 @@ class Pins(TmpDir):
         )
         (dist / "libbg3le.so").unlink()  # nothing built: no sha256
         self.assertIsNone(R.bg3le_pin(dist, self.tmp, _git({}))["sha256"])
+        other = self.tmp / "elsewhere.so"  # $BG3AI_BG3LE_LIB naming another file: that file's bytes
+        other.write_bytes(b"other")
+        got = harness_pins.run_pins(self.tmp, "", dist, self.tmp / "missing.lsx", {}, _git({}), lib=other)
+        self.assertEqual(got["bg3le"]["sha256"], hashlib.sha256(b"other").hexdigest())
 
     def test_code_digest_hashes_the_code_blobs_not_the_tests(self):
         # REVIEW-4 2.1: the release pins the code a run plays with besides the mod (bridge, runner, harness, play,
@@ -134,6 +149,26 @@ class Pins(TmpDir):
         # a local edit under packages/harness/src makes the run dirty (it wasn't in the dirty paths before)
         for path in harness_pins.CODE_TREE:  # every pinned path is under a dirty-checked one
             self.assertTrue(any(path == c or path.startswith(c + "/") for c in harness_pins.CODE_PATHS), path)
+
+    def test_an_edited_game_fingerprints_file_moves_the_code_pin(self):
+        # review-hotfix11-prep round 8 G1: a run's game_build is checked against tools/dev/game_fingerprints.json
+        # (game_fingerprint.PINS); outside the digest, a committed edit recording another executable as the pinned
+        # build left code_sha1 at the release's, so the run counted
+        self.assertEqual(game_fingerprint.PINS.relative_to(game_fingerprint.REPO).as_posix(), FINGERPRINTS)
+        repo = self.tmp / "repo"
+        (repo / "runner").mkdir(parents=True)
+        (repo / "tools/dev").mkdir(parents=True)
+        (repo / "runner/run.py").write_text("print()\n")
+        (repo / FINGERPRINTS).write_text('{"27290467": {"sha256": "aa"}}\n')
+        git = ["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"]
+        subprocess.run([*git, "init", "-q", str(repo)], check=True)
+        subprocess.run([*git, "-C", str(repo), "add", "-A"], check=True)
+        subprocess.run([*git, "-C", str(repo), "commit", "-qm", "a"], check=True)
+        code = harness_pins.code_digest(repo)
+        self.assertIsNotNone(code)
+        (repo / FINGERPRINTS).write_text('{"27290467": {"sha256": "bb"}}\n')
+        subprocess.run([*git, "-C", str(repo), "commit", "-qam", "b"], check=True)
+        self.assertNotEqual(harness_pins.code_digest(repo), code)
 
     def test_git_runs_or_gives_none(self):
         repo = self.tmp / "repo"

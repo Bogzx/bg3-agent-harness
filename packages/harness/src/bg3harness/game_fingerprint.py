@@ -7,8 +7,9 @@ GAME-UPDATES.md) is recognised as the pinned build. Stdlib only, read-only.
 A fingerprint is {"sha256": <digest>, "files": [{"path", "bytes", "sha256"}]}: the game executable and the main game
 data paks, by path relative to the game dir, with the digest a sha256 over the canonical JSON of the files sorted by
 path. tools/dev/game_fingerprints.json keeps one per pinned buildid (old ones stay, like the depot table). The build
-check (preflight, tools/ci/game_build.py, the run pins) accepts a game whose appmanifest names the pinned buildid, or
-whose files match the pinned buildid's fingerprint.
+check (preflight, tools/ci/game_build.py, the run pins) accepts a game whose appmanifest names the pinned buildid and
+whose executable is the one the pin's fingerprint records (when one is recorded), or whose files match the pinned
+buildid's fingerprint. A record whose sha256 is a TODO- marker is a placeholder: no fingerprint yet.
 
 The large asset paks (textures, sounds, models: ~140 GB) are left out so a check reads ~2 GB, not the whole game; a
 build change touches the executable and the game data paks. A copy whose sizes differ is refused before any hashing.
@@ -74,13 +75,37 @@ def make(game: Path, rels: list[str]) -> dict[str, Any]:
     return {"sha256": digest(files), "files": files}
 
 
+def placeholder(fp: object) -> bool:
+    """A record whose sha256 is a TODO- marker: the build's fingerprint comes with its install values (a pin move's
+    live checks), and until then there is none."""
+    return isinstance(fp, dict) and str(cast(dict[str, Any], fp).get("sha256", "")).startswith("TODO-")
+
+
 def load(path: Path = PINS) -> dict[str, dict[str, Any]]:
-    """{buildid: fingerprint}; {} when the file is missing or unreadable."""
+    """{buildid: fingerprint}, without TODO- placeholders; {} when the file is missing or unreadable."""
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
-    return cast(dict[str, dict[str, Any]], data) if isinstance(data, dict) else {}
+    if not isinstance(data, dict):
+        return {}
+    return {k: v for k, v in cast(dict[str, dict[str, Any]], data).items() if not placeholder(v)}
+
+
+def exe_problem(game: Path, want: Mapping[str, Any], platform: str = sys.platform) -> str | None:
+    """Why game's executable isn't the one `want` records (None: it is, or `want` records none). The cheapest part of
+    the fingerprint: one file, sizes first."""
+    exe = exe_for(platform)
+    rec = next((f for f in cast(list[dict[str, Any]], want.get("files") or []) if f.get("path") == exe), None)
+    if rec is None:
+        return None
+    try:
+        size = (game / exe).stat().st_size
+    except OSError:
+        return f"no {exe}"
+    if size != rec["bytes"] or sha256_file(game / exe) != rec["sha256"]:
+        return f"{exe} differs"
+    return None
 
 
 def problems(game: Path, want: Mapping[str, Any]) -> list[str]:
@@ -106,12 +131,16 @@ def problems(game: Path, want: Mapping[str, Any]) -> list[str]:
 def installed_build(
     pinned: str, game: Path, manifest_build: str, pins: Path = PINS, platform: str = sys.platform
 ) -> tuple[str, str]:
-    """(the build the game dir holds, how it was told): the appmanifest's buildid when it is the pinned one, else the
-    pinned buildid when the files match its fingerprint on this platform (pin_key), else the appmanifest's (maybe
-    "")."""
-    if manifest_build == pinned:
-        return manifest_build, "appmanifest"
+    """(the build the game dir holds, how it was told): the appmanifest's buildid when it is the pinned one and the
+    executable is the pin's (when its fingerprint is recorded), else the pinned buildid when the files match its
+    fingerprint on this platform (pin_key), else the appmanifest's (maybe ""). ("", "executable"): the appmanifest
+    names the pin over another build's executable (review-hotfix11-prep 4th M4: Hotfix 10's depots copied over an
+    install that Steam had updated to the pin)."""
     want = load(pins).get(pin_key(pinned, platform))
+    if manifest_build == pinned:
+        if want and exe_problem(game, want, platform):
+            return "", "executable"
+        return manifest_build, "appmanifest"
     if want and not problems(game, want):
         return pinned, "fingerprint"
     return manifest_build, "appmanifest"

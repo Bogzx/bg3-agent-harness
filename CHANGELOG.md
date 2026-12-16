@@ -5,9 +5,9 @@ version:
 
 | Package | Version lives in | Now |
 |---|---|---|
-| harness (mod, bg3 MCP server, runner, clients) | `packages/harness/pyproject.toml` (`bg3-agent-harness`; `bg3harness.__version__`) | 0.19.0 |
-| benchmark | `packages/bench/pyproject.toml` (`bg3bench`; `bg3bench.__version__`) | 0.12.0 |
-| benchmark suite | derived: `bench-vX.Y` of bg3bench `X.Y.Z` (`bg3bench.suite`), its files pinned in `packages/bench/suite.json` | bench-v0.12 |
+| harness (mod, bg3 MCP server, runner, clients) | `packages/harness/pyproject.toml` (`bg3-agent-harness`; `bg3harness.__version__`) | 0.19.1 |
+| benchmark | `packages/bench/pyproject.toml` (`bg3bench`; `bg3bench.__version__`) | 0.13.0 |
+| benchmark suite | derived: `bench-vX.Y` of bg3bench `X.Y.Z` (`bg3bench.suite`), its files pinned in `packages/bench/suite.json` | bench-v0.13 |
 | playthrough app | `packages/playthrough/pyproject.toml` (`bg3play`) | 0.1.0 |
 
 The pyproject is the only place a version is written; `__version__` reads it (from the source tree, else from the
@@ -656,6 +656,97 @@ game unless it says so.
   harness code and the mod changed, so `releases/bench-v0.11.json` pins the new code_sha1 (e2e90b71) and mod_sha1
   (2c638770). No published run cites the pins they replace, so suite.json doesn't change; the suite digest and
   bg3bench 0.11.0 are unchanged.
+- The LuaDebug client sets the connect's seq before it sends the connect (round 2026-12-13). bg3se's connect reply
+  carries no reply seq, so a reply the reader thread handled before the send returned matched nothing, and the
+  connect waited out its timeout ("no connect response", the CI flake of
+  `test_a_loaded_server_and_bg3le_are_asked_as_before`). The runner also logs a play setting the mod answered with
+  errors (`ui.settings` lists a switch it could not set in its reply instead of failing the call), so a run log says
+  whether tutorials were turned off (QA Q7-24).
+- The game build pin moves to Patch 8 Hotfix 11: Steam buildid 27290467, game version 4.1.1.7854485 (owner, 2026-12-13:
+  "we need to move to the newer version"). Steam has installed it since 2026-12-10; we found no patch notes.
+  `WANT_BUILD` in `tools/dev/first_launch.sh`, `PINNED_BUILD` in `bg3harness.preflight`, the build's fingerprint in
+  `tools/dev/game_fingerprints.json` (fingerprint cc7aebc1c0f5b8e2), its depots in docs/GAME-UPDATES.md, and the build
+  named in README.md, docs/SETUP.md, docs/BENCHMARK.md, docs/HUMAN-BASELINE.md and runner/README.md. GAME-UPDATES.md
+  step 3 (bg3le resolve: no `WARNING: resolve:` line, game version v4.78.54.485) passed on a Debian 13 machine with an
+  AMD RX 6800-class GPU (native Linux build, English) on 2026-12-16. Step 4's offline part ran on a machine without the
+  game (it needs none): `acceptance.py --check` (its 8 checks that need no save pass, as on the game's machine; the
+  other 7 need the acceptance saves), the Lua suites and the offline suite. Step 4's live acceptance was not run: its 7
+  `Claude-*` acceptance saves exist on no machine of ours. In its place, one bench start save was loaded and `smoke.py`,
+  `check_vis.py`, `check_act.py` and `check_se.py` ran on it, compared with Hotfix 10 at the same save on the same
+  machine: smoke 0 failing, check_vis 0 FAIL 2 WARN and check_act 0 failures on both, check_se 10 PASS 1 WARN 0 FAIL
+  against 8 PASS 3 WARN 0 FAIL. Steps 5 to 7 (the fake-mod fixtures recorded again, the stress matrix, the start saves
+  with their oracle and baseline runs) were not run for this move (owner, 2026-12-13). bg3le: no patch changed.
+  bench-v0.13 is the first suite on this build.
+- `tools/build_bg3le.sh` builds the same `libbg3le.so` bytes from the same sources, however the repo is cloned
+  (checked on two Debian 13 machines, not on another distribution: docs/SETUP.md). The repo is mounted at `/bg3ai`
+  in the build container and SOURCE_DATE_EPOCH is the bg3le commit's. The sniper SDK is pinned by digest
+  (3.0.20260805.254768) and a sysroot unpacked from another image is refused. The builder image
+  is pinned (debian trixie by digest, packages from snapshot.debian.org 2026-12-13 at exact versions, its own tag
+  `trixie-20261213`). The externals bg3le's `fetch-externals.sh` clones at a branch HEAD or a tag (imgui, lua-dos,
+  rapidjson, tinycrypt, optick, glm, Vulkan-Headers, abseil, protobuf) and the LLVM runtimes are checked by commit, and
+  the Noesis SDK zip by sha256 over https. imgui's HEAD stopped compiling with bg3se's `Vulkan.inl` on 2026-11-11, so
+  every fresh clone's build failed before this. The build container is named and killed when the script ends. The
+  version bg3le compiles in is the bg3le commit and the patch series' sha256, passed by the script (patches/bg3le/0017).
+  bg3le ran `git describe` in the container, which said `unknown` in a clone with borrowed objects and `v0.3.6-dirty` in
+  a plain one, so two machines built different bytes. BUILDINFO's `builder:` line names the image and its package
+  list's sha256: the image id changed between two cached builds of the same Dockerfile. A run records the sha256 of the
+  library's own bytes (the file `$BG3AI_BG3LE_LIB` names), not BUILDINFO's `sha256:` line: a BUILDINFO copied beside
+  another library passed the release's bg3le pin.
+- A root `.python-version` pins the repo to Python 3.14, the one CI tests: a fresh uv 0.13.15 picked 3.15.3. The
+  doctor's `python` line names the version uv runs the repo with and WARNs when it isn't that one. On a machine
+  with no Steam install of the game, the `updates` line is one short PASS: Steam has nothing to update. Before,
+  it was about 400 characters on Steam offline mode and AutoUpdateBehavior (walk 2, M2 and minor 8).
+- When Steam's appmanifest names the pinned build, the build check also compares the game's executable with that build's
+  recorded fingerprint (its size, then the sha256 of `bin/bg3`). Another build's files copied over an install Steam had
+  updated to the pin, such as Hotfix 10's depots over Hotfix 11, counted as the pin; now the doctor's build line fails
+  with "let Steam verify the game's files", `tools/ci/game_build.py` says another build, and a run's pins record no
+  build. A build whose fingerprint is not recorded yet (a placeholder entry) gets no such check; `tools/dev/pin_move.py`
+  records it from the install (review-hotfix11-prep M4). `runner/launch_game.sh` passes `BG3AI_GAME_FINGERPRINTS`, when
+  set, to that check as its fingerprint file: its tests' fake game, installed as the pin, records its own executable
+  there, since Hotfix 11's recorded fingerprint names the real `bin/bg3`. Set, the launcher warns that a run's pins
+  check the game against the repo's file only, so a game that only the variable's file accepts plays a run that won't
+  count, as BG3AI_ALLOW_OTHER_BUILD warns (round 8 N1).
+- `tools/dev/game_fingerprints.json` is in the code digest (`pins.CODE_TREE`). A run's game_build is checked against
+  that file, so a committed edit that recorded another executable as the pinned build kept the release's code_sha1, and
+  the run counted. Such an edit now moves code_sha1, and P02 rejects the run ("the code differs from the release's").
+  bench-v0.13's code pin moves with it. bench-v0.12's does not: it is the digest of its tag's code, played from that
+  tag. `tools/dev/pin_move.py --write` says that writing the fingerprint moves the code pin of every release on the
+  build (review-hotfix11-prep round 8 G1).
+- A `play.py run` child of `play.py bench run --runner legacy` (and resume and start-states) no longer exits at its
+  runner lock. play.py bench holds `runtime/runner.lock` for the whole matrix and plays each job as such a child, whose
+  own lock refused with "another runner is already active", so every job ended as "no run record (play.py exit 1)".
+  play.py bench now names the held lock's descriptor in `BG3AI_RUNNER_LOCK_FD`, bg3bench's legacy adapter passes that
+  descriptor to each job, and the job's `play.py run` goes on under it once it is runtime/runner.lock and its lock is
+  held. The lock stays held while either process lives: if play.py bench dies while a job plays, a second runner is
+  still refused until the job ends. It stays held across the runner's self-restart too. POSIX only: on Windows nothing
+  is handed over, so a job there still refuses as a second runner (read from the code, not run on Windows). Checked
+  offline with real processes; no legacy bench run was played (review-hotfix11-prep N5, N5-1, N5-2). A process that
+  has the variable but not the descriptor (a descendant other than a job) passes nothing on, where its job start
+  failed with "Bad file descriptor" (N6-2).
+- A runner refused at `runtime/runner.lock` leaves the holder's pid in it. It opened the file for writing before it
+  tried the lock, which emptied it, so after a refused `play.py run` the panel no longer showed or could stop the
+  matrix `play.py bench` was playing (review-hotfix11-prep N6-4).
+
+- Fixes from the 2026-12-16 walks through the setup on a fresh Linux machine and a fresh Windows PC (bench-v0.13 PR):
+  - The doctor's `updates` WARN says why Steam's offline mode is unknown when loginusers.vdf has several remembered
+    accounts and none marked MostRecent, or no account at all, and still gives Steam's reason for not being offline.
+    Its `vram` WARN without nvidia-smi says on Linux what it says on Windows: VRAM wasn't checked because only
+    nvidia-smi is read. With no node, or a node older than 22.19, it prints a `pi` WARN saying pi needs a newer
+    Node.js, as WINDOWS.md says it does.
+  - On Windows the doctor's install fix no longer asks for the native Linux build, its build row no longer names
+    bg3le, and its `win-mod` fix no longer asks for `core.autocrlf false`: the repo's `.gitattributes` checks the mod
+    out with LF. `bg3harness.windows_pins` says to clone again when mod/ has CRLF files, as WINDOWS.md does.
+  - `tools/steam_paths.py buildid` says "download not finished" and exits 3 while Steam is still downloading the game,
+    instead of printing buildid 0 with exit 0.
+  - `winlaunch --first-start` starts the game once without the mod while `modsettings.lsx` doesn't exist yet, and is
+    refused once it does. With Steam's own start failing, winlaunch and install_mod.py refused each other: each
+    waited for the other to run first. Not yet tried on Windows.
+  - `tools/smoke.py` prints UTF-8 on a console that isn't (Windows' cp1252 raised UnicodeEncodeError), and
+    `tools/check_all.py` imports on Windows.
+  - WINDOWS.md covers a Node.js install without administrator rights, that the doctor may pick h264_nvenc on an
+    NVIDIA card, that check_vis, check_act, check_se and check_all are Linux dev tools, and, under known limits, that
+    a game started under a PreferSystem32 parent loads System32's DWrite.dll and runs without bg3se. SETUP.md names a
+    Node.js 22 route for Debian 13, whose nodejs is 20.19.2, and `BG3LE_MEMORY`.
 
 ### Benchmark (`packages/bench`)
 
@@ -1021,21 +1112,59 @@ game unless it says so.
   site's sentence too. A machine without a site URL or a site token, a suite whose release takes no
   tickets and the legacy runner ask nothing, as before. packages/bench only: the pinned code (code_sha1 90d146b0) and
   the suite digest are unchanged.
-- `bench plan`, `bench run` and the panel's Start name a machine's missing game before anything is made (walk 2 M4).
-  On a machine without the game, bg3le or the input shim, `bench run` made the run's session and playthrough folders
-  and a mod snapshot and started a movie skipper, then the launch refused with "Steam isn't running", and plan had
-  named none of them. setup_needs now adds the doctor's own FAIL lines and fixes (bg3harness.preflight's install,
-  native, sniper and bg3le checks, doctor's shim check; on Windows the install only), so run refuses with them before
-  its first job: no queue, no run folder, no ticket, no launch. The movie skipper and the RAM watchdog still start
-  for that moment, and `runtime/runner.lock` is still taken, because `play.py bench` starts them before the matrix
-  code runs (runner/, pinned code: for bench-v0.13); all three stop when it exits. While the install line fails, the
-  native build's line is left out, since its fix doesn't apply to a game that isn't installed. A stale bg3le is named
-  unless `BG3AI_ALLOW_STALE_BG3LE=1`, as the launcher allows. A start-save folder that holds no single .lsv, or an .lsv
-  other than the scenario's `save_sha1` (saves.json's), is named too: the runner found no save in an empty one and
-  left the game at the main menu as for a new game before the start-save check stopped the run, and another save's
-  .lsv would load and play from the wrong start. `bench status` no longer counts a start the host refused as an
-  attempt (it said `attempts 1` above the line saying a refused start is not one). packages/bench only: the pinned
-  code (code_sha1 90d146b0) and the suite digest are unchanged.
+- `bench plan`, `bench run` and the panel's Start name a machine's missing game before anything is made (walk 2 M4). On
+  a machine without the game, bg3le or the input shim, `bench run` made the run's session and playthrough folders and a
+  mod snapshot and started a movie skipper, then the launch refused with "Steam isn't running", and plan had named none
+  of them. setup_needs now adds the doctor's own FAIL lines and fixes (bg3harness.preflight's install, native, sniper
+  and bg3le checks, doctor's shim check; on Windows the install only), so run refuses with them before its first job: no
+  queue, no run folder, no ticket, no launch. From bench-v0.13 on, `play.py bench` takes `runtime/runner.lock` and
+  starts the movie skipper and the RAM watchdog only once these refusals have passed (matrix_cli's `before_play`);
+  before, all three started for the moment of the refusal. While the install line fails, the native build's line is left
+  out, since its fix doesn't apply to a game that isn't installed. For a local run, a game folder without a Steam
+  manifest that holds the game's executable (a `download_depot` copy) is not named, as the launchers only warn that they
+  can't tell its build, and its paks are not fingerprinted for it; a run that will be submitted keeps the install check
+  on such a folder and is refused before its ticket when it isn't the pinned build (review-hotfix11-prep S5). A missing
+  start save the suite doesn't publish is named with "the site has no download for it" instead of the site's Submit
+  page. A stale bg3le is named unless `BG3AI_ALLOW_STALE_BG3LE=1`, as the launcher allows. A start-save folder that
+  holds no single .lsv, or an .lsv other than the scenario's `save_sha1` (saves.json's), is named too: the runner found
+  no save in an empty one and left the game at the main menu as for a new game before the start-save check stopped the
+  run, and another save's .lsv would load and play from the wrong start. `bench status` no longer counts a start the
+  host refused as an attempt (it said `attempts 1` above the line saying a refused start is not one). packages/bench
+  only: the pinned code (code_sha1 90d146b0) and the suite digest are unchanged.
+
+- bench-v0.13 (bg3bench 0.13.0, harness 0.19.1; round 2026-12-13): bench-v0.12's scenarios, start saves, served tools
+  and prompts and grading on the new game build, Patch 8 Hotfix 11 (27290467). The game build moved, the tasks and the
+  grading did not, so suite.json pins bench-v0.12's digest for it (bench-v0.11's last, so `shared` pairs bench-v0.13
+  with bench-v0.11), and its start saves are bench-v0.12's zips under `saves/bench-v0.13/`. `releases/bench-v0.13.json`
+  pins game_build 27290467, the code at the move, bg3le_sha256 1619f67b... and mod_sha1 2c638770... (bench-v0.12's mod,
+  unchanged), with tickets, and Windows pins: game_build 27290467 and the Script Extender 33.0.0.0's digest 10efd553...,
+  parity unchecked, measured on 2026-12-16 on a Windows 11 PC whose Steam had just installed Hotfix 11 (bg3se loaded,
+  the doctor 0 FAIL, the acceptance check 5 PASS 0 FAIL 4 SKIP on the running game, smoke 0 failing). The Windows
+  fingerprint is `27290467/windows` in tools/dev/game_fingerprints.json.
+  `matrices/community-v013.toml` is its submittable run. `releases/bench-v0.12.json` is frozen: bench-v0.12's runs stay
+  on Hotfix 10, and results from the two suites are not on one leaderboard.
+  Released with GAME-UPDATES.md step 3 and step 4's offline part run on Hotfix 11 (bg3le resolve on a Debian 13 machine
+  with an AMD RX 6800-class GPU, and acceptance --check, the Lua suites and the offline suite on a machine without the
+  game (they need none), on 2026-12-16), and in place of the live acceptance, whose saves are missing, a bench start
+  save with smoke.py, check_vis.py, check_act.py and check_se.py. Not run (owner, 2026-12-13): the fixtures, the stress
+  matrix, and the start saves' check: none of the 21 start saves, which cover 22 scenarios, nor nautiloid's new-game
+  start was loaded on Hotfix 11, and no oracle or baseline run was played on it. A save that starts in the wrong place
+  is rejected at upload by X01, against bench-v0.12's start-state fingerprints recorded on Hotfix 10: if Hotfix 11
+  changed a fingerprinted field for a save, every run of that scenario is rejected. A save that starts right but plays
+  differently would show up first in a submitted run.
+- For a bg3le that isn't the release's, `bench plan`, `bench run`, the panel's Start and `bg3bench arena` say that
+  `tools/build_bg3le.sh` at the release's tag builds the one it pins (`bg3le_pin.RELEASE_BUILD`), instead of "a prebuilt
+  of the release's bg3le is not published yet, so a Linux run can't count today", which no longer holds from bench-v0.13
+  on, whose build is reproducible. While a release's bg3le pin is a TODO- placeholder, they say the release doesn't pin
+  a bg3le yet and is not published, so the site takes no run of it, instead of calling every library the wrong one
+  (review-hotfix11-prep S2, N6).
+- Fixes from the 2026-12-16 setup walks (bench-v0.13 PR): every message that asks for a login gives the command as it
+  runs from the checkout, `uv run bg3bench login`, and where no site is known it names the public site,
+  `uv run bg3bench login --site https://benchmark.bogdantruta.com` (`--site` still has no default). The panel's
+  `--config-dir` defaults to `$BG3BENCH_CONFIG_DIR`, as `bg3bench login` and `saves install` do: with the variable set,
+  the panel wrote its token to `~/.config/bg3bench` and handed that folder to the matrix it started. The panel's
+  Preflight on a fresh clone measures the disk at the nearest folder that exists instead of showing FileNotFoundError
+  for the missing `runtime/` folder. SUBMIT.md says which New run choices play community-v013.
 
 ### Playthrough app (`packages/playthrough`)
 

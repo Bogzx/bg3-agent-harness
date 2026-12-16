@@ -7,10 +7,10 @@
 #   --skip-shim   don't rebuild or test the input shim
 #
 # Steps:
-#   1 install     the Steam manifest says fully installed; buildid is the one bg3le was verified on (25605617;
+#   1 install     the Steam manifest says fully installed; buildid is the pinned one (27290467;
 #                 another build only warns: bg3le may still resolve, step 5 checks its log)
-#   2 builds      build/bg3le/dist/libbg3le.so exists (this script never builds bg3le: ~10 GB RAM, and never
-#                 while the game runs); rebuild the input shim + sdltest against the game's libSDL2 and run
+#   2 builds      build/bg3le/dist/libbg3le.so exists (this script never builds bg3le: about 6 GB of RAM at
+#                 BG3LE_JOBS=4, docs/SETUP.md, and never while the game runs); rebuild the input shim + sdltest against the game's libSDL2 and run
 #                 native/bg3sdl/test/test_shim.py --chain, then --sniper
 #   3 launch      a usable display (unset DISPLAY/XAUTHORITY from the desktop's Xwayland, else FAIL), then
 #                 runner/launch_game.sh in the background (PRIME offload to NVIDIA when present)
@@ -30,7 +30,7 @@ set -euo pipefail
 REPO="$(cd "$(dirname "$0")/../.." && pwd)"
 RUNTIME="${BG3AI_RUNTIME:-$REPO/runtime}"
 PORT="${BG3LE_DEBUG_PORT:-9998}"
-WANT_BUILD=25605617
+WANT_BUILD=27290467
 PORT_TIMEOUT="${FIRST_LAUNCH_PORT_TIMEOUT:-300}"
 MOD_TIMEOUT="${FIRST_LAUNCH_MOD_TIMEOUT:-180}"
 LOAD_TIMEOUT="${FIRST_LAUNCH_LOAD_TIMEOUT:-600}"
@@ -77,7 +77,7 @@ if flags & 4 == 0 or flags & 1024 or (total and have < total):
              " wait for Steam to finish")
 build = st.get("buildid", "")
 if build == want:
-    print(f"  ok: fully installed, buildid {build} (the build bg3le was verified on)")
+    print(f"  ok: fully installed, buildid {build} (the pinned build)")
 else:
     print(f"  WARN: buildid {build}, not {want}: bg3le may fail to resolve symbols (checked in step 5)")
 EOF

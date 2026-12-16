@@ -46,7 +46,7 @@ from typing import Any
 
 from bg3harness import game_fingerprint
 
-PINNED_BUILD = "25605617"  # fallback only: tools/dev/first_launch.sh's WANT_BUILD is the source
+PINNED_BUILD = "27290467"  # fallback only: tools/dev/first_launch.sh's WANT_BUILD is the source
 UPDATE_BEHAVIOR = {
     "0": "always keep this game updated (background updates)",
     "1": "only update this game when I launch it (through Steam)",
@@ -97,6 +97,18 @@ def pinned_build(repo: Path) -> str:
     except OSError:
         m = None
     return m.group(1) if m else PINNED_BUILD
+
+
+def build_name(repo: Path, build: str) -> str | None:
+    """The release a buildid is ("Patch 8 Hotfix 11"), from its row in docs/GAME-UPDATES.md's depot table (the game
+    version cell's last parenthesised part, which tools/dev/pin_move.py leaves a TODO- marker); None: no such row."""
+    try:
+        text = (repo / "docs/GAME-UPDATES.md").read_text(encoding="utf-8")
+    except OSError:
+        return None
+    m = re.search(rf"^\| {re.escape(build)} \| [^|(]*\(([^)|]*)\) \|", text, re.MULTILINE)
+    name = m.group(1).split(",")[-1].strip() if m else ""
+    return name if name and not name.startswith("TODO-") else None
 
 
 def app_state(ctx: Ctx) -> tuple[Path, dict]:
@@ -205,10 +217,18 @@ def check_build(ctx: Ctx, series: str | None = None) -> list[tuple[str, str, str
     _, st = app_state(ctx)
     listed, want = st.get("buildid", ""), pinned_build(ctx.repo)
     build, how = installed_build(ctx)
+    if how == "executable":
+        exe = game_fingerprint.exe_for(ctx.platform)
+        why = f"the appmanifest says {listed}, the pinned build, but {exe} is not that build's (its fingerprint in "
+        why += "tools/dev/game_fingerprints.json): another build's files were copied over the install"
+        return [(FAIL, "build", why)]
     if not build:
         return [(FAIL, "build", "no buildid (no manifest), and the files don't match the pinned build's fingerprint")]
     if build != want:
-        why = f"buildid {build}, pinned {want}: bg3le was verified on {want} only, and runs on another build don't "
+        # Windows walk 1216 #3: bg3le is the Linux extender
+        win = ctx.platform == "win32"
+        held = f"the harness supports the pinned build {want} only" if win else f"bg3le was verified on {want} only"
+        why = f"buildid {build}, pinned {want}: {held}, and runs on another build don't "
         out = [(FAIL, "build", why + "compare with published ones")]
     elif how == "fingerprint":
         fp = f"the game's files match the pinned build {want}'s fingerprint (tools/dev/game_fingerprints.json)"
@@ -255,14 +275,19 @@ def wants_offline(ctx: Ctx) -> bool | None:
 
 def check_updates(ctx: Ctx) -> list[tuple[str, str, str]]:
     _, st = app_state(ctx)
+    if not st:  # no manifest: nothing Steam could update (the install line says whether the game is there)
+        return [(PASS, "updates", "Steam has no BG3 install to update (no Steam manifest)")]
     behavior = st.get("AutoUpdateBehavior", "0")
     meaning = UPDATE_BEHAVIOR.get(behavior, "unknown value")
     offline, why = ctx.steam.steam_offline(ctx.home)
     wants = wants_offline(ctx)
-    setting = (
-        f"AutoUpdateBehavior {behavior} ({meaning}); loginusers.vdf WantsOfflineMode "
-        + {True: "1", False: "0", None: "unknown"}[wants]
-    )
+    if wants is None:  # walk 1216 #9: say which case it is
+        n = sum(isinstance(u, dict) for u in login_users(ctx).values())
+        unknown = f"{n} accounts in loginusers.vdf, none marked MostRecent" if n else "no account in loginusers.vdf"
+        wants_s = f"unknown ({unknown})"  # not `why`: the WARN below gives steam_offline's (F11-1)
+    else:
+        wants_s = "1" if wants else "0"
+    setting = f"AutoUpdateBehavior {behavior} ({meaning}); loginusers.vdf WantsOfflineMode {wants_s}"
     marker, place = ctx.steam.marker_in_use(ctx.home), ctx.steam.offline_marker(ctx.home)
     if marker is not None and marker != place:  # a Windows machine set up before QA Q1-06 moved the marker
         setting += f"; the Steam-offline marker is at the old place {marker}: move it to {place}"
@@ -310,7 +335,9 @@ def check_steam_running(ctx: Ctx) -> list[tuple[str, str, str]]:
 def check_bg3le(ctx: Ctx) -> list[tuple[str, str, str]]:
     lib = Path(ctx.env.get("BG3AI_BG3LE_LIB", ctx.repo / "build/bg3le/dist/libbg3le.so"))
     if not lib.is_file():
-        return [(FAIL, "bg3le", f"no {lib}: run {ctx.bg3le.REBUILD} (needs ~10 GB RAM, never while the game runs)")]
+        # the measured build (docs/SETUP.md section 3); the compile runs in Docker, so BG3LE_JOBS is its only cap
+        build = "about 6 GB of RAM at BG3LE_JOBS=4; set BG3LE_JOBS=2 on a 16 GB machine; never while the game runs"
+        return [(FAIL, "bg3le", f"no {lib}: run {ctx.bg3le.REBUILD} ({build})")]
     bad = ctx.bg3le.problems(lib.parent, ctx.repo / "patches" / "bg3le")
     if bad:
         return [(FAIL, "bg3le", f"stale build {lib.parent}: " + "; ".join(bad) + f"; rebuild: {ctx.bg3le.REBUILD}")]
@@ -342,7 +369,7 @@ def check_mod(ctx: Ctx) -> list[tuple[str, str, str]]:
 
 def check_claude(ctx: Ctx) -> list[tuple[str, str, str]]:
     path = ctx.which("claude")
-    if not path:  # QA Q7 review: a pi-only machine (community-v012) was NOT READY for a client it never runs
+    if not path:  # QA Q7 review: a pi-only machine (community-v013) was NOT READY for a client it never runs
         why = "needed only for Claude Code profiles (try-claude-code, playthroughs; also the keeper and the judge)"
         return [(WARN, "claude", f"no claude CLI on PATH: {why}")]
     rc, out = ctx.run([path, "--version"])
@@ -425,10 +452,8 @@ def check_ram(ctx: Ctx) -> list[tuple[str, str, str]]:
 
 def check_vram(ctx: Ctx) -> list[tuple[str, str, str]]:
     smi = ctx.which("nvidia-smi")
-    if not smi:
-        if ctx.platform == "win32":  # QA Q1-06: an AMD box read "only NVIDIA was tested" as a problem
-            return [(WARN, "vram", "VRAM not checked: only NVIDIA's nvidia-smi is read (BG3 needs a 4 GB card)")]
-        return [(WARN, "vram", "no nvidia-smi: VRAM unknown (only NVIDIA was tested; BG3 needs a 4 GB card)")]
+    if not smi:  # QA Q1-06, walk 1216 #4: an AMD box read "only NVIDIA was tested" as a problem
+        return [(WARN, "vram", "VRAM not checked: only NVIDIA's nvidia-smi is read (BG3 needs a 4 GB card)")]
     rc, out = ctx.run([smi, "--query-gpu=name,memory.total,memory.free", "--format=csv,noheader,nounits"])
     rows = [[c.strip() for c in ln.split(",")] for ln in out.splitlines() if ln.count(",") == 2] if rc == 0 else []
     if not rows:

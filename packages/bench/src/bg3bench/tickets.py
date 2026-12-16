@@ -58,8 +58,9 @@ CONFIG_ENV = "BG3BENCH_CONFIG_DIR"  # where the panel keeps the site token (its 
 SITE_TOKEN = "site-token"
 SITE_FILE = "site"  # the site's URL, saved by `bg3bench login`: $BG3BENCH_SITE wins
 GIVE_SITE = ", the address your browser shows on the site"
+PUBLIC_SITE = "https://benchmark.bogdantruta.com"  # named in hints only: --site has no default (D176)
 # the one next step for a computer that knows no site, wherever it is refused or planned (walk-1213 m3, m4)
-LOGIN_STEP = f"run `bg3bench login --site <address>`, <address> being the site's https:// address{GIVE_SITE}"
+LOGIN_STEP = f"run `uv run bg3bench login --site {PUBLIC_SITE}`, or with another site's https:// address{GIVE_SITE}"
 ACCESS_ID_ENV, ACCESS_SECRET_ENV = "CF_ACCESS_CLIENT_ID", "CF_ACCESS_CLIENT_SECRET"
 UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 HEX64 = re.compile(r"[0-9a-f]{64}")
@@ -87,10 +88,10 @@ FINAL = {
     "banned": "this account can't submit runs",
     TERMS_NOT_ACCEPTED: "accept the current terms on {site}/welcome, then run the same command again",
 }
-LOGIN_AGAIN = "run `bg3bench login` again, then the same command"  # a 401 on issue: FINAL too, whatever its code
+LOGIN_AGAIN = "run `uv run bg3bench login` again, then the same command"  # a 401 on issue: FINAL too, whatever its code
 # a 401 to the token a matrix read at its start (from_env): a login since then counts from its next start (review-201 F3)
 HELD_LOGIN_AGAIN = (
-    "run `bg3bench login` again if you haven't yet, then the same command again: it starts with the new login"
+    "run `uv run bg3bench login` again if you haven't yet, then the same command again: it starts with the new login"
 )
 SENTENCE_MAX = 300  # the site's sentence as printed: its printable characters, cut to this many
 STOP_BEATS = (401, 410)  # revoked, closed or expired: no later beat can land
@@ -148,7 +149,7 @@ class OtherSite(ValueError):
 
     def __init__(self, path: Path, saved: str, base: str):
         super().__init__(f"the token in {path} is for {saved}, not {base}")
-        self.fix = f"run `bg3bench login --site {base}`, or drop --site and ${SITE_ENV} to use {saved}"
+        self.fix = f"run `uv run bg3bench login --site {base}`, or drop --site and ${SITE_ENV} to use {saved}"
 
 
 def saved_login(environ: Mapping[str, str]) -> tuple[str, str | None]:
@@ -620,7 +621,7 @@ class Ticketed:
             (run_dir / name).unlink(missing_ok=True)
         token = self.token()
         if not token:
-            return self._refused("no site token: run `bg3bench login` or save one in the panel's Settings", job)
+            return self._refused("no site token: run `uv run bg3bench login` or save one in the panel's Settings", job)
         ticket = self._issue(job, token)
         if isinstance(ticket, str):
             return self._refused(ticket, job)

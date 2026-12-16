@@ -47,6 +47,10 @@ def _objectives() -> str:
 
 
 def main() -> int:
+    # Windows walk 1216: a cp1252 console raised UnicodeEncodeError on the marks below unless PYTHONUTF8=1
+    reconfigure = getattr(sys.stdout, "reconfigure", None)
+    if reconfigure is not None:
+        reconfigure(encoding="utf-8", errors="replace")
     full = "--full" in sys.argv
     wanted = [a for a in sys.argv[1:] if not a.startswith("--")]
     total_ms = 0.0

@@ -130,7 +130,9 @@ class Install(unittest.TestCase):
         self.assertNotIn('type="guid"', new)
 
     def test_no_settings_file_is_refused(self) -> None:
-        with self.assertRaisesRegex(I.Refused, "start the game once"):
+        # Windows walk 1216: with Steam's start failing (Larian's launcher needs .NET 6), "start the game once" was a
+        # dead end; the refusal names winlaunch's start without the mod
+        with self.assertRaisesRegex(I.Refused, "start the game once.*winlaunch --first-start"):
             self.run_install(None)
         self.assertFalse((self.larian / "Mods").exists())
 

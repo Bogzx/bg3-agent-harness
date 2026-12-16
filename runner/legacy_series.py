@@ -253,7 +253,7 @@ def current_pins() -> dict:
     lib = Path(os.environ.get("BG3AI_BG3LE_LIB", bg3le_buildinfo.DIST / "libbg3le.so"))
     build, how = game_fingerprint.machine_build(os.environ, renv.REPO)
     pins = bpins.version_pins(renv.REPO, build, lib.parent, rcode.MOD_DIR / "Mods" / "BG3AI" / "meta.lsx",
-                              rcode.mod_tree_hashes(), game=steam_paths.game_dir(os.environ))
+                              rcode.mod_tree_hashes(), game=steam_paths.game_dir(os.environ), lib=lib)
     return {**pins, "game_build_by": how}
 
 
@@ -513,11 +513,13 @@ def run_series(opt: rstate.Options, n: int, current: dict, allow_drift: bool = F
 
 def exec_new_runner(lock, skip_stop, execv=os.execv) -> None:
     """Replace this process with the new runner code: same pid (the game's pgid bookkeeping and the status file
-    stay valid), same argv. The lock and skipper are released first; the successor takes them again at once."""
+    stay valid), same argv. The lock and skipper are released first; the successor takes them again at once. A lock
+    play.py bench handed over (inheritable: the adapter's pass_fds) stays open: the successor finds it again."""
     if skip_stop is not None:
         skip_stop.set()
     try:
-        lock.close()
+        if not os.get_inheritable(lock.fileno()):
+            lock.close()
     except OSError:
         pass
     sys.stdout.flush()

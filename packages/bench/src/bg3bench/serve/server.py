@@ -643,11 +643,15 @@ def ticker(app: App, stop: threading.Event, every: float = TICK_S) -> threading.
 
 
 def default_checks(repo: Path, runtime: Path) -> Callable[[], list[panel.Check]]:
+    def disk_free() -> int:
+        where = runtime  # a fresh clone has no runtime/ yet: measure the nearest folder that exists, as the doctor does
+        while not where.exists() and where != where.parent:
+            where = where.parent
+        return shutil.disk_usage(where).free
+
     def run() -> list[panel.Check]:
         ctx = preflight.Ctx(repo=repo, steam=steam_paths, bg3le=bg3le_buildinfo)
-        return preflight.preflight(ctx) + panel.panel_checks(
-            which=shutil.which, env=os.environ, disk_free=lambda: shutil.disk_usage(runtime).free
-        )
+        return preflight.preflight(ctx) + panel.panel_checks(which=shutil.which, env=os.environ, disk_free=disk_free)
 
     return run
 
@@ -657,7 +661,9 @@ def parser() -> argparse.ArgumentParser:
     ap.add_argument("--port", type=int, default=DEFAULT_PORT, help=f"port on 127.0.0.1 (default {DEFAULT_PORT})")
     ap.add_argument("--repo", type=Path, default=REPO, help="the harness checkout (profiles/, .env, runtime/)")
     ap.add_argument("--runtime", type=Path, help="default <repo>/runtime")
-    ap.add_argument("--config-dir", type=Path, default=Path.home() / ".config" / "bg3bench")
+    ap.add_argument(
+        "--config-dir", type=Path, help="default $BG3BENCH_CONFIG_DIR, else ~/.config/bg3bench (where login saves)"
+    )
     ap.add_argument("--web", type=Path, default=DEFAULT_WEB, help="the built web app (packages/bench/web/dist)")
     ap.add_argument(
         "--site",
@@ -677,7 +683,7 @@ def main(argv: list[str] | None = None) -> int:
     opt = parser().parse_args(argv)
     repo = opt.repo.absolute()
     runtime = (opt.runtime or repo / "runtime").absolute()
-    config_dir = opt.config_dir.absolute()
+    config_dir = (opt.config_dir or tickets.config_dir(os.environ)).absolute()
     token = security.issue_token(config_dir)
     # the matrix process gets $BG3BENCH_SITE only from --site (or its own environment); without either it reads the
     # saved site with the saved token at each run, as `bench run` from a terminal does (review-200 F1)

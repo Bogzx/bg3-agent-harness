@@ -72,7 +72,7 @@ task. In the choice scenes the brief leaves the character's values to the model 
 
 Released suites have one condition, `rules`. Under it the model gets the rules text only, with no coaching, no
 memory from earlier runs, no wiki tools and no `load_game`. The release file lists the exact tools (81 in
-bench-v0.12) and a hash of the prompt each client is served. Other conditions (`rules+coaching@<hash>`, `+wiki`,
+bench-v0.13) and a hash of the prompt each client is served. Other conditions (`rules+coaching@<hash>`, `+wiki`,
 `+persona:<name>`, `+reloads:<n>`) exist in [conditions.py](../packages/bench/src/bg3bench/conditions.py) and are
 not part of any release.
 
@@ -117,15 +117,15 @@ docstring of [runs.py](../packages/harness/src/bg3harness/runs.py).
 ## What stays fixed
 
 Runs are compared only when they played the same thing. Each suite has a release file,
-`packages/bench/releases/<suite>.json` (today [bench-v0.12.json](../packages/bench/releases/bench-v0.12.json)),
+`packages/bench/releases/<suite>.json` (today [bench-v0.13.json](../packages/bench/releases/bench-v0.13.json)),
 and every run's manifest records the same fields so the two can be checked against each other:
 
 | What | Where it is pinned |
 |---|---|
-| the game build (Steam build `25605617`) | `pins.game_build` |
+| the game build (Steam build `27290467`) | `pins.game_build` |
 | the mod loader: bg3le on Linux, Norbyte's Script Extender on Windows | `pins.bg3le_sha256`, `platform_pins.windows.extender_digest` |
 | the mod | `pins.mod_sha1` |
-| the harness code, the tool descriptions and the runner | `pins.code_sha1` |
+| the harness code, the tool descriptions, the runner and the game fingerprints the build check uses | `pins.code_sha1` |
 | each scenario file and its start save | `scenarios.<name>.digest`, `save_sha1` |
 | the tools and the rules text (prompt) each condition serves | `conditions` |
 | the harness and bench versions | `versions` |
@@ -144,8 +144,8 @@ The short version, from the repo root once the game is set up:
 
 ```bash
 python3 tools/doctor.py                     # checks this machine: no FAIL line expected
-uv run python runner/play.py bench plan --matrix packages/bench/matrices/community-v012.toml
-uv run python runner/play.py bench run --matrix packages/bench/matrices/community-v012.toml
+uv run python runner/play.py bench plan --matrix packages/bench/matrices/community-v013.toml
+uv run python runner/play.py bench run --matrix packages/bench/matrices/community-v013.toml
 ```
 
 `bench plan` changes nothing. It prints the runs it would play and the money it holds back, and names anything still

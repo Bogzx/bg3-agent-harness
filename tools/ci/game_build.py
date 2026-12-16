@@ -94,10 +94,14 @@ def check(
         vdf: dict[str, Any] = steam_paths.parse_vdf(text)  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
         state = vdf.get("AppState")
         v = compare(cast(dict[str, Any], state) if isinstance(state, dict) else {}, pin)
-    if v.code in (OTHER_BUILD, UNKNOWN) and pin and game is not None:
-        want = game_fingerprint.load(fingerprints).get(game_fingerprint.pin_key(pin, platform))
-        if want and not game_fingerprint.problems(game, want):
-            return Verdict(SAME, f"{game}'s files match the pinned build {pin}'s fingerprint ({v.line})")
+    want = game_fingerprint.load(fingerprints).get(game_fingerprint.pin_key(pin, platform)) if pin else None
+    if v.code == SAME and want and game is not None and game_fingerprint.exe_problem(game, want, platform):
+        # review-hotfix11-prep 4th M4: another build's files copied over an install Steam updated to the pin
+        exe = game_fingerprint.exe_for(platform)
+        return Verdict(OTHER_BUILD, f"{v.line}, but {exe} is not the pinned build {pin}'s (its fingerprint): another "
+                       "build's files were copied over the install; let Steam verify the game's files")  # fmt: skip
+    if v.code in (OTHER_BUILD, UNKNOWN) and want and game is not None and not game_fingerprint.problems(game, want):
+        return Verdict(SAME, f"{game}'s files match the pinned build {pin}'s fingerprint ({v.line})")
     return v
 
 

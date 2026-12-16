@@ -80,6 +80,17 @@ def test_a_depot_copy_with_the_pinned_files_is_the_pin(tmp_path: Path):
     assert gb.check(tmp_path / "nope.acf", p, game, fps).code == gb.UNKNOWN
 
 
+def test_a_manifest_naming_the_pin_over_another_builds_executable_is_another_build(tmp_path: Path):
+    # review-hotfix11-prep 4th M4: Hotfix 10's files copied over an install Steam updated to the pin said SAME
+    game, fps = depot_copy(tmp_path)
+    m, p = files(tmp_path)
+    assert gb.check(m, p, game, fps).code == gb.SAME
+    (game / "bin/bg3").write_bytes(b"ex3")
+    v = gb.check(m, p, game, fps)
+    assert v.code == gb.OTHER_BUILD and "bin/bg3 is not the pinned build 25605617's" in v.line, v.line
+    assert "let Steam verify the game's files" in v.line
+
+
 def test_a_windows_depot_copy_is_compared_with_the_windows_fingerprint(tmp_path: Path):
     # review-187 F1: the launcher's check looked up the bare buildid, the Linux entry (bin/bg3), so a Windows copy
     # never matched; the run pins (game_fingerprint.installed_build) already used "<buildid>/windows"

@@ -53,14 +53,15 @@ def _flat(text: str) -> str:
 
 
 def test_the_guide_says_first_which_suite_takes_runs_and_where_its_start_saves_are():
-    """bench-v0.12 (released with tickets) is the suite the site takes community runs of; bench-v0.11 has no tickets.
+    """bench-v0.13 (released with tickets) is the current community suite; bench-v0.11 has no tickets.
     Its start saves are downloaded from the site's /submit page, and no saves address is named (none is public)."""
     intro = _flat(DOC.read_text(encoding="utf-8").split("\n## ", 1)[0])  # what a newcomer reads first
     assert intro.startswith(
-        "# Submitting a run to the BG3 Bench site bench-v0.12 is the first suite the site takes community runs of."
+        "# Submitting a run to the BG3 Bench site bench-v0.13 is the current community suite. It opens on the bench"
+        " site when its release is published, and bench-v0.12 stays open until then."
     )
     assert "bench-v0.11 doesn't" in intro and "planned" not in intro
-    assert "same scenarios and grading as bench-v0.11" in intro
+    assert "same scenarios and grading as bench-v0.12" in intro
     before = _flat(DOC.read_text(encoding="utf-8").split("## The four steps", 1)[0])
     assert "Download them from the site's /submit page" in before
     assert not re.search(r"https?://[^ <]*saves", before)
@@ -225,15 +226,15 @@ def test_step_2_names_a_matrix_whose_run_can_be_submitted_and_the_all_or_none_ru
     """QA Q6-05: step 2 named `<file>.toml` and the README the pilot matrix, whose runs can't be submitted. QA Q6-06:
     /terms' all-or-none rule came nowhere in the steps; it comes before the run is played."""
     step2 = _step(2)
-    assert "--matrix packages/bench/matrices/community-v012.toml" in step2 and "<file>.toml" not in step2
-    assert (suite.PACKAGE_ROOT / "matrices" / "community-v012.toml").is_file()
+    assert "--matrix packages/bench/matrices/community-v013.toml" in step2 and "<file>.toml" not in step2
+    assert (suite.PACKAGE_ROOT / "matrices" / "community-v013.toml").is_file()
     assert (
         "Before you play, know the rule the site's terms (/terms) set: you submit every valid run of a cell (one"
         " scenario, one model, one condition) or none of them. Picking the best of several attempts is a false"
         " submission." in step2
     )
     readme = (suite.PACKAGE_ROOT / "README.md").read_text(encoding="utf-8")
-    assert "`matrices/community-v012.toml` is an example" in readme and "pilot-2026-10-22.toml" not in readme
+    assert "`matrices/community-v013.toml` is an example" in readme and "pilot-2026-10-22.toml" not in readme
 
 
 def test_step_1_says_login_tells_about_ticket_reports_before_the_token():
@@ -248,7 +249,7 @@ def test_the_quickstart_status_is_current():
 
     quick = _flat((suite.PACKAGE_ROOT.parents[1] / "docs" / "QUICKSTART.md").read_text(encoding="utf-8"))
     status = quick.split("Status on ", 1)[1].split("## ", 1)[0]
-    assert "bench-v0.12 (`packages/bench/releases/bench-v0.12.json`)" in status and "community runs" in status
+    assert "bench-v0.13 (`packages/bench/releases/bench-v0.13.json`)" in status and "community suite" in status
     importlib.import_module("bg3bench.submission.pack")
     assert "until the bench has that module" not in quick
 
@@ -297,9 +298,9 @@ def _doc(rel: str) -> str:
 def test_the_panel_takes_the_saved_site_and_the_guides_keep_site_for_the_tag(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
-    """walk 3 M4: the panel in main since PR #200 uses the site `bg3bench login` saved when neither --site nor
-    $BG3BENCH_SITE names one (test_panel_server's main_site); the tag bench-v0.12.4's panel doesn't, so the documented
-    command keeps --site, and the guides say which code reads the saved site."""
+    """walk 3 M4: the panel from bench-v0.13 on (in main since PR #200) uses the site `bg3bench login` saved when
+    neither --site nor $BG3BENCH_SITE names one (test_panel_server's main_site), so the documented command needs no
+    --site; the tag bench-v0.12.4's panel doesn't, and the guides say to start that one with --site."""
     from test_panel_server import main_site
 
     from bg3bench import tickets
@@ -309,43 +310,60 @@ def test_the_panel_takes_the_saved_site_and_the_guides_keep_site_for_the_tag(
     (tmp_path / "cfg" / tickets.SITE_FILE).write_text(SITE + "\n")
     assert main_site(monkeypatch, tmp_path, []) == (SITE, SITE)
     quick = _doc("docs/QUICKSTART.md")
-    assert f"uv run --project packages/bench bg3bench-serve --site {SITE}" in quick
+    assert "uv run --project packages/bench bg3bench-serve # http://127.0.0.1:8790/" in quick
     assert (
-        "Without either, the panel in main since PR #200 uses the site `bg3bench login` saved, read when it is used, "
-        "together with the saved token" in quick
+        "Without either, the panel uses the site `bg3bench login` saved (from bench-v0.13 on, and in main since PR"
+        " #200), read when it is used, together with the saved token" in quick
     )
-    assert "The panel at the tag bench-v0.12.4 doesn't read that saved site" in quick
+    assert (
+        f"The panel at the tag bench-v0.12.4 doesn't read that saved site, so start that one with `--site {SITE}`"
+        in (quick)
+    )
     submit = _flat(DOC.read_text(encoding="utf-8"))
-    assert "The panel in main since PR #200 takes the site's URL from there too, together with the token" in submit
+    assert "From bench-v0.13 on (and in main since PR #200) the panel takes the site's URL from there too" in submit
     assert f"the panel at bench-v0.12.4 doesn't, so start that one with `--site {SITE}`" in submit
 
 
 def test_setup_says_which_bg3le_counts_before_the_build_command():
-    """walk 3 M1: section 3 had the reader build bg3le (11 min, ~12 GB) before it said a self-built one can't count."""
-    section = (ROOT / "docs" / "SETUP.md").read_text(encoding="utf-8").split("## 3. Clone and build", 1)[1]
-    warn = _flat(section).find("so a Linux run can't count for now")
-    assert -1 < warn < _flat(section).find("tools/build_bg3le.sh")
+    """walk 3 M1: section 3 had the reader build bg3le (11 min, ~12 GB) before it said which bg3le counts."""
+    section = _flat((ROOT / "docs" / "SETUP.md").read_text(encoding="utf-8").split("## 3. Clone and build", 1)[1])
+    says = section.find("From bench-v0.13 on, the bg3le you build here at the release's tag is that bg3le.")
+    assert -1 < says < section.find("tools/build_bg3le.sh")
+    assert "One built from other code, or for bench-v0.12 or earlier, plays and is fine for local runs only" in section
 
 
-def test_the_guides_say_a_linux_run_cant_count_while_no_prebuilt_is_published():
-    """walk 3 M1, M2: while patches/bg3le-prebuilt.toml names no package, a Linux run can't count (P02 pins the
-    release's sha256). Publishing the prebuilt makes this fail, so these lines get rewritten with it."""
+def test_the_guides_say_a_build_at_the_tag_counts_and_an_older_releases_build_doesnt():
+    """walk 3 M1, M2: no prebuilt bg3le is published (patches/bg3le-prebuilt.toml names no package), so from
+    bench-v0.13 on the guides send a Linux player to the build at the release's tag, which gives the pinned sha256
+    (P02), and say a bench-v0.12 or Hotfix 10 copy's run doesn't count. Publishing a prebuilt makes this fail, so
+    these lines get rewritten with it."""
     from bg3harness import bg3le_prebuilt
 
     assert bg3le_prebuilt.config({}) == ("", "")
-    assert "so a Linux run can't count for now" in _doc("docs/SETUP.md")
-    updates = _doc("docs/GAME-UPDATES.md")
-    assert "so a Linux run can't count for now even on the pinned build" in updates
-    depot = updates.split("## Getting the pinned build with download_depot", 1)[1].split("1. Check the disk", 1)[0]
-    assert "On Linux the copy plays local runs, but a bench run on it still can't count" in depot
+    setup = _doc("docs/SETUP.md")
+    assert (
+        "From bench-v0.13 on, a bg3le you build with `tools/build_bg3le.sh` at the release's tag is the release's"
+        in (setup)
+    )
+    assert "No prebuilt of those releases' binary is published, so a Linux run of those releases can't count" in setup
+    depot = _doc("docs/GAME-UPDATES.md").split("## Getting the pinned build with download_depot", 1)[1]
+    depot = depot.split("1. Check the disk", 1)[0]
+    assert "On Linux a copy of bench-v0.13's build counts with the bg3le a build at bench-v0.13's tag gives" in depot
+    assert "a copy of Hotfix 10, for bench-v0.12 or earlier, plays local runs only" in depot
 
 
-def test_the_guides_say_a_windows_bench_run_waits_for_the_pin_move():
-    """walk 3 M6, M2: README and SUBMIT's "Before you start" said "Linux or Windows" without this; the depot path is
-    untested on Windows (review-199 F2)."""
-    assert "A Windows bench run waits until the pin has moved." in _doc("README.md")
-    assert "a Windows bench run waits until the pin has moved" in _before_you_start()
-    updates = _doc("docs/GAME-UPDATES.md")
-    depot = updates.split("## Getting the pinned build with download_depot", 1)[1].split("1. Check the disk", 1)[0]
-    assert "On Windows the steps are untested" in depot and "a Windows bench run waits for the pin move" in depot
-    assert "On Windows the steps below are untested, and a Windows bench run waits until the pin has moved" in updates
+def test_the_guides_say_what_a_windows_bench_run_gets():
+    """walk 3 M6, M2: README and SUBMIT's "Before you start" said "Linux or Windows" without this. bench-v0.13's
+    release has Windows pins measured on Hotfix 11 (2026-12-16) with parity unchecked, and the depot path is untested on
+    Windows (review-199 F2)."""
+    readme = " ".join(_doc("README.md").split())
+    assert (
+        "bench-v0.13's release has Windows pins too, measured on Hotfix 11 with the Script Extender 33.0.0.0, and a "
+        'Windows run carries the "parity not checked" flag.' in readme
+    )
+    before = " ".join(_before_you_start().split())
+    assert "bench-v0.13's release has Windows pins, measured on Hotfix 11 with the Script Extender 33.0.0.0" in before
+    depot = _doc("docs/GAME-UPDATES.md").split("## Getting the pinned build with download_depot", 1)[1]
+    depot = " ".join(depot.split("1. Check the disk", 1)[0].split())
+    assert "On Windows the steps are untested" in depot
+    assert 'a Windows run carries the "parity not checked" flag' in depot

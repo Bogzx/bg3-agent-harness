@@ -323,16 +323,16 @@ class HandoffAndSaves(unittest.TestCase):
     def test_bench_start_states_drives_the_game_like_bench_run(self):
         # bench's start-states loads each save in the game: the runner lock, the cutscene skipper and the RAM watch
         from bg3bench import matrix_cli  # play puts packages/bench/src on sys.path
-
         started: list[str] = []
+        lock = self.enterContext(tempfile.TemporaryFile("w"))  # before_play hands its descriptor over
         for cmd in ("start-states", "run", "status"):  # test_bench_encoder: without an encoder set
             started.clear()
             with mock.patch.dict(os.environ, {"BG3AI_BENCH_RECORD_ENCODER": "libx264"}), \
-                    mock.patch.object(P.lcli, "acquire_lock", lambda: started.append("lock")), \
+                    mock.patch.object(P.lcli, "acquire_lock", lambda: (started.append("lock"), lock)[1]), \
                     mock.patch("bg3ai.skipper.start_background", lambda *a: started.append("skipper")), \
                     mock.patch.object(P.lcli.ramwatch, "start_background", lambda *a: started.append("ramwatch")), \
                     mock.patch("bg3harness.runner.run_host.stop_on_signals", lambda host: None), \
-                    mock.patch.object(matrix_cli, "main", return_value=0) as main:
+                    mock.patch.object(matrix_cli, "main", side_effect=lambda argv, **k: (k.get("before_play") or int)() or 0) as main:
                 self.assertEqual(P.lcli.cmd_bench([cmd, "--matrix", "m.toml"]), 0)
             main.assert_called_once()
             want = ["lock", "skipper"] + ([] if P.lcli.hostos.WINDOWS else ["ramwatch"])  # no ramwatch on Windows

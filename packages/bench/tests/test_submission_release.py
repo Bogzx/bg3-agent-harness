@@ -31,6 +31,7 @@ FROZEN = {
     "bench-v0.9.json": "04762bdbb27d7cb991386cf63c8644f20fe9d6653cffd2423c7fa44ac91b5d06",
     "bench-v0.10.json": "904f43f778436f7c1e8c20a159bb8027af3bfca24c80f725d0106aaeade37c25",
     "bench-v0.11.json": "673bcbdfeb40407c61b2def27a1595cb8a9aa65c3d1f748ec31e4eea475ca07c",
+    "bench-v0.12.json": "f6c4190990fd2cba2ba1f163afa1e71c61da4be37fe73de3b5018b87a5cfb452",
 }
 
 
@@ -379,6 +380,46 @@ def test_bench_v012_is_bench_v011s_tasks_with_tickets_and_unchecked_windows_pins
     assert "game_exe_sha256" not in win
     windows_doc = re.sub(r"\s+", " ", (suite.PACKAGE_ROOT.parents[1] / "docs" / "WINDOWS.md").read_text("utf-8"))
     assert "digest, the mod and the code; not the game executable" in windows_doc
+
+
+def test_the_bench_v013_docs_count_its_start_saves_and_name_x01():
+    # review-hotfix11-prep H12: the docs said "24 start saves"; the release has 24 scenarios, 22 of them with a save,
+    # and two share one; a wrong-place start is X01's to reject, which the docs left out
+    v13 = json.loads((suite.PACKAGE_ROOT / "releases" / "bench-v0.13.json").read_text("utf-8"))
+    with_save = [s["save_sha1"] for s in v13["scenarios"].values() if s["save_sha1"]]
+    want = (str(len(set(with_save))), str(len(with_save)))
+    repo = suite.PACKAGE_ROOT.parents[1]
+    docs = {
+        "GAME-UPDATES.md": (repo / "docs" / "GAME-UPDATES.md").read_text("utf-8"),
+        "CHANGELOG.md": (repo / "CHANGELOG.md").read_text("utf-8").split("- bench-v0.13 (", 1)[1].split("\n- ", 1)[0],
+        "SUBMIT.md": (suite.PACKAGE_ROOT / "docs" / "SUBMIT.md").read_text("utf-8"),
+    }
+    for name, text in docs.items():
+        text = re.sub(r"\s+", " ", text)
+        assert "X01" in text, name
+        assert "24 start saves" not in text and "24 scenarios' start saves" not in text, name
+        if name != "SUBMIT.md":
+            assert re.findall(r"(\d+) start saves, which cover (\d+) scenarios", text) == [want], name
+
+
+def test_bench_v013_is_bench_v012s_tasks_on_the_pinned_game_build():
+    """bench-v0.13 (round 2026-12-13, owner: "we need to move to the newer version"): bench-v0.12's scenarios, start
+    saves, served tools and prompts, on the game build the harness pins now (Patch 8 Hotfix 11), with the harness code
+    at the move. Windows pins only once bg3se has been measured on that build (`--windows-pins`), with parity
+    unchecked; without them P02 refuses a Windows run of the suite."""
+    from bg3harness import preflight
+
+    v12, v13 = (json.loads((release.RELEASES / f"bench-v0.{n}.json").read_text(encoding="utf-8")) for n in (12, 13))
+    assert not release.errors(v13) and v13["suite"] == "bench-v0.13" and v13["tickets"] == {"version": 1}
+    assert v13["scenarios"] == v12["scenarios"] and v13["conditions"] == v12["conditions"]
+    assert [s | {"key": None} for s in v13["saves"]] == [s | {"key": None} for s in v12["saves"]]
+    assert all(s["key"] == f"saves/bench-v0.13/{s['zip']}" for s in v13["saves"])
+    pinned = preflight.pinned_build(suite.PACKAGE_ROOT.parents[1])
+    assert v13["pins"]["game_build"] == pinned != v12["pins"]["game_build"]
+    assert suite.load_pins()["bench-v0.13"] == suite.load_pins()["bench-v0.12"]
+    if win := (v13.get("platform_pins") or {}).get("windows"):
+        assert win["parity"] == "unchecked" and win["game_build"] == v13["pins"]["game_build"]
+        assert (win["mod_sha1"], win["code_sha1"]) == (v13["pins"]["mod_sha1"], v13["pins"]["code_sha1"])
 
 
 @pytest.mark.integration  # the real server dump (tools/pi/dump_server.py in the bridge's env), offline

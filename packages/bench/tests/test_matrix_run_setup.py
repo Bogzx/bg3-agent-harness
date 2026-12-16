@@ -3,6 +3,7 @@
 
 import io
 from pathlib import Path
+from unittest import mock
 
 import pytest
 from bg3ai import hostos
@@ -92,6 +93,46 @@ def test_run_on_a_machine_without_the_game_refuses_before_anything_is_made(tmp_p
     assert err[2].startswith("missing: no input shim") and not any(str(game / "bin" / "bg3") in ln for ln in err)
     assert host.started == [] and asked == []
     assert not (repo / "runtime" / "matrix").exists() and not (repo / "runtime" / "sessions").exists()
+
+
+def test_before_play_runs_once_after_every_refusal_and_before_the_first_job(tmp_path, monkeypatch, capsys):
+    """review-197 F3: play.py bench run started the movie skipper, the RAM watchdog and runtime/runner.lock before
+    a refused start; matrix_cli.main calls its before_play only once the setup and bg3le refusals have passed."""
+    monkeypatch.setattr(hostos, "WINDOWS", False)  # the shim and bg3le refusals are Linux's
+    repo = fake_repo(tmp_path)
+    body = "name = 'm'\nscenarios = ['nautiloid']\nmodels = ['profiles/claude.toml']\nconditions = ['rules']"
+    path = matrix_file(tmp_path, body + "\nallow_gaps = true")
+    calls: list[str] = []
+    host = Host([[("exited", 5)]], cost=None)
+    host_start = host.start
+
+    def start(*a, **k):
+        calls.append("job")
+        return host_start(*a, **k)
+
+    monkeypatch.setattr(host, "start", start)
+
+    def before_play() -> None:
+        # review-hotfix11-prep 4th S3 (mutant K): before the queue is written, a ticket taken or the site asked
+        assert not (repo / "runtime" / "matrix" / "m" / "queue.jsonl").exists()
+        calls.append("before_play")
+
+    def run(environ, urlopen=None):
+        return matrix_cli.main(["run", "--matrix", str(path)], repo=repo, host=host, now=Clock().now,
+                               sleep=Clock().sleep, out=io.StringIO(), environ=environ, urlopen=urlopen,
+                               before_play=before_play)  # fmt: skip
+
+    environ = ready(repo)
+    Path(environ["BG3AI_INPUT_LIB"]).unlink()  # a refused start: no shim
+    assert run(environ) == 2 and calls == [] and "missing: no input shim" in capsys.readouterr().err
+    # mutant J: the bg3le refusal (a logged-in machine, a library that isn't the release's) comes first too
+    environ = ready(repo)
+    logged_in(environ)
+    Path(environ["BG3AI_BG3LE_LIB"]).write_bytes(b"\x7fELF built on this machine")
+    asked: list = []
+    assert run(environ, lambda *a, **k: asked.append(a)) == 2 and calls == [] and asked == []
+    assert "is not the one" in capsys.readouterr().err
+    assert run(ready(repo)) == 0 and calls == ["before_play", "job"]
 
 
 def test_run_prints_each_runs_folder_as_submit_takes_it(tmp_path, monkeypatch):
@@ -353,3 +394,76 @@ def test_the_native_line_is_named_once_the_game_is_installed(tmp_path, monkeypat
         '"AppState"\n{\n\t"StateFlags"\t"6"\n\t"buildid"\t"25605617"\n\t"TargetBuildID"\t"27290467"\n}\n'
     )
     assert matrix_cli.game_needs(repo, environ) == needs
+
+
+@pytest.mark.parametrize("windows", [False, True])
+def test_a_game_folder_without_a_steam_manifest_is_not_refused(tmp_path, monkeypatch, windows):
+    """review-197 F2: a game folder with no Steam manifest whose files match no recorded fingerprint (a download_depot
+    copy of another build, any Windows one) was refused as "isn't installed through Steam", where the launchers only
+    warn that they can't tell its build. Nit 2: it is not fingerprinted (about 2 GB of paks) to find that out."""
+    from bg3harness import game_fingerprint
+
+    monkeypatch.setattr(hostos, "WINDOWS", windows)
+    repo = fake_repo(tmp_path)
+    environ = ready(repo)
+    game = Path(environ["BG3AI_GAME_DIR"])
+    (game.parent.parent / "appmanifest_1086940.acf").unlink()
+    if windows:
+        (game / "bin" / "bg3.exe").write_bytes(b"MZ")
+
+    def no_fingerprint(*a, **k):
+        raise AssertionError("game_needs fingerprinted the game's files")
+
+    with mock.patch.object(game_fingerprint, "installed_build", no_fingerprint):
+        assert matrix_cli.game_needs(repo, environ) == []
+    # no game binary either: nothing a launcher could start, so the install line is named
+    (game / "bin" / ("bg3.exe" if windows else "bg3")).unlink()
+    needs = matrix_cli.game_needs(repo, environ)
+    assert needs and needs[0].startswith("no Steam manifest at")
+
+
+def test_a_start_save_the_suite_doesnt_publish_is_not_sent_to_the_site(tmp_path, monkeypatch):
+    """review-197 nit 3: for a ready scenario whose save isn't in saves.json (act1_get_item, act2_last_light, ...), the
+    fix said to download its zip from the site's Submit page, where there is none."""
+    from bg3bench import saves, suite
+
+    monkeypatch.setattr(hostos, "WINDOWS", False)
+    repo, path, save = community_repo(tmp_path)
+    environ = ready(repo)
+    story = Path(environ["BG3AI_SAVE_DIR"])
+    (story / save / f"{save}.lsv").unlink()
+    (story / save).rmdir()
+    published = saves.load()
+    monkeypatch.setattr(saves, "load", lambda *a: {**published, suite.suite_version(): {}})
+    _, out = main(repo, "plan", "--matrix", str(path), environ=environ)
+    (line,) = [ln for ln in out.splitlines() if ln.startswith("missing: start save")]
+    assert "Submit page" not in line
+    assert line.endswith(
+        f"the site has no download for it: {save} is not one of {suite.suite_version()}'s published saves "
+        "(packages/bench/saves.json); put that save in the folder yourself, or leave the scenario out of the matrix"
+    )
+
+
+def test_a_run_that_will_be_submitted_keeps_the_install_check_on_a_folder_without_a_manifest(tmp_path, monkeypatch):
+    """review-hotfix11-prep 4th S5: after F2, a ticketed run played a manifest-less folder of another build (no
+    fingerprint match) and P02 rejected it after the ticket and the model spend. Only a local run takes F2's path."""
+    monkeypatch.setattr(hostos, "WINDOWS", False)
+    repo, path, _save = community_repo(tmp_path)
+    environ = {**ready(repo), "DEEPSEEK_API_KEY": "k"}
+    logged_in(environ)
+    game = Path(environ["BG3AI_GAME_DIR"])
+    (game.parent.parent / "appmanifest_1086940.acf").unlink()  # bin/bg3 stays: a copy whose build can't be told
+    asked: list = []
+    host = Host([[("exited", 5)]])
+    code, _ = main(
+        repo, "run", "--matrix", str(path), environ=environ, host=host, urlopen=lambda *a, **k: asked.append(a)
+    )
+    assert code == 2 and host.started == [] and asked == []
+    assert any(ln.startswith("missing: no Steam manifest at") for ln in plan_lines(main, repo, path, environ))
+    code, _ = main(repo, "run", "--matrix", str(path), "--local", environ=environ, host=host)
+    assert code == 0 and len(host.started) == 1
+
+
+def plan_lines(run, repo, path, environ) -> list[str]:
+    """bench plan's lines for this machine."""
+    return run(repo, "plan", "--matrix", str(path), environ=environ)[1].splitlines()

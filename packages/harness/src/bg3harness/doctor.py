@@ -19,13 +19,15 @@ this adds what a first install misses:
              ($BG3AI_BENCH_RECORD_ENCODER, else ~/.config/bg3ai/record-encoder, on Windows
              %LOCALAPPDATA%\\bg3ai\\record-encoder; with neither, the first of h264_nvenc,
              h264_amf and libx264 that encodes is written there); the h264 encoders ffmpeg lists; on Windows, whether
-             it has the ddagrab screen grab the recorder uses
+             it has the ddagrab screen grab the recorder uses, and gfxcapture (window capture, ffmpeg 8.1+) for a
+             PC with no monitor attached
   disk       free space for the runtime dir: recordings take 1-2 GB per hour
-  uv/python  uv on PATH and a Python >= 3.14 it can use (the packages require it)
+  uv/python  uv on PATH and the Python it runs the repo with: WARN unless it is the repo's .python-version
+             (3.14, the one CI tests)
   windows    on Windows only, instead of screenshot/shim/display: bg3harness.doctor_windows (bg3.exe + build,
              bg3se + pin + debugger, mod pak + modsettings, desktop session, a capture of the game)
   node/pi    Node.js >= 22.19 and tools/pi's pinned pi, started with --version as a run starts it
-             (pi_client.pi_program); needed for pi profiles such as community-v012: WARN, never FAIL
+             (pi_client.pi_program); needed for pi profiles such as community-v013: WARN, never FAIL
 and, only with --claude-probe (it spends about $0.005 and needs a logged-in claude):
   claude-probe  the real play command (clients.ClaudeClient, same flags and --settings) with haiku in play/, asked
              to call mcp__bg3__session_clock (it answers without the game): FAIL when claude is missing, rejects the
@@ -103,25 +105,56 @@ def _fix_build(ctx: Ctx, detail: str) -> str:
     want = preflight.pinned_build(ctx.repo)
     if "series" in detail:
         return "finish the series on the build it was frozen on, or start a new series (docs/GAME-UPDATES.md)"
-    return (
-        f"install the pinned build {want}: docs/GAME-UPDATES.md 'Getting the pinned build' (Steam's download_depot "
-        "with the depot and manifest ids recorded there)"
+    if "copied over the install" in detail:  # review-hotfix11-prep 4th M4
+        return (
+            "let Steam verify the game's files (Steam online: Baldur's Gate 3 > Properties > Installed Files > Verify "
+            "integrity of game files), which puts the pinned build's files back, then set Steam offline again"
+        )
+    # walk 3 M2: the fix sent a machine without the game, or one Steam can still update, to a 155 GB download, and
+    # didn't say what that download gives
+    if any(status == FAIL for status, _, _ in preflight.check_install(ctx)):
+        return "install the game first (the install row's fix), then run the doctor again"
+    name = preflight.build_name(ctx.repo, want)
+    pinned = f"{want} ({name})" if name else want
+    depot = (
+        f"get the pinned build {pinned} with download_depot: docs/GAME-UPDATES.md 'Getting the pinned build with "
+        "download_depot' (~155 GB, Steam online while it downloads). That gives a game the harness plays and whose "
+        f"runs record {want}; a counted Linux run also needs the release's bg3le "
+        "(docs/SETUP.md#which-bg3le-a-counted-run-needs), and Steam neither updates nor verifies the copy"
     )
+    installed, _ = preflight.installed_build(ctx)
+    if installed and installed.isdigit() and want.isdigit() and int(installed) < int(want):
+        return (
+            f"update the game through Steam to {pinned} (online until it finishes, then offline again); if Steam "
+            f"already ships a newer build, {depot}"
+        )
+    return depot
 
 
 def _fix_bg3le(ctx: Ctx, detail: str) -> str:
     url, _ = bg3le_prebuilt.config(ctx.env)
     fetch = f"python3 {bg3le_buildinfo.FETCH}"
-    build = f"{bg3le_buildinfo.REBUILD} (Docker, ~10 GB RAM, 10-20 min, never while the game runs)"
+    build = (
+        f"{bg3le_buildinfo.REBUILD} (Docker; set BG3LE_JOBS=2 on a 16 GB machine; 8-11 min the first time and about "
+        "12 GB of disk; never while the game runs)"
+    )
+    # walk 3 minor 6: say what a counted run needs, not only how to get a bg3le that plays
+    # the harness can't see the bench's pin, so this holds whether or not the release pins one yet
+    counts = (
+        "a counted Linux run needs the exact bg3le its release file pins (a release that pins none yet is not "
+        "published, and the site takes no run of it); from bench-v0.13 on, a build at the release's tag gives it; any "
+        "other build plays local runs only (docs/SETUP.md#which-bg3le-a-counted-run-needs)"
+    )
     if url:
-        return f"download the verified prebuilt: {fetch}; or build it: {build}"
-    return f"build it: {build} (no prebuilt URL in patches/bg3le-prebuilt.toml yet)"
+        return f"download the verified prebuilt: {fetch}; or build it: {build}; {counts}"
+    return f"build it: {build} (no prebuilt URL in patches/bg3le-prebuilt.toml yet); {counts}"
 
 
 # A fix per preflight check name, for its WARN or FAIL line (the line's detail says what is wrong)
 PREFLIGHT_FIXES: dict[str, Callable[[Ctx, str], str]] = {
     "install": lambda c, d: (
-        "install Baldur's Gate 3 through Steam (native Linux build) and let Steam finish"
+        f"install Baldur's Gate 3 through Steam{'' if c.platform == 'win32' else ' (native Linux build)'} and let "
+        "Steam finish"
         if "not fully" in d or "no Steam manifest" in d
         else "keep Steam offline so it can't apply the pending update (docs/GAME-UPDATES.md)"
     ),
@@ -241,10 +274,16 @@ def check_ffmpeg(ctx: Ctx) -> list[Check]:
 
 
 def check_grab(ctx: Ctx, ffmpeg: str) -> Check:
-    """Windows: ffmpeg has the screen grab the recorder uses (ddagrab, a filter since ffmpeg 6.1)."""
+    """Windows: ffmpeg has the screen grab the recorder uses (ddagrab, a filter since ffmpeg 6.1), and whether it has
+    gfxcapture (window capture, ffmpeg 8.1+), which the recorder takes when no monitor is attached or ddagrab gets
+    no frame (recorder.choose_grab)."""
     rc, out = ctx.run([ffmpeg, "-hide_banner", "-filters"])
     if rc == 0 and re.search(r"\bddagrab\b", out):
-        return Check("grab", PASS, "ffmpeg has ddagrab (the bench recording's screen grab)")
+        if re.search(r"\bgfxcapture\b", out):
+            return Check("grab", PASS, "ffmpeg has ddagrab (the bench recording's screen grab) and gfxcapture (its "
+                         "window capture when no monitor is attached or ddagrab gets no frame)")  # fmt: skip
+        return Check("grab", PASS, "ffmpeg has ddagrab (the bench recording's screen grab); no gfxcapture (window "
+                     "capture, ffmpeg 8.1+): with no monitor attached the recording gets no frame")  # fmt: skip
     return Check("grab", FAIL, "ffmpeg lists no ddagrab", "install an ffmpeg 6.1+ full build (gyan.dev or BtbN)")
 
 
@@ -316,28 +355,43 @@ def check_python(ctx: Ctx) -> list[Check]:
                       "install uv: https://docs.astral.sh/uv/getting-started/installation/")]  # fmt: skip
     rc, out = ctx.run([uv, "--version"])
     checks = [Check("uv", PASS, out.splitlines()[0] if rc == 0 and out else uv)]
-    want = ".".join(map(str, MIN_PYTHON))
-    rc, out = ctx.run([uv, "python", "find", f">={want}"])
-    if rc == 0 and out:
-        checks.append(Check("python", PASS, f"Python >= {want} for uv: {out.splitlines()[-1]}"))
-    else:
-        checks.append(Check("python", WARN, f"uv finds no Python >= {want} yet",
+    # the version uv runs the repo with: the repo's .python-version (CI's UV_PYTHON), unless UV_PYTHON says otherwise
+    try:
+        want = (ctx.repo / ".python-version").read_text(encoding="utf-8").strip()
+    except OSError:
+        want = ".".join(map(str, MIN_PYTHON))
+    rc, out = ctx.run([uv, "python", "find", "--project", str(ctx.repo), "--show-version"])
+    got = out.splitlines()[-1].strip() if rc == 0 and out else ""
+    if not got:
+        checks.append(Check("python", WARN, f"uv finds no Python {want} for the repo yet",
                             f"uv sync (in the repo) downloads it, or: uv python install {want}"))  # fmt: skip
+    elif _version(got)[:2] == _version(want)[:2]:
+        checks.append(Check("python", PASS, f"Python {got} runs the repo (its .python-version {want}, as CI)"))
+    else:
+        checks.append(Check("python", WARN, f"Python {got} runs the repo, CI tests {want} (.python-version)",
+                            f"unset UV_PYTHON if it names another one, then uv sync (it installs {want})"))  # fmt: skip
     return checks
 
 
 def check_node(ctx: Ctx) -> list[Check]:
     why = (
-        "needed for pi profiles such as community-v012 (the matrix a run is submitted from) and to build the web "
+        "needed for pi profiles such as community-v013 (the matrix a run is submitted from) and to build the web "
         "apps (the bench panel, the playthrough app)"
     )
+    fix = f"install Node.js >= {NODE}"
+
+    def no_pi(node_is: str) -> Check:  # Windows walk 1216 #2: the pi row says why pi isn't started, as WINDOWS.md says
+        return Check("pi", WARN, f"pi needs Node.js >= {NODE} ({node_is}): needed for pi profiles such as "
+                     "community-v013", fix)  # fmt: skip
+
     node = ctx.which("node")
     if not node:
-        return [Check("node", WARN, f"no node on PATH: {why}", f"install Node.js >= {NODE}")]
+        return [Check("node", WARN, f"no node on PATH: {why}", fix), no_pi("no node on PATH")]
     rc, out = ctx.run([node, "--version"])
     ver = _version(out) if rc == 0 else ()
     if not ver or ver < MIN_NODE:
-        return [Check("node", WARN, f"node {out.strip() or '?'} < {NODE}: {why}", f"install Node.js >= {NODE}")]
+        got = f"node {out.strip() or '?'}"
+        return [Check("node", WARN, f"{got} < {NODE}: {why}", fix), no_pi(got)]
     checks = [Check("node", PASS, f"node {out.strip()}")]
     # started as a run starts it (QA Q7-17: on Windows .bin/pi is a file the OS can't run, and the row said PASS)
     argv = pi_client.pi_program(ctx.env, pi_dir=ctx.repo / "tools" / "pi")
@@ -357,7 +411,7 @@ def check_node(ctx: Ctx) -> list[Check]:
             if hostos.WINDOWS
             else "cd tools/pi && npm ci --ignore-scripts"
         )
-        checks.append(Check("pi", WARN, f"{why}: needed for pi profiles such as community-v012", fix))
+        checks.append(Check("pi", WARN, f"{why}: needed for pi profiles such as community-v013", fix))
     return checks
 
 

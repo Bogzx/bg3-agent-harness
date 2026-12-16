@@ -271,7 +271,7 @@ def test_a_saved_token_the_site_does_not_take_stops_the_run_and_says_to_log_in_a
     assert r.refused and run.calls == 0 and not (tmp_path / "j1-r1").exists() and warned == []
     assert r.invalid_reason == (
         f"ticket refused: the site doesn't know the saved token (HTTP 401 ({code}): {sentence}); nothing played: run"
-        " `bg3bench login` again, then the same command"
+        " `uv run bg3bench login` again, then the same command"
     )
 
 
@@ -392,8 +392,8 @@ def test_a_matrix_without_the_key_plays_without_a_ticket_otherwise(tmp_path, mon
             "this token expired",
             (
                 "the site no longer accepts the token this matrix started with (HTTP 401 (token_expired): this token"
-                " expired); nothing played: run `bg3bench login` again if you haven't yet, then the same command again:"
-                " it starts with the new login"
+                " expired); nothing played: run `uv run bg3bench login` again if you haven't yet, then the same command"
+                " again: it starts with the new login"
             ),
         ),
         (
@@ -485,7 +485,7 @@ def test_a_token_saved_for_another_site_refuses_the_matrix_before_anything_plays
             f"refusing: the token in {path} is for https://b.example, not https://site.test; nothing played, no"
             " attempt was used"
         ),
-        "next: run `bg3bench login --site https://site.test`, or drop --site and $BG3BENCH_SITE to use https://b.example",
+        "next: run `uv run bg3bench login --site https://site.test`, or drop --site and $BG3BENCH_SITE to use https://b.example",
     ]
     code, out = cli(repo, tmp_path, "plan", body=body)
     assert (
@@ -494,6 +494,23 @@ def test_a_token_saved_for_another_site_refuses_the_matrix_before_anything_plays
     )
     code, _ = cli(repo, tmp_path, "run", "--local", body=AUTO_TOML, run_one=run, site=site)  # a local run takes none
     assert code == 0 and run.calls == 1 and site.issued == []
+
+
+def test_plan_says_a_token_for_another_site_refuses_a_run_unless_it_is_local(tmp_path, monkeypatch):
+    """The rebase of pin/hotfix11-prep onto #201: plan's login line said "run refuses to start" for --local, which run
+    plays without a token, and dropping the line for every local run hid the refusal of a run whose bg3le the release
+    doesn't pin, which run still refuses on the token before it looks at the bg3le."""
+    monkeypatch.setattr(matrix_cli, "takes_tickets", lambda tag: True)
+    repo = fake_repo(tmp_path)
+    save_token(tmp_path)
+    (tmp_path / "config" / tickets.SITE_FILE).write_text("https://b.example\n")
+    code, out = cli(repo, tmp_path, "plan", "--local", body=AUTO_TOML)
+    assert code == 0 and "is for https://b.example" not in out and "run refuses to start" not in out
+    monkeypatch.setattr(matrix_cli, "bg3le_problem", lambda repo, environ: "a bg3le the release doesn't pin")
+    code, out = cli(repo, tmp_path, "plan", body=AUTO_TOML)
+    assert code == 0 and "is for https://b.example, not https://site.test: run refuses to start" in out
+    code, _ = cli(repo, tmp_path, "run", body=AUTO_TOML, run_one=FakeRun(tmp_path / "runs"), site=FakeSite())
+    assert code == 2
 
 
 def test_a_site_is_the_same_whatever_the_case_of_its_host_its_default_port_or_a_trailing_slash():

@@ -1,9 +1,14 @@
 # Submitting a run to the BG3 Bench site
 
-bench-v0.12 is the first suite the site takes community runs of. The site takes runs only of suites that use
-tickets (see "Tickets" below), and bench-v0.11 doesn't, so the submit command refuses its runs. bench-v0.12 has the
-same scenarios and grading as bench-v0.11, played with a newer harness, so its results are not directly comparable
-with bench-v0.11's.
+bench-v0.13 is the current community suite. It opens on the bench site when its release is published, and bench-v0.12
+stays open until then. The site takes runs only of suites that use tickets (see "Tickets" below), and bench-v0.11
+doesn't, so the submit command refuses its runs. bench-v0.13 has the same scenarios and grading as bench-v0.12, played
+on a newer game build (Patch 8 Hotfix 11) with a newer harness, so its results are not directly comparable with
+bench-v0.12's. Its start saves were not loaded on Hotfix 11 before the release
+([GAME-UPDATES.md](../../../docs/GAME-UPDATES.md) lists which checks it was released with). The site rejects a run
+whose start differs from the one the release recorded for its scenario (party, gold, region, area, difficulty: check
+X01), and those were recorded on Hotfix 10: if Hotfix 11 changed one of them for a save, every run of that scenario is
+rejected. A save that starts right but plays differently is not caught by that check.
 
 You play a bench run on your own machine and send it to the site. A run that passes shows on the board after the
 site's checks have run, marked "community, not verified". A community run the admin checks by hand is marked verified
@@ -33,21 +38,20 @@ it was on the day of the tag, and it can be out of date.
 
   `BG3AI_SAVE_DIR` names another folder. Keep one copy of each save: on Windows the run refuses a start save that has
   an identical copy in another save folder, and if Steam Cloud holds such a copy, the game puts it back each time it
-  starts. One bench-v0.12 scenario, `fight_act2_house_of_healing`, has no start save yet, so it can't be played.
+  starts. One bench-v0.13 scenario, `fight_act2_house_of_healing`, has no start save yet, so it can't be played.
   Another, `fight_act2_ketheric`, has a start save, but its scenario file marks it not ready, so a matrix gives it no
   run (`bench plan` lists it as skipped).
 - A GitHub account at least 30 days old, to sign in to the site. The site's /submit page shows the minimum age it
   asks for.
-- Linux or Windows. We have not played a whole bench run on Windows ourselves, and no parity test against Linux has
-  been run, so a Windows run carries the `parity_unchecked` flag ("parity not checked",
-  [docs/WINDOWS.md](../../../docs/WINDOWS.md)). Since 2026-12-10 Steam installs Patch 8 Hotfix 11, not the pinned
-  Hotfix 10, and a Windows bench run waits until the pin has moved
-  ([docs/GAME-UPDATES.md](../../../docs/GAME-UPDATES.md)).
-- On Linux, the release's exact bg3le binary: the site rejects a run that recorded another bg3le sha256 (P02). A bg3le
-  you build yourself has another sha256, even from the same sources. It plays and is fine for local runs, but its
-  runs are rejected on submit, and a prebuilt of the release's binary is not published yet. So for now a Linux run
-  can't count. bench-v0.13 will make the build reproducible
-  ([docs/SETUP.md](../../../docs/SETUP.md#which-bg3le-a-counted-run-needs)). On a logged-in machine,
+- Linux or Windows. We have not played a whole bench run on Windows ourselves, and no parity test against Linux has been
+  run, so a Windows run carries the `parity_unchecked` flag ("parity not checked",
+  [docs/WINDOWS.md](../../../docs/WINDOWS.md)). bench-v0.13's release has Windows pins, measured on Hotfix 11 with the
+  Script Extender 33.0.0.0 ([docs/GAME-UPDATES.md](../../../docs/GAME-UPDATES.md)).
+- On Linux, the release's exact bg3le binary: the site rejects a run that recorded another bg3le sha256 (P02). From
+  bench-v0.13 on, `tools/build_bg3le.sh` at the release's tag builds that binary
+  ([docs/SETUP.md](../../../docs/SETUP.md#which-bg3le-a-counted-run-needs) says on which machines this was checked).
+  A bg3le built from other code, or for bench-v0.12, has another sha256: it plays and is fine for local runs, but its
+  runs are rejected on submit. On a logged-in machine,
   `uv run python runner/play.py bench run` from bench-v0.12.4 on refuses such a run before its first
   ticket; with `--local` it plays it as a local run.
 - A YouTube account. The video goes on your own channel. YouTube lets an account upload videos longer than 15
@@ -65,11 +69,12 @@ You do four things by hand. The rest is automatic.
    while this computer is logged in, every run of a suite that uses tickets reports to the site, also a run you never
    submit (see "What leaves your machine"). The token goes into `~/.config/bg3bench/site-token`, on Windows
    `%USERPROFILE%\.config\bg3bench\site-token` (only your user can read that file), next to the site's URL. The panel's
-   Settings use the same token file. The panel in main since PR #200 takes the site's URL from there too, together
-   with the token; the panel at bench-v0.12.4 doesn't, so start that one with `--site https://benchmark.bogdantruta.com`
+   Settings use the same token file. From bench-v0.13 on (and in main since PR #200) the panel takes the site's URL
+   from there too, together with the token; the panel at bench-v0.12.4 doesn't, so start that one with
+   `--site https://benchmark.bogdantruta.com`
    ([QUICKSTART.md](../../../docs/QUICKSTART.md#the-benchmark-panel)).
 2. Run the bench.
-   - First run `uv run python runner/play.py bench plan --matrix packages/bench/matrices/community-v012.toml`: it
+   - First run `uv run python runner/play.py bench plan --matrix packages/bench/matrices/community-v013.toml`: it
      prints the run it will play, the money it holds back for it and your budget, and names anything still missing,
      each with its fix: the game, its native build, bg3le and the input shim (the same checks as `tools/doctor.py`),
      the start save (missing, empty, or holding another save), the API key, pi and the site login. The run command
@@ -94,9 +99,12 @@ You do four things by hand. The rest is automatic.
    - A run that can't play its condition exactly (Claude Code plays its own prompt file, so its matrix needs
      `allow_gaps`) is labelled pilot, and `submit` refuses a pilot run.
    - Then play it: from the panel with Record ticked, or with
-     `uv run python runner/play.py bench run --matrix packages/bench/matrices/community-v012.toml`, which records
-     unless `BG3AI_BENCH_RECORD=0` is set. Once you are logged in, a run of a suite that uses tickets gets one from
-     the site on its own (see "Tickets" below). If the site can't be reached, the run plays anyway.
+     `uv run python runner/play.py bench run --matrix packages/bench/matrices/community-v013.toml`, which records
+     unless `BG3AI_BENCH_RECORD=0` is set. The panel's New run plays what community-v013 plays when you pick the
+     deepseek-flash profile, the fight_act1_windmill scenario, condition rules, 1 repeat and a max cost of 0.70. Its
+     run ids then start with the panel's matrix name, `panel-<date>-<time>`, not `community-v013`. Once you are
+     logged in, a run of a suite that uses tickets gets one from the site on its own (see "Tickets" below). If the
+     site can't be reached, the run plays anyway.
 3. Upload the evidence video to YouTube. `uv run bg3bench submit runtime/sessions/<run>` packs and checks the run,
    renders its evidence video, and prints the file's path along with the exact title and description to use. Upload it
    to your own channel as unlisted or public, and leave embedding on, because the run's page on the site plays it. The
@@ -131,14 +139,14 @@ A run's id is its series and a number (`<series>-r001`, `<series>-r002`, ...). I
 is named another way: `runtime/sessions/<series>` for run 1 and `runtime/sessions/<series>-r<N>` for run N (`-r2`,
 `-r3`, ..., without zeros). The series is the matrix file's `name`, the scenario, the model, the client, the effort and
 the condition, joined by `-` in lower case and cut at 100 characters, for example
-`community-v012-fight_act1_windmill-deepseek-flash-pi-high-rules`. The next number comes after the runs recorded in the
+`community-v013-fight_act1_windmill-deepseek-flash-pi-high-rules`. The next number comes after the runs recorded in the
 checkout's `runtime/sessions/` and, for a run that takes a site ticket (you are logged in and the suite takes tickets),
 after the highest number your account already has on the site for that series, so a new clone or a deleted `runtime/`
 doesn't reuse an id; when the site can't be asked, `play.py bench run` prints a line saying so and numbers from the
 checkout alone. Two checkouts playing the same series at the same time, or a run sent but not checked yet when its
 checkout was wiped, can still get an id your account already has, and the site rejects that run (D01) even when the run
 itself is new. To play the same cell again, copy the matrix file, change the `name = ` line in the copy to a short name
-you haven't played under (for example `name = "community-v012-b"`), and play the copy: `uv run python runner/play.py
+you haven't played under (for example `name = "community-v013-b"`), and play the copy: `uv run python runner/play.py
 bench run --matrix <the copy>`. The file's own name doesn't matter. Keep the `name` short, because it starts the run id
 and the video title. The new name gives the run an id the site hasn't seen. A run played in one checkout but never
 submitted still uses its number in that checkout only.

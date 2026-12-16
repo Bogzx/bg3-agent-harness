@@ -92,6 +92,24 @@ def test_installed_build(tmp_path: Path, game: Path):
     assert gf.installed_build("25605617", game, "26000000", pins) == ("26000000", "appmanifest")
 
 
+def test_a_manifest_naming_the_pin_over_another_builds_executable_is_not_the_pin(tmp_path: Path, game: Path):
+    """review-hotfix11-prep 4th M4: Hotfix 10's files copied over an install that Steam updated to the pin read as the
+    pin (the appmanifest's buildid, the files never looked at). The executable is compared with the pin's record."""
+    pins = pinned(tmp_path, game)
+    (game / EXE).write_bytes(b"old")  # same size, another build's bytes
+    assert gf.installed_build("25605617", game, "25605617", pins) == ("", "executable")
+    (game / EXE).write_bytes(b"older")
+    assert gf.installed_build("25605617", game, "25605617", pins) == ("", "executable")
+    (game / EXE).unlink()
+    assert gf.installed_build("25605617", game, "25605617", pins) == ("", "executable")
+    # no record for the pin, or a TODO- placeholder (its value comes with the build's install values): the manifest
+    assert gf.installed_build("25700000", game, "25700000", pins) == ("25700000", "appmanifest")
+    # split so that tools/ci/test_no_todo_markers.py does not take the fixture for a placeholder left in the repo
+    pins.write_text(json.dumps({"25605617": {"sha256": "TODO" + "-FINGERPRINT", "files": []}}))
+    assert gf.load(pins) == {}
+    assert gf.installed_build("25605617", game, "25605617", pins) == ("25605617", "appmanifest")
+
+
 def test_cli(tmp_path: Path, game: Path, capsys: pytest.CaptureFixture[str]):
     assert gf.main(["make", "--game", str(game), "--file", EXE]) == 0
     assert [f["path"] for f in json.loads(capsys.readouterr().out)["files"]] == [EXE]

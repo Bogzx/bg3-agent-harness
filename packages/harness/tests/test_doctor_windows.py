@@ -90,6 +90,19 @@ class Win(unittest.TestCase):
         self.acf.write_text('"AppState"\n{\n\t"buildid"\t\t"26000000"\n}\n')
         self.assertEqual(self.status("win-game"), [WARN])
 
+    def test_a_copy_with_the_pinned_builds_windows_files_passes(self) -> None:
+        # review-187: the row read only Steam's manifest, so it warned on a download_depot copy whose files are the
+        # pinned build's (what the launcher's build check and the run pins accept by the "<build>/windows" entry)
+        from bg3harness import game_fingerprint
+
+        self.acf.write_text('"AppState"\n{\n\t"buildid"\t\t"26000000"\n}\n')
+        fp = game_fingerprint.make(self.game, ["bin/bg3.exe"])
+        (self.repo / "tools/dev/game_fingerprints.json").write_text(json.dumps({f"{PIN}/windows": fp}))
+        c = self.checks()["win-game"][0]
+        self.assertEqual((c.status, "fingerprint" in c.detail), (PASS, True), c.detail)
+        (self.bin / "bg3.exe").write_bytes(b"MZ2")  # another build's exe: back to the manifest's answer
+        self.assertEqual(self.status("win-game"), [WARN])
+
     def test_bg3se_problems_each_listed(self) -> None:
         (self.bin / "DWrite.dll").unlink()
         (self.bin / "ScriptExtenderSettings.json").write_text(json.dumps({"EnableLuaDebugger": False}))
@@ -122,6 +135,8 @@ class Win(unittest.TestCase):
         (self.repo / "mod/Mods/BG3AI/meta.lsx").write_bytes(b"<save version='2'/>\n")
         (c,) = self.checks()["win-mod"]
         self.assertEqual((c.status, "another mod tree" in c.detail, "install_mod.py" in c.fix), (FAIL, True, True))
+        # Windows walk 1216 #4: WINDOWS.md says no git setting is needed (.gitattributes); the fix named core.autocrlf
+        self.assertNotIn("autocrlf", c.fix)
 
     def test_ssh_session_warns(self) -> None:
         self.env["SSH_CONNECTION"] = "192.0.2.2 5000 192.0.2.70 22"
@@ -146,9 +161,63 @@ class Win(unittest.TestCase):
         def boom() -> tuple[str, int, int, float, float]:
             raise RuntimeError("no game window")
 
-        broken = D.WinProbe(session_id=lambda: 1, game_running=lambda: True, grab=boom, dxcam_ok=lambda: True)
+        broken = D.WinProbe(session_id=lambda: 1, game_running=lambda: True, grab=boom, dxcam_ok=lambda: True,
+                            monitors=lambda: 1)  # fmt: skip
         c = self.checks(probe=broken)["win-capture"][0]
         self.assertEqual((c.status, "no game window" in c.detail), (FAIL, True))
+        self.assertNotIn("monitor", c.detail + c.fix)
+
+    def test_capture_names_a_missing_monitor_and_the_window_capture(self) -> None:
+        """tudorpc 2026-12-16 (win-report.md): no monitor present, DXGI duplication got no frames, and the row said
+        "window visible, not minimized"; window capture (wgc) works there."""
+
+        def none() -> tuple[str, int, int, float, float]:
+            raise TimeoutError("no new frame from the dxgi capture in 5 s")
+
+        dark = D.WinProbe(session_id=lambda: 1, game_running=lambda: True, grab=none, dxcam_ok=lambda: True,
+                          monitors=lambda: 0)  # fmt: skip
+        c = self.checks(probe=dark)["win-capture"][0]
+        self.assertEqual(c.status, FAIL)
+        self.assertIn("no monitor attached: DXGI duplication gets no frames", c.detail)
+        self.assertIn("turn the display on or plug in a dummy display", c.fix)
+        wgc = D.WinProbe(session_id=lambda: 1, game_running=lambda: True, grab=lambda: ("wgc", 3840, 2160, 850.0, 0.1),
+                         dxcam_ok=lambda: True, monitors=lambda: 0)  # fmt: skip
+        c = self.checks(probe=wgc)["win-capture"][0]
+        self.assertEqual((c.status, c.detail), (PASS, "wgc 3840x2160 in 850 ms, 10% black (window capture: no monitor "
+                                                      "attached, DXGI duplication gets no frames)"))  # fmt: skip
+        asked: list[int] = []
+        dxgi = D.WinProbe(session_id=lambda: 1, game_running=lambda: True, grab=self.probe.grab, dxcam_ok=lambda: True,
+                          monitors=lambda: asked.append(1) or 1)  # fmt: skip
+        self.assertEqual(self.checks(probe=dxgi)["win-capture"][0].detail, "dxgi 2560x1440 in 21 ms, 1% black")
+        self.assertEqual(asked, [])  # a DXGI grab that worked asks nothing more
+
+    def test_the_capture_time_is_the_grab_not_the_game_lookup(self) -> None:
+        # win, tudorpc 2026-12-16 (Task 6): "wgc 3840x2160 in 1759 ms" was mostly tasklist finding the game
+        # (~1.36 s); the window is found before the clock starts now.
+        from bg3ai import screen_win as S  # noqa: N812
+        from PIL import Image
+
+        now = [0.0]
+
+        class Find:
+            found = False
+
+            def game_window(self) -> S.GameWindow:
+                if not self.found:
+                    self.found, now[0] = True, now[0] + 1.4  # tasklist, once (Win32Windows keeps the process)
+                return S.GameWindow(9, (0, 0, 64, 36), (0, 0, 64, 36), True, False)
+
+        class OneFrame:
+            name = "wgc"
+
+            def grab(self, win: S.GameWindow) -> Image.Image | None:
+                now[0] += 0.2
+                return Image.new("RGB", (64, 36), (90, 90, 90))
+
+        with mock.patch.object(S, "default_capture", lambda: S.WinCapture(Find(), OneFrame())), \
+             mock.patch.object(D.time, "monotonic", lambda: now[0]):  # fmt: skip
+            backend, _w, _h, ms, _black = D._grab()
+        self.assertEqual((backend, round(ms)), ("wgc", 200))
 
     def test_ffmpeg_is_left_to_the_doctors_own_check(self) -> None:
         # doctor.check_ffmpeg already probes the recording's encoder (NVENC, AMF or libx264) and ddagrab on Windows;

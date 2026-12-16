@@ -92,6 +92,8 @@ def test_problems_name_what_is_missing_or_unusable(tmp_path: Path) -> None:
     assert "no extender_digest (TargetResourceDigest in" in text
     assert "no game_exe_sha256" in text and "no code_sha1 (git in" in text
     assert "1 mod/ files have CRLF line ends (e.g. Mods/BG3AI/ScriptExtender/Lua/BootstrapClient.lua)" in text
+    # a pull or an autocrlf setting keeps a pre-.gitattributes clone's CRLF files: WINDOWS.md says clone again
+    assert "the Linux one; clone the repo again (docs/WINDOWS.md, section 1)" in text and "autocrlf" not in text
     assert "no fingerprint" in text  # the exe is part of it
 
 

@@ -3,6 +3,7 @@ whose files match the pinned build's fingerprint (download_depot) pins the pinne
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import sys
@@ -67,6 +68,15 @@ class CurrentPins(unittest.TestCase):
         (self.game / "bin" / "bg3").write_bytes(b"other  exe")
         pins = lser.current_pins()
         self.assertEqual((pins["game_build"], pins["game_build_by"]), ("26000000", "appmanifest"))
+
+    def test_bg3le_is_the_library_the_launcher_preloads(self):
+        # review-hotfix11-prep H24: the pin hashed dist/libbg3le.so, not the file BG3AI_BG3LE_LIB names
+        self.manifest("25605617")
+        (self.tmp / "d").mkdir()
+        (self.tmp / "d" / "x.so").write_bytes(b"the preloaded library")
+        (self.tmp / "d" / "libbg3le.so").write_bytes(b"a decoy beside it")
+        want = hashlib.sha256(b"the preloaded library").hexdigest()
+        self.assertEqual(lser.current_pins()["bg3le"]["sha256"], want)
 
 
 if __name__ == "__main__":

@@ -4,6 +4,7 @@ layers, shim, X socket, Xwayland and stubbed commands (ffmpeg, uv, node): nothin
 
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import io
 import json
@@ -16,8 +17,8 @@ from pathlib import Path
 from typing import NamedTuple
 from unittest import mock
 
-from bg3harness import bg3le_prebuilt, clients, doctor, pi_client
-from bg3harness.preflight import FAIL, PASS, WARN
+from bg3harness import bg3le_prebuilt, clients, doctor, game_fingerprint, pi_client
+from bg3harness.preflight import FAIL, PASS, PINNED_BUILD, WARN
 from test_preflight import Fixture
 
 
@@ -38,7 +39,7 @@ class DoctorFixture(Fixture):
         self.encoders = (0, ENCODERS)
         self.encode: dict[str, tuple[int, str]] = {"h264_nvenc": (0, ""), "libx264": (0, "")}
         self.grabs = (0, " ... ddagrab           |->V       Grab Windows Desktop images (Desktop Duplication)\n")
-        self.python = (0, "/home/someone/.local/share/uv/python/cpython-3.14.0/bin/python3.14")
+        self.python = (0, "3.14.0")
         self.free_gb = 100.0
         self.layers = self.tmp / "layers"
         self.layers.mkdir()
@@ -127,11 +128,15 @@ class TestDoctor(DoctorFixture):
         self.assertNotIn("~/", fixes["updates"])
         self.assertIn("makes the runner refuse", fixes["updates"])  # review nit 1: winlaunch checks no Steam state
         self.assertNotIn("nvidia-smi", fixes["vram"])
+        # Windows walk 1216 #3: the install fix (also bench plan's missing: line) said "native Linux build"
+        install = doctor.PREFLIGHT_FIXES["install"](ctx, "no Steam manifest at x")
+        self.assertEqual(install, "install Baldur's Gate 3 through Steam and let Steam finish")
         # review should-fix: the container recipe is Linux only, so Windows has nothing to install (no WARN, no fix)
         (docker,) = [c for c in doctor.from_preflight(ctx) if c.name == "docker"]
         self.assertEqual((docker.status, docker.fix), (PASS, ""))
         self.assertIn("not used on Windows", docker.detail)
         ctx.platform = "linux"  # Linux keeps its advice
+        self.assertIn("(native Linux build)", doctor.PREFLIGHT_FIXES["install"](ctx, "no Steam manifest at x"))
         self.assertIn("docker group", doctor.PREFLIGHT_FIXES["docker"](ctx, ""))
         self.assertIn("makes the launcher refuse", doctor.PREFLIGHT_FIXES["updates"](ctx, ""))
 
@@ -231,6 +236,13 @@ class TestDoctor(DoctorFixture):
         self.assertNotIn("grab", self.checks())  # Linux records with x11grab
         with mock.patch.object(doctor.hostos, "WINDOWS", True):
             self.assertEqual(self.checks()["grab"].status, PASS)
+            self.assertIn("no gfxcapture", self.checks()["grab"].detail)
+            # win, tudorpc 2026-12-16 (Task 6): the row named only ddagrab while the recorder used gfxcapture
+            self.grabs = (0, self.grabs[1] + " ... gfxcapture        |->V       Windows.Graphics.Capture\n")
+            c = self.checks()["grab"]
+            self.assertEqual(c.status, PASS)
+            self.assertIn("ddagrab", c.detail)
+            self.assertIn("and gfxcapture (its window capture", c.detail)
             self.grabs = (0, " ... gdigrab\n")
             c = self.checks()["grab"]
             self.assertEqual((c.status, c.detail), (FAIL, "ffmpeg lists no ddagrab"))
@@ -256,10 +268,35 @@ class TestDoctor(DoctorFixture):
         self.assertEqual(got["uv"].status, FAIL)
         self.assertNotIn("python", got)
 
+    def test_python_says_the_version_the_repo_runs(self):
+        # walk 2: "Python >= 3.14" passed while a fresh uv ran the repo on 3.15; the line names the version uv picks
+        # for the repo (its .python-version) and warns when that isn't the one CI tests
+        (self.repo / ".python-version").write_text("3.14\n")
+        ctx = self.dctx()
+        asked = []
+
+        def run(cmd):
+            asked.append(cmd)
+            return ctx.run(cmd)
+
+        for out, want in (((0, "3.14.11"), PASS), ((0, "3.15.3"), WARN)):
+            self.python = out
+            c = {c.name: c for c in doctor.check_python(dataclasses.replace(ctx, run=run))}["python"]
+            self.assertEqual(c.status, want, c)
+            self.assertIn(out[1], c.detail)
+        self.assertIn("3.14", c.fix)
+        find = [a for a in asked if a[1:3] == ["python", "find"]][-1]
+        self.assertEqual(find[3:], ["--project", str(self.repo), "--show-version"])
+
     def test_node_and_pi(self):
         for old in ("v18.19.0", "v22.12.0"):  # pi needs 22.19
             self.cmds["node"] = (0, old)
-            self.assertEqual(self.checks()["node"].status, WARN, old)
+            got = self.checks()
+            self.assertEqual(got["node"].status, WARN, old)
+            # Windows walk 1216 #2: WINDOWS.md promises a pi row saying why pi doesn't start; an old node printed none
+            self.assertEqual(got["pi"].status, WARN, old)
+            self.assertIn(f"pi needs Node.js >= {doctor.NODE} (node {old})", got["pi"].detail)
+            self.assertIn("needed for pi profiles such as community-v013", got["pi"].detail)
         self.cmds["node"] = (0, "v22.19.0")
         self.assertEqual(self.checks()["node"].status, PASS)
         self.cmds["node"] = (0, "v24.20.0")
@@ -273,7 +310,7 @@ class TestDoctor(DoctorFixture):
             c = self.checks()["pi"]
         self.assertEqual((c.status, c.fix), (WARN, "cd tools/pi && npm ci --ignore-scripts"))
         self.assertIn("WinError 193", c.detail)
-        self.assertIn("needed for pi profiles such as community-v012", c.detail)
+        self.assertIn("needed for pi profiles such as community-v013", c.detail)
         # QA Q8-02: in Windows PowerShell 5.1 && is a parse error and npm (npm.ps1) is refused by the default policy
         with (
             mock.patch.object(doctor.hostos, "WINDOWS", True),
@@ -287,7 +324,8 @@ class TestDoctor(DoctorFixture):
         self.have.discard("node")
         got = self.checks()
         self.assertEqual(got["node"].status, WARN)
-        self.assertNotIn("pi", got)
+        self.assertEqual(got["pi"].status, WARN)
+        self.assertIn(f"pi needs Node.js >= {doctor.NODE} (no node on PATH)", got["pi"].detail)
 
     def test_pi_starts_on_windows_as_the_runner_starts_it(self):
         """QA Q7-17: the doctor runs `--version` through pi_client.pi_program, as a run starts pi: on Windows node
@@ -316,12 +354,75 @@ class TestDoctor(DoctorFixture):
         self.assertIn("download_depot", c.fix)
         self.assertIn("docs/GAME-UPDATES.md", c.fix)
 
+    def depot_table(self):
+        """The fixture repo's GAME-UPDATES.md depot table, naming the pinned build's release."""
+        (self.repo / "docs").mkdir(exist_ok=True)
+        (self.repo / "docs/GAME-UPDATES.md").write_text(
+            f"| buildid | game version | depot |\n|---|---|---|\n| {PINNED_BUILD} | 4.1.1.1 (Patch 8 Hotfix 11) | 1 |\n"
+        )
+
+    def test_a_newer_build_fix_says_what_the_downgrade_gives_and_what_it_does_not(self):
+        """walk 3 M2: the fix sent a reader to a 155 GB download_depot without saying a Linux run still can't count
+        after it, and didn't name the release it gets."""
+        self.depot_table()
+        self.install(build="99999999")
+        fix = self.checks()["build"].fix
+        self.assertIn(f"get the pinned build {PINNED_BUILD} (Patch 8 Hotfix 11) with download_depot", fix)
+        self.assertIn("~155 GB", fix)
+        self.assertIn("a counted Linux run also needs the release's bg3le", fix)
+        self.assertIn("docs/SETUP.md#which-bg3le-a-counted-run-needs", fix)
+        self.assertIn("Steam neither updates nor verifies the copy", fix)
+
+    def test_an_older_build_fix_updates_through_steam_first(self):
+        self.depot_table()
+        self.install(build="1")
+        fix = self.checks()["build"].fix
+        self.assertTrue(fix.startswith(f"update the game through Steam to {PINNED_BUILD} (Patch 8 Hotfix 11)"), fix)
+        self.assertIn("download_depot", fix)  # Steam may already ship a newer one
+
+    def test_no_installed_game_fix_says_install_it_first(self):
+        """walk 3 M2: with `install` FAILing, the build fix sent the reader to download_depot."""
+        (self.lib / "steamapps/appmanifest_1086940.acf").unlink()  # the fixture's install, without its manifest
+        c = self.checks()["build"]
+        self.assertEqual((c.status, self.checks()["install"].status), (FAIL, FAIL))
+        self.assertTrue(c.fix.startswith("install the game first (the install row's fix)"), c.fix)
+        self.assertNotIn("download_depot", c.fix)
+
+    def test_another_builds_files_under_the_pins_manifest_get_steams_verify(self):
+        """review-hotfix11-prep 4th M4: the fix for Hotfix 10's files under a manifest that names the pin."""
+        game = self.install(build=PINNED_BUILD)
+        (self.repo / "tools/dev").mkdir(parents=True, exist_ok=True)
+        (self.repo / "tools/dev/first_launch.sh").write_text(f"WANT_BUILD={PINNED_BUILD}\n")
+        fp = game_fingerprint.make(game, ["bin/bg3"])
+        (self.repo / "tools/dev/game_fingerprints.json").write_text(json.dumps({PINNED_BUILD: fp}))
+        (game / "bin/bg3").write_bytes(b"\x7fELF\x02\x01\x02")
+        c = self.checks()["build"]
+        self.assertEqual(c.status, FAIL)
+        self.assertTrue(c.fix.startswith("let Steam verify the game's files"), c.fix)
+
     def test_bg3le_fix_offers_the_prebuilt_when_configured(self):
         self.build_bg3le(current=False)
         self.assertNotIn("bg3le_prebuilt.py fetch", self.checks()["bg3le"].fix)
         c = self.checks(BG3AI_BG3LE_PREBUILT_URL="https://example.invalid/p.tar.gz")["bg3le"]
         self.assertEqual(c.status, FAIL)
         self.assertIn("bg3le_prebuilt.py fetch", c.fix)
+
+    def test_bg3le_fix_says_what_a_counted_run_needs(self):
+        """walk 3 minor 6: "build it (Docker, ~10 GB RAM, 10-20 min)", against SETUP's measured numbers, and no word
+        that only the release's exact bg3le counts."""
+        self.build_bg3le(current=False)
+        for env in ({}, {"BG3AI_BG3LE_PREBUILT_URL": "https://example.invalid/p.tar.gz"}):
+            fix = self.checks(**env)["bg3le"].fix
+            self.assertIn("a counted Linux run needs the exact bg3le its release file pins", fix)
+            # review-hotfix11-prep 5th (S2 nit): the harness can't see the bench pin, so the advice holds either way
+            self.assertIn("a release that pins none yet is not published, and the site takes no run of it", fix)
+            self.assertIn("from bench-v0.13 on, a build at the release's tag gives it", fix)
+            self.assertNotIn("which a build at the release's tag gives", fix)
+            self.assertIn("any other build plays local runs only", fix)
+            self.assertIn("docs/SETUP.md#which-bg3le-a-counted-run-needs", fix)
+            self.assertIn("BG3LE_JOBS=2 on a 16 GB machine", fix)
+            self.assertNotIn("10-20 min", fix)
+            self.assertNotIn("10 GB RAM", fix)
 
     def test_a_verified_prebuilt_says_so(self):
         dist = self.repo / "build/bg3le/dist"

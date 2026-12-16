@@ -387,7 +387,7 @@ def send(s: ArenaSubmitting, d: Path, name: str, prepared: Json, *, dry_run: boo
         s.say(f"{name}: dry run, nothing was uploaded.")
         return "dry-run"
     if not s.token or not s.base:
-        raise Refused("no site token or site URL", "run `bg3bench login --site <the site's https:// address>` once")
+        raise Refused("no site token or site URL", tickets.LOGIN_STEP)
     ticket = pack.run_ticket(d) or {}
     try:
         doc = submit.upload(

@@ -1,0 +1,40 @@
+bg3le: the compiled-in version comes from the build when it passes one
+
+On top of 0001-0016 (no other patch touches CMakeLists.txt). CMakeLists.txt ran `git describe --tags --always --dirty`
+at configure time and compiled the answer into src/plugins.cpp (BG3LE_VERSION, which plugins see in bg3le_host). The
+answer depends on how the checkout was made, not on its sources: "v0.3.6-dirty" in a plain clone with tags and the
+patches applied, "3728a68-dirty" without tags, "unknown" when git can't read the repo inside the build container (a
+submodule whose objects are borrowed from a path the container doesn't mount). The one string moved the whole .rodata,
+so the same sources gave different libraries: dev1 9c9bda01, dev2 7e82eeda (2026-12-14).
+
+- BG3LE_VERSION from the environment, when set and not empty, is used as is (tools/package.sh already takes it that
+  way); without it, git describe as before.
+- tools/build_bg3le.sh passes a constant from the pinned sources: the bg3le commit and the patch series' sha256.
+
+Test: tools/test_bg3le_patches.py (test_the_compiled_in_version_comes_from_the_build,
+test_the_version_is_the_same_for_every_clone_shape).
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 5ccee9e..c82beda 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -364,10 +364,15 @@ add_library(bg3le SHARED
+ )
+ set_source_files_properties(external/lz4/lz4.c PROPERTIES COMPILE_FLAGS -w)
+ set_source_files_properties(external/zstd/zstddeclib.c PROPERTIES COMPILE_FLAGS -w)
+-# The version plugins see in bg3le_host, from git at configure time.
+-execute_process(COMMAND git describe --tags --always --dirty
+-    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+-    OUTPUT_VARIABLE BG3LE_VERSION OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
++# The version plugins see in bg3le_host: BG3LE_VERSION from the environment when it is set (as tools/package.sh
++# takes it), else from git at configure time.
++if(NOT "$ENV{BG3LE_VERSION}" STREQUAL "")
++    set(BG3LE_VERSION "$ENV{BG3LE_VERSION}")
++else()
++    execute_process(COMMAND git describe --tags --always --dirty
++        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
++        OUTPUT_VARIABLE BG3LE_VERSION OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
++endif()
+ if(NOT BG3LE_VERSION)
+     set(BG3LE_VERSION unknown)
+ endif()

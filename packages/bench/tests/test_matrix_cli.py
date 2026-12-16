@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 from bg3ai import hostos
 from bg3harness import diskguard, pi_client
+from bg3le_stand_in import RELEASED  # pyright: ignore[reportMissingImports]
 from story_stand_in import PUBLISHED  # pyright: ignore[reportMissingImports]
 
 from bg3bench import bg3le_pin, conditions, matrix, matrix_cli, saves, scenario, suite, tickets
@@ -99,8 +100,8 @@ def fake_game(repo: Path, environ: dict[str, str]) -> None:
     Path(environ["BG3AI_INPUT_LIB"]).write_bytes(b"\x7fELF")
     lib = repo / "bg3le" / "libbg3le.so"
     lib.parent.mkdir(exist_ok=True)
-    lib.write_bytes(b"\x7fELF")
     pin = bg3le_pin.release_sha256(RELEASES / f"{suite.suite_version()}.json")
+    lib.write_bytes(RELEASED + (pin or "").encode())  # a run hashes the library's bytes, never BUILDINFO's line
     (lib.parent / "BUILDINFO").write_text(f"sha256: {pin}\n")
     environ[bg3le_pin.LIB_ENV] = str(lib)
 
@@ -571,17 +572,17 @@ def test_the_try_claude_code_matrix_plans_with_nothing_to_fix(tmp_path):
     assert unverified == [] and matrix_cli.run_refusals(m, unverified, "session") == []
 
 
-def test_the_community_v012_matrix_plans_one_countable_submittable_run(tmp_path):
-    """QA Q6-05: SUBMIT.md's step 2 named no matrix a bench-v0.12 run can be submitted from (the pilot and the try
-    matrices play coaching or allow_gaps, so their runs are pilot). community-v012.toml plans one paid pi run of a
-    bench-v0.12 scenario with a published start save, under rules with no gap, nothing to fix, nothing skipped."""
+def test_the_community_v013_matrix_plans_one_countable_submittable_run(tmp_path):
+    """QA Q6-05: SUBMIT.md's step 2 named no matrix a run of the current suite can be submitted from (the pilot and
+    the try matrices play coaching or allow_gaps, so their runs are pilot). community-v013.toml plans one paid pi run
+    of a bench-v0.13 scenario with a published start save, under rules with no gap, nothing to fix, nothing skipped."""
     real = Path(__file__).resolve().parents[3]
     repo = tmp_path / "repo"
     (repo / "runtime").mkdir(parents=True)
     for d in ("packages", "profiles"):
         (repo / d).symlink_to(real / d)
     (repo / "runtime" / "budget.json").write_text(json.dumps({"cap": 1, "spent": 0}))  # the file's comment
-    path = real / "packages" / "bench" / "matrices" / "community-v012.toml"
+    path = real / "packages" / "bench" / "matrices" / "community-v013.toml"
     code, out = cli(repo, "plan", "--matrix", str(path))
     assert code == 0 and "1 jobs (1 paid), reserve $0.70" in out
     # the session runner (play.py bench run's) refuses nothing, and the legacy runner's lines are left out (QA Q7-05)
@@ -594,25 +595,25 @@ def test_the_community_v012_matrix_plans_one_countable_submittable_run(tmp_path)
     (job,) = m["jobs"]
     assert job["client"] == "pi" and job["max_cost"] == 0.7
     assert conditions.session_gaps(job["condition"], job["client"]) == []  # no gap: not labelled pilot
-    # a bench-v0.12 run: the release takes tickets (submittable), lists the scenario and the start save it names
-    assert suite.suite_version() == "bench-v0.12"
-    release = json.loads((real / "packages" / "bench" / "releases" / "bench-v0.12.json").read_text())
+    # a bench-v0.13 run: the release takes tickets (submittable), lists the scenario and the start save it names
+    assert suite.suite_version() == "bench-v0.13"
+    release = json.loads((real / "packages" / "bench" / "releases" / "bench-v0.13.json").read_text())
     assert release["tickets"] and job["condition"] in release["conditions"]
     sc = m["scenarios"][job["scenario"]]
     assert not sc.get("holdout") and release["scenarios"][job["scenario"]]["save"] == sc["start"]["save"]
-    published = saves.load()["bench-v0.12"][sc["start"]["save"]]
+    published = saves.load()["bench-v0.13"][sc["start"]["save"]]
     assert published.sha256 and job["scenario"] in published.scenarios
     assert sc["start"]["save"] in path.read_text()  # the comment names the save to install
 
 
 def community_repo(tmp_path: Path) -> tuple[Path, Path, str]:
-    """A repo of this checkout's packages and profiles, a budget for community-v012.toml; (repo, matrix, start save)."""
+    """A repo of this checkout's packages and profiles, a budget for community-v013.toml; (repo, matrix, start save)."""
     repo = tmp_path / "repo"
     (repo / "runtime").mkdir(parents=True)
     for d in ("packages", "profiles"):
         (repo / d).symlink_to(REPO / d)
     (repo / "runtime" / "budget.json").write_text(json.dumps({"cap": 1, "spent": 0}))
-    path = REPO / "packages" / "bench" / "matrices" / "community-v012.toml"
+    path = REPO / "packages" / "bench" / "matrices" / "community-v013.toml"
     sc = scenario.load(REPO / "packages" / "bench" / "scenarios" / "fight_act1_windmill.json")
     return repo, path, sc["start"]["save"]
 
@@ -644,9 +645,13 @@ def test_plan_names_everything_a_community_run_still_needs_with_its_fix(tmp_path
             "install 'Steam Linux Runtime 3.0 (sniper)' from the Steam library (Tools)"
         ),
         (
-            f"missing: no {lib}: run tools/build_bg3le.sh (needs ~10 GB RAM, never while the game runs): {launch}; "
-            "build it: tools/build_bg3le.sh (Docker, ~10 GB RAM, 10-20 min, never while the game runs) (no prebuilt "
-            "URL in patches/bg3le-prebuilt.toml yet)"
+            f"missing: no {lib}: run tools/build_bg3le.sh (about 6 GB of RAM at BG3LE_JOBS=4; set BG3LE_JOBS=2 on a "
+            f"16 GB machine; never while the game runs): {launch}; build it: tools/build_bg3le.sh (Docker; set "
+            "BG3LE_JOBS=2 on a 16 GB machine; 8-11 min the first time and about 12 GB of disk; never while the game "
+            "runs) (no prebuilt URL in patches/bg3le-prebuilt.toml yet); a counted Linux run needs the exact bg3le its "
+            "release file pins (a release that pins none yet is not published, and the site takes no run of it); from "
+            "bench-v0.13 on, a build at the release's tag gives it; any other build plays local runs only "
+            "(docs/SETUP.md#which-bg3le-a-counted-run-needs)"
         ),
         (
             f"missing: no input shim at {repo / 'bg3sdl' / 'libbg3sdl.so'} (the agent's clicks and keys go through "
@@ -668,8 +673,8 @@ def test_plan_names_everything_a_community_run_still_needs_with_its_fix(tmp_path
         ),
         (
             f"not logged in to the site (no site URL (--site or ${tickets.SITE_ENV})): the run plays without a "
-            "ticket and the site takes it into review; run `bg3bench login --site <address>`, <address> being the "
-            "site's https:// address, the address your browser shows on the site"
+            "ticket and the site takes it into review; run `uv run bg3bench login --site https://benchmark.bogdantruta.com`, "
+            "or with another site's https:// address, the address your browser shows on the site"
         ),
     ]
     # each made ready in turn: its line goes

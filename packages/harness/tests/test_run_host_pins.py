@@ -42,6 +42,7 @@ def test_machine_pins_read_the_game_build_bg3le_the_live_mod_tree_and_the_repo(
     dist = tmp_path / "dist"
     dist.mkdir()
     (dist / "BUILDINFO").write_text("bg3le commit: abc\npatch: 0001-x.patch 1\nsha256: feed\n")
+    (dist / "libbg3le.so").write_bytes(b"lib")
     live = tmp_path / "mod-live"
     (live / "Mods").mkdir(parents=True)
     (live / "Mods" / "x.lua").write_text("return 1")
@@ -50,7 +51,11 @@ def test_machine_pins_read_the_game_build_bg3le_the_live_mod_tree_and_the_repo(
     monkeypatch.setattr(H.renv, "REPO", tmp_path)  # not a git repository: no commit
     pins = H.machine_pins({"BG3_DIR": str(game), "BG3AI_BG3LE_LIB": str(dist / "libbg3le.so")})
     assert pins["game_build"] == "25605617"
-    assert (pins["bg3le"]["sha256"], pins["bg3le"]["commit"], pins["bg3le"]["patches"]) == ("feed", "abc", 1)
+    assert (pins["bg3le"]["sha256"], pins["bg3le"]["commit"], pins["bg3le"]["patches"]) == (
+        hashlib.sha256(b"lib").hexdigest(),
+        "abc",
+        1,
+    )  # the bytes, not BUILDINFO's line
     assert pins["mod"] == {
         "version": None,
         "sha1": hpins.tree_digest({"Mods/x.lua": hashlib.sha1(b"return 1").hexdigest()}),

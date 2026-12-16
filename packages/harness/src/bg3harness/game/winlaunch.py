@@ -236,6 +236,10 @@ def check_pak_record(pak: Path, mod_tree: Path, c: Checks) -> None:
         )
 
 
+FIRST_START = ("; the game has not run here yet: `uv run python -m bg3harness.game.winlaunch --first-start` starts "
+               "it once without the mod so it writes that file, then run tools/install_mod.py")  # fmt: skip
+
+
 def check_mod(profile: Path, c: Checks, mod_tree: Path | None = None) -> None:
     """Our mod as a real module: one BG3AI*.pak in <profile>/Mods, its UUID in modsettings.lsx and, with mod_tree,
     its build record matching that tree (check_pak_record)."""
@@ -261,7 +265,10 @@ def check_mod(profile: Path, c: Checks, mod_tree: Path | None = None) -> None:
     except OSError:
         text = ""
     if MOD_UUID not in text:
-        c.refuse(EXIT_ERROR, f"our mod is not enabled: {settings} has no module {MOD_UUID} ({MOD_NAME})")
+        # Windows walk 1216: no modsettings.lsx means the game never ran here (Larian's launcher, Steam's start, needs
+        # the .NET 6 Desktop Runtime), and install_mod.py needs that file
+        first = "" if settings.is_file() else FIRST_START
+        c.refuse(EXIT_ERROR, f"our mod is not enabled: {settings} has no module {MOD_UUID} ({MOD_NAME}){first}")
 
 
 BuildCheck = Callable[[Path], tuple[int, str]]
@@ -289,7 +296,7 @@ def check_build(game: Path, env: Mapping[str, str], build: BuildCheck, c: Checks
 
 
 def precheck(game: Path, exe: str, profile: Path, port: int, env: Mapping[str, str], ops: WinOps,
-             build: BuildCheck, mod_tree: Path | None = None) -> Checks:  # fmt: skip
+             build: BuildCheck, mod_tree: Path | None = None, first_start: bool = False) -> Checks:  # fmt: skip
     c = Checks()
     bin_dir = game / "bin"
     if not (bin_dir / exe).is_file():
@@ -298,7 +305,14 @@ def precheck(game: Path, exe: str, profile: Path, port: int, env: Mapping[str, s
         c.refuse(EXIT_ERROR, f"no Windows game binary at {bin_dir / exe}{other}")
         return c
     check_extender(bin_dir, port, env, c)
-    check_mod(profile, c, mod_tree)
+    settings = profile / "PlayerProfiles" / "Public" / "modsettings.lsx"
+    if not first_start:
+        check_mod(profile, c, mod_tree)
+    elif settings.is_file():  # once the game wrote it, no start goes without the mod
+        c.refuse(EXIT_ERROR, f"--first-start: {settings} already exists, so the game has run here: install the mod "
+                             "with tools/install_mod.py and start without --first-start")  # fmt: skip
+    else:
+        c.warnings.append(f"first start without the mod: the game writes {settings}; then run tools/install_mod.py")
     check_build(game, env, build, c)
     running = ops.processes(GAME_NAMES)
     if running:
@@ -571,6 +585,12 @@ def parse(argv: Sequence[str]) -> argparse.Namespace:
         help="the mod tree the installed pak must be built from (default: the checkout's "
         "mod/; the runner passes runtime/mod-live, which its mod pin hashes); bg3se loads the .pak",
     )
+    ap.add_argument(
+        "--first-start",
+        action="store_true",
+        help="start the game once without the mod, so it writes modsettings.lsx (which tools/install_mod.py needs); "
+        "refused once that file exists",
+    )
     ap.add_argument("--renderer", choices=sorted(EXES), default=None)
     ap.add_argument("--via", choices=("auto", "direct", "task"), default=None)
     ap.add_argument("--dry-run", action="store_true")
@@ -619,7 +639,7 @@ def run(argv: Sequence[str], env: Mapping[str, str], ops: WinOps, build: BuildCh
         a = parse(argv)
         lc = plan(a, env, ops)
         mod_tree = Path(a.mod_path) if a.mod_path else REPO / "mod"  # the tree the pak's build record must match
-        c = precheck(lc.game, lc.exe, hostos.profile_dir(env), lc.port, env, ops, build, mod_tree)
+        c = precheck(lc.game, lc.exe, hostos.profile_dir(env), lc.port, env, ops, build, mod_tree, a.first_start)
         for w in c.warnings:
             log(f"warning: {w}")
         hard = [e for e in c.errors if e[0] in (EXIT_STALE_SE, EXIT_OTHER_BUILD)]

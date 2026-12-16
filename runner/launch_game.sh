@@ -54,6 +54,10 @@
 #                      also with --dry-run; not checked with --no-bg3le). tools/ci/game_build.py compares Steam's
 #                      buildid (or the files' fingerprint) with WANT_BUILD in tools/dev/first_launch.sh; when it
 #                      can't tell, or Steam has an update pending, the launch only warns
+#   BG3AI_GAME_FINGERPRINTS  the {buildid: fingerprint} file that build check reads (default
+#                      <repo>/tools/dev/game_fingerprints.json; tools/test_launch_game.py names its fake game's).
+#                      Set, the launch warns: a run's pins check the game against the repo's file only, so a game
+#                      that only this file accepts plays a run that won't count
 #   BG3AI_GAME_SCOPE   1 (default): run the game in its own systemd user scope bg3ai-game-<stamp>.scope with
 #                      OOMPolicy=continue and a memory cap, so an OOM kills only the game, never the caller's unit
 #                      (2026-10-10: the game hit 13.3 GB inside the agents' service unit, OOMPolicy=stop, and
@@ -126,7 +130,13 @@ done
 [ -x "$GAME/bin/bg3" ] || die "no native game binary at $GAME/bin/bg3"
 [ -x "$SNIPER_DIR/run" ] || die "no sniper runtime at $SNIPER_DIR (install 'Steam Linux Runtime 3.0 (sniper)')"
 if [ "$use_bg3le" = 1 ] && [ ! -f "$LIB" ]; then
-    [ "$dry_run" = 1 ] || die "no bg3le library at $LIB; run tools/build_bg3le.sh (or fetch the prebuilt: tools/bg3le_prebuilt.py fetch)"
+    if [ "$dry_run" != 1 ]; then
+        # offer the prebuilt only when one is configured (patches/bg3le-prebuilt.toml or the environment): with no URL
+        # `fetch` fails (walk 3 minor 7)
+        url="$(python3 -c 'import os, sys; sys.path.insert(0, sys.argv[1]); import bg3le_prebuilt as p
+print(p.config(dict(os.environ))[0])' "$REPO/tools" 2>/dev/null || true)"
+        die "no bg3le library at $LIB; run tools/build_bg3le.sh${url:+ (or fetch the prebuilt: tools/bg3le_prebuilt.py fetch)}"
+    fi
     echo "launch_game: warning: no bg3le library at $LIB yet" >&2
 fi
 # A library built before a crash patch was added (UI-1: one machine's dist predated all nine) passes every other
@@ -146,8 +156,12 @@ fi
 # bg3le was verified on the pinned game build only. On another one it switches off what it can't resolve
 # ("WARNING: resolve:" in its log) and the menu still works, but a save load can crash.
 if [ "$use_bg3le" = 1 ]; then
+    if [ -n "${BG3AI_GAME_FINGERPRINTS:-}" ]; then
+        echo "launch_game: WARNING !!! checking the game against BG3AI_GAME_FINGERPRINTS=$BG3AI_GAME_FINGERPRINTS, not the repo's tools/dev/game_fingerprints.json: a run's pins use the repo's, so a game only this file accepts plays a run that won't count !!!" >&2
+    fi
     build_rc=0
-    build_line="$(python3 "$REPO/tools/ci/game_build.py" --game "$GAME")" || build_rc=$?
+    build_line="$(python3 "$REPO/tools/ci/game_build.py" --game "$GAME" \
+        ${BG3AI_GAME_FINGERPRINTS:+--fingerprints "$BG3AI_GAME_FINGERPRINTS"})" || build_rc=$?
     if [ "$build_rc" = 1 ] && [ -n "$build_line" ]; then   # its verdict (a Python error also exits 1, printing none)
         if [ "${BG3AI_ALLOW_OTHER_BUILD:-0}" = 1 ]; then
             echo "launch_game: WARNING !!! launching ANOTHER GAME BUILD (BG3AI_ALLOW_OTHER_BUILD=1): $build_line; bg3le was verified on the pinned build only !!!" >&2

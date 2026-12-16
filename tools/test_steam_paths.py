@@ -2,10 +2,12 @@
 """Tests for tools/steam_paths.py against fake Steam layouts.  Run: python3 -m unittest tools/test_steam_paths.py"""
 from __future__ import annotations
 
+import io
 import subprocess
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest import mock
 
@@ -185,6 +187,27 @@ class SteamPathsTest(unittest.TestCase):
             with mock.patch.object(hostos, "WINDOWS", True):
                 self.assertEqual(sp.libraries(self.home)[:2],
                                  [Path("C:\\Program Files (x86)\\Steam"), Path("D:\\SteamLibrary")])
+
+    def test_cli_buildid_says_a_download_isnt_finished(self):
+        """Windows walk 1216 #5: during the first download the manifest's buildid is 0 and `steam_paths.py buildid`
+        printed `0` with exit 0, where WINDOWS.md step 2 says it prints the pinned build. It now says the download
+        isn't finished and exits 3; a finished install prints the number as before."""
+        game = Path(self.tmp.name) / "lib/steamapps/common/Baldurs Gate 3"
+        acf = game.parent.parent / "appmanifest_1086940.acf"
+        acf.parent.mkdir(parents=True)
+
+        def cli(flags: str, build: str) -> tuple[int, str, str]:
+            acf.write_text(f'"AppState"\n{{\n\t"StateFlags"\t\t"{flags}"\n\t"buildid"\t\t"{build}"\n}}\n')
+            out, err = io.StringIO(), io.StringIO()
+            with mock.patch.dict("os.environ", {"BG3AI_GAME_DIR": str(game)}), redirect_stdout(out), \
+                    redirect_stderr(err):
+                rc = sp.main(["steam_paths.py", "buildid"])
+            return rc, out.getvalue(), err.getvalue()
+
+        rc, out, err = cli("1026", "0")  # a download: 4 (fully installed) unset
+        self.assertEqual((rc, out), (3, ""))
+        self.assertIn("download not finished (StateFlags 1026", err)
+        self.assertEqual(cli("4", "27290467"), (0, "27290467\n", ""))
 
     @LINUX_LAYOUT
     def test_cli(self):

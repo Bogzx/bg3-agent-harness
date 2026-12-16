@@ -34,7 +34,7 @@ def test_a_token_saved_for_another_site_makes_new_run_say_start_refuses_and_star
     _, plan = post(server, "/api/v1/plan", FORM)
     other = (
         f"the token in {tmp_path / 'config' / tickets.SITE_TOKEN} is for https://b.example, not https://bench.example;"
-        " next: run `bg3bench login --site https://bench.example`, or drop --site and $BG3BENCH_SITE to use"
+        " next: run `uv run bg3bench login --site https://bench.example`, or drop --site and $BG3BENCH_SITE to use"
         " https://b.example"
     )
     assert plan["ticket"] == {"required": True, "token": True, "site": True, "will": False, "other_site": other}
@@ -83,7 +83,7 @@ def test_upload_status_and_resend_end_never_send_a_token_saved_for_another_site(
     login(tmp_path / "config", "https://b.example", "bgb_tokenB")
     other = (
         f"refusing: the token in {tmp_path / 'config' / tickets.SITE_TOKEN} is for https://b.example, not"
-        " https://bench.example; next: run `bg3bench login --site https://bench.example`, or drop --site and"
+        " https://bench.example; next: run `uv run bg3bench login --site https://bench.example`, or drop --site and"
         " $BG3BENCH_SITE to use https://b.example"
     )
     for path, body in (
