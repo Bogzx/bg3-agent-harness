@@ -283,8 +283,8 @@ def check_updates(ctx: Ctx) -> list[tuple[str, str, str]]:
     wants = wants_offline(ctx)
     if wants is None:  # walk 1216 #9: say which case it is
         n = sum(isinstance(u, dict) for u in login_users(ctx).values())
-        why = f"{n} accounts in loginusers.vdf, none marked MostRecent" if n else "no account in loginusers.vdf"
-        wants_s = f"unknown ({why})"
+        unknown = f"{n} accounts in loginusers.vdf, none marked MostRecent" if n else "no account in loginusers.vdf"
+        wants_s = f"unknown ({unknown})"  # not `why`: the WARN below gives steam_offline's (F11-1)
     else:
         wants_s = "1" if wants else "0"
     setting = f"AutoUpdateBehavior {behavior} ({meaning}); loginusers.vdf WantsOfflineMode {wants_s}"

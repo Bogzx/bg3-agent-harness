@@ -365,6 +365,17 @@ class TestUpdates(Fixture):
         d = P.check_updates(self.ctx())[0][2]
         self.assertIn("WantsOfflineMode unknown (no account in loginusers.vdf)", d)
 
+    def test_not_offline_warn_keeps_steams_reason_when_wants_offline_is_unknown(self):
+        # review-hotfix11-prep-6 F11-1: the WantsOfflineMode-unknown text reused steam_offline's `why`, so the WARN
+        # said "Steam is not offline (no account in loginusers.vdf)" instead of why Steam is online
+        self.login(offline_log=False)
+        (self.steam / "config/loginusers.vdf").unlink()
+        offline, why = steam_paths.steam_offline(self.home)
+        ((s, _, d),) = P.check_updates(self.ctx())
+        self.assertEqual((offline, s), (False, P.WARN))
+        self.assertIn(f"Steam is not offline ({why})", d)
+        self.assertIn("WantsOfflineMode unknown (no account in loginusers.vdf)", d)
+
     def test_unknown_behavior_value(self):
         self.install(behavior="7")
         self.login(offline_log=True)
