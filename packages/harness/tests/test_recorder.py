@@ -825,7 +825,6 @@ def test_no_frame_is_named_while_running_and_at_the_stop(tmp_path: Path):
     assert events[2] == {"t": clock.t, "ev": "stop", "reason": "run end", "cause": cause}
 
 
-
 def test_a_windows_run_that_writes_segments_gets_no_no_frame(tmp_path: Path):
     """review-wgc F3 (R8): a healthy ffmpeg at -loglevel warning writes no log line, so the open segment alone tells
     a working Windows run from one whose source gives no frame."""
@@ -841,6 +840,8 @@ def test_a_windows_run_that_writes_segments_gets_no_no_frame(tmp_path: Path):
     assert warned == []
     events = json.loads((tmp_path / "index.json").read_text(encoding="utf-8"))["events"]
     assert [e["ev"] for e in events] == ["start", "stop"] and "cause" not in events[-1]
+
+
 def test_no_frame_names_the_crash_and_stays_quiet_when_ffmpeg_logged(tmp_path: Path):
     def crash(out: Path, log: str = "") -> Recorder:
         clock, procs = Clock(), []

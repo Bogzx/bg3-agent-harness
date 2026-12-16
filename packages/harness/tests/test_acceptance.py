@@ -293,9 +293,12 @@ def test_the_recorder_row_shows_which_capture_the_recorder_chose(tmp_path: Path,
         def stop(self) -> None: ...
 
     def run_recording(rdir: Path, env: Any, runtime: Path, encoder: str, **kw: Any) -> Rec:
-        return Rec(rdir, kw.get("warn", lambda _m: None))
+        return Rec(rdir, kw.get("warn", print))
+
+    def encoder(_env: Any) -> str:
+        return "libx264"
 
     monkeypatch.setattr(acc.recorder, "run_recording", run_recording)
-    monkeypatch.setattr(acc.recorder, "bench_encoder", lambda _env: "libx264")
+    monkeypatch.setattr(acc.recorder, "bench_encoder", encoder)
     row = acc.recorder_row(tmp_path, tmp_path / "runtime", {}, 0)
     assert row.status == acc.PASS and row.excerpt == f"1 segment(s) [10] B, ffmpeg exit None; {chose}"
