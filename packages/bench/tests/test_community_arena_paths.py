@@ -879,7 +879,6 @@ def test_a_windows_match_packs_and_validates_against_the_releases_windows_pins(t
         cmd[1:3] == [str(REPO / "runner" / "play.py"), "arena"]
         and cmd[cmd.index("--a") + 1] == "profiles/deepseek-flash.toml"
     )
-    # v1 has Windows pins (v2 has none until bench-v0.13 gets them: the test below)
     m = make_match(tmp_path / "m", pins=_windows_pins(), release=V1)
     p = arena_pack.pack_match(m, tmp_path / "o", V1)
     assert checks(arena_validate.validate(p.bundle_dir, V1, submission=False))["R05"] == (True, "")
@@ -896,13 +895,12 @@ def test_a_windows_match_packs_and_validates_against_the_releases_windows_pins(t
     assert checks(arena_validate.validate(p.bundle_dir, V1, submission=False))["R05"][0] is False
 
 
-def test_a_windows_match_isnt_counted_in_v2_while_bench_v013_has_no_windows_pins(tmp_path):
-    """community-arena-v2 has bench-v0.13's pins, and bench-v0.13 has no Windows pins yet: a Windows match packs
-    nothing (P02: no Windows pins), as a Windows bench-v0.13 run doesn't count."""
-    assert "platform_pins" not in REL.doc
-    m = make_match(tmp_path / "m", pins=_windows_pins())
-    with pytest.raises(pack.PackError, match="no Windows pins in community-arena-v2: not a counted run"):
-        arena_pack.pack_match(m, tmp_path / "o", REL)
+def test_a_windows_match_of_v2_is_checked_against_bench_v013s_windows_pins(tmp_path):
+    """v2 has bench-v0.13's Windows pins (Hotfix 11): a match on them packs, one on v1's (Hotfix 10) doesn't."""
+    p = arena_pack.pack_match(make_match(tmp_path / "m", pins=_windows_pins(REL)), tmp_path / "o", REL)
+    assert checks(arena_validate.validate(p.bundle_dir, REL, submission=False))["R05"] == (True, "")
+    with pytest.raises(pack.PackError, match="Windows pins differ from the release"):
+        arena_pack.pack_match(make_match(tmp_path / "m2", pins=_windows_pins(V1)), tmp_path / "o2", REL)
 
 
 # ------------------------------------------------------------------- unverified profiles (pR's blocker on #164)

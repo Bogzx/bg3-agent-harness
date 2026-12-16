@@ -208,9 +208,9 @@ making a side fail; such pairings are listed but not rated.
 ## Windows
 
 `bg3bench arena` plays through the same runner, paths, recorder and pins a Windows bench run uses. community-arena-v2
-has no Windows pins yet, because bench-v0.13 has none (TODO-WINDOWS: the Script Extender on Hotfix 11 is unmeasured),
-so a Windows match of v2 isn't counted: `bg3bench submit` refuses it (no Windows pins). community-arena-v1 lists
-Windows pins for Hotfix 10. The release's code starts pi on Windows.
+lists bench-v0.13's Windows pins (Hotfix 11 and its Script Extender 33.0.0.0, measured on a Windows 11 PC on
+2026-12-16, parity unchecked), and community-arena-v1 lists Windows pins for Hotfix 10. A Windows match is checked
+against the pins of the release it was played on. The release's code starts pi on Windows.
 
 So far one community arena pairing with model players has been played: on Windows, as our own test on our test site
 (deepseek-flash against deepseek-v4-pro, 2026-12-05, community-arena-v1). None has been played on Linux yet. Our own
