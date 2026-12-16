@@ -496,6 +496,23 @@ def test_a_token_saved_for_another_site_refuses_the_matrix_before_anything_plays
     assert code == 0 and run.calls == 1 and site.issued == []
 
 
+def test_plan_says_a_token_for_another_site_refuses_a_run_unless_it_is_local(tmp_path, monkeypatch):
+    """The rebase of pin/hotfix11-prep onto #201: plan's login line said "run refuses to start" for --local, which run
+    plays without a token, and dropping the line for every local run hid the refusal of a run whose bg3le the release
+    doesn't pin, which run still refuses on the token before it looks at the bg3le."""
+    monkeypatch.setattr(matrix_cli, "takes_tickets", lambda tag: True)
+    repo = fake_repo(tmp_path)
+    save_token(tmp_path)
+    (tmp_path / "config" / tickets.SITE_FILE).write_text("https://b.example\n")
+    code, out = cli(repo, tmp_path, "plan", "--local", body=AUTO_TOML)
+    assert code == 0 and "is for https://b.example" not in out and "run refuses to start" not in out
+    monkeypatch.setattr(matrix_cli, "bg3le_problem", lambda repo, environ: "a bg3le the release doesn't pin")
+    code, out = cli(repo, tmp_path, "plan", body=AUTO_TOML)
+    assert code == 0 and "is for https://b.example, not https://site.test: run refuses to start" in out
+    code, _ = cli(repo, tmp_path, "run", body=AUTO_TOML, run_one=FakeRun(tmp_path / "runs"), site=FakeSite())
+    assert code == 2
+
+
 def test_a_site_is_the_same_whatever_the_case_of_its_host_its_default_port_or_a_trailing_slash():
     """review-201 nit 1: the saved site and the one in use were compared as typed."""
     for url in ("https://site.test", "https://Site.TEST", "https://site.test:443", "https://site.test/"):
