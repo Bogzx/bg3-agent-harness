@@ -1170,6 +1170,13 @@ game unless it says so.
   the panel wrote its token to `~/.config/bg3bench` and handed that folder to the matrix it started. The panel's
   Preflight on a fresh clone measures the disk at the nearest folder that exists instead of showing FileNotFoundError
   for the missing `runtime/` folder. SUBMIT.md says which New run choices play community-v013.
+- Run ids across machines (2026-12-17): two machines logged in to one account played the same job before either had
+  submitted, both runs took `<series>-r001`, and the site refused the second (D01) after its video was rendered and
+  uploaded. `bg3bench submit` now asks the site for the account's highest run number of the run's series before any
+  render or upload and stops when the account already holds this run's own number, with a `next:` line (a new matrix
+  name). `bench run` prints each run's id with its folder, `bench plan` the id each job plays next in this checkout, and
+  both say to play a job on one machine at a time. A site-side reservation of the number with the ticket would close the
+  race; it is not built yet.
 
 ### Playthrough app (`packages/playthrough`)
 
