@@ -229,6 +229,7 @@ for d in libcxx-build abseil-build protobuf-build bg3le; do
     fi
 done
 
+echo "building the bg3le-builder image $IMAGE (quiet; 1-2.5 min the first time, seconds once it is cached)"
 docker build -q -t "$IMAGE" "$REPO/tools/bg3le-builder" >/dev/null
 had_sdk=0
 docker image inspect "$SNIPER_REF" >/dev/null 2>&1 && had_sdk=1

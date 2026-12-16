@@ -101,8 +101,11 @@ You do four things by hand. The rest is automatic.
      `allow_gaps`) is labelled pilot, and `submit` refuses a pilot run.
    - Then play it: from the panel with Record ticked, or with
      `uv run python runner/play.py bench run --matrix packages/bench/matrices/community-v013.toml`, which records
-     unless `BG3AI_BENCH_RECORD=0` is set. Once you are logged in, a run of a suite that uses tickets gets one from
-     the site on its own (see "Tickets" below). If the site can't be reached, the run plays anyway.
+     unless `BG3AI_BENCH_RECORD=0` is set. The panel's New run plays what community-v013 plays when you pick the
+     deepseek-flash profile, the fight_act1_windmill scenario, condition rules, 1 repeat and a max cost of 0.70. Its
+     run ids then start with the panel's matrix name, `panel-<date>-<time>`, not `community-v013`. Once you are
+     logged in, a run of a suite that uses tickets gets one from the site on its own (see "Tickets" below). If the
+     site can't be reached, the run plays anyway.
 3. Upload the evidence video to YouTube. `uv run bg3bench submit runtime/sessions/<run>` packs and checks the run,
    renders its evidence video, and prints the file's path along with the exact title and description to use. Upload it
    to your own channel as unlisted or public, and leave embedding on, because the run's page on the site plays it. The

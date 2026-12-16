@@ -43,7 +43,10 @@ You need 16 GB of RAM, a GPU with 4 GB or more, and a Linux with systemd user se
   `.python-version`, the one CI tests (`uv run python -V` in the repo says which one runs). The system `python3` only
   runs the standard-library tools (`tools/steam_paths.py`, `tools/bg3le_prebuilt.py`, ...).
 - Node.js 22.19 or newer with npm, for the pi client (non-Claude models) and to build the web apps (the bench panel
-  and the playthrough app). You don't need it to play with Claude Code.
+  and the playthrough app). You don't need it to play with Claude Code. Debian 13's `nodejs` package is 20.19.2, too
+  old: take the Linux x64 tarball of the current Node.js 22 LTS from https://nodejs.org/dist/latest-v22.x/, check it
+  against `SHASUMS256.txt` in the same folder (`sha256sum -c --ignore-missing SHASUMS256.txt`), unpack it and put its
+  `bin/` first on your PATH.
 - An MCP client for the agent. The runner drives Claude Code (`claude`) by default. `--client codex` and
   `--client gemini` are wired but not tested live.
 
@@ -59,17 +62,20 @@ plays and is fine for local runs only ([Which bg3le a counted run needs](#which-
 git clone https://github.com/Bogzx/bg3-agent-harness.git && cd bg3-agent-harness
 git checkout bench-v0.13             # the benchmark's release; stay on main for development
 git submodule update --init --recursive
-tools/build_bg3le.sh                 # ~11 min the first time with BG3LE_JOBS=2 (below) -> build/bg3le/dist/libbg3le.so
+tools/build_bg3le.sh                 # 11-14 min at first with BG3LE_JOBS=2 (below) -> build/bg3le/dist/libbg3le.so
 native/bg3sdl/build.sh               # -> build/bg3sdl/libbg3sdl.so (the input shim; needs the bg3le build's sysroot)
 uv sync --locked                     # every package and the dev tools, into .venv (from the repo root)
 ```
 
 The first bg3le build, measured in a fresh clone on 2026-12-13 (16-core laptop, 15 GB RAM): 645 s with `BG3LE_JOBS=2`,
 plus the SDK image's 1.4 GB download; on a 16-core desktop with `BG3LE_JOBS=4` it took 7.9 min, the download included,
-and about 6 GB of RAM. The `bg3ai/bg3le-builder` image was already built on both machines; on a new one the first
-build also downloads `debian:trixie` and builds that image, which wasn't timed. Set `BG3LE_JOBS=2` on a 16 GB machine
-(the default is 6, and each clang job takes 1-2 GB). The compile runs inside Docker, so `systemd-run -p MemoryMax=...`
-or `ulimit` on your shell doesn't limit it: `BG3LE_JOBS` is the only cap. It also needs about 12 GB of disk in two
+and about 6 GB of RAM. The `bg3ai/bg3le-builder` image was already built on both machines. On 2026-12-16 a third fresh
+clone on the desktop took 796 s with `BG3LE_JOBS=2` while other jobs ran, including the SDK's 1.4 GB download and the
+builder image's build. The script builds that image quietly, so after its "building the bg3le-builder image" line it
+prints nothing for 1-2.5 min. Set `BG3LE_JOBS=2` on a 16 GB machine (the default is 6, and each clang job takes 1-2
+GB). The compile runs inside Docker, so `systemd-run -p MemoryMax=...` or `ulimit` on your shell doesn't limit it: cap
+it with `BG3LE_JOBS`, and with `BG3LE_MEMORY` (for example `BG3LE_MEMORY=6g`, passed to `docker run --memory`), which
+makes the build fail instead of the machine running out of RAM. It also needs about 12 GB of disk in two
 places. In the clone: `build/bg3le` (about 4 GB, the SDK's sysroot and the build) and the fetched externals in
 `third_party/bg3le` (0.4 GB). In Docker's data root (`docker info -f '{{.DockerRootDir}}'`, usually `/var/lib/docker`
 on the root disk): the Steam Runtime sniper SDK image (5.4 GB, pulled on the first build) and the `bg3ai/bg3le-builder`
