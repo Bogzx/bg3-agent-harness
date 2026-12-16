@@ -179,7 +179,7 @@ def choices(repo: Path) -> tuple[list[Choice], list[str]]:
         elif prof.client == "claude" and prof.status == "verified":
             other.append(f"{p.name}: pilot (Claude Code plays its own prompt file): the site refuses it")
         elif prof.client == "pi":
-            other.append(f"{p.name}: {prof.status}, never played live")
+            other.append(f"{p.name}: status {prof.status}, not a verified profile")
     return ok, other
 
 
