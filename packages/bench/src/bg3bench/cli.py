@@ -1,6 +1,7 @@
 # pyright: basic
 """bg3bench: the submitter's command line (packages/bench/docs/SUBMIT.md; CONTRACT.md revisions 2 and 3).
 
+    bg3bench start                               a guided walk from a fresh clone to a submitted run (bg3bench.start)
     bg3bench login [--site URL]                  save the site token (pasted once, never shown) and the site's URL
     bg3bench submit RUN_DIR                      pack, validate, render the evidence video; print its YouTube text
                                                  (in a terminal, unless --no-open: open YouTube's upload page and
@@ -793,7 +794,9 @@ def saves_install(a: argparse.Namespace, deps: Deps, out: TextIO) -> int:
 def parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="bg3bench", description="Submit a bench run to the site (docs/SUBMIT.md).")
     # the site's job commands (reference, near-copy) stay out of the help: a submitter never runs them
-    sub = ap.add_subparsers(dest="cmd", required=True, metavar="{login,arena,submit,ticket-code,saves}")
+    sub = ap.add_subparsers(dest="cmd", required=True, metavar="{start,login,arena,submit,ticket-code,saves}")
+    sub.add_parser("start", help="a guided walk from a fresh clone to a submitted run: checks, model, key, budget, save,"
+                   " login, plan, play, submit (run it again to go on)")  # fmt: skip
     lg = sub.add_parser("login", help="save the site token (pasted once) and the site's URL")
     lg.add_argument("--site", help=f"the site's URL (default ${tickets.SITE_ENV}, else the one saved)")
     sm = sub.add_parser("submit", help="pack, validate, render, and with --video upload a run")
@@ -872,6 +875,10 @@ def main(argv: Sequence[str] | None = None, *, deps: Deps | None = None, out: Te
     deps = deps or Deps()
     stream: TextIO = out or sys.stdout
     try:
+        if a.cmd == "start":
+            from bg3bench import start  # its steps call this module's login and submit
+
+            return start.main()
         if a.cmd == "login":
             return login(a, deps, stream)
         if a.cmd == "ticket-code":
