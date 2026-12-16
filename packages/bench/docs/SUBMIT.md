@@ -45,7 +45,7 @@ it was on the day of the tag, and it can be out of date.
 - A GitHub account at least 30 days old, to sign in to the site. The site's /submit page shows the minimum age it
   asks for.
 - Linux or Windows. We have played whole bench runs on Windows: on 2026-12-04 and 2026-12-05 two runs of bench-v0.12's
-  community matrix, packed and uploaded with `bg3bench submit` to a test copy of the site, and on 2026-12-16 a run of
+  community matrix, packed and uploaded to a test copy of the site with the submit command, and on 2026-12-16 a run of
   bench-v0.13's `community-v013.toml` ([docs/WINDOWS.md](../../../docs/WINDOWS.md) says what was checked). No parity
   test against Linux has been run, so a Windows run carries the `parity_unchecked` flag ("parity not checked").
   bench-v0.13's release has Windows pins, measured on Hotfix 11 with the Script Extender 33.0.0.0
