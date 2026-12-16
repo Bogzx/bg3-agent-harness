@@ -546,6 +546,12 @@ recorder.
   Yes, Escape for No).
 - The recording captures the screen, not the game window, so always-on-top widgets and overlays (for example an
   antivirus desktop widget) end up in the video over the game. Close them before a run.
+- bg3se loads only when the game loads `bin\DWrite.dll`. A game started by a process whose image-load policy prefers
+  System32 (`Get-ProcessMitigation -Id <pid>` shows `PreferSystem32: ON`; on the test machine every process started
+  from WSL had it) loads `C:\Windows\System32\DWrite.dll` instead, so the game runs without bg3se and the launcher
+  warns that no debugger answers on its port. A terminal on the desktop doesn't have it. Otherwise start through the
+  launcher's scheduled task (`uv run python -m bg3harness.game.winlaunch --via task`), whose game has it off. The
+  launcher doesn't check which DWrite.dll the game loaded.
 - There is no sandbox yet. On Linux the agent can run in a container; on Windows it runs as your user, with your
   files.
 - A stop can disable mods for the next start. The game creates a `ModCrashSanityCheck` folder in
