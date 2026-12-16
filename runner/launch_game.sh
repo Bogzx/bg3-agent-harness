@@ -55,7 +55,9 @@
 #                      buildid (or the files' fingerprint) with WANT_BUILD in tools/dev/first_launch.sh; when it
 #                      can't tell, or Steam has an update pending, the launch only warns
 #   BG3AI_GAME_FINGERPRINTS  the {buildid: fingerprint} file that build check reads (default
-#                      <repo>/tools/dev/game_fingerprints.json; tools/test_launch_game.py names its fake game's)
+#                      <repo>/tools/dev/game_fingerprints.json; tools/test_launch_game.py names its fake game's).
+#                      Set, the launch warns: a run's pins check the game against the repo's file only, so a game
+#                      that only this file accepts plays a run that won't count
 #   BG3AI_GAME_SCOPE   1 (default): run the game in its own systemd user scope bg3ai-game-<stamp>.scope with
 #                      OOMPolicy=continue and a memory cap, so an OOM kills only the game, never the caller's unit
 #                      (2026-10-10: the game hit 13.3 GB inside the agents' service unit, OOMPolicy=stop, and
@@ -154,6 +156,9 @@ fi
 # bg3le was verified on the pinned game build only. On another one it switches off what it can't resolve
 # ("WARNING: resolve:" in its log) and the menu still works, but a save load can crash.
 if [ "$use_bg3le" = 1 ]; then
+    if [ -n "${BG3AI_GAME_FINGERPRINTS:-}" ]; then
+        echo "launch_game: WARNING !!! checking the game against BG3AI_GAME_FINGERPRINTS=$BG3AI_GAME_FINGERPRINTS, not the repo's tools/dev/game_fingerprints.json: a run's pins use the repo's, so a game only this file accepts plays a run that won't count !!!" >&2
+    fi
     build_rc=0
     build_line="$(python3 "$REPO/tools/ci/game_build.py" --game "$GAME" \
         ${BG3AI_GAME_FINGERPRINTS:+--fingerprints "$BG3AI_GAME_FINGERPRINTS"})" || build_rc=$?

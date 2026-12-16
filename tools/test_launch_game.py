@@ -97,6 +97,7 @@ class LaunchGameTest(unittest.TestCase):
             self.assertIn(f"REFUSING TO LAUNCH: installed buildid {OTHER} is not the pinned {PIN}", r.stderr)
             self.assertIn("docs/GAME-UPDATES.md", r.stderr)
             self.assertIn("BG3AI_ALLOW_OTHER_BUILD=1", r.stderr)
+            self.assertNotIn("BG3AI_GAME_FINGERPRINTS", r.stderr)  # the repo's file: no warning about another
             self.assertNotIn("bin/bg3", r.stdout)
         self.assertFalse((self.runtime / "logs").exists())  # nothing launched
 
@@ -113,6 +114,18 @@ class LaunchGameTest(unittest.TestCase):
         r = self.launch("--dry-run")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertNotIn("game build", r.stderr.lower())
+        self.assertIn("./bin/bg3", r.stdout)
+
+    def test_a_fingerprint_file_of_its_own_warns_that_the_run_wont_count(self):
+        # review-hotfix11-prep round 8 N1: like BG3AI_ALLOW_OTHER_BUILD, the variable gets past the launcher's build
+        # check, but a run's pins read the repo's file (game_fingerprint.machine_build), so say so at the launch
+        self.installed(PIN)
+        r = self.launch("--dry-run")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        want = (f"WARNING !!! checking the game against BG3AI_GAME_FINGERPRINTS={self.tmp}/game_fingerprints.json, "
+                "not the repo's tools/dev/game_fingerprints.json: a run's pins use the repo's, so a game only this "
+                "file accepts plays a run that won't count !!!")  # fmt: skip
+        self.assertIn(want, r.stderr)
         self.assertIn("./bin/bg3", r.stdout)
 
     def test_the_pinned_buildid_over_another_builds_executable_is_refused(self):
