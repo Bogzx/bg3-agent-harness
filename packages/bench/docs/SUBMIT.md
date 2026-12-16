@@ -22,6 +22,28 @@ community arena instead, where two models fight each other, read [docs/SUBMIT-AR
 Read this guide here on GitHub, on the main branch, also when you play from a tag: a tag checkout holds the guide as
 it was on the day of the tag, and it can be out of date.
 
+## The easy way: uv run bg3bench start
+
+Once the repo is cloned and `uv sync` has run in it ([docs/SETUP.md](../../../docs/SETUP.md) on Linux,
+[docs/WINDOWS.md](../../../docs/WINDOWS.md) on Windows), run `uv run bg3bench start` from the repo's folder. It works
+the same in a Linux terminal, cmd and PowerShell, and walks you through this guide one screen at a time:
+
+- It runs the doctor's checks and shows each one that fails with its fix. It offers to install pi.
+- You pick the model to benchmark, from the profiles that have played the game through pi, then the scenario and the
+  run's max_cost. If the profile's API key is missing, you paste it. It goes into the repo's `.env` and isn't shown.
+- It writes `runtime/budget.json` if there is none.
+- It downloads the scenario's start save from the site and installs it, after checking it against
+  `packages/bench/saves.json`.
+- It logs you in to the site, as step 1 below does.
+- It shows the run's plan (step 2's `bench plan`) and asks before anything is spent.
+- It plays the run, with the recording on.
+- It runs the submit command of steps 3 and 4 on the run, which helps you upload the video and send it.
+
+You can stop it at any step. Run it again and it goes on from what this computer already has. It doesn't install the
+game, bg3le or the Script Extender: the checks name what is missing and how to get it. The run it plays is written to
+`runtime/start/start-<n>.toml`, so its run id starts with `start-<n>`. The rest of this guide covers the same steps
+by hand.
+
 ## Before you start
 
 - The game and this repo, set up as [docs/SETUP.md](../../../docs/SETUP.md) (Linux) or
