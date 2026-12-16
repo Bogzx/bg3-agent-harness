@@ -28,10 +28,10 @@ terminal on the desktop, in the checkout's folder unless a step says otherwise. 
 (cmd) and in Windows PowerShell, the shell Windows 11's Terminal opens by default. Each step says what it prints when
 it worked.
 
-The harness is pinned to Patch 8 Hotfix 11 (Steam buildid 27290467), the build Steam installs. On Windows that build
-has not been checked with the Script Extender yet: TODO-WINDOWS (either "bench-v0.13's release has Windows pins with
-parity unchecked: a Windows run is listed, not counted", or "bench-v0.13's release has no Windows pins: the site
-refuses a Windows run at upload", and the bg3se version these steps pin).
+The harness is pinned to Patch 8 Hotfix 11 (Steam buildid 27290467), the build Steam installs. On Windows the Script
+Extender these steps pin, 33.0.0.0 (section 2), loads on that build: we checked it on 2026-12-16 on a Windows 11 PC with
+an NVIDIA RTX 4070. bench-v0.13's release has Windows pins measured there, with parity unchecked: a Windows run carries
+the "parity not checked" flag (section 6).
 
 You need: the game on Steam at build 27290467, Git, ffmpeg 6.1 or newer (section 1), Node.js 22.19 or newer, a
 DeepSeek API key with about $3 of credit (the run's cap is $0.70, and three attempts cost about $2.10, step 7), a
@@ -552,10 +552,9 @@ recorder.
   the game crashed or you closed it any other way, delete that folder before you start the game from Steam.
 - Steam Cloud syncs your account's saves into the save folder, so the Load page lists them
   next to the scenario saves. The harness finds its save by name; leave the others where they are.
-- Windows runs don't count like Linux runs yet. bench-v0.12's release has Windows pins (the game build, bg3se's
-  digest, the mod and the code; not the game executable, since Vulkan and DX11 start different ones and the release
-  holds one hash), but no parity test against Linux has been run, so the bench
-  validator gives a Windows run of bench-v0.12 the `parity_unchecked` flag ("parity not checked"). bench-v0.13:
-  TODO-WINDOWS (the same, once its release has Windows pins measured on Hotfix 11; without them its Windows runs are
-  refused as "not a counted run"). Earlier suites have no Windows pins, and the validator refuses their Windows runs
+- Windows runs don't count like Linux runs yet. bench-v0.12's release has Windows pins (the game build, bg3se's digest,
+  the mod and the code; not the game executable, since Vulkan and DX11 start different ones and the release holds one
+  hash), but no parity test against Linux has been run, so the bench validator gives a Windows run of bench-v0.12 the
+  `parity_unchecked` flag ("parity not checked"). bench-v0.13's release has Windows pins too, measured on Hotfix 11, and
+  its Windows runs get the same flag. Earlier suites have no Windows pins, and the validator refuses their Windows runs
   as "not a counted run".

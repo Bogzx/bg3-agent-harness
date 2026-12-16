@@ -352,17 +352,18 @@ def test_the_guides_say_a_build_at_the_tag_counts_and_an_older_releases_build_do
     assert "a copy of Hotfix 10, for bench-v0.12 or earlier, plays local runs only" in depot
 
 
-def test_the_guides_say_a_windows_bench_run_waits_for_the_windows_pins():
-    """walk 3 M6, M2: README and SUBMIT's "Before you start" said "Linux or Windows" without this; bench-v0.13 has no
-    Windows pins yet (TODO-WINDOWS), and the depot path is untested on Windows (review-199 F2)."""
-    assert "bench-v0.13 has no Windows pins yet (TODO-WINDOWS), so a Windows bench run waits for them." in _doc(
-        "README.md"
-    )
+def test_the_guides_say_what_a_windows_bench_run_gets():
+    """walk 3 M6, M2: README and SUBMIT's "Before you start" said "Linux or Windows" without this. bench-v0.13's
+    release has Windows pins measured on Hotfix 11 (2026-12-16) with parity unchecked, and the depot path is untested on
+    Windows (review-199 F2)."""
+    readme = " ".join(_doc("README.md").split())
     assert (
-        "bench-v0.13 has no Windows pins yet (TODO-WINDOWS: the Script Extender on Hotfix 11 is unmeasured), so a"
-        " Windows bench run waits for them" in _before_you_start()
+        "bench-v0.13's release has Windows pins too, measured on Hotfix 11 with the Script Extender 33.0.0.0, and a "
+        'Windows run carries the "parity not checked" flag.' in readme
     )
+    before = " ".join(_before_you_start().split())
+    assert "bench-v0.13's release has Windows pins, measured on Hotfix 11 with the Script Extender 33.0.0.0" in before
     depot = _doc("docs/GAME-UPDATES.md").split("## Getting the pinned build with download_depot", 1)[1]
-    depot = depot.split("1. Check the disk", 1)[0]
+    depot = " ".join(depot.split("1. Check the disk", 1)[0].split())
     assert "On Windows the steps are untested" in depot
-    assert "bench-v0.13 has no Windows pins yet (TODO-WINDOWS), so a Windows bench run waits for them" in depot
+    assert 'a Windows run carries the "parity not checked" flag' in depot

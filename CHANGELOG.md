@@ -1116,7 +1116,10 @@ game unless it says so.
   grading did not, so suite.json pins bench-v0.12's digest for it (bench-v0.11's last, so `shared` pairs bench-v0.13
   with bench-v0.11), and its start saves are bench-v0.12's zips under `saves/bench-v0.13/`. `releases/bench-v0.13.json`
   pins game_build 27290467, the code at the move, bg3le_sha256 1619f67b... and mod_sha1 2c638770... (bench-v0.12's mod,
-  unchanged), with tickets, and no Windows pins yet (TODO-WINDOWS: bg3se on Hotfix 11 is unmeasured).
+  unchanged), with tickets, and Windows pins: game_build 27290467 and the Script Extender 33.0.0.0's digest 10efd553...,
+  parity unchecked, measured on 2026-12-16 on a Windows 11 PC whose Steam had just installed Hotfix 11 (bg3se loaded,
+  the doctor 0 FAIL, the acceptance check 5 PASS 0 FAIL 4 SKIP on the running game, smoke 0 failing). The Windows
+  fingerprint is `27290467/windows` in tools/dev/game_fingerprints.json.
   `matrices/community-v013.toml` is its submittable run. `releases/bench-v0.12.json` is frozen: bench-v0.12's runs stay
   on Hotfix 10, and results from the two suites are not on one leaderboard.
   Released with GAME-UPDATES.md step 3 and step 4's offline part run on Hotfix 11 (bg3le resolve on a Debian 13 machine

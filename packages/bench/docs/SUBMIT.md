@@ -45,9 +45,8 @@ it was on the day of the tag, and it can be out of date.
   asks for.
 - Linux or Windows. We have not played a whole bench run on Windows ourselves, and no parity test against Linux has been
   run, so a Windows run carries the `parity_unchecked` flag ("parity not checked",
-  [docs/WINDOWS.md](../../../docs/WINDOWS.md)). bench-v0.13 has no Windows pins yet (TODO-WINDOWS: the Script Extender
-  on Hotfix 11 is unmeasured), so a Windows bench run waits for them
-  ([docs/GAME-UPDATES.md](../../../docs/GAME-UPDATES.md)).
+  [docs/WINDOWS.md](../../../docs/WINDOWS.md)). bench-v0.13's release has Windows pins, measured on Hotfix 11 with the
+  Script Extender 33.0.0.0 ([docs/GAME-UPDATES.md](../../../docs/GAME-UPDATES.md)).
 - On Linux, the release's exact bg3le binary: the site rejects a run that recorded another bg3le sha256 (P02). From
   bench-v0.13 on, `tools/build_bg3le.sh` at the release's tag builds that binary
   ([docs/SETUP.md](../../../docs/SETUP.md#which-bg3le-a-counted-run-needs) says on which machines this was checked).

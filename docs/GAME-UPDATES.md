@@ -138,10 +138,10 @@ For a machine whose game Steam has already updated past the pin, or to keep a co
 On Linux a copy of bench-v0.13's build counts with the bg3le a build at bench-v0.13's tag gives; a copy of Hotfix 10,
 for bench-v0.12 or earlier, plays local runs only, since no bg3le of those releases can be rebuilt with their pin
 ([SETUP.md](SETUP.md#which-bg3le-a-counted-run-needs)). On Windows the steps are untested
-([below](#on-windows-not-run-by-us)), and bench-v0.13 has no Windows pins yet (TODO-WINDOWS), so a Windows bench run
-waits for them. Steam's console command `download_depot` downloads one depot at one manifest id, which is one exact
-build. It needs a Steam account that owns the game, and Steam online while it downloads (on a machine that shares its
-account with one that plays, make sure nobody plays meanwhile).
+([below](#on-windows-not-run-by-us)), and a Windows run carries the "parity not checked" flag (bench-v0.13's Windows
+pins were measured on a Steam install of Hotfix 11). Steam's console command `download_depot` downloads one depot at one
+manifest id, which is one exact build. It needs a Steam account that owns the game, and Steam online while it downloads
+(on a machine that shares its account with one that plays, make sure nobody plays meanwhile).
 
 1. Check the disk: the content depot is ~155 GB, on top of the installed game.
 2. Open the Steam console: `steam steam://open/console` (or that URL in a browser on the same machine).
@@ -203,6 +203,12 @@ run on it records the build Steam's manifest names (or none), and the bench refu
 open an issue with the console's output, the time and disk they took, and the output of
 `uv run python tools/game_fingerprint.py make --game <game folder>` (it reads about 2 GB). That output is the Windows
 fingerprint a bench-v0.12 checkout needs to recognise the copy.
+
+For Hotfix 11 (27290467), the build of bench-v0.13, a Steam install on Windows on 2026-12-16 listed these depots:
+1086941 at manifest 9107361107911897782, 1419652 at 598465430155862319, 1419653 at 7773693266896316977 and 1086942
+(English) at 17875152607970122, the same commands with these ids. Its files are recorded as `27290467/windows` in
+`tools/dev/game_fingerprints.json`, so a copy whose files match counts as the pinned build. Nobody has made such a
+copy yet.
 
 ## When a new build comes out
 
