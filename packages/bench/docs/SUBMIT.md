@@ -29,8 +29,8 @@ Once the repo is cloned and `uv sync` has run in it ([docs/SETUP.md](../../../do
 the same in a Linux terminal, cmd and PowerShell, and walks you through this guide one screen at a time:
 
 - It runs the doctor's checks and shows each one that fails with its fix. It offers to install pi.
-- You pick the model to benchmark, from the profiles that have played the game through pi, then the scenario and the
-  run's max_cost. If the profile's API key is missing, you paste it. It goes into the repo's `.env` and isn't shown.
+- You pick the model to benchmark, from the verified pi profiles, then the scenario and the run's max_cost. If the
+  profile's API key is missing, you paste it. It goes into the repo's `.env` and isn't shown.
 - It writes `runtime/budget.json` if there is none.
 - It downloads the scenario's start save from the site and installs it, after checking it against
   `packages/bench/saves.json`.

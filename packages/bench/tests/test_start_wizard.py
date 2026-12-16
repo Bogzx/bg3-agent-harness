@@ -118,7 +118,9 @@ def test_model_offers_verified_pi_profiles_takes_a_known_cap_and_pastes_the_key_
     start.step_model(w)
     text = t.out.getvalue()
     assert "profiles/deepseek-flash.toml: deepseek-flash, key DEEPSEEK_API_KEY" in text
-    assert "opus-5.5-claude-code.toml: pilot" in text and "deepseek-v4-pro.toml: offline" in text
+    assert "opus-5.5-claude-code.toml: pilot" in text
+    # the status only: GPT-6 and deepseek-v4-pro profiles have played live though they aren't verified (review-210 F1)
+    assert "deepseek-v4-pro.toml: status offline, not a verified profile" in text and "never played" not in text
     assert "$0.70 is what community-v013.toml gives this profile" in text
     state = json.loads((repo / start.STATE).read_text(encoding="utf-8"))
     assert state == {"profile": "profiles/deepseek-flash.toml", "scenario": SCEN, "max_cost": 0.7}
