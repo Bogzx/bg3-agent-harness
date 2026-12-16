@@ -245,10 +245,11 @@ Not yet tested on Windows: playthrough runs and Claude Code running on the Windo
 `h264_nvenc` is being checked: the doctor may pick it as the recording encoder on an NVIDIA card, and its first
 Windows recordings are being looked at now.
 
-Window capture (for a PC with no monitor attached, or with its display off) is new: on such a PC (Windows 11, an
-NVIDIA RTX 4070, 2026-12-16) ffmpeg's `gfxcapture` of the game window gave clean recording segments with `h264_nvenc`
-and screenshots that weren't black when run by hand. The harness's own use of it (the recorder's switch to it, the
-screenshot fallback, the doctor's row) has passed its offline tests only, and its first live run is being checked.
+Window capture (for a PC with no monitor attached, or with its display off when the run starts) is new: on such a PC
+(Windows 11, an NVIDIA RTX 4070, ffmpeg 8.1, 2026-12-16) ffmpeg's `gfxcapture` of the game window gave clean recording
+segments with `h264_nvenc` and screenshots that weren't black. The harness's own use of it passed its first live run
+there the same day: the doctor's capture and record rows, `python -m bg3ai.screen_win --check`, and the acceptance tool
+with `--launch` and a recording that shows the game window only.
 
 ## 1. Prerequisites
 
@@ -281,12 +282,12 @@ screenshot fallback, the doctor's row) has passed its offline tests only, and it
 
   On Windows this also installs `dxcam` (screenshots) and its numpy and comtypes dependencies.
 - ffmpeg, if you record (every bench run is recorded): a full build, version 6.1 or newer, because the recorder uses
-  its `ddagrab` filter. On a PC with no monitor attached (or with the display off), desktop duplication gets no
-  frames, and the recorder and the screenshots capture the game window itself with ffmpeg's `gfxcapture` instead,
-  which needs ffmpeg 8.0 or newer (gyan.dev's 8.1 full build has it). The gyan.dev 9.1 build was tested (`winget install Gyan.FFmpeg`). AMD's `h264_amf` and the
-  CPU's `libx264` both worked. On an NVIDIA card the doctor may pick NVIDIA's `h264_nvenc` (it saves the encoder that
-  encodes its test frame); its first Windows recordings are being checked now. To use another encoder, write its name
-  to `%LOCALAPPDATA%\bg3ai\record-encoder`.
+  its `ddagrab` filter. On a PC with no monitor attached (or with the display off when the run starts), desktop
+  duplication gets no frames, and the recorder and the screenshots capture the game window itself with ffmpeg's
+  `gfxcapture` instead, which needs ffmpeg 8.1 or newer (gyan.dev's 8.1 full build has it). The gyan.dev 9.1 build
+  was tested (`winget install Gyan.FFmpeg`). AMD's `h264_amf` and the CPU's `libx264` both worked. On an NVIDIA card the
+  doctor may pick NVIDIA's `h264_nvenc` (it saves the encoder that encodes its test frame); its first Windows recordings
+  are being checked now. To use another encoder, write its name to `%LOCALAPPDATA%\bg3ai\record-encoder`.
 - For a run you can submit (`community-v013.toml`, section 6): Node.js 22.19 or newer, pi installed from the
   checkout with `cd tools\pi` then `npm.cmd ci --ignore-scripts`, and a DeepSeek API key in the repo's `.env` as
   `DEEPSEEK_API_KEY=<your key>` (step 7 at the top writes it) or in the environment. The doctor's `node` and `pi`
@@ -384,11 +385,12 @@ the first install back over it. That also drops any mod you enabled since then, 
 uv run python -m bg3harness.doctor
 ```
 
-On Windows the doctor adds its own section: the game executable and build, bg3se's updater, pin and debugger
-setting, the mod pak and its modsettings entry, whether this shell is on the desktop, and a screenshot of the
-running game (it must not be black; the row names the capture that worked, `dxgi` or `wgc` for window capture, and
-says "no monitor attached" when Windows sees none). Its ffmpeg check (on both systems) also tests `ddagrab` on Windows. Fix every
-FAIL first. On the test machine it reported READY with no FAIL; on an AMD card its VRAM row warns that it wasn't
+On Windows the doctor adds its own section: the game executable and build, bg3se's updater, pin and debugger setting,
+the mod pak and its modsettings entry, whether this shell is on the desktop, and a screenshot of the running game (it
+must not be black; the row names the capture that worked, `dxgi` or `wgc` for window capture, and says "no monitor
+attached" when Windows sees none). Its ffmpeg check (on both systems) also tests `ddagrab` on Windows, and says whether
+ffmpeg has `gfxcapture` (window capture, ffmpeg 8.1 or newer), which a PC with no monitor attached needs to record. Fix
+every FAIL first. On the test machine it reported READY with no FAIL; on an AMD card its VRAM row warns that it wasn't
 checked, and its bg3se row warns about a missing `"DisableUpdates": true` until you add it after the first start
 (section 2).
 
