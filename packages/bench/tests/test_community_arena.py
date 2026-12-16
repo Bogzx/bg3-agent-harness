@@ -462,7 +462,7 @@ class FakeRun:
         return subprocess.CompletedProcess(cmd, rc)
 
 
-def pairing_setup(tmp_path, results, answers, budget=5.0):
+def pairing_setup(tmp_path, results, answers, budget=5.0, **kw):
     runtime = tmp_path / "runtime"
     (runtime / "sessions").mkdir(parents=True)
     (runtime / "budget.json").write_text(json.dumps({"cap": budget, "spent": 0}))
@@ -475,6 +475,7 @@ def pairing_setup(tmp_path, results, answers, budget=5.0):
         token=lambda: "tok",
         values=lambda t: [],
         start_beats=lambda tick, s: lambda: None,
+        **kw,
     )
     x = arena_play.seat("profiles/deepseek-flash.toml", REL, REPO)
     y = arena_play.seat("profiles/deepseek-v4-pro.toml", REL, REPO)

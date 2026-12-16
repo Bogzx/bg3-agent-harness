@@ -90,3 +90,26 @@ def test_arena_reads_the_site_and_its_token_once_per_pairing(tmp_path, monkeypat
     monkeypatch.setattr(arena_play, "play_pairing", play_pairing)
     rc, _ = arena(tmp_path, *PAIR, "--out", "p", environ={tickets.CONFIG_ENV: str(cfg)})
     assert rc == 0 and seen == [("http://127.0.0.1:1", "bgb_tokenA")]
+
+
+def test_arena_holds_its_token_so_a_401_says_so_and_points_at_a_new_pairing(tmp_path, monkeypatch):
+    """review-202 N2: the arena holds its token for the pairing, but a 401 at match 2 said "the site doesn't know the
+    saved token" and "then the same command", which is untrue after a login during match 1 (the saved token is the new
+    one) and, with the same --out, refused: "holds a pairing already"."""
+    from test_community_arena import answer, pairing_setup  # pyright: ignore[reportMissingImports]
+
+    revoked = (401, {"error": {"code": "token_revoked", "message": "revoked"}})
+    t, _, run, x, y, _ = pairing_setup(tmp_path, [(0, "wipe")], [answer(1), revoked], held=True)
+    said: list = []
+    assert arena_play.play_pairing(t, x, y, "p", say=said.append) == 2 and len(run.cmds) == 1
+    assert (
+        "m2: refused, nothing played: ticket refused: the site no longer accepts the token this pairing started with"
+        " (HTTP 401 (token_revoked): revoked); nothing played: run `bg3bench login` again if you haven't yet, then"
+        " `bg3bench arena` with another --out: a new pairing starts with the new login. Submit what was ticketed:"
+    ) in said[-1]
+    held: list = []
+    monkeypatch.setattr(arena_play, "play_pairing", lambda ticketed, *a, **kw: held.append(ticketed.held) or 0)
+    (tmp_path / "budget.json").write_text(json.dumps({"cap": 1.2, "spent": 0}))
+    (tmp_path / "sessions").mkdir()
+    environ = {tickets.CONFIG_ENV: str(tmp_path / "cfg"), tickets.SITE_ENV: "http://127.0.0.1:1"}
+    assert arena(tmp_path, *PAIR, "--out", "p", environ=environ)[0] == 0 and held == [True]
