@@ -11,14 +11,14 @@
   "game_build": "27290467",
   "bg3le_sha256": "1619f67b71999bafcba311b45b427e24723922d55f3851a1a503b71c74e027bc",
   "mod_sha1": "2c638770316b4d4e2d4bf723a47de9564f589750",
-  "code_sha1": "5099ab9b81b20a55b97f1797925d0ec71eeaa808"
+  "code_sha1": "618f7b6f621ea7b85bcc4b3073676d6b1240a31b"
  },
  "platform_pins": {
   "windows": {
    "game_build": "27290467",
    "extender_digest": "10efd553682357315c002b1f6bdeba7ec97dad1d0bdde8136aefd5b60f66df2d",
    "mod_sha1": "2c638770316b4d4e2d4bf723a47de9564f589750",
-   "code_sha1": "5099ab9b81b20a55b97f1797925d0ec71eeaa808",
+   "code_sha1": "618f7b6f621ea7b85bcc4b3073676d6b1240a31b",
    "parity": "unchecked"
   }
  },
