@@ -19,6 +19,7 @@ from test_community_arena import (  # pyright: ignore[reportMissingImports]
     REL,
     REPO,
     SEED,
+    V1,
     FakeArenaSite,
     answer,
     checks,
@@ -311,7 +312,7 @@ def test_r04_release_arena_and_seed(tmp_path):
     set_env(bdir, seed=SEED + 1)
     assert job(bdir, ticket)[0]["R04"] == (False, "arena.json's arena or seed differs from bundle.json's")
     set_env(bdir, seed=SEED, release="community-arena-v9")
-    assert "is not community-arena-v1" in job(bdir, ticket)[0]["R04"][1]
+    assert f"is not {REL.name}" in job(bdir, ticket)[0]["R04"][1]
 
 
 def test_r05_r06_pins_versions_and_players(tmp_path):
@@ -689,11 +690,8 @@ def test_a_dotenv_that_isnt_utf8_and_code_off_the_pin_are_refused_before_the_fir
     rc, _ = arena(tmp_path, *PAIR, "--out", "p", repo=repo, urlopen=site, code="f" * 40)
     err = capsys.readouterr().err
     assert rc == 1 and asked == []
-    assert (
-        f"error: this checkout's code ({'f' * 40}) is not community-arena-v1's code pin ({REL.pins['code_sha1']})"
-        in err
-    )
-    assert "next: play from the release's tag: git checkout community-arena-v1, then run bg3bench arena again" in err
+    assert f"error: this checkout's code ({'f' * 40}) is not {REL.name}'s code pin ({REL.pins['code_sha1']})" in err
+    assert f"next: play from the release's tag: git checkout {REL.name}, then run bg3bench arena again" in err
 
 
 def test_pack_refuses_a_side_served_other_tools(tmp_path):
@@ -857,8 +855,8 @@ def test_a_pairing_needs_both_matches_caps_in_the_budget_before_a_ticket(tmp_pat
         assert got.endswith(f"raise its cap by ${1.2 - float(left):.2f}"), got
 
 
-def _windows_pins(**over):
-    w = REL.doc["platform_pins"]["windows"]
+def _windows_pins(rel=V1, **over):
+    w = rel.doc["platform_pins"]["windows"]
     ext = {"name": "bg3se", "version": "x", "digest": w["extender_digest"]} | over.pop("extender", {})
     return {
         "game_build": w["game_build"],
@@ -881,20 +879,30 @@ def test_a_windows_match_packs_and_validates_against_the_releases_windows_pins(t
         cmd[1:3] == [str(REPO / "runner" / "play.py"), "arena"]
         and cmd[cmd.index("--a") + 1] == "profiles/deepseek-flash.toml"
     )
-    m = make_match(tmp_path / "m", pins=_windows_pins())
-    p = arena_pack.pack_match(m, tmp_path / "o", REL)
-    assert checks(arena_validate.validate(p.bundle_dir, REL, submission=False))["R05"] == (True, "")
-    other = make_match(tmp_path / "m2", pins=_windows_pins(extender={"digest": "0" * 64}))
+    # v1 has Windows pins (v2 has none until bench-v0.13 gets them: the test below)
+    m = make_match(tmp_path / "m", pins=_windows_pins(), release=V1)
+    p = arena_pack.pack_match(m, tmp_path / "o", V1)
+    assert checks(arena_validate.validate(p.bundle_dir, V1, submission=False))["R05"] == (True, "")
+    other = make_match(tmp_path / "m2", pins=_windows_pins(extender={"digest": "0" * 64}), release=V1)
     with pytest.raises(pack.PackError, match="Windows pins differ from the release: extender_digest"):
-        arena_pack.pack_match(other, tmp_path / "o2", REL)
-    code = make_match(tmp_path / "m3", pins=_windows_pins(repo={"code_sha1": "0" * 40, "dirty": False}))
+        arena_pack.pack_match(other, tmp_path / "o2", V1)
+    code = make_match(tmp_path / "m3", pins=_windows_pins(repo={"code_sha1": "0" * 40, "dirty": False}), release=V1)
     with pytest.raises(pack.PackError, match="the code differs from the release's"):
-        arena_pack.pack_match(code, tmp_path / "o3", REL)
+        arena_pack.pack_match(code, tmp_path / "o3", V1)
     doc = json.loads((p.bundle_dir / "arena.json").read_text())
     doc["pins"]["platform"]["extender"]["digest"] = "0" * 64
     (p.bundle_dir / "arena.json").write_text(json.dumps(doc))
     relist(p.bundle_dir)
-    assert checks(arena_validate.validate(p.bundle_dir, REL, submission=False))["R05"][0] is False
+    assert checks(arena_validate.validate(p.bundle_dir, V1, submission=False))["R05"][0] is False
+
+
+def test_a_windows_match_isnt_counted_in_v2_while_bench_v013_has_no_windows_pins(tmp_path):
+    """community-arena-v2 has bench-v0.13's pins, and bench-v0.13 has no Windows pins yet: a Windows match packs
+    nothing (P02: no Windows pins), as a Windows bench-v0.13 run doesn't count."""
+    assert "platform_pins" not in REL.doc
+    m = make_match(tmp_path / "m", pins=_windows_pins())
+    with pytest.raises(pack.PackError, match="no Windows pins in community-arena-v2: not a counted run"):
+        arena_pack.pack_match(m, tmp_path / "o", REL)
 
 
 # ------------------------------------------------------------------- unverified profiles (pR's blocker on #164)
@@ -957,3 +965,24 @@ def test_a_match_play_py_refuses_after_its_ticket_ends_not_played_with_no_beat(t
         end["lines"].values()
     )
     assert "refused, nothing played" in said[-1] and len(run.cmds) == 1
+
+
+# ------------------------------------------------------------- submit checks a pairing against its own release
+
+
+def test_submit_checks_a_pairing_against_the_release_it_was_played_under(tmp_path):
+    """Round 2026-12-16: the default release is community-arena-v2, and a pairing played from the v1 tag is submitted
+    with main's bg3bench submit (SUBMIT-ARENA.md): its pairing.json, or a match dir's ticket.json, names the release
+    it is checked against. A match with no ticket names none (the default); a name that isn't a release is refused."""
+    p = tmp_path / "p"
+    p.mkdir()
+    doc = {"schema": arena_play.PAIRING_SCHEMA, "release": "community-arena-v1", "matches": {"m1": "p~m1"}}
+    (p / arena_play.PAIRING).write_text(json.dumps(doc))
+    assert arena_submit.recorded_release(p, []) == "community-arena-v1"
+    m = make_match(tmp_path / "q~m1", release=V1)
+    assert arena_submit.recorded_release(m, [m]) == "community-arena-v1"
+    assert arena_submit.recorded_release(m, [make_match(tmp_path / "r~m1", ticket=False)]) is None
+    for bad in ("../community-arena-v1", "bench-v0.13", 2):
+        (p / arena_play.PAIRING).write_text(json.dumps({**doc, "release": bad}))
+        with pytest.raises(cli.Refused, match="not a community arena release"):
+            arena_submit.recorded_release(p, [])

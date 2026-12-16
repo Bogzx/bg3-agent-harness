@@ -22,7 +22,8 @@ from bg3bench.submission import arena_pack, arena_validate, bundle, pack, ticket
 HERE = Path(__file__).resolve().parent
 PKG = HERE.parent
 REPO = PKG.parents[1]
-REL = community_arena.load()
+REL = community_arena.load()  # the current release: community-arena-v2
+V1 = community_arena.load(community_arena.release_path("community-arena-v1"))  # closed, as released
 FLASH, HAIKU, PRO = "pi/deepseek-flash", "pi/claude-haiku-5-5", "pi/deepseek-v4-pro"
 PAIRING = "99999999-8888-4777-8666-555555555555"
 NONCE = "ab" * 32
@@ -78,22 +79,24 @@ def jsonl(rows):
     return "".join(json.dumps(r) + "\n" for r in rows)
 
 
-def make_match(d: Path, a=FLASH, b=HAIKU, *, seed=SEED, match=1, ticket=True, reason="wipe", pins=None) -> Path:
-    """A finished match dir as play.py arena leaves it, with its ticket.json and the sides' other files."""
+def make_match(
+    d: Path, a=FLASH, b=HAIKU, *, seed=SEED, match=1, ticket=True, reason="wipe", pins=None, release=REL
+) -> Path:
+    """A finished match dir of `release` as play.py arena leaves it, with its ticket.json and the sides' other files."""
     d.mkdir(parents=True)
     doc = {
-        "arena": REL.arena_name,
-        "save": {"name": REL.arena_entry["save"], "sha1": REL.arena_entry["save_sha1"]},
+        "arena": release.arena_name,
+        "save": {"name": release.arena_entry["save"], "sha1": release.arena_entry["save_sha1"]},
         "seed": seed,
         "max_cost": 0.6,
         "side_caps": None,
         "sides": {"A": side(a, "A"), "B": side(b, "B")},
         "pins": pins
         or {
-            "game_build": REL.pins["game_build"],
-            "bg3le": {"sha256": REL.pins["bg3le_sha256"]},
-            "mod": {"sha1": REL.pins["mod_sha1"]},
-            "repo": {"code_sha1": REL.pins["code_sha1"], "dirty": False, "commit": "0" * 40},
+            "game_build": release.pins["game_build"],
+            "bg3le": {"sha256": release.pins["bg3le_sha256"]},
+            "mod": {"sha1": release.pins["mod_sha1"]},
+            "repo": {"code_sha1": release.pins["code_sha1"], "dirty": False, "commit": "0" * 40},
         },
         "end": {"winner": "A", "reason": reason, "rounds": 2, "hp_left_A": 0.5, "hp_left_B": 0.0},
         "invalid": None if reason == "wipe" else f"{reason}: side B's client failed",
@@ -109,7 +112,7 @@ def make_match(d: Path, a=FLASH, b=HAIKU, *, seed=SEED, match=1, ticket=True, re
         (d / f"{s}.pi").mkdir()
         (d / f"{s}.pi" / "auth.json").write_text('{"key": "x"}')  # a side's config: never bundled
     if ticket:
-        cell = {"kind": "arena", "release": REL.name, "arena": REL.arena_name, "match": match, "side_a": a,
+        cell = {"kind": "arena", "release": release.name, "arena": release.arena_name, "match": match, "side_a": a,
                 "side_b": b, "digests": {"A": None, "B": None}}  # fmt: skip
         t = {"id": "11111111-2222-4333-8444-55555555555" + str(match), "nonce": NONCE, "issued_at": 90,
              "expires_at": 9000, "beat_s": 60, "pairing": PAIRING, "seed": seed, "site": "http://127.0.0.1:1",
@@ -134,17 +137,36 @@ def checks(v):
 ARENA_V1_CODE = "d27b20e60e4300907160d89e84d743547c568082"
 
 
-def test_the_release_pins_its_tags_code_and_bench_v012s_game_and_mod():
+def test_v1_pins_its_tags_code_and_bench_v012s_game_and_mod():
     """D-r: the release's code_sha1 is the CODE_TREE digest of its tag. The pinned-code fixes moved bench-v0.12's code
     pin past it and left this file as released: its pins stay exact (a match from later code fails R05; players play
     from the tag, SUBMIT-ARENA.md), and bench-v0.12 still counts runs of that code (suite.json `code`)."""
-    assert REL.pins["code_sha1"] == ARENA_V1_CODE == REL.doc["platform_pins"]["windows"]["code_sha1"]
+    assert V1.pins["code_sha1"] == ARENA_V1_CODE == V1.doc["platform_pins"]["windows"]["code_sha1"]
     assert ARENA_V1_CODE in suite.code_exceptions("bench-v0.12")
     v012 = json.loads((PKG / "releases" / "bench-v0.12.json").read_text())
-    assert {k: REL.pins[k] for k in ("game_build", "bg3le_sha256", "mod_sha1")} == {
+    assert {k: V1.pins[k] for k in ("game_build", "bg3le_sha256", "mod_sha1")} == {
         k: v012["pins"][k] for k in ("game_build", "bg3le_sha256", "mod_sha1")
     }
-    assert REL.doc["platform_pins"]["windows"]["mod_sha1"] == REL.pins["mod_sha1"]
+    assert V1.doc["platform_pins"]["windows"]["mod_sha1"] == V1.pins["mod_sha1"]
+
+
+def test_v2_is_v1_on_bench_v013s_pins_and_the_current_release():
+    """Round 2026-12-16 (owner: "make sure both scenarios and arena is tested"): v1 pins Hotfix 10, so on Hotfix 11 no
+    community arena match can count. community-arena-v2 is v1's arena, players, seeds, cap and start save on
+    bench-v0.13's pins: its game, bg3le and mod pins and its code pin, which is the CODE_TREE digest the two releases
+    are built from (a re-pin of bench-v0.13 fails this until v2 is rebuilt: research round-1216 fix-report Task 4).
+    bench-v0.13 has no Windows pins yet, and neither has v2: a Windows match isn't counted (P02)."""
+    v013 = json.loads((PKG / "releases" / "bench-v0.13.json").read_text())
+    assert (community_arena.DEFAULT, REL.name) == ("community-arena-v2", "community-arena-v2")
+    assert REL.pins == {k: v013["pins"][k] for k in ("game_build", "bg3le_sha256", "mod_sha1", "code_sha1")}
+    assert REL.pins["game_build"] == "27290467" and REL.doc["versions"] == v013["versions"]
+    assert REL.doc.get("platform_pins") == v013.get("platform_pins")
+    same = {"schema", "kind", "community", "arena", "arenas", "seeds", "max_cost_per_match", "expected_cost_per_side",
+            "players", "bench_commit", "tickets"}  # fmt: skip
+    assert {k: REL.doc[k] for k in same} == {k: V1.doc[k] for k in same}
+    assert REL.doc["about"] == V1.doc["about"].replace("(bench-v0.12's)", "(bench-v0.13's)") != V1.doc["about"]
+    z1, z2 = V1.doc["save_zip"], REL.doc["save_zip"]
+    assert z2 == {**z1, "key": "saves/community-arena-v2/" + z1["zip"]}
 
 
 def test_the_release_names_the_arena_file_its_save_and_its_zip():
