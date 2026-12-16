@@ -191,7 +191,8 @@ attempts. Then run the same command again. A token that `uv run bg3bench login` 
 `--site` or `$BG3BENCH_SITE` names stops it the same way before the site is asked, naming both sites. Submitting a run
 or a pairing, playing an arena pairing, and the panel's Upload and Status refuse such a token too. A matrix already
 playing keeps the token it started with: if that token is revoked or expires, the matrix stops at its next run, and
-the same command starts again with your new login.
+the same command starts again with your new login. An arena pairing keeps its token the same way and stops at its
+next match. Start a new pairing with another `--out`, since the old one still holds its first match.
 
 ## When a run goes to review instead
 
