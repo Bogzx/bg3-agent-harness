@@ -278,10 +278,13 @@ def check_updates(ctx: Ctx) -> list[tuple[str, str, str]]:
     meaning = UPDATE_BEHAVIOR.get(behavior, "unknown value")
     offline, why = ctx.steam.steam_offline(ctx.home)
     wants = wants_offline(ctx)
-    setting = (
-        f"AutoUpdateBehavior {behavior} ({meaning}); loginusers.vdf WantsOfflineMode "
-        + {True: "1", False: "0", None: "unknown"}[wants]
-    )
+    if wants is None:  # walk 1216 #9: say which case it is
+        n = sum(isinstance(u, dict) for u in login_users(ctx).values())
+        why = f"{n} accounts in loginusers.vdf, none marked MostRecent" if n else "no account in loginusers.vdf"
+        wants_s = f"unknown ({why})"
+    else:
+        wants_s = "1" if wants else "0"
+    setting = f"AutoUpdateBehavior {behavior} ({meaning}); loginusers.vdf WantsOfflineMode {wants_s}"
     marker, place = ctx.steam.marker_in_use(ctx.home), ctx.steam.offline_marker(ctx.home)
     if marker is not None and marker != place:  # a Windows machine set up before QA Q1-06 moved the marker
         setting += f"; the Steam-offline marker is at the old place {marker}: move it to {place}"

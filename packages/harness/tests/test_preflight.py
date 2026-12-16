@@ -338,6 +338,19 @@ class TestUpdates(Fixture):
         (self.steam / "config/loginusers.vdf").unlink()
         self.assertIsNone(P.wants_offline(self.ctx()))
 
+    def test_wants_offline_unknown_says_why(self):
+        # newcomer walk 1216 #9: two remembered accounts and none marked MostRecent printed a bare "WantsOfflineMode
+        # unknown"; the row now says which of the two cases it is
+        self.login(offline_log=True, wants="0")
+        (self.steam / "config/loginusers.vdf").write_text(
+            '"users"\n{\n "1"\n {\n  "WantsOfflineMode" "1"\n }\n "2"\n {\n  "WantsOfflineMode" "0"\n }\n}\n'
+        )
+        d = P.check_updates(self.ctx())[0][2]
+        self.assertIn("WantsOfflineMode unknown (2 accounts in loginusers.vdf, none marked MostRecent)", d)
+        (self.steam / "config/loginusers.vdf").unlink()
+        d = P.check_updates(self.ctx())[0][2]
+        self.assertIn("WantsOfflineMode unknown (no account in loginusers.vdf)", d)
+
     def test_unknown_behavior_value(self):
         self.install(behavior="7")
         self.login(offline_log=True)
