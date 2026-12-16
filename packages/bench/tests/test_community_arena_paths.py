@@ -986,3 +986,17 @@ def test_submit_checks_a_pairing_against_the_release_it_was_played_under(tmp_pat
         (p / arena_play.PAIRING).write_text(json.dumps({**doc, "release": bad}))
         with pytest.raises(cli.Refused, match="not a community arena release"):
             arena_submit.recorded_release(p, [])
+
+
+def test_an_explicit_arena_release_beats_the_release_the_pairing_names(tmp_path, capsys):
+    """review-207 N1: `--arena-release` wins over pairing.json's release (SUBMIT-ARENA.md). The matches are REL's;
+    their pairing.json names community-arena-v1, so only the explicit file gets them checked against REL."""
+    sessions = pairing_dir(tmp_path, played=(1,))
+    doc = json.loads((sessions / "p" / arena_play.PAIRING).read_text())
+    (sessions / "p" / arena_play.PAIRING).write_text(json.dumps({**doc, "release": V1.name}))
+    sites, deps = deps_for(tmp_path)
+    rc, out = submit(tmp_path, deps, sessions / "p", "--video", URL1)
+    assert rc == 1 and not sites and "pins differ from the release: game_build" in capsys.readouterr().err
+    rc, out = submit(tmp_path, deps, sessions / "p", "--video", URL1,
+                     "--arena-release", community_arena.release_path(REL.name))  # fmt: skip
+    assert rc == 0 and "p~m1: uploaded, submission sub-1." in out and len(sites) == 1
