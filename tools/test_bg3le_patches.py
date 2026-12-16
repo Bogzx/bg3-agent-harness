@@ -73,7 +73,7 @@ class ScriptTextTest(unittest.TestCase):
         self.assertNotIn("$REPO:$REPO", text)
 
     def test_buildinfo_names_the_toolchain_and_version_by_stable_values(self):
-        # dev1 2026-12-14: two builds of the same pinned builder image, every step cached, gave image ids 72b8648c
+        # 2026-12-14: two builds of the same pinned builder image, every step cached, gave image ids 72b8648c
         # and 6019ff6d, so BUILDINFO's builder line named no toolchain; it is the image's package list now
         info = SCRIPT.read_text().split('} > "$OUT/dist/BUILDINFO"', 1)[0].rsplit("\n{\n", 1)[1]
         self.assertNotIn("{{.Id}}", info)
@@ -235,7 +235,7 @@ class PatchTest(unittest.TestCase):
     @unittest.skipUnless(shutil.which("cmake"), "no cmake")
     def test_the_compiled_in_version_comes_from_the_build(self):
         # 0017 (2026-12-14): bg3le's CMakeLists.txt compiled in `git describe` run inside the build container:
-        # "unknown" in a clone with borrowed objects, "v0.3.6-dirty" in a plain one, so dev1 and dev2 built
+        # "unknown" in a clone with borrowed objects, "v0.3.6-dirty" in a plain one, so two machines built
         # different libraries from the same sources. The version block of the patched CMakeLists.txt, run as a
         # script in a git checkout whose describe would say something else, takes BG3LE_VERSION from the environment.
         self.assertEqual(self.run_script("--patch").returncode, 0)

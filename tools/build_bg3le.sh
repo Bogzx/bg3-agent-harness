@@ -290,7 +290,7 @@ install -m 0755 "$SRC/client/bg3lua" "$OUT/dist/bg3lua"
     for p in "${patches[@]}"; do echo "patch: $(basename "$p") $(sha256sum "$p" | cut -c1-16)"; done
     echo "built: $(date -Is)"
     echo "clang: $(docker run --rm "$IMAGE" clang --version | head -1)"
-    # not the image id: a rebuild from the same pinned Dockerfile, every step cached, gets a new one (dev1 2026-12-14)
+    # not the image id: a rebuild from the same pinned Dockerfile, every step cached, gets a new one (seen 2026-12-14)
     echo "builder: $IMAGE, packages sha256 $(docker run --rm "$IMAGE" dpkg-query -W -f '${Package}=${Version}\n' \
         | LC_ALL=C sort | sha256sum | cut -c1-16)"
     echo "version: $BG3LE_VERSION"

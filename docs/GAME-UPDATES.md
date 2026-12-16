@@ -15,17 +15,17 @@ executable with Hotfix 11's fingerprint in `tools/dev/game_fingerprints.json` an
 
 Which checks of "When a new build comes out" this move ran:
 
-- Run, and passed on dev1 (Debian 13, AMD RX 6800-class GPU, native Linux build, English) on 2026-12-16: step 3
-  (bg3le resolves every engine function, no `WARNING: resolve:` line, and names the game v4.78.54.485).
-- Run on dev2 on 2026-12-16, a machine without the game (they need none): step 4's offline part, that is
-  `acceptance.py --check` (its 8 checks that need no save pass, as they did on dev1; the other 7 name the acceptance
-  saves below), the Lua suites and the offline suite.
+- Run, and passed on a Debian 13 machine with an AMD RX 6800-class GPU (native Linux build, English) on 2026-12-16:
+  step 3 (bg3le resolves every engine function, no `WARNING: resolve:` line, and names the game v4.78.54.485).
+- Run on a machine without the game on 2026-12-16 (they need none): step 4's offline part, that is
+  `acceptance.py --check` (its 8 checks that need no save pass, as they did on the game's machine; the other 7 name
+  the acceptance saves below), the Lua suites and the offline suite.
 - Run in place of step 4's live `acceptance.py`, and compared with the same checks on Hotfix 10: one bench start save
-  loaded, then `tools/dev/smoke.py`, `tools/dev/check_vis.py`, `tools/dev/check_act.py` and `tools/dev/check_se.py`
-  on it. On dev1 at the same save, Hotfix 11 against Hotfix 10: `smoke.py` 0 failing on both, `check_vis.py` 0
-  FAIL 2 WARN on both, `check_act.py` 0 failures on both, `check_se.py` 10 PASS 1 WARN 0 FAIL against 8 PASS 3 WARN 0
-  FAIL. This is a smaller check than the live acceptance: it covers the tools, the visible-object reads, the action
-  latency and the script extender hooks at one save, not the acceptance's play sections.
+  loaded, then `tools/dev/smoke.py`, `tools/dev/check_vis.py`, `tools/dev/check_act.py` and `tools/dev/check_se.py` on
+  it. On the same machine and save, Hotfix 11 against Hotfix 10: `smoke.py` 0 failing on both, `check_vis.py` 0 FAIL 2
+  WARN on both, `check_act.py` 0 failures on both, `check_se.py` 10 PASS 1 WARN 0 FAIL against 8 PASS 3 WARN 0 FAIL.
+  This is a smaller check than the live acceptance: it covers the tools, the visible-object reads, the action latency
+  and the script extender hooks at one save, not the acceptance's play sections.
 - Not run: the live `acceptance.py`. It plays from 7 acceptance saves (`Claude-*`, S026 to S069) that no machine of
   ours has any more, so it can't run until they are made again (2026-12-13).
 - Not run (owner, 2026-12-13): step 5 (the fake-mod fixtures were not recorded again on Hotfix 11), step 6 (the stress
@@ -76,9 +76,9 @@ be fetched again after Steam has moved on. `python3 tools/steam_paths.py depots`
 | | | 2378501 | 2237837045496325922 | 155.0 GB |
 | | | 2378503 | 1723944792970805542 | 573 B |
 
-The 25605617 rows were recorded on the reference machine (native Linux build, English), the 27290467 rows on
-dev1 (Debian 13, AMD RX 6800-class GPU, native Linux build, English; 2026-12-16, `steam_paths.py depots`). Another
-game language may install another language depot: compare with `steam_paths.py depots` on your machine.
+The 25605617 rows were recorded on the reference machine (native Linux build, English), the 27290467 rows on a Debian 13
+machine with an AMD RX 6800-class GPU (native Linux build, English; 2026-12-16, `steam_paths.py depots`). Another game
+language may install another language depot: compare with `steam_paths.py depots` on your machine.
 
 ## Where the pin lives
 
