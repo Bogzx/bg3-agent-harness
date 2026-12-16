@@ -498,9 +498,8 @@ def login_line(
     bg3le line names). A token saved for another site refuses the run unless it is --local (review-201 F1)."""
     if runner != "session" or not (m["ticket"] or takes_tickets(suite.suite_version())):
         return None
-    if not local and (
-        other := tickets.other_site(environ)
-    ) is not None:  # review-201 F1: refused before anything plays, whatever `ticket`; --local takes no token
+    # review-201 F1: refused before anything plays, whatever `ticket`; --local takes no token
+    if not local and (other := tickets.other_site(environ)) is not None:
         return f"{other}: run refuses to start; {other.fix}"
     if (local or unpinned) and not m["ticket"]:  # walk 3 M3: "the site takes it into review" beside "a local run"
         return None

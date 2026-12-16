@@ -323,7 +323,6 @@ class HandoffAndSaves(unittest.TestCase):
     def test_bench_start_states_drives_the_game_like_bench_run(self):
         # bench's start-states loads each save in the game: the runner lock, the cutscene skipper and the RAM watch
         from bg3bench import matrix_cli  # play puts packages/bench/src on sys.path
-
         started: list[str] = []
         lock = self.enterContext(tempfile.TemporaryFile("w"))  # before_play hands its descriptor over
         for cmd in ("start-states", "run", "status"):  # test_bench_encoder: without an encoder set
