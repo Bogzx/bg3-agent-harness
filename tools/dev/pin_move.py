@@ -375,9 +375,10 @@ def left_for_person(repo: Path, p: Plan, v: Values, prev: str, prev_version: str
                 p.person.append(f"{rel}:{n} names the old build ({prev}): update it, or keep it as history: "
                                 f"{line.strip()[:100]}")  # fmt: skip
             p.person += [f"{rel}:{n} has {mk}: fill it in" for mk in MARKER.findall(line)]
-    if p.texts.get(PREFLIGHT) not in (None, _read(repo / PREFLIGHT)):
-        p.person.append(f"{PREFLIGHT} is in the code digest (pins.CODE_TREE): after --write the code_sha1 of every "
-                        "release on this build moves, so rebuild them at the final HEAD")  # fmt: skip
+    for rel in (PREFLIGHT, FINGERPRINTS):
+        if p.texts.get(rel) not in (None, _read(repo / rel)):
+            p.person.append(f"{rel} is in the code digest (pins.CODE_TREE): after --write the code_sha1 of every "
+                            "release on this build moves, so rebuild them at the final HEAD")  # fmt: skip
     current = []
     for rf in sorted((repo / RELEASES).glob("*.json")):
         try:

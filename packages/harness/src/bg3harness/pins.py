@@ -28,9 +28,19 @@ CODE_PATHS = (
     "uv.lock",
 )
 # The code a run plays with besides the mod (pinned on its own): the bg3 tools, the runner and harness, the agent's
-# text and knowledge files, the pi client and the locked Python deps. Its tests are left out. code_sha1 hashes their
-# committed blobs; a run whose tree differs from its commit is dirty (CODE_PATHS covers them all).
-CODE_TREE = ("bridge/src", "runner", "packages/harness/src", "play", "tools/pi", "uv.lock")
+# text and knowledge files, the pi client and the locked Python deps, and the recorded game fingerprints a run's
+# game_build is checked against (game_fingerprint.PINS: an edited copy would record another executable as the pinned
+# build). Its tests are left out. code_sha1 hashes their committed blobs; a run whose tree differs from its commit is
+# dirty (CODE_PATHS covers them all).
+CODE_TREE = (
+    "bridge/src",
+    "runner",
+    "packages/harness/src",
+    "play",
+    "tools/pi",
+    "uv.lock",
+    "tools/dev/game_fingerprints.json",
+)
 
 
 def _git(cwd: Path, *args: str) -> str | None:

@@ -166,6 +166,8 @@ def test_write_fills_a_placeholder_fingerprint(game: Path, repo: Path, capsys: p
     pins = json.loads((repo / pm.FINGERPRINTS).read_text())
     assert pins[NEW] == pm.game_fingerprint.make(game, pm.game_fingerprint.default_files(game, "linux"))
     assert f"{pm.FINGERPRINTS} has {T}-FINGERPRINT" not in out
+    # round 8 G1: the fingerprints are in the code digest, so writing them moves every release's code_sha1 too
+    assert f"{pm.FINGERPRINTS} is in the code digest (pins.CODE_TREE)" in out.split("left for a person:")[1]
 
 
 def test_a_second_run_changes_nothing(game: Path, repo: Path, capsys: pytest.CaptureFixture[str]):

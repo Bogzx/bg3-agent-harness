@@ -125,7 +125,7 @@ and every run's manifest records the same fields so the two can be checked again
 | the game build (Steam build `27290467`) | `pins.game_build` |
 | the mod loader: bg3le on Linux, Norbyte's Script Extender on Windows | `pins.bg3le_sha256`, `platform_pins.windows.extender_digest` |
 | the mod | `pins.mod_sha1` |
-| the harness code, the tool descriptions and the runner | `pins.code_sha1` |
+| the harness code, the tool descriptions, the runner and the game fingerprints the build check uses | `pins.code_sha1` |
 | each scenario file and its start save | `scenarios.<name>.digest`, `save_sha1` |
 | the tools and the rules text (prompt) each condition serves | `conditions` |
 | the harness and bench versions | `versions` |

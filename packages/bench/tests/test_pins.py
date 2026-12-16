@@ -13,11 +13,14 @@ import unittest
 from pathlib import Path
 
 import bg3harness
+from bg3harness import game_fingerprint
 from bg3harness import pins as harness_pins
 
 import bg3bench
 from bg3bench import pins as R
 from bg3bench import suite
+
+FINGERPRINTS = "tools/dev/game_fingerprints.json"
 
 
 def _git(answers: dict):
@@ -146,6 +149,26 @@ class Pins(TmpDir):
         # a local edit under packages/harness/src makes the run dirty (it wasn't in the dirty paths before)
         for path in harness_pins.CODE_TREE:  # every pinned path is under a dirty-checked one
             self.assertTrue(any(path == c or path.startswith(c + "/") for c in harness_pins.CODE_PATHS), path)
+
+    def test_an_edited_game_fingerprints_file_moves_the_code_pin(self):
+        # review-hotfix11-prep round 8 G1: a run's game_build is checked against tools/dev/game_fingerprints.json
+        # (game_fingerprint.PINS); outside the digest, a committed edit recording another executable as the pinned
+        # build left code_sha1 at the release's, so the run counted
+        self.assertEqual(game_fingerprint.PINS.relative_to(game_fingerprint.REPO).as_posix(), FINGERPRINTS)
+        repo = self.tmp / "repo"
+        (repo / "runner").mkdir(parents=True)
+        (repo / "tools/dev").mkdir(parents=True)
+        (repo / "runner/run.py").write_text("print()\n")
+        (repo / FINGERPRINTS).write_text('{"27290467": {"sha256": "aa"}}\n')
+        git = ["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"]
+        subprocess.run([*git, "init", "-q", str(repo)], check=True)
+        subprocess.run([*git, "-C", str(repo), "add", "-A"], check=True)
+        subprocess.run([*git, "-C", str(repo), "commit", "-qm", "a"], check=True)
+        code = harness_pins.code_digest(repo)
+        self.assertIsNotNone(code)
+        (repo / FINGERPRINTS).write_text('{"27290467": {"sha256": "bb"}}\n')
+        subprocess.run([*git, "-C", str(repo), "commit", "-qam", "b"], check=True)
+        self.assertNotEqual(harness_pins.code_digest(repo), code)
 
     def test_git_runs_or_gives_none(self):
         repo = self.tmp / "repo"
