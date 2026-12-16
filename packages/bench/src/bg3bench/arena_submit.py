@@ -122,6 +122,32 @@ def match_dirs(p: Path) -> list[Path]:
     return [p.parent / name for m, name in sorted(doc["matches"].items()) if (p.parent / name).is_dir()]
 
 
+RELEASE_NAME = re.compile(r"community-arena-v[0-9]+")
+
+
+def recorded_release(p: Path, dirs: Sequence[Path]) -> str | None:
+    """The arena release a pairing (its pairing.json) or match (its ticket.json's cell) was played under, None when
+    neither names one. A pairing played under community-arena-v1 is checked against v1 by a checkout whose default
+    release is newer (SUBMIT-ARENA.md: players submit with main's bg3bench submit)."""
+    from bg3bench.cli import Refused
+
+    p = p.resolve()
+    if (p / arena_play.PAIRING).is_file():
+        name = pairing(p).get("release")
+    else:
+        try:
+            name = json.loads((dirs[0] / tickets.TICKET_FILE).read_text(encoding="utf-8"))["cell"]["release"]
+        except (OSError, ValueError, LookupError, TypeError):  # no ticket (a plumbing match) or not one: the default
+            name = None
+    if name is None:
+        return None
+    if not (isinstance(name, str) and RELEASE_NAME.fullmatch(name)):
+        raise Refused(
+            f"{p} names the arena release {name!r}, not a community arena release", "see bg3bench submit --help"
+        )
+    return name
+
+
 JSON_TYPES = {list: "array", str: "string", int: "number", float: "number", bool: "boolean", type(None): "null"}
 
 
@@ -431,7 +457,8 @@ def submit_cmd(a: Any, deps: Any, out: TextIO) -> int:
         raise Refused(f"{a.run_dir} has no played match", "play one with bg3bench arena --pair")
     runtime = a.runtime or dirs[0].parent.parent
     try:
-        rel = community_arena.load(a.arena_release)
+        name = None if a.arena_release else recorded_release(Path(a.run_dir), dirs)
+        rel = community_arena.load(a.arena_release or community_arena.release_path(name or community_arena.DEFAULT))
         urls = videos(a.video, dirs)
     except (community_arena.ArenaReleaseError, ValueError) as e:
         raise Refused(str(e), "see bg3bench submit --help") from None
