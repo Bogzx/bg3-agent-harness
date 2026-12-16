@@ -9,13 +9,15 @@ and display checks when sys.platform is win32; on Linux it is not run, so the Li
                 matching the checkout's mod/ (the launcher's check)
   win-session   this shell is on the logged-in desktop (not session 0 / ssh): the game, the capture and SendInput
                 need that desktop; from ssh the launcher goes through a scheduled task
-  win-capture   one screenshot of the running game window (bg3ai.screen_win): backend, size, time, not black
+  win-capture   a monitor is attached (DXGI duplication needs one), then one screenshot of the running game window
+                (bg3ai.screen_win): backend, size, time, not black
   win-checkout  the checkout's mod/ files have LF line ends, so the pak and the run's mod pin match Linux's
 ffmpeg (the recording's encoder and ddagrab) is the doctor's own ffmpeg check on both OSes, not repeated here.
 """
 
 from __future__ import annotations
 
+import subprocess
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
@@ -49,6 +51,18 @@ def _grab() -> tuple[str, int, int, float, float]:
     return cap.backend.name, img.width, img.height, (time.monotonic() - t0) * 1000, screen_win.black_fraction(img)
 
 
+def _monitors() -> int | None:
+    """The monitors Windows lists as present (Get-PnpDevice -PresentOnly -Class Monitor); None: unknown."""
+    cmd = "@(Get-PnpDevice -PresentOnly -Class Monitor -ErrorAction SilentlyContinue).Count"
+    try:
+        p = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", cmd], capture_output=True,
+                           text=True, timeout=30, check=False)  # fmt: skip
+    except (OSError, subprocess.SubprocessError):
+        return None
+    out = p.stdout.strip()
+    return int(out) if p.returncode == 0 and out.isdigit() else None
+
+
 @dataclass
 class WinProbe:
     """The live Windows reads (stubbed in the tests)."""
@@ -57,6 +71,7 @@ class WinProbe:
     game_running: Callable[[], bool] = _game_running
     grab: Callable[[], tuple[str, int, int, float, float]] = _grab
     dxcam_ok: Callable[[], bool] = field(default=lambda: _importable("dxcam"))
+    monitors: Callable[[], int | None] = _monitors
 
 
 def _importable(mod: str) -> bool:
@@ -135,6 +150,9 @@ def check_capture(probe: WinProbe) -> Check:
     if not probe.dxcam_ok():
         return Check("win-capture", FAIL, "no dxcam: no screenshots (DXGI Desktop Duplication needs it)",
                      "uv sync --locked installs dxcam")  # fmt: skip
+    if probe.monitors() == 0:  # Windows walk 1216: a PC with its display off or unplugged; the grab only times out
+        return Check("win-capture", FAIL, "no monitor attached: DXGI duplication gets no frames (screenshots and the "
+                     "recording)", "turn the display on or use a dummy plug, then rerun the doctor")  # fmt: skip
     if not probe.game_running():
         return Check("win-capture", WARN, "the game is not running: capture not tried",
                      "start the game (winlaunch) and rerun the doctor")  # fmt: skip
