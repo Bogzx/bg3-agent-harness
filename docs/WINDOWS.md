@@ -552,6 +552,9 @@ recorder.
   warns that no debugger answers on its port. A terminal on the desktop doesn't have it. Otherwise start through the
   launcher's scheduled task (`uv run python -m bg3harness.game.winlaunch --via task`), whose game has it off. The
   launcher doesn't check which DWrite.dll the game loaded.
+- Of the developer checks in `tools/dev`, `smoke.py` runs on Windows. `check_vis.py`, `check_act.py`, `check_se.py`
+  and `check_all.py` are Linux dev tools: some of their probes need bg3le, and check_vis's ray toggle is a Lua statement
+  bg3se's eval refuses. None of them is part of a bench run.
 - There is no sandbox yet. On Linux the agent can run in a container; on Windows it runs as your user, with your
   files.
 - A stop can disable mods for the next start. The game creates a `ModCrashSanityCheck` folder in

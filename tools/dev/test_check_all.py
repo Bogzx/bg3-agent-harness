@@ -16,7 +16,7 @@ from pathlib import Path
 from unittest import mock
 
 if sys.platform == "win32":
-    raise unittest.SkipTest("check_all locks with fcntl: a Linux dev tool, not ported to Windows")
+    raise unittest.SkipTest("check_all reads /proc and these tests lock with fcntl: a Linux dev tool")
 
 import fcntl  # noqa: E402
 
@@ -107,6 +107,17 @@ class FakeGame:
 
 
 class SessionGuardTest(unittest.TestCase):
+    def test_imports_without_fcntl(self):
+        # Windows walk 1216: `import fcntl` at the top made check_all fail to import on Windows; the runner lock check
+        # goes through bg3ai.hostos, which locks with msvcrt there
+        import importlib
+
+        spec = importlib.util.spec_from_file_location("check_all_nofcntl", Path(C.__file__))
+        assert spec is not None and spec.loader is not None
+        module = importlib.util.module_from_spec(spec)
+        with mock.patch.dict(sys.modules, {"fcntl": None, "check_all_nofcntl": module}):  # dataclasses look it up
+            spec.loader.exec_module(module)
+
     def test_lock_free_or_missing(self):
         with tempfile.TemporaryDirectory() as d:
             lock = Path(d) / "runner.lock"

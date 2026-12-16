@@ -47,7 +47,6 @@ from __future__ import annotations
 
 import argparse
 import atexit
-import fcntl
 import json
 import os
 import re
@@ -111,16 +110,18 @@ def worst(verdicts) -> str:
 # ---------------------------------------------------------------------------------------- session guard
 
 def runner_lock_held(lock: Path) -> bool:
-    """True when a live runner holds runtime/runner.lock (flock; released when the runner dies)."""
+    """True when a live runner holds runtime/runner.lock (bg3ai.hostos.lock; released when the runner dies)."""
+    from bg3ai import hostos  # flock on Linux, msvcrt on Windows, as the runner takes it
+
     if not lock.exists():
         return False
     try:
         with open(lock, "a") as f:  # "a": never truncate the runner's pid
             try:
-                fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                hostos.lock(f, blocking=False)
             except BlockingIOError:
                 return True
-            fcntl.flock(f, fcntl.LOCK_UN)
+            hostos.unlock(f)
     except OSError:
         return False
     return False
