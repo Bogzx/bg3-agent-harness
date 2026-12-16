@@ -10,9 +10,8 @@ reproduce one, get that build with `download_depot` (below).
 If you copied Hotfix 10's depots over a Steam install for bench-v0.12 (the `download_depot` section allowed it) and
 Steam has since updated it, its appmanifest names 27290467 over Hotfix 10's files. Let Steam verify the game's files
 before you play bench-v0.13 (Steam online: Baldur's Gate 3 > Properties > Installed Files > Verify integrity of game
-files), which puts Hotfix 11's files back, then set Steam offline again. Once Hotfix 11's fingerprint is recorded in
-`tools/dev/game_fingerprints.json`, the build check compares the game's executable with it and refuses such an
-install.
+files), which puts Hotfix 11's files back, then set Steam offline again. The build check compares the game's
+executable with Hotfix 11's fingerprint in `tools/dev/game_fingerprints.json` and refuses such an install.
 
 Which checks of "When a new build comes out" this move ran:
 
@@ -69,13 +68,13 @@ be fetched again after Steam has moved on. `python3 tools/steam_paths.py depots`
 | 25605617 | 4.1.1.7631656 (v4.76.31.656 in bg3le, Patch 8 Hotfix 10) | 2330359 | 1591643763935820945 | 334 MB |
 | | | 2378501 | 3452110053832236087 | 154.9 GB |
 | | | 2378503 | 1723944792970805542 | 573 B |
-| 27290467 | 4.1.1.7854485 (Patch 8 Hotfix 11) | 2330359 | 7214081855074270273 | 334 MB |
+| 27290467 | 4.1.1.7854485 (v4.78.54.485 in bg3le, Patch 8 Hotfix 11) | 2330359 | 7214081855074270273 | 334 MB |
 | | | 2378501 | 2237837045496325922 | 155.0 GB |
 | | | 2378503 | 1723944792970805542 | 573 B |
 
 The 25605617 rows were recorded on the reference machine (native Linux build, English), the 27290467 rows on
-TODO-MACHINE (TODO-DATE, `steam_paths.py depots`). Another game language may
-install another language depot: compare with `steam_paths.py depots` on your machine.
+dev1 (Debian 13, AMD RX 6800-class GPU, native Linux build, English; 2026-12-16, `steam_paths.py depots`). Another
+game language may install another language depot: compare with `steam_paths.py depots` on your machine.
 
 ## Where the pin lives
 
@@ -143,8 +142,13 @@ account with one that plays, make sure nobody plays meanwhile).
 1. Check the disk: the content depot is ~155 GB, on top of the installed game.
 2. Open the Steam console: `steam steam://open/console` (or that URL in a browser on the same machine).
 3. Run one `download_depot` per depot of the build, with the ids from the table above. For the pinned build, Hotfix 11
-   (27290467): TODO-H11-DOWNLOAD-DEPOT (its three commands, with the manifest ids the install values confirm). For
-   Hotfix 10 (25605617), the build of bench-v0.12 and community-arena-v1:
+   (27290467):
+
+       download_depot 1086940 2330359 7214081855074270273
+       download_depot 1086940 2378501 2237837045496325922
+       download_depot 1086940 2378503 1723944792970805542
+
+   For Hotfix 10 (25605617), the build of bench-v0.12 and community-arena-v1:
 
        download_depot 1086940 2330359 1591643763935820945
        download_depot 1086940 2378501 3452110053832236087

@@ -70,7 +70,7 @@ winget install --id OpenJS.NodeJS.LTS -e
    (`uv run python tools/steam_paths.py game` prints the game's folder). Start the game once from Steam, wait for
    the main menu and close it.
 4. Install the mod (section 3): `uv run python tools/install_mod.py`. It prints `built BG3AI.pak from ...`, a `copying`
-   line, `writing BG3AI.pak.json: mod_sha1 TODO-MOD-SHA1...` (bench-v0.13's mod pin) and a line saying it added BG3AI to
+   line, `writing BG3AI.pak.json: mod_sha1 2c638770...` (bench-v0.13's mod pin) and a line saying it added BG3AI to
    `modsettings.lsx` (or that BG3AI is listed already).
 5. Install pi, the agent client this run uses:
 

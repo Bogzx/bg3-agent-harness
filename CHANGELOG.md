@@ -668,7 +668,7 @@ game unless it says so.
   `tools/dev/game_fingerprints.json` (fingerprint cc7aebc1c0f5b8e2), its depots in docs/GAME-UPDATES.md, and the build
   named in README.md, docs/SETUP.md, docs/BENCHMARK.md, docs/HUMAN-BASELINE.md and runner/README.md. GAME-UPDATES.md
   step 3 (bg3le resolve) and step 4's offline part (acceptance --check without the 7 checks that need the acceptance
-  saves, the Lua and offline suites) passed on TODO-MACHINE on TODO-DATE (TODO-SUMMARY). Step 4's live acceptance was
+  saves, the Lua and offline suites) passed on dev1 on TODO-DATE (TODO-SUMMARY). Step 4's live acceptance was
   not run: its 7 `Claude-*` acceptance saves exist on no machine of ours. In its place, one bench start save was loaded
   and `smoke.py`, `check_vis.py`, `check_act.py` and `check_se.py` ran on it, compared with Hotfix 10. Steps 5 to 7 (the
   fake-mod fixtures recorded again, the stress matrix, the start saves with their oracle and baseline runs) were not run
@@ -1099,13 +1099,13 @@ game unless it says so.
   only: the pinned code (code_sha1 90d146b0) and the suite digest are unchanged.
 
 - bench-v0.13 (bg3bench 0.13.0, harness 0.19.1; round 2026-12-13): bench-v0.12's scenarios, start saves, served tools
-  and prompts and grading on the new game build, Patch 8 Hotfix 11 (27290467). The game build moved, the tasks and
-  the grading did not, so suite.json pins bench-v0.12's digest for it (bench-v0.11's last, so `shared` pairs
-  bench-v0.13 with bench-v0.11), and its start saves are bench-v0.12's zips under `saves/bench-v0.13/`.
-  `releases/bench-v0.13.json` pins game_build 27290467, the code at the move, bg3le_sha256 TODO-BG3LE-SHA256 and
-  mod_sha1 TODO-MOD-SHA1, with tickets, and no Windows pins yet (TODO-WINDOWS: bg3se on Hotfix 11 is unmeasured).
-  `matrices/community-v013.toml` is its submittable run. `releases/bench-v0.12.json` is frozen: bench-v0.12's runs
-  stay on Hotfix 10, and results from the two suites are not on one leaderboard.
+  and prompts and grading on the new game build, Patch 8 Hotfix 11 (27290467). The game build moved, the tasks and the
+  grading did not, so suite.json pins bench-v0.12's digest for it (bench-v0.11's last, so `shared` pairs bench-v0.13
+  with bench-v0.11), and its start saves are bench-v0.12's zips under `saves/bench-v0.13/`. `releases/bench-v0.13.json`
+  pins game_build 27290467, the code at the move, bg3le_sha256 1619f67b... and mod_sha1 2c638770... (bench-v0.12's mod,
+  unchanged), with tickets, and no Windows pins yet (TODO-WINDOWS: bg3se on Hotfix 11 is unmeasured).
+  `matrices/community-v013.toml` is its submittable run. `releases/bench-v0.12.json` is frozen: bench-v0.12's runs stay
+  on Hotfix 10, and results from the two suites are not on one leaderboard.
   Released with GAME-UPDATES.md step 3 and step 4's offline part run on Hotfix 11 (bg3le resolve, acceptance --check,
   the Lua and offline suites), and in place of the live acceptance, whose saves are missing, a bench start save with
   smoke.py, check_vis.py, check_act.py and check_se.py. Not run (owner, 2026-12-13): the fixtures, the stress matrix,
