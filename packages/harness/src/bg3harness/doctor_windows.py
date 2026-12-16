@@ -56,7 +56,7 @@ def _monitors() -> int | None:
     cmd = "@(Get-PnpDevice -PresentOnly -Class Monitor -ErrorAction SilentlyContinue).Count"
     try:
         p = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", cmd], capture_output=True,
-                           text=True, timeout=30, check=False)  # fmt: skip
+                           text=True, encoding="utf-8", errors="replace", timeout=30, check=False)  # fmt: skip
     except (OSError, subprocess.SubprocessError):
         return None
     out = p.stdout.strip()
