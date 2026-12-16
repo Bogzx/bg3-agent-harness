@@ -137,12 +137,24 @@ class SkipperTest(unittest.TestCase):
         self.assertEqual(self.logs, [])
 
     def test_run_stops(self):
+        polled = threading.Semaphore(0)
+        rpc = self.game.rpc
+
+        def counted(op, *args, **kw):
+            try:
+                return rpc(op, *args, **kw)
+            finally:
+                polled.release()
+
+        self.game.rpc = counted  # type: ignore[method-assign]
         stop = threading.Event()
-        t = threading.Thread(target=self.sk.run, args=(stop,))
+        self.addCleanup(stop.set)  # also when an assert fails first
+        t = threading.Thread(target=self.sk.run, args=(stop,), daemon=True)
         t.start()
-        time.sleep(0.4)
+        # it keeps polling: a second poll, however slow the runner (review-179: 2 polls in a 0.4 s sleep)
+        self.assertTrue(polled.acquire(timeout=10) and polled.acquire(timeout=10))
         stop.set()
-        t.join(1.0)
+        t.join(10)
         self.assertFalse(t.is_alive())
         self.assertGreaterEqual(self.game.calls.count("autoskip.status"), 2)
 
@@ -165,16 +177,39 @@ class SkipperTest(unittest.TestCase):
             b_game = FakeGame()
             b = MovieSkipper(b_game, lambda: self.inp, lock_path=lock, lock_retry_s=0.05)
             self.assertTrue(a.acquire())
+            tried: list[bool] = []
+            cv = threading.Condition()
+            b_acquire, rpc = b.acquire, b_game.rpc
+
+            def acquire():
+                got = b_acquire()
+                with cv:
+                    tried.append(got)
+                    cv.notify_all()
+                return got
+
+            def b_rpc(op, *args, **kw):
+                try:
+                    return rpc(op, *args, **kw)
+                finally:
+                    with cv:
+                        cv.notify_all()
+
+            b.acquire, b_game.rpc = acquire, b_rpc  # type: ignore[method-assign]
             stop = threading.Event()
-            t = threading.Thread(target=b.run, args=(stop,))
+            self.addCleanup(stop.set)  # also when an assert fails first
+            t = threading.Thread(target=b.run, args=(stop,), daemon=True)
             t.start()
-            time.sleep(0.3)
+            with cv:  # b tried the lock and lost it to a (review-179: a 0.3 s sleep stood in for this)
+                self.assertTrue(cv.wait_for(lambda: tried, 10))
+            self.assertEqual(tried[0], False)
             self.assertEqual(b_game.calls, [])  # idles while a holds the lock
             a.release()
-            time.sleep(0.4)
+            with cv:  # b takes the lock and polls, however slow the runner (was: a 0.4 s sleep)
+                self.assertTrue(cv.wait_for(lambda: "autoskip.status" in b_game.calls, 10))
             stop.set()
-            t.join(1.0)
-            self.assertIn("autoskip.status", b_game.calls)  # took over
+            t.join(10)
+            self.assertFalse(t.is_alive())
             self.assertTrue(a.acquire())  # b released it on stop
             a.release()
 
