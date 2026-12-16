@@ -1,8 +1,8 @@
 # Game updates
 
-## The pin moved to Hotfix 11 (TODO-DATE)
+## The pin moved to Hotfix 11 (2026-12-16)
 
-On TODO-DATE the pin moved from Patch 8 Hotfix 10 (buildid 25605617, game version 4.1.1.7631656) to Patch 8
+On 2026-12-16 the pin moved from Patch 8 Hotfix 10 (buildid 25605617, game version 4.1.1.7631656) to Patch 8
 Hotfix 11 (buildid 27290467, game version 4.1.1.7854485), the build Steam has installed since 2026-12-10. bench-v0.13
 is the first suite on it. Runs of bench-v0.12 and earlier, and community-arena-v1 matches, stay on Hotfix 10: to
 reproduce one, get that build with `download_depot` (below).
@@ -15,13 +15,17 @@ executable with Hotfix 11's fingerprint in `tools/dev/game_fingerprints.json` an
 
 Which checks of "When a new build comes out" this move ran:
 
-- Run, and passed on TODO-MACHINE: step 3 (bg3le resolves every engine function, no `WARNING: resolve:` line), and
-  from step 4 the offline part: `acceptance.py --check` (its 8 checks that need no save; the other 7 name the
-  acceptance saves below), the Lua suites and the offline suite.
+- Run, and passed on dev1 (Debian 13, AMD RX 6800-class GPU, native Linux build, English) on 2026-12-16: step 3
+  (bg3le resolves every engine function, no `WARNING: resolve:` line, and names the game v4.78.54.485).
+- Run on dev2 on 2026-12-16, a machine without the game (they need none): step 4's offline part, that is
+  `acceptance.py --check` (its 8 checks that need no save pass, as they did on dev1; the other 7 name the acceptance
+  saves below), the Lua suites and the offline suite.
 - Run in place of step 4's live `acceptance.py`, and compared with the same checks on Hotfix 10: one bench start save
   loaded, then `tools/dev/smoke.py`, `tools/dev/check_vis.py`, `tools/dev/check_act.py` and `tools/dev/check_se.py`
-  on it (TODO-SUMMARY). This is a smaller check than the live acceptance: it covers the tools, the visible-object
-  reads, the action latency and the script extender hooks at one save, not the acceptance's play sections.
+  on it. On dev1 at the same save, Hotfix 11 against Hotfix 10: `smoke.py` 0 failing on both, `check_vis.py` 0
+  FAIL 2 WARN on both, `check_act.py` 0 failures on both, `check_se.py` 10 PASS 1 WARN 0 FAIL against 8 PASS 3 WARN 0
+  FAIL. This is a smaller check than the live acceptance: it covers the tools, the visible-object reads, the action
+  latency and the script extender hooks at one save, not the acceptance's play sections.
 - Not run: the live `acceptance.py`. It plays from 7 acceptance saves (`Claude-*`, S026 to S069) that no machine of
   ours has any more, so it can't run until they are made again (2026-12-13).
 - Not run (owner, 2026-12-13): step 5 (the fake-mod fixtures were not recorded again on Hotfix 11), step 6 (the stress

@@ -667,13 +667,15 @@ game unless it says so.
   `WANT_BUILD` in `tools/dev/first_launch.sh`, `PINNED_BUILD` in `bg3harness.preflight`, the build's fingerprint in
   `tools/dev/game_fingerprints.json` (fingerprint cc7aebc1c0f5b8e2), its depots in docs/GAME-UPDATES.md, and the build
   named in README.md, docs/SETUP.md, docs/BENCHMARK.md, docs/HUMAN-BASELINE.md and runner/README.md. GAME-UPDATES.md
-  step 3 (bg3le resolve) and step 4's offline part (acceptance --check without the 7 checks that need the acceptance
-  saves, the Lua and offline suites) passed on dev1 on TODO-DATE (TODO-SUMMARY). Step 4's live acceptance was
-  not run: its 7 `Claude-*` acceptance saves exist on no machine of ours. In its place, one bench start save was loaded
-  and `smoke.py`, `check_vis.py`, `check_act.py` and `check_se.py` ran on it, compared with Hotfix 10. Steps 5 to 7 (the
-  fake-mod fixtures recorded again, the stress matrix, the start saves with their oracle and baseline runs) were not run
-  for this move (owner, 2026-12-13). bg3le: TODO-BG3LE (no patch changed, or which). bench-v0.13 is the first suite on
-  this build.
+  step 3 (bg3le resolve: no `WARNING: resolve:` line, game version v4.78.54.485) passed on dev1 on 2026-12-16. Step 4's
+  offline part ran on dev2 (it needs no game): `acceptance.py --check` (its 8 checks that need no save pass, as on dev1;
+  the other 7 need the acceptance saves), the Lua suites and the offline suite. Step 4's live acceptance was not run:
+  its 7 `Claude-*` acceptance saves exist on no machine of ours. In its place, one bench start save was loaded and
+  `smoke.py`, `check_vis.py`, `check_act.py` and `check_se.py` ran on it, compared with Hotfix 10 at the same save on
+  dev1: smoke 0 failing, check_vis 0 FAIL 2 WARN and check_act 0 failures on both, check_se 10 PASS 1 WARN 0 FAIL
+  against 8 PASS 3 WARN 0 FAIL. Steps 5 to 7 (the fake-mod fixtures recorded again, the stress matrix, the start saves
+  with their oracle and baseline runs) were not run for this move (owner, 2026-12-13). bg3le: no patch changed.
+  bench-v0.13 is the first suite on this build.
 - `tools/build_bg3le.sh` builds the same `libbg3le.so` bytes from the same sources, however the repo is cloned
   (checked on two Debian 13 machines, not on another distribution: docs/SETUP.md). The repo is mounted at `/bg3ai`
   in the build container and SOURCE_DATE_EPOCH is the bg3le commit's. The sniper SDK is pinned by digest
@@ -700,7 +702,15 @@ game unless it says so.
   build. A build whose fingerprint is not recorded yet (a placeholder entry) gets no such check; `tools/dev/pin_move.py`
   records it from the install (review-hotfix11-prep M4). `runner/launch_game.sh` passes `BG3AI_GAME_FINGERPRINTS`, when
   set, to that check as its fingerprint file: its tests' fake game, installed as the pin, records its own executable
-  there, since Hotfix 11's recorded fingerprint names the real `bin/bg3`.
+  there, since Hotfix 11's recorded fingerprint names the real `bin/bg3`. Set, the launcher warns that a run's pins
+  check the game against the repo's file only, so a game that only the variable's file accepts plays a run that won't
+  count, as BG3AI_ALLOW_OTHER_BUILD warns (round 8 N1).
+- `tools/dev/game_fingerprints.json` is in the code digest (`pins.CODE_TREE`). A run's game_build is checked against
+  that file, so a committed edit that recorded another executable as the pinned build kept the release's code_sha1, and
+  the run counted. Such an edit now moves code_sha1, and P02 rejects the run ("the code differs from the release's").
+  bench-v0.13's code pin moves with it. bench-v0.12's does not: it is the digest of its tag's code, played from that
+  tag. `tools/dev/pin_move.py --write` says that writing the fingerprint moves the code pin of every release on the
+  build (review-hotfix11-prep round 8 G1).
 - A `play.py run` child of `play.py bench run --runner legacy` (and resume and start-states) no longer exits at its
   runner lock. play.py bench holds `runtime/runner.lock` for the whole matrix and plays each job as such a child, whose
   own lock refused with "another runner is already active", so every job ended as "no run record (play.py exit 1)".
@@ -1108,14 +1118,14 @@ game unless it says so.
   unchanged), with tickets, and no Windows pins yet (TODO-WINDOWS: bg3se on Hotfix 11 is unmeasured).
   `matrices/community-v013.toml` is its submittable run. `releases/bench-v0.12.json` is frozen: bench-v0.12's runs stay
   on Hotfix 10, and results from the two suites are not on one leaderboard.
-  Released with GAME-UPDATES.md step 3 and step 4's offline part run on Hotfix 11 (bg3le resolve, acceptance --check,
-  the Lua and offline suites), and in place of the live acceptance, whose saves are missing, a bench start save with
-  smoke.py, check_vis.py, check_act.py and check_se.py. Not run (owner, 2026-12-13): the fixtures, the stress matrix,
-  and the start saves' check: none of the 21 start saves, which cover 22 scenarios, nor nautiloid's new-game start was
-  loaded on Hotfix 11, and no oracle or baseline run was played on it. A save that starts in the wrong place is rejected
-  at upload by X01, against bench-v0.12's start-state fingerprints recorded on Hotfix 10: if Hotfix 11 changed a
-  fingerprinted field for a save, every run of that scenario is rejected. A save that starts right but plays differently
-  would show up first in a submitted run.
+  Released with GAME-UPDATES.md step 3 and step 4's offline part run on Hotfix 11 (bg3le resolve on dev1, and acceptance
+  --check, the Lua suites and the offline suite on dev2 on 2026-12-16; they need no game), and in place of the live
+  acceptance, whose saves are missing, a bench start save with smoke.py, check_vis.py, check_act.py and check_se.py. Not
+  run (owner, 2026-12-13): the fixtures, the stress matrix, and the start saves' check: none of the 21 start saves,
+  which cover 22 scenarios, nor nautiloid's new-game start was loaded on Hotfix 11, and no oracle or baseline run was
+  played on it. A save that starts in the wrong place is rejected at upload by X01, against bench-v0.12's start-state
+  fingerprints recorded on Hotfix 10: if Hotfix 11 changed a fingerprinted field for a save, every run of that scenario
+  is rejected. A save that starts right but plays differently would show up first in a submitted run.
 - For a bg3le that isn't the release's, `bench plan`, `bench run`, the panel's Start and `bg3bench arena` say that
   `tools/build_bg3le.sh` at the release's tag builds the one it pins (`bg3le_pin.RELEASE_BUILD`), instead of "a prebuilt
   of the release's bg3le is not published yet, so a Linux run can't count today", which no longer holds from bench-v0.13

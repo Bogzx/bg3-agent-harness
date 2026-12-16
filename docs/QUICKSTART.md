@@ -11,7 +11,7 @@ Windows, and `uv run python -m bg3harness.doctor` shows no FAIL line. It covers 
 To submit a benchmark run to the bench site, read
 [packages/bench/docs/SUBMIT.md](../packages/bench/docs/SUBMIT.md) instead.
 
-Status on TODO-DATE: bench-v0.13 (`packages/bench/releases/bench-v0.13.json`) is the current community suite
+Status on 2026-12-16: bench-v0.13 (`packages/bench/releases/bench-v0.13.json`) is the current community suite
 ([SUBMIT.md](../packages/bench/docs/SUBMIT.md)). It opens on the bench site when its release is published, and
 bench-v0.12 stays open until then (play it from the tag `bench-v0.12.4`). Play bench-v0.13 from the tag
 `bench-v0.13`. On Linux a run counts only on the release's own bg3le, which a build at the tag gives
