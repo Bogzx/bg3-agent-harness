@@ -236,6 +236,13 @@ class TestDoctor(DoctorFixture):
         self.assertNotIn("grab", self.checks())  # Linux records with x11grab
         with mock.patch.object(doctor.hostos, "WINDOWS", True):
             self.assertEqual(self.checks()["grab"].status, PASS)
+            self.assertIn("no gfxcapture", self.checks()["grab"].detail)
+            # win, tudorpc 2026-12-16 (Task 6): the row named only ddagrab while the recorder used gfxcapture
+            self.grabs = (0, self.grabs[1] + " ... gfxcapture        |->V       Windows.Graphics.Capture\n")
+            c = self.checks()["grab"]
+            self.assertEqual(c.status, PASS)
+            self.assertIn("ddagrab", c.detail)
+            self.assertIn("and gfxcapture (its window capture", c.detail)
             self.grabs = (0, " ... gdigrab\n")
             c = self.checks()["grab"]
             self.assertEqual((c.status, c.detail), (FAIL, "ffmpeg lists no ddagrab"))
