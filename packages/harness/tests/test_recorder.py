@@ -67,17 +67,17 @@ def test_args_linux_keep_nostdin_and_the_input_label(tmp_path: Path):
 def test_windows_probe_follows_the_game_windows_output(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     running, at, asked = [False], [None], []
 
-    def locate() -> tuple[int, int] | None:
+    def locate() -> tuple[int, int, int] | None:
         asked.append(1)
         return at[0]
 
-    probe = recorder.windows_probe(lambda: running[0], locate)
+    probe = recorder.windows_probe(lambda: running[0], locate, choose=lambda _at: "ddagrab")
     assert probe() is None and not asked  # no game: no window lookup
     running[0] = True
     assert probe() is None  # the game runs, its window isn't up (or is minimized)
-    at[0] = (0, 1)  # live 2026-12-03: the game on the middle monitor, which is DXGI output 1, not 0
+    at[0] = (0, 1, 777)  # live 2026-12-03: the game on the middle monitor, which is DXGI output 1, not 0
     assert probe() == Capture("0:1", grab="ddagrab")
-    at[0] = (1, 0)
+    at[0] = (1, 0, 777)
     assert probe() == Capture("1:0", grab="ddagrab")  # moved: Recorder.poll restarts on "capture changed"
     monkeypatch.setattr(recorder.hostos, "WINDOWS", True)
     monkeypatch.setattr(recorder.hostos, "windows_processes", lambda: [(5120, 5003)])
@@ -93,9 +93,11 @@ def test_windows_run_recording_locates_through_screen_win(tmp_path: Path, monkey
 
     def locator(runtime: Path | None = None):
         seen.append(runtime)
-        return lambda: (1, 2)
+        return lambda: (1, 2, 777)
 
-    monkeypatch.setattr(screen_win, "output_locator", locator)
+    monkeypatch.setattr(screen_win, "target_locator", locator)
+    monkeypatch.setattr(screen_win, "monitors_present", lambda: 1)
+    monkeypatch.setattr(recorder, "ffmpeg_has_filter", lambda _ff, _name: False)  # an ffmpeg without gfxcapture
     monkeypatch.setattr(recorder.hostos, "WINDOWS", True)
     monkeypatch.setattr(recorder.hostos, "windows_processes", lambda: [(5120, 5003)])
     rr = recorder.run_recording(tmp_path / "rec", {}, tmp_path / "runtime", encoder="libx264", session_id=lambda: 1)
@@ -112,7 +114,7 @@ def test_windows_run_recording_in_session_0_says_it_needs_the_desktop(tmp_path: 
     """QA Q1-14: from ssh (session 0) the recorder row showed a raw DXGI COMError; it now names the cause."""
     from bg3ai import screen_win
 
-    monkeypatch.setattr(screen_win, "output_locator", lambda runtime=None: lambda: (0, 0))
+    monkeypatch.setattr(screen_win, "target_locator", lambda runtime=None: lambda: (0, 0, 7))
     monkeypatch.setattr(recorder.hostos, "WINDOWS", True)
     with pytest.raises(recorder.RecordingError, match=r"screen capture needs the desktop session: .*session 0"):
         recorder.run_recording(tmp_path / "rec", {}, tmp_path / "rt", encoder="libx264", session_id=lambda: 0)
@@ -702,3 +704,162 @@ def test_the_encoder_setting_lives_in_localappdata_on_windows(tmp_path: Path, mo
     assert recorder.encoder_file({"LOCALAPPDATA": str(local)}, home) == home / ".config" / "bg3ai" / "record-encoder"
     xdg = {"XDG_CONFIG_HOME": str(tmp_path / "xdg")}
     assert recorder.encoder_file(xdg, home) == tmp_path / "xdg" / "bg3ai" / "record-encoder"
+
+
+# ------------------------------------------------------------ Windows without a presented display (tudorpc 2026-12-16)
+
+
+def test_args_windows_gfxcapture_of_the_game_window_by_hwnd(tmp_path: Path):
+    a = recorder.ffmpeg_args(RecordSpec(tmp_path, encoder="h264_nvenc", live=False),
+                             Capture("0", "1311462", grab="gfxcapture"), "p")  # fmt: skip
+    graph = a[a.index("-filter_complex") + 1]
+    assert a[a.index("-init_hw_device") : a.index("-filter_complex")] == [
+        "-init_hw_device", "d3d11va=dda:0", "-filter_hw_device", "dda"]  # fmt: skip
+    assert graph.startswith("gfxcapture=hwnd=1311462:max_framerate=15:capture_cursor=0,hwdownload,format=bgra,fps=15,")
+    assert "-nostdin" not in a and "-i" not in a and "ddagrab" not in graph  # stop()'s "q" on stdin, no input
+    exe = recorder.ffmpeg_args(RecordSpec(tmp_path, live=False), Capture("1", None, grab="gfxcapture"), "p")
+    assert exe[exe.index("-filter_complex") + 1].startswith(
+        "gfxcapture=window_exe=^bg3(_dx11)?\\.exe$:max_framerate=15"
+    )
+    assert exe[exe.index("-init_hw_device") + 1] == "d3d11va=dda:1"
+
+
+def test_choose_grab_keeps_ddagrab_where_it_works():
+    asked: list[int] = []
+
+    def probe(ok: bool):
+        return lambda: asked.append(1) or ok
+
+    assert recorder.choose_grab(False, 0, probe(False)) == ("ddagrab", "this ffmpeg has no gfxcapture")
+    assert recorder.choose_grab(True, 0, probe(True))[0] == "gfxcapture" and not asked  # no monitor: no probe
+    assert recorder.choose_grab(True, 1, probe(True)) == ("ddagrab", "a ddagrab probe got a frame")
+    assert recorder.choose_grab(True, 1, probe(False)) == ("gfxcapture", "a ddagrab probe got no frame in 5 s")
+    assert recorder.choose_grab(True, None, probe(False))[0] == "gfxcapture"  # can't tell the monitors: the probe
+    assert len(asked) == 3
+
+
+def test_grab_chooser_decides_once_per_output_and_says_why():
+    calls: dict[str, int] = {"gfx": 0, "mon": 0}
+    probed: list[tuple[int, int]] = []
+    warned: list[str] = []
+
+    def gfx() -> bool:
+        calls["gfx"] += 1
+        return True
+
+    def mon() -> int:
+        calls["mon"] += 1
+        return 1
+
+    def frame(a: int, o: int) -> bool:
+        probed.append((a, o))
+        return (a, o) == (0, 0)
+
+    pick = recorder.grab_chooser(has_gfx=gfx, monitors=mon, ddagrab_ok=frame, warn=warned.append)
+    assert [pick((0, 0)), pick((0, 0)), pick((0, 1)), pick((0, 1))] == [
+        "ddagrab",
+        "ddagrab",
+        "gfxcapture",
+        "gfxcapture",
+    ]
+    assert probed == [(0, 0), (0, 1)] and calls == {"gfx": 1, "mon": 1}
+    assert warned == ["recorder: ddagrab capture of the game (a ddagrab probe got a frame)",
+                      "recorder: gfxcapture capture of the game (a ddagrab probe got no frame in 5 s)"]  # fmt: skip
+
+
+def test_windows_probe_gives_gfxcapture_the_game_windows_hwnd():
+    probe = recorder.windows_probe(lambda: True, lambda: (1, 0, 1311462), choose=lambda _at: "gfxcapture")
+    assert probe() == Capture("1", "1311462", grab="gfxcapture")
+
+
+def test_the_ddagrab_probe_and_the_filter_check(monkeypatch: pytest.MonkeyPatch):
+    seen: list[list[str]] = []
+
+    def ran(code: int | None, out: str = ""):
+        def run(args: list[str], **kw: object):
+            seen.append(args)
+            if code is None:
+                raise subprocess.TimeoutExpired(args, float(kw["timeout"]))  # type: ignore[arg-type]
+            return subprocess.CompletedProcess(args, code, out, "")
+
+        return run
+
+    assert recorder.ddagrab_gets_frame("ff", 1, 2, run=ran(0))
+    assert "ddagrab=output_idx=2:framerate=5:draw_mouse=0,hwdownload,format=bgra" in seen[-1]
+    assert seen[-1][seen[-1].index("-init_hw_device") + 1] == "d3d11va=dda:1" and "-frames:v" in seen[-1]
+    assert not recorder.ddagrab_gets_frame("ff", 0, 0, run=ran(None))  # waited for a frame: none came
+    assert not recorder.ddagrab_gets_frame("ff", 0, 0, run=ran(1))
+    filters = " ... ddagrab          V->V  ...\n ... gfxcapture        |->V       Windows.Graphics.Capture\n"
+    assert recorder.ffmpeg_has_filter("ff", "gfxcapture", run=ran(0, filters))
+    assert not recorder.ffmpeg_has_filter("ff", "gfxcapture", run=ran(0, " ... ddagrab V->V\n"))
+
+
+class WaitingProc(PipeProc):
+    """A Windows ffmpeg whose source never gives a frame: it writes nothing and exits on "q" with 1 (tudorpc)."""
+
+    def write(self, b: bytes) -> int:
+        if b == b"q":
+            self.code = 1
+        return len(b)
+
+
+def test_no_frame_is_named_while_running_and_at_the_stop(tmp_path: Path):
+    """win-report Task 4: the acceptance recorder row said "0 segment(s), ffmpeg exit 1" with an empty ffmpeg.log."""
+    clock, warned = Clock(), []
+    rec = Recorder(RecordSpec(tmp_path, live=False), lambda: Capture("0:0", grab="ddagrab"), clock,
+                   spawn=lambda _a, _l: WaitingProc(), warn=warned.append)  # fmt: skip
+    rec.poll()
+    clock.t += recorder.NO_FRAME_S - 1
+    rec.poll()
+    assert warned == []  # not yet
+    clock.t += 1
+    rec.poll()
+    cause = ("no frame from ddagrab in 20 s (ffmpeg opened no segment and wrote no log line); on Windows that is "
+             "usually no monitor attached or the display off (docs/WINDOWS.md, Known limits)")  # fmt: skip
+    assert warned == [f"recorder: {cause}"]
+    clock.t += 5
+    rec.stop("run end")
+    assert warned == [f"recorder: {cause}"]  # said once
+    events = json.loads((tmp_path / "index.json").read_text(encoding="utf-8"))["events"]
+    assert [e["ev"] for e in events] == ["start", "no_frame", "stop"]
+    assert events[2] == {"t": clock.t, "ev": "stop", "reason": "run end", "cause": cause}
+
+
+def test_no_frame_names_the_crash_and_stays_quiet_when_ffmpeg_logged(tmp_path: Path):
+    def crash(out: Path, log: str = "") -> Recorder:
+        clock, procs = Clock(), []
+
+        def spawn(_a: list[str], _l: Path) -> WaitingProc:
+            procs.append(WaitingProc())
+            return procs[-1]
+
+        rec = Recorder(RecordSpec(out, live=False), lambda: Capture("0", "9", grab="gfxcapture"), clock, spawn=spawn)
+        rec.poll()
+        if log:
+            with (out / "ffmpeg.log").open("a", encoding="utf-8") as f:
+                f.write(log)
+        clock.t += 3
+        procs[-1].code = 1
+        rec.poll()
+        return rec
+
+    cause = "no frame from gfxcapture in 3 s (ffmpeg opened no segment and wrote no log line)"
+    rec = crash(tmp_path / "a")
+    # what RunRecording.check raises with, through the backoff that follows the crash
+    assert rec.reason == f"restart backoff (ffmpeg exited 1: {cause}, 1 crashes)"
+    assert rec.events[-1] == {"t": rec.clock(), "ev": "exit", "code": 1, "restart_in": 5.0, "cause": cause}
+    rec = crash(tmp_path / "b", "[Parsed_gfxcapture_0] Failed to find capture source\n")  # its log names the cause
+    assert rec.reason == "restart backoff (ffmpeg exited 1, 1 crashes)" and "cause" not in rec.events[-1]
+
+
+def test_linux_capture_keeps_its_messages_without_a_frame(tmp_path: Path):
+    clock, warned = Clock(), []
+    rec = Recorder(RecordSpec(tmp_path, live=False), lambda: Capture(":1", "0x5"), clock,
+                   spawn=lambda _a, _l: WaitingProc(), warn=warned.append)  # fmt: skip
+    rec.poll()
+    clock.t += 60
+    rec.poll()
+    rec.stop("run end")
+    assert warned == []
+    assert json.loads((tmp_path / "index.json").read_text(encoding="utf-8"))["events"][-1] == {
+        "t": clock.t, "ev": "stop", "reason": "run end"}  # fmt: skip
