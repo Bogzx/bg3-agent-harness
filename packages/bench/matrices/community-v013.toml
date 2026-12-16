@@ -9,7 +9,8 @@
 #   after an invalid run that used its whole cap; docs/SUBMIT.md step 2).
 # max_cost (USD, the run's cap and the reserve the budget holds back) = the scenario's time cap (1 hour) x 60 x
 # deepseek-flash's highest measured $/min ($0.0072, bench-v0.8) x 1.5, rounded up to $0.10.
-# For another model, change models (a profile whose client is pi, so the run is not a pilot) and max_cost.
+# For another model, copy this file and change models (a profile whose client is pi, so the run is not a pilot),
+# max_cost and, for a profile whose status is offline, allow_unverified (docs/SUBMIT.md, "The model you benchmark").
 name = "community-v013"
 allow_gaps = false
 allow_unverified = false

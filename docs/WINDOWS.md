@@ -33,12 +33,15 @@ Extender these steps pin, 33.0.0.0 (section 2), loads on that build: we checked 
 an NVIDIA RTX 4070. bench-v0.13's release has Windows pins measured there, with parity unchecked: a Windows run carries
 the "parity not checked" flag (section 6).
 
-You need: the game on Steam at build 27290467, Git, ffmpeg 6.1 or newer (section 1), Node.js 22.19 or newer, a
-DeepSeek API key with about $3 of credit (the run's cap is $0.70, and three attempts cost about $2.10, step 7), a
-GitHub account at least 30 days old and a YouTube account verified by phone
-([SUBMIT.md](../packages/bench/docs/SUBMIT.md), "Before you start"). Claude Code is not needed: this run plays
-DeepSeek V4.1 Flash through pi. If Git or Node.js is missing, Windows' winget installs it (winget's Node.js LTS
-was 26.14.0 on 2026-12-05); open a new terminal afterwards, so that it is on the PATH:
+You need: the game on Steam at build 27290467, Git, ffmpeg 6.1 or newer (section 1), Node.js 22.19 or newer, a DeepSeek
+API key with about $3 of credit (the run's cap is $0.70, and three attempts cost about $2.10, step 7), a GitHub account
+at least 30 days old and a YouTube account verified by phone ([SUBMIT.md](../packages/bench/docs/SUBMIT.md), "Before you
+start"). Claude Code is not needed: this run plays DeepSeek V4.1 Flash through pi, the cheapest ready example. To
+benchmark another model, read "The model you benchmark" in
+[SUBMIT.md](../packages/bench/docs/SUBMIT.md#the-model-you-benchmark): it says which profiles count and how to make its
+matrix; the steps are the same with that matrix and the key its profile names. If Git or Node.js is missing, Windows'
+winget installs it (winget's Node.js LTS was 26.14.0 on 2026-12-05); open a new terminal afterwards, so that it is on
+the PATH:
 
 ```bat
 winget install --id Git.Git -e

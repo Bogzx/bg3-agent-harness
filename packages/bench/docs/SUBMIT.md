@@ -10,7 +10,8 @@ whose start differs from the one the release recorded for its scenario (party, g
 X01), and those were recorded on Hotfix 10: if Hotfix 11 changed one of them for a save, every run of that scenario is
 rejected. A save that starts right but plays differently is not caught by that check.
 
-You play a bench run on your own machine and send it to the site. A run that passes shows on the board after the
+You play a bench run on your own machine, with the model you want to benchmark, and send it to the site ("The model
+you benchmark" below says which models and how). A run that passes shows on the board after the
 site's checks have run, marked "community, not verified". A community run the admin checks by hand is marked verified
 and counts in its model's numbers, but gets no place: places come only from the release's ranking of our own runs. The
 submitter doesn't need to do anything for it: the admin decides which runs to check.
@@ -58,6 +59,59 @@ it was on the day of the tag, and it can be out of date.
   minutes only after it is verified by phone ([YouTube's help page](https://support.google.com/youtube/answer/71673)).
   Most bench runs are longer than that, so verify the account before your first run.
 
+## The model you benchmark
+
+A run plays one model through one profile, a file under [profiles/](../../../profiles) that names the client, the
+model, its reasoning effort and, for pi, the endpoint and the name of the variable that holds its API key. You pick the
+profile. The ready matrix of step 2, `community-v013.toml`, plays `profiles/deepseek-flash.toml` (DeepSeek V4.1
+Flash), the cheapest pi profile that has played the game live, so it is the cheapest way to go through the whole
+procedure once. It is an example: you need a DeepSeek key only to play that file.
+
+What bench-v0.13 takes:
+
+- Runs through pi. A profile whose client is Claude Code (`client = "claude"`) plays its own prompt file, not the
+  condition's, so its run is a pilot, and the submit command refuses a pilot run. The Codex CLI profile
+  (`codex.toml`) has passed offline checks only, and the Gemini CLI one is not supported.
+- Any model. bench-v0.13's release pins no profile files (the community arena's release does:
+  [SUBMIT-ARENA.md](../../../docs/SUBMIT-ARENA.md)), and the site reads the model from the client's own log
+  ("What leaves your machine" below). A model the site hasn't seen yet gets its own row on the board, under the model
+  id that log names.
+
+The pi profiles in this repo, and the variable each one reads its key from (in the repo's `.env` or the environment):
+
+- verified: `deepseek-flash.toml`, DeepSeek V4.1 Flash on DeepSeek's API, `DEEPSEEK_API_KEY`;
+- verified: `claude-haiku-5-5.toml`, `claude-sonnet-5-5.toml` and `claude-opus-5-5.toml`, Claude Haiku, Sonnet and
+  Opus 5.5 on Anthropic's API, `BG3AI_ANTHROPIC_API_KEY`;
+- offline: `deepseek-v4-pro.toml`, DeepSeek V4 Pro on DeepSeek's API, `DEEPSEEK_API_KEY`;
+- offline: `deepseek-v4.1-flash-pi.toml` and `opus-5.5-pi.toml`, DeepSeek V4.1 Flash and Claude Opus 5.5 through
+  OpenRouter, `OPENROUTER_API_KEY`;
+- offline: `gpt-6-astra-pi.toml`, `gpt-6-luna-pi.toml` and `gpt-6.1-sol-pi.toml`, GPT-6 Astra, GPT-6 Luna and
+  GPT-6.1 Sol, no key: they use the Codex CLI's ChatGPT login ([profiles/README.md](../../../profiles/README.md)).
+
+Status is the profile's `status` line. Verified profiles have played the game live; an offline one has passed only
+the offline checks, and a matrix plays it only when the matrix file sets `allow_unverified = true`. `submit` doesn't
+look at the status. For a model with no profile here, write one: copy a pi profile and change the model, as
+[QUICKSTART.md](../../../docs/QUICKSTART.md#1-a-profile) shows for any OpenAI-compatible endpoint (OpenRouter, the
+model's own API, or yours), and put its key in `.env` under the name its `api_key_env` gives.
+
+Then make a matrix for it. Copy `packages/bench/matrices/community-v013.toml` to a file of your own, for example
+`packages/bench/matrices/my-model.toml`, and change:
+
+- `models`: your profile, for example `["profiles/my-model.toml"]`;
+- `allow_unverified = true` if the profile's status is offline;
+- `max_cost` under `[budget]`: the run's cap in US dollars.
+
+A run stops when its cost reaches its cap, and that run counts as a fail (`over_budget`,
+[docs/BENCHMARK.md](../../../docs/BENCHMARK.md)), so pick a cap that covers the whole scenario. `fight_act1_windmill`
+gives the agent at most one hour. The file's comment shows how its $0.70 was found: 60 minutes, times deepseek-flash's
+highest measured cost per minute, times 1.5, rounded up to the next $0.10. Do the same with your model's cost per
+minute. If you don't know it, play the model once first as a local run: add `--local` to step 2's `play.py bench run`
+command, and the run takes no ticket and can't be submitted. The series folder's `runs.jsonl` records each run's cost
+and wall time ([QUICKSTART.md](../../../docs/QUICKSTART.md#where-results-land)). The comments of the `launch-v1-*.toml`
+matrices show how the caps for the Claude profiles were sized, and `launch-v1-opus.toml`'s gives Opus's measured cost
+per minute. `runtime/budget.json` needs `max_cost` free for every attempt (step 2). Everything else in step 2 is the
+same with your matrix in place of `community-v013.toml`.
+
 ## The four steps
 
 You do four things by hand. The rest is automatic.
@@ -79,8 +133,9 @@ You do four things by hand. The rest is automatic.
      each with its fix: the game, its native build, bg3le and the input shim (the same checks as `tools/doctor.py`),
      the start save (missing, empty, or holding another save), the API key, pi and the site login. The run command
      below refuses with the same lines before it makes a run folder or takes a ticket.
-   - That matrix plays one run you can submit: DeepSeek V4.1 Flash through pi on `fight_act1_windmill`, under the
-     rules condition. The matrix's comments say how to play another model.
+   - That matrix is the ready example: it plays one run you can submit, DeepSeek V4.1 Flash through pi on
+     `fight_act1_windmill`, under the rules condition. To benchmark another model, use your own matrix ("The model you
+     benchmark" above) in this command and the ones below.
    - It needs:
      - the scenario's start save;
      - pi, with Node.js 22.19 or newer: from the repo's folder run `cd tools/pi`, then `npm ci --ignore-scripts`, then
@@ -88,12 +143,14 @@ You do four things by hand. The rest is automatic.
        `npm.cmd` instead of `npm`, since its default policy refuses to run `npm.ps1`. If `npm ci` ends by counting
        vulnerabilities and suggesting `npm audit fix --force`, don't run that: it replaces the versions that
        `package-lock.json` pins;
-     - a DeepSeek API key as `DEEPSEEK_API_KEY=<your key>` in the repo's `.env` (or in the environment);
+     - the API key of the model's profile, under the name its `api_key_env` gives, in the repo's `.env` (or in the
+       environment): `DEEPSEEK_API_KEY=<your key>` for community-v013's deepseek-flash;
      - a budget file, `runtime/budget.json`, for example `{"cap": 1.5, "spent": 0}`. A fresh clone has no `runtime`
        folder: make it first (`mkdir runtime`, the same in bash, cmd and PowerShell).
-   - The run's cap is $0.70, which the budget holds back while it plays; the run stops once its cost reaches the
-     cap, so it can end a little over. A run that ends invalid is played again, at most twice, and each new attempt
-     needs $0.70 free again: a cap of 1.5 leaves room for a second attempt after a first one that used its whole cap.
+   - community-v013's cap is $0.70 a run, which the budget holds back while it plays; the run stops once its cost
+     reaches the cap, so it can end a little over. A run that ends invalid is played again, at most twice, and each
+     new attempt needs $0.70 free again: a cap of 1.5 leaves room for a second attempt after a first one that used its
+     whole cap. With your own matrix, the same holds for its `max_cost`.
    - Before you play, know the rule the site's terms (/terms) set: you submit every valid run of a cell (one
      scenario, one model, one condition) or none of them. Picking the best of several attempts is a false submission.
    - A run that can't play its condition exactly (Claude Code plays its own prompt file, so its matrix needs

@@ -110,7 +110,10 @@ uv run python runner/play.py bench run --matrix packages/bench/matrices/pilot-20
 `resume` and `status` do the rest. The matrix file format is in
 [packages/bench/README.md](../packages/bench/README.md). A matrix refuses a profile that has never played live (its
 `status` is "offline" unless it says "verified") until the matrix file sets `allow_unverified = true`. Play such a
-profile once with `play.py run` first.
+profile once with `play.py run` first. To play your profile as a bench-v0.13 run you can submit to the bench site,
+copy `packages/bench/matrices/community-v013.toml` and change its `models` and `max_cost`:
+[SUBMIT.md](../packages/bench/docs/SUBMIT.md#the-model-you-benchmark) says which profiles count and how to pick the
+cap.
 
 ### What it costs
 
