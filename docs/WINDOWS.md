@@ -560,9 +560,9 @@ recorder.
   cursor and need the game focused: don't use the machine while an agent plays. The rest of the tools act through
   the game engine and don't touch the mouse. Question boxes are answered with the game's own key input (Enter for
   Yes, Escape for No).
-- With a monitor attached, the recording captures the screen, not the game window, so always-on-top widgets and
-  overlays (for example an antivirus desktop widget) end up in the video over the game. Close them before a run.
-  Window capture (no monitor attached) records the game window alone, without them.
+- With a monitor attached, bench-v0.13 records the whole screen on Windows: close other windows and notifications
+  first. Always-on-top widgets and overlays (for example an antivirus desktop widget) end up in the video over the
+  game, so close them too. Window capture (no monitor attached) records the game window alone, without them.
 - bg3se loads only when the game loads `bin\DWrite.dll`. A game started by a process whose image-load policy prefers
   System32 (`Get-ProcessMitigation -Id <pid>` shows `PreferSystem32: ON`; on the test machine every process started
   from WSL had it) loads `C:\Windows\System32\DWrite.dll` instead, so the game runs without bg3se and the launcher
