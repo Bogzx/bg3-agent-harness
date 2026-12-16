@@ -771,3 +771,21 @@ def test_saves_install_takes_the_arena_save(tmp_path):
     assert cli.main(["saves", "install", str(z)], deps=deps, out=out) == 1
     assert "differs from saves.json" in out.getvalue() and "not a published" not in out.getvalue()
     assert isinstance(community_arena.saves_index(REL)[REL.arena_entry["save"]], saves.Save)
+
+
+@pytest.mark.parametrize(
+    ("reason", "result", "ending"),
+    [("wipe", "A", "A WON: WIPE"), ("forfeit", "B", "B WON: FORFEIT"), ("round_cap", "draw", "DRAW: ROUND CAP"),
+     ("wall_cap", "A", "TIME CAP"), ("over_budget", None, "COST CAP"), ("client_fault", None, "")],
+)  # fmt: skip
+def test_a_match_video_ends_on_who_won_and_how(tmp_path: Path, reason: str, result: str | None, ending: str):
+    """e2e-v2-linux~m2 (2026-12-16): A won by a wipe, and the evidence video's chip said "GOAL: NOT YET" to its last
+    frame: a match decided by a wipe or a forfeit had no ending to show."""
+    bdir = tmp_path / "1" / "bundle"
+    bdir.mkdir(parents=True)
+    env = {"players": {"A": "deepseek-v4-pro", "B": "deepseek-flash"}, "pairing": "e835504b-fdd3", "match": 2,
+           "run_hash": "ab" * 32, "arena": "builds-l5-4v4-v1", "seed": 2099, "cost_kind": "billed",
+           "video_code": "T-2v4b2zyg"}  # fmt: skip
+    (bdir / "bundle.json").write_text(json.dumps(env), encoding="utf-8")
+    (bdir / arena_pack.GRADE).write_text(json.dumps({"reason": reason, "result": result}), encoding="utf-8")
+    assert arena_submit.render_job(tmp_path / "match", bdir, None, REL).ending == ending
