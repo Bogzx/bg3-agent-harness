@@ -241,6 +241,11 @@ Not yet tested on Windows: playthrough runs and Claude Code running on the Windo
 `h264_nvenc` is being checked: the doctor may pick it as the recording encoder on an NVIDIA card, and its first
 Windows recordings are being looked at now.
 
+Window capture (for a PC with no monitor attached, or with its display off) is new: on such a PC (Windows 11, an
+NVIDIA RTX 4070, 2026-12-16) ffmpeg's `gfxcapture` of the game window gave clean recording segments with `h264_nvenc`
+and screenshots that weren't black when run by hand. The harness's own use of it (the recorder's switch to it, the
+screenshot fallback, the doctor's row) has passed its offline tests only, and its first live run is being checked.
+
 ## 1. Prerequisites
 
 - Windows with a logged-in desktop session. The game, the screenshots and the mouse and keyboard tools all need the
@@ -272,7 +277,9 @@ Windows recordings are being looked at now.
 
   On Windows this also installs `dxcam` (screenshots) and its numpy and comtypes dependencies.
 - ffmpeg, if you record (every bench run is recorded): a full build, version 6.1 or newer, because the recorder uses
-  its `ddagrab` filter. The gyan.dev 9.1 build was tested (`winget install Gyan.FFmpeg`). AMD's `h264_amf` and the
+  its `ddagrab` filter. On a PC with no monitor attached (or with the display off), desktop duplication gets no
+  frames, and the recorder and the screenshots capture the game window itself with ffmpeg's `gfxcapture` instead,
+  which needs ffmpeg 8.0 or newer (gyan.dev's 8.1 full build has it). The gyan.dev 9.1 build was tested (`winget install Gyan.FFmpeg`). AMD's `h264_amf` and the
   CPU's `libx264` both worked. On an NVIDIA card the doctor may pick NVIDIA's `h264_nvenc` (it saves the encoder that
   encodes its test frame); its first Windows recordings are being checked now. To use another encoder, write its name
   to `%LOCALAPPDATA%\bg3ai\record-encoder`.
@@ -375,7 +382,8 @@ uv run python -m bg3harness.doctor
 
 On Windows the doctor adds its own section: the game executable and build, bg3se's updater, pin and debugger
 setting, the mod pak and its modsettings entry, whether this shell is on the desktop, and a screenshot of the
-running game (it must not be black). Its ffmpeg check (on both systems) also tests `ddagrab` on Windows. Fix every
+running game (it must not be black; the row names the capture that worked, `dxgi` or `wgc` for window capture, and
+says "no monitor attached" when Windows sees none). Its ffmpeg check (on both systems) also tests `ddagrab` on Windows. Fix every
 FAIL first. On the test machine it reported READY with no FAIL; on an AMD card its VRAM row warns that it wasn't
 checked, and its bg3se row warns about a missing `"DisableUpdates": true` until you add it after the first start
 (section 2).
@@ -520,6 +528,8 @@ recorder.
   Whether blocking the game at that prompt changes anything for the harness was not tested.
 - Input, screenshots and recording: the input tools call Windows' SendInput and the screenshots use DXGI Desktop
   Duplication, both from the Python process, with no driver installed. The recorder is ffmpeg's `ddagrab` capture.
+  Without a presented display, screenshots and the recording use ffmpeg's `gfxcapture` (Windows.Graphics.Capture)
+  of the game window, also without a driver.
   In the runs on the test machine they added no firewall rule and raised no Defender event, and the runs finished.
   Nobody watched the desktop for a UAC or SmartScreen dialog during those runs.
 - SmartScreen and downloaded files: on the test machine the files were fetched without a browser, so they had no
@@ -535,13 +545,15 @@ recorder.
   or 1 s held, so they take turns. Don't attach another debugger (for example VS Code's bg3se extension) while the
   harness runs.
 - The game must be in front. Screenshots capture what the desktop shows, so the game window must be visible,
-  not minimized and not covered. Tools that click or press keys through Windows' SendInput (level-up spell picks,
+  not minimized and not covered. (Window capture, used when no monitor is attached or desktop duplication gives no
+  frame, sees the game window alone, even covered; it still can't capture a minimized window.) Tools that click or press keys through Windows' SendInput (level-up spell picks,
   reaction prompts, the character-creation name field and the raw click and key tools) move the real mouse
   cursor and need the game focused: don't use the machine while an agent plays. The rest of the tools act through
   the game engine and don't touch the mouse. Question boxes are answered with the game's own key input (Enter for
   Yes, Escape for No).
-- The recording captures the screen, not the game window, so always-on-top widgets and overlays (for example an
-  antivirus desktop widget) end up in the video over the game. Close them before a run.
+- With a monitor attached, the recording captures the screen, not the game window, so always-on-top widgets and
+  overlays (for example an antivirus desktop widget) end up in the video over the game. Close them before a run.
+  Window capture (no monitor attached) records the game window alone, without them.
 - There is no sandbox yet. On Linux the agent can run in a container; on Windows it runs as your user, with your
   files.
 - A stop can disable mods for the next start. The game creates a `ModCrashSanityCheck` folder in
