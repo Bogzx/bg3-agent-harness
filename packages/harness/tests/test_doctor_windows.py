@@ -54,8 +54,7 @@ class Win(unittest.TestCase):
         (self.profile / "PlayerProfiles/Public/modsettings.lsx").write_text(f'<attribute value="{W.MOD_UUID}"/>')
         self.env = {"BG3_DIR": str(self.game), "BG3AI_PROFILE_DIR": str(self.profile)}
         self.probe = D.WinProbe(session_id=lambda: 1, game_running=lambda: True,
-                                grab=lambda: ("dxgi", 2560, 1440, 21.0, 0.01), dxcam_ok=lambda: True,
-                                monitors=lambda: 1)  # fmt: skip
+                                grab=lambda: ("dxgi", 2560, 1440, 21.0, 0.01), dxcam_ok=lambda: True)  # fmt: skip
 
     def ctx(self) -> doctor.Ctx:
         def run(cmd: list[str]) -> tuple[int, str]:
@@ -144,41 +143,27 @@ class Win(unittest.TestCase):
         self.assertEqual(self.status("win-session"), [WARN])
         self.env.pop("SSH_CONNECTION")
         probe = D.WinProbe(session_id=lambda: 0, game_running=lambda: False, grab=self.probe.grab,
-                           dxcam_ok=lambda: False, monitors=lambda: 1)  # fmt: skip
+                           dxcam_ok=lambda: False)  # fmt: skip
         self.assertEqual(self.status("win-session", probe=probe), [WARN])
 
     def test_capture_states(self) -> None:
         nodx = D.WinProbe(session_id=lambda: 1, game_running=lambda: True, grab=self.probe.grab,
-                          dxcam_ok=lambda: False, monitors=lambda: 1)  # fmt: skip
+                          dxcam_ok=lambda: False)  # fmt: skip
         c = self.checks(probe=nodx)["win-capture"][0]
         self.assertEqual((c.status, "dxcam" in c.detail), (FAIL, True))  # no GDI fallback
         idle = D.WinProbe(session_id=lambda: 1, game_running=lambda: False, grab=self.probe.grab,
-                          dxcam_ok=lambda: True, monitors=lambda: 1)  # fmt: skip
+                          dxcam_ok=lambda: True)  # fmt: skip
         self.assertEqual(self.status("win-capture", probe=idle), [WARN])
         black = D.WinProbe(session_id=lambda: 1, game_running=lambda: True,
-                           grab=lambda: ("dxgi", 2560, 1440, 30.0, 1.0), dxcam_ok=lambda: True,
-                           monitors=lambda: 1)  # fmt: skip
+                           grab=lambda: ("dxgi", 2560, 1440, 30.0, 1.0), dxcam_ok=lambda: True)  # fmt: skip
         self.assertEqual(self.status("win-capture", probe=black), [FAIL])
 
         def boom() -> tuple[str, int, int, float, float]:
             raise RuntimeError("no game window")
 
-        broken = D.WinProbe(session_id=lambda: 1, game_running=lambda: True, grab=boom, dxcam_ok=lambda: True,
-                            monitors=lambda: 1)  # fmt: skip
+        broken = D.WinProbe(session_id=lambda: 1, game_running=lambda: True, grab=boom, dxcam_ok=lambda: True)
         c = self.checks(probe=broken)["win-capture"][0]
         self.assertEqual((c.status, "no game window" in c.detail), (FAIL, True))
-        # Windows walk 1216 (win-report, findings for pin 1): with no monitor attached DXGI duplication gets no frames,
-        # and the row said only "window visible, not minimized"; with the game closed it said nothing
-        for running in (True, False):
-            dark = D.WinProbe(session_id=lambda: 1, game_running=lambda r=running: r, grab=boom, dxcam_ok=lambda: True,
-                              monitors=lambda: 0)  # fmt: skip
-            c = self.checks(probe=dark)["win-capture"][0]
-            self.assertEqual(c.status, FAIL, running)
-            self.assertIn("no monitor attached: DXGI duplication gets no frames", c.detail)
-            self.assertIn("turn the display on or use a dummy plug", c.fix)
-        unknown = D.WinProbe(session_id=lambda: 1, game_running=lambda: True, grab=self.probe.grab,
-                             dxcam_ok=lambda: True, monitors=lambda: None)  # fmt: skip
-        self.assertEqual(self.status("win-capture", probe=unknown), [PASS])  # the monitor count is not known
 
     def test_ffmpeg_is_left_to_the_doctors_own_check(self) -> None:
         # doctor.check_ffmpeg already probes the recording's encoder (NVENC, AMF or libx264) and ddagrab on Windows;
