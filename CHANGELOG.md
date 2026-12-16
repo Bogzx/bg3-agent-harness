@@ -727,6 +727,27 @@ game unless it says so.
   tried the lock, which emptied it, so after a refused `play.py run` the panel no longer showed or could stop the
   matrix `play.py bench` was playing (review-hotfix11-prep N6-4).
 
+- Fixes from the 2026-12-16 walks through the setup on a fresh Linux machine and a fresh Windows PC (bench-v0.13 PR):
+  - The doctor's `updates` WARN says why Steam's offline mode is unknown when loginusers.vdf has several remembered
+    accounts and none marked MostRecent, or no account at all, and still gives Steam's reason for not being offline.
+    Its `vram` WARN without nvidia-smi says on Linux what it says on Windows: VRAM wasn't checked because only
+    nvidia-smi is read. With no node, or a node older than 22.19, it prints a `pi` WARN saying pi needs a newer
+    Node.js, as WINDOWS.md says it does.
+  - On Windows the doctor's install fix no longer asks for the native Linux build, its build row no longer names
+    bg3le, and its `win-mod` fix no longer asks for `core.autocrlf false`: the repo's `.gitattributes` checks the mod
+    out with LF. `bg3harness.windows_pins` says to clone again when mod/ has CRLF files, as WINDOWS.md does.
+  - `tools/steam_paths.py buildid` says "download not finished" and exits 3 while Steam is still downloading the game,
+    instead of printing buildid 0 with exit 0.
+  - `winlaunch --first-start` starts the game once without the mod while `modsettings.lsx` doesn't exist yet, and is
+    refused once it does. With Steam's own start failing, winlaunch and install_mod.py refused each other: each
+    waited for the other to run first. Not yet tried on Windows.
+  - `tools/smoke.py` prints UTF-8 on a console that isn't (Windows' cp1252 raised UnicodeEncodeError), and
+    `tools/check_all.py` imports on Windows.
+  - WINDOWS.md covers a Node.js install without administrator rights, that the doctor may pick h264_nvenc on an
+    NVIDIA card, that check_vis, check_act, check_se and check_all are Linux dev tools, and, under known limits, that
+    a game started under a PreferSystem32 parent loads System32's DWrite.dll and runs without bg3se. SETUP.md names a
+    Node.js 22 route for Debian 13, whose nodejs is 20.19.2, and `BG3LE_MEMORY`.
+
 ### Benchmark (`packages/bench`)
 
 - Statistics: Wilson intervals, pass^k, a two-level bootstrap, paired differences and the luck covariate.
@@ -1137,6 +1158,14 @@ game unless it says so.
   on, whose build is reproducible. While a release's bg3le pin is a TODO- placeholder, they say the release doesn't pin
   a bg3le yet and is not published, so the site takes no run of it, instead of calling every library the wrong one
   (review-hotfix11-prep S2, N6).
+- Fixes from the 2026-12-16 setup walks (bench-v0.13 PR): every message that asks for a login gives the command as it
+  runs from the checkout, `uv run bg3bench login`, and where no site is known it names the public site,
+  `uv run bg3bench login --site https://benchmark.bogdantruta.com` (`--site` still has no default). The panel's
+  `--config-dir` defaults to `$BG3BENCH_CONFIG_DIR`, as `bg3bench login` and `saves install` do: with the variable set,
+  the panel wrote its token to `~/.config/bg3bench` and handed that folder to the matrix it started. The panel's
+  Preflight on a fresh clone measures the disk at the nearest folder that exists instead of showing FileNotFoundError
+  for the missing `runtime/` folder. SUBMIT.md says which New run choices play community-v013.
+
 ### Playthrough app (`packages/playthrough`)
 
 - The grade card shows a maximise run's score and how it ended (`+517 gold (ended by agent)`), not "fail": such a run
