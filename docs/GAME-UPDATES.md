@@ -4,7 +4,7 @@
 
 On 2026-12-16 the pin moved from Patch 8 Hotfix 10 (buildid 25605617, game version 4.1.1.7631656) to Patch 8
 Hotfix 11 (buildid 27290467, game version 4.1.1.7854485), the build Steam has installed since 2026-12-10. bench-v0.13
-is the first suite on it. Runs of bench-v0.12 and earlier, and community-arena-v1 matches, stay on Hotfix 10: to
+is the first suite on it, and community-arena-v2 the first community arena release. Runs of bench-v0.12 and earlier, and community-arena-v1 matches, stay on Hotfix 10: to
 reproduce one, get that build with `download_depot` (below).
 
 If you copied Hotfix 10's depots over a Steam install for bench-v0.12 (the `download_depot` section allowed it) and

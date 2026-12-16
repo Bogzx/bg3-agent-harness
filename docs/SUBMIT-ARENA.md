@@ -8,7 +8,7 @@ This page is for someone who wants to play a pairing and submit it. To submit a 
 [packages/bench/docs/SUBMIT.md](../packages/bench/docs/SUBMIT.md). How our own arena results are computed is in
 [ARENA-RESULTS.md](ARENA-RESULTS.md).
 
-Read this guide here on GitHub, on the main branch, also when you play from `community-arena-v1`: a tag checkout holds
+Read this guide here on GitHub, on the main branch, also when you play from the release's tag: a tag checkout holds
 the guide as it was on the day of the tag, and it can be out of date.
 
 A community arena match is the 4 vs 4 fight `builds-l5-4v4-v1`: two parties of the same four level 5 builds, at most
@@ -16,32 +16,34 @@ A community arena match is the 4 vs 4 fight `builds-l5-4v4-v1`: two parties of t
 on each side. You run both sides on your own machine and your own API keys, and you pay for both.
 
 The release file is
-[packages/bench/releases/arena/community-arena-v1.json](../packages/bench/releases/arena/community-arena-v1.json). It
-fixes the arena, the code and mod pins, the players, the seeds and the money cap. Its pins are bench-v0.12's as they
-were at the release's tag. The mod pin is still bench-v0.12's, but bench-v0.12's code pin has moved on since, so the
-arena's code pin is the tag's code, not `main`'s.
+[packages/bench/releases/arena/community-arena-v2.json](../packages/bench/releases/arena/community-arena-v2.json). It
+fixes the arena, the code and mod pins, the players, the seeds and the money cap. Its pins are bench-v0.13's: the
+game build Patch 8 Hotfix 11 (Steam buildid 27290467), the build Steam installs, with bench-v0.13's bg3le, mod and
+code. The arena, the players, the seeds, the cap and the start save are community-arena-v1's.
 
-community-arena-v1 plays on the game build bench-v0.12 pins, Patch 8 Hotfix 10 (Steam buildid 25605617). Steam no
-longer installs that build: until community-arena-v2, get it with `download_depot`
+community-arena-v1 played the same arena on bench-v0.12's pins, Patch 8 Hotfix 10 (Steam buildid 25605617). Its
+release file stays in the repo as released. A v1 pairing played from its tag is still checked against v1 by
+`bg3bench submit` on `main`, which reads the release a pairing was played under from its `pairing.json`, for as long
+as the site takes v1 matches. To play v1 again you need Hotfix 10 from `download_depot`
 ([GAME-UPDATES.md](GAME-UPDATES.md#getting-the-pinned-build-with-download_depot)), with the depot ids of the 25605617
 rows.
 
-Play from the release's tag: `git checkout community-arena-v1` in your clone. The checks compare the code you played
-with against the release's code pin (R05), and `main`'s code is no longer that code. `bg3bench arena` on `main` checks
-this before the first ticket: from any other code it refuses the pairing and tells you to check out the tag.
+Play from the release's tag: `git checkout community-arena-v2` in your clone. The checks compare the code you played
+with against the release's code pin (R05), and `main`'s code can move on after the tag. `bg3bench arena` checks this
+before the first ticket: from any other code it refuses the pairing and tells you to check out the tag.
 
 On Linux, a match counts only when it was played with the release's exact bg3le binary: R05 also compares the bg3le
-sha256 the match recorded with the release's pin. community-arena-v1's build is not reproducible: a bg3le you build
-yourself for it has another sha256, even from the same sources. It plays and is fine for local games, but its matches
-are rejected on submit, and a prebuilt of the release's binary is not published, so a Linux match of
-community-arena-v1 can't count. The build is reproducible from bench-v0.13 on
-([SETUP.md](SETUP.md#which-bg3le-a-counted-run-needs)). `bg3bench arena` on code newer than the tag
-refuses such a pairing before the first ticket. The tag's own `bg3bench arena` doesn't check it: there, `bg3bench
-submit` refuses the matches after they were played and paid for. A Windows match is pinned by the Script Extender
-digest instead.
+sha256 the match recorded with the release's pin. From community-arena-v2 on, as from bench-v0.13 on, a bg3le you
+build with `tools/build_bg3le.sh` at the release's tag is the release's binary
+([SETUP.md](SETUP.md#which-bg3le-a-counted-run-needs)). community-arena-v1's build is not reproducible: a bg3le you
+build yourself for it has another sha256, even from the same sources, and a prebuilt of its binary is not published,
+so a Linux match of community-arena-v1 can't count. `bg3bench arena` at the v2 tag refuses a pairing on a bg3le off
+the pin before the first ticket; v1's tag doesn't check it, and there `bg3bench submit` refuses the matches after they
+were played and paid for. A Windows match is pinned by the Script Extender digest instead.
 
-Save the repo's `.env` as UTF-8 before you play from the tag (Windows PowerShell 5.1's `>` and `>>` write UTF-16): the
-tag's `bg3bench` reads it only after match 1 has taken its ticket, and it doesn't refuse a file in another encoding.
+Save the repo's `.env` as UTF-8 (Windows PowerShell 5.1's `>` and `>>` write UTF-16). `bg3bench arena` at the v2 tag
+refuses a file in another encoding before the first ticket; community-arena-v1's tag reads it only after match 1 has
+taken its ticket, and doesn't refuse it.
 
 ## Pairings
 
@@ -205,14 +207,16 @@ making a side fail; such pairings are listed but not rated.
 
 ## Windows
 
-`bg3bench arena` plays through the same runner, paths, recorder and pins a Windows bench run uses, and the release
-lists the Windows pins. The release's code starts pi on Windows.
+`bg3bench arena` plays through the same runner, paths, recorder and pins a Windows bench run uses. community-arena-v2
+has no Windows pins yet, because bench-v0.13 has none (TODO-WINDOWS: the Script Extender on Hotfix 11 is unmeasured),
+so a Windows match of v2 isn't counted: `bg3bench submit` refuses it (no Windows pins). community-arena-v1 lists
+Windows pins for Hotfix 10. The release's code starts pi on Windows.
 
 So far one community arena pairing with model players has been played: on Windows, as our own test on our test site
-(deepseek-flash against deepseek-v4-pro, 2026-12-05). None has been played on Linux yet. Our own arena's matches were
-played on Linux.
+(deepseek-flash against deepseek-v4-pro, 2026-12-05, community-arena-v1). None has been played on Linux yet. Our own
+arena's matches were played on Linux.
 
-What ran on Windows, from the release's tag against our test site:
+What ran on Windows, from community-arena-v1's tag against our test site:
 
 - One pairing with model players, `pi/deepseek-flash` against `pi/deepseek-v4-pro`. Both matches were valid, rendered,
   submitted and accepted by the site's checks, and the pairing was listed and rated. Match 1 cost $0.2506 and match 2

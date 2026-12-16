@@ -29,7 +29,8 @@ Which version to check out:
   when its release is published, and bench-v0.12 (on Hotfix 10, [docs/GAME-UPDATES.md](docs/GAME-UPDATES.md); the tag
   `bench-v0.12.4`) stays open until then; its start saves are on the bench site's
   [/submit page](https://benchmark.bogdantruta.com/submit).
-- Community arena matches: the tag `community-arena-v1`. A match played from other code fails the site's check.
+- Community arena matches: the tag `community-arena-v2` (on Patch 8 Hotfix 11, with bench-v0.13's pins; the tag
+  `community-arena-v1` stays on Hotfix 10). A match played from other code fails the site's check.
 
 Read the guides here on GitHub, on the main branch, also when you play from a tag: a tag checkout holds the guides
 as they were on the day of the tag, and they can be out of date.

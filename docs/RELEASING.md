@@ -16,7 +16,7 @@ fixed".
 
 The pyproject is the only place a version is written. Run records, manifests and release files cite the harness,
 bench and suite versions, so a result says what it was measured with even without a tag. The only git tags are the
-suite's (`bench-v0.8`, `bench-v0.12`, `bench-v0.12.3`, ...) and the community arena's (`community-arena-v1`).
+suite's (`bench-v0.8`, `bench-v0.12`, `bench-v0.12.3`, ...) and the community arena's (`community-arena-v1`, `community-arena-v2`).
 
 ## Bumping a version
 
