@@ -101,3 +101,39 @@ def test_upload_status_and_resend_end_never_send_a_token_saved_for_another_site(
     code, r = post(server, "/api/v1/submit/upload", {"run": "s1", "bundle_sha256": sha})
     assert code == 200 and sent and set(sent) == {"bgb_tokenA2"}  # resend_end, and Upload's own resend
     assert [c[:2] for c in server.fake_site.calls] == [("post", "bgb_tokenA2")]  # type: ignore[attr-defined]
+
+
+def test_upload_status_and_resend_end_send_the_token_to_the_site_it_was_read_with(server: App, tmp_path, monkeypatch):
+    """review-202 N1: a panel without --site read the token with the saved site A, then read the site again to send
+    it. A `bg3bench login --site B` landing between the two reads sent A's token to B."""
+    cfg = tmp_path / "config"
+    login(cfg, "https://a.example", "bgb_tokenA")
+    server.site = None
+    server.saved_site = lambda: tickets.read_token(cfg / tickets.SITE_FILE)
+    sha = ready_to_upload(server)
+    bases: list = []
+    server.site_client = lambda base: bases.append(base) or server.fake_site  # type: ignore[attr-defined]
+    server.ticket_client = lambda base: base  # type: ignore[assignment]
+    ends: list = []
+    monkeypatch.setattr(
+        server_mod.tickets, "deliver_end", lambda run_dir, base, token, *a, **k: ends.append((base, token))
+    )
+    read = tickets.saved_login
+
+    def login_lands(environ):
+        got = read(environ)
+        login(cfg, "https://b.example", "bgb_tokenB")  # `bg3bench login --site B`, right after the panel's read
+        return got
+
+    monkeypatch.setattr(server_mod.tickets, "saved_login", login_lands)
+    server.resend_end("s1")
+    assert ends == [("https://a.example", "bgb_tokenA")]
+    for path, body in (
+        ("/api/v1/submit/upload", {"run": "s1", "bundle_sha256": sha}),
+        ("/api/v1/submit/status", {"run": "s1"}),
+    ):
+        login(cfg, "https://a.example", "bgb_tokenA")
+        assert post(server, path, body)[0] == 200
+    sent = [(base, call[1]) for base, call in zip(bases, server.fake_site.calls, strict=True)]  # type: ignore[attr-defined]
+    assert sent == [("https://a.example", "bgb_tokenA")] * 2
+    assert set(ends) <= {("https://a.example", "bgb_tokenA"), ("https://b.example", "bgb_tokenB")}  # Upload's resend
