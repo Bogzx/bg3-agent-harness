@@ -47,11 +47,10 @@ it was on the day of the tag, and it can be out of date.
 - Linux or Windows. We have played whole bench runs on Windows: on 2026-12-04 and 2026-12-05 two runs of bench-v0.12's
   community matrix, packed and uploaded to a test copy of the site with the submit command
   ([docs/WINDOWS.md](../../../docs/WINDOWS.md) says what was checked). On 2026-12-16 a run of bench-v0.13's
-  `community-v013.toml` played on Windows 11 to a valid pass ($0.08), and a community-arena-v2 pairing played two valid
-  matches; the submit command packed and checked both, and they weren't sent to the site yet. No parity test against
-  Linux has been run, so a Windows run carries the `parity_unchecked` flag ("parity not checked"). bench-v0.13's release
-  has Windows pins, measured on Hotfix 11 with the Script Extender 33.0.0.0
-  ([docs/GAME-UPDATES.md](../../../docs/GAME-UPDATES.md)).
+  `community-v013.toml` played on Windows to a valid pass ($0.08), and a community-arena-v2 pairing played two valid
+  matches; the submit command packed and checked both. No parity test against Linux has been run, so a Windows run
+  carries the `parity_unchecked` flag ("parity not checked"). bench-v0.13's release has Windows pins, measured on Hotfix
+  11 with the Script Extender 33.0.0.0 ([docs/GAME-UPDATES.md](../../../docs/GAME-UPDATES.md)).
 - On Linux, the release's exact bg3le binary: the site rejects a run that recorded another bg3le sha256 (P02). From
   bench-v0.13 on, `tools/build_bg3le.sh` at the release's tag builds that binary
   ([docs/SETUP.md](../../../docs/SETUP.md#which-bg3le-a-counted-run-needs) says on which machines this was checked).
