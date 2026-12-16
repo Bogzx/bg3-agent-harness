@@ -473,7 +473,8 @@ def ddagrab_gets_frame(ffmpeg: str, adapter: int, output: int, timeout: float = 
 
 def ffmpeg_has_filter(ffmpeg: str, name: str, run: Callable[..., Any] = subprocess.run) -> bool:
     try:
-        r = run([ffmpeg, "-hide_banner", "-filters"], capture_output=True, text=True, timeout=20, check=False)
+        r = run([ffmpeg, "-hide_banner", "-filters"], capture_output=True, text=True, encoding="utf-8",
+                errors="replace", timeout=20, check=False)
     except (OSError, subprocess.TimeoutExpired):
         return False
     return r.returncode == 0 and re.search(rf"\b{re.escape(name)}\b", r.stdout or "") is not None

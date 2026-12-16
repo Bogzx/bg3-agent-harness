@@ -256,7 +256,7 @@ def monitors_present(run: Callable[..., Any] = subprocess.run) -> int | None:
     cmd = ["powershell", "-NoProfile", "-NonInteractive", "-Command",
            "@(Get-PnpDevice -PresentOnly -Class Monitor -ErrorAction SilentlyContinue).Count"]  # fmt: skip
     try:
-        r = run(cmd, capture_output=True, text=True, timeout=30, check=False)
+        r = run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30, check=False)
         return int((r.stdout or "").strip()) if r.returncode == 0 else None
     except (OSError, ValueError, subprocess.TimeoutExpired):
         return None
