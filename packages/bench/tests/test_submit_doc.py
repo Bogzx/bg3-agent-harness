@@ -103,7 +103,8 @@ def test_the_guide_names_the_sites_address_and_writes_the_commands_out():
 
 def test_the_repo_readme_names_the_sites_address():
     readme = _flat((suite.PACKAGE_ROOT.parents[1] / "README.md").read_text(encoding="utf-8"))
-    assert f"its start saves are on the bench site's [/submit page]({SITE}/submit)" in readme
+    # the sentence may start with "Its" or "its" (#211 made it a sentence of its own); the /submit link must stay
+    assert f"start saves are on the bench site's [/submit page]({SITE}/submit)" in readme
 
 
 def test_the_bench_readme_links_the_guide():
