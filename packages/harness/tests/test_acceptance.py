@@ -270,3 +270,32 @@ def test_a_result_the_console_encoding_lacks_is_printed_not_a_crash(monkeypatch:
     acc.show(acc.Row("save_load", acc.FAIL, "save_game()", excerpt))
     sys.stdout.flush()
     assert b"FAIL save_load" in raw.getvalue() and excerpt.encode() in raw.getvalue()
+
+
+def test_the_recorder_row_shows_which_capture_the_recorder_chose(tmp_path: Path,
+                                                                  monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+    # win, tudorpc 2026-12-16 (Task 6): acceptance --launch printed "1 segment(s) [2189705] B, ffmpeg exit 0" and no
+    # capture line: run_recording got no warn, so "recorder: gfxcapture capture of the game (...)" went nowhere.
+    chose = "recorder: gfxcapture capture of the game (no monitor attached: DXGI duplication gets no frames)"
+
+    class Rec:
+        def __init__(self, rdir: Path, warn: Any) -> None:
+            self.rdir, self.warn, self.rec = rdir, warn, SimpleNamespace(run=None)
+
+        def start(self) -> None:
+            self.warn(chose)
+            self.rdir.mkdir(parents=True)
+            (self.rdir / "seg0.mkv").write_bytes(b"x" * 10)
+            (self.rdir / "index.json").write_text(json.dumps({"segments": [{"file": "seg0.mkv"}]}))
+
+        def check(self) -> None: ...
+
+        def stop(self) -> None: ...
+
+    def run_recording(rdir: Path, env: Any, runtime: Path, encoder: str, **kw: Any) -> Rec:
+        return Rec(rdir, kw.get("warn", lambda _m: None))
+
+    monkeypatch.setattr(acc.recorder, "run_recording", run_recording)
+    monkeypatch.setattr(acc.recorder, "bench_encoder", lambda _env: "libx264")
+    row = acc.recorder_row(tmp_path, tmp_path / "runtime", {}, 0)
+    assert row.status == acc.PASS and row.excerpt == f"1 segment(s) [10] B, ffmpeg exit None; {chose}"
