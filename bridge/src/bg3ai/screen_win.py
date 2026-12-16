@@ -111,13 +111,16 @@ def recorded_pid(runtime: Path) -> int | None:
 
 
 class Win32Windows:
-    """Finds the game window with bg3ai.win32 (Windows only)."""
+    """Finds the game window with bg3ai.win32 (Windows only). The game's process is looked up once and kept while
+    it lives (same pid and start time): without a runtime folder each lookup is a `tasklist` (~1.4 s, tudorpc
+    2026-12-16), which every grab of the doctor and `--check` paid."""
 
     def __init__(self, runtime: Path | None = None):
         from . import win32
 
         self.w = win32
         self.runtime = runtime
+        self.found: tuple[int, int] | None = None  # (pid, start time) of the process that owned the game window
         win32.set_dpi_aware()  # physical pixels everywhere (window rects, the grab, SendInput)
 
     def pids(self) -> list[int]:
@@ -129,15 +132,31 @@ class Win32Windows:
         return [pid for pid, _mb in hostos.windows_processes(GAME_EXES)]
 
     def game_window(self) -> GameWindow:
+        from . import hostos
+
+        if self.found is not None:
+            pid, born = self.found
+            if hostos.start_time(pid) == born and (got := self.window_of([pid])) is not None:
+                return got[1]
+            self.found = None
+        got = self.window_of(self.pids())
+        if got is None:
+            raise CaptureError("no game window: is bg3.exe / bg3_dx11.exe running on this desktop?")
+        if (born := hostos.start_time(got[0])) is not None:
+            self.found = got[0], born
+        return got[1]
+
+    def window_of(self, pids: list[int]) -> tuple[int, GameWindow] | None:
+        """(pid, window) of the game window among these processes' top-level windows."""
+        owner: dict[int, int] = {}
         cands: list[GameWindow] = []
-        for pid in self.pids():
+        for pid in pids:
             for hwnd in self.w.top_windows(pid):
                 i = self.w.window_info(hwnd)
+                owner[i.hwnd] = pid
                 cands.append(GameWindow(i.hwnd, i.client, i.monitor, i.primary, i.minimized))
         win = pick_window(cands)
-        if win is None:
-            raise CaptureError("no game window: is bg3.exe / bg3_dx11.exe running on this desktop?")
-        return win
+        return None if win is None else (owner[win.hwnd], win)
 
 
 def dxcam_outputs(mod: Any) -> list[tuple[int, int, Rect]]:
@@ -426,6 +445,7 @@ def main(argv: list[str] | None = None) -> int:
     a = ap.parse_args(argv)
     try:
         cap = WinCapture(Win32Windows(a.runtime), make_backend())
+        cap.windows.game_window()  # found once before the clock: the time printed is the grab's
         t0 = time.monotonic()
         img = cap.grab()
         ms = (time.monotonic() - t0) * 1000
