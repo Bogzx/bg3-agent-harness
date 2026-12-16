@@ -17,7 +17,7 @@ the runs that machine plays (bg3bench validate P02 compares them):
 
 Also printed: the install's fingerprint under its game_fingerprints.json key (bg3harness.game_fingerprint.make), the
 sha256 of the BG3AI.pak the game loads (<profile>/Mods/BG3AI.pak), and `problems`: anything that makes the pins
-unusable (a value it couldn't read, mod/ files with CRLF line ends: a Windows checkout with core.autocrlf, whose
+unusable (a value it couldn't read, mod/ files with CRLF line ends: a clone made before the repo's .gitattributes, whose
 mod_sha1 is not the Linux checkout's). Exit 0 when there are none, 1 otherwise. Read-only; stdlib only.
 """
 
@@ -82,7 +82,7 @@ def measure(
     ) if pins[k] is None]  # fmt: skip
     if crlf := crlf_files(mod):
         problems.append(f"{len(crlf)} mod/ files have CRLF line ends (e.g. {crlf[0]}): this checkout's mod_sha1 is not "
-                        "the Linux one; `git config core.autocrlf false`, then check mod/ out again")  # fmt: skip
+                        "the Linux one; clone the repo again (docs/WINDOWS.md, section 1)")  # fmt: skip
     files = game_fingerprint.default_files(game, platform)
     try:
         fingerprint: dict[str, Any] | None = game_fingerprint.make(game, files)
