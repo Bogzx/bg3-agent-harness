@@ -74,6 +74,9 @@ jobs:
         run: |
           command -v ffmpeg && exit 0
           sudo sed -i '/azure\.archive\.ubuntu\.com/s/priority:1/priority:9/' /etc/apt/apt-mirrors.txt
+          # The runner's packages.microsoft.com source isn't needed here, and on 2026-12-16 it answered 403, which ended
+          # apt-get update with exit 100 and the job with it.
+          sudo find /etc/apt/sources.list.d -type f -exec grep -q packages.microsoft.com {} \; -print -delete
           sudo apt-get update -q && sudo apt-get install -y --no-install-recommends ffmpeg
       - name: The Lua image, by digest (test_probe_arena's and test_acceptance_check's Lua tests run in nickblah/lua:5.4)
         run: bash tools/ci/lua_images.sh 5.4
@@ -128,6 +131,7 @@ jobs:
         # The sed: see the test job's ffmpeg step.
         run: |
           sudo sed -i '/azure\.archive\.ubuntu\.com/s/priority:1/priority:9/' /etc/apt/apt-mirrors.txt
+          sudo find /etc/apt/sources.list.d -type f -exec grep -q packages.microsoft.com {} \; -print -delete
           uv run playwright install-deps chromium
           command -v ffmpeg || sudo apt-get install -y --no-install-recommends ffmpeg
       - name: pytest -m e2e
