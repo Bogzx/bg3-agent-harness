@@ -343,6 +343,16 @@ def main(argv: list[str]) -> int:
         ok, why = launch_ok()
         print(why)
         return 0 if ok else 3
+    if what == "buildid":  # Windows walk 1216 #5: a download in progress printed buildid 0 with exit 0
+        try:
+            st = parse_vdf(manifest().read_text(errors="replace", encoding="utf-8")).get("AppState", {})
+        except OSError:
+            st = {}
+        flags = st.get("StateFlags", "")
+        if flags.isdigit() and (not int(flags) & 4 or int(flags) & 256):  # EAppState: fully installed, update running
+            print(f"download not finished (StateFlags {flags}, buildid {st.get('buildid', '')}): let Steam finish",
+                  file=sys.stderr)
+            return 3
     fn = {"game": game_dir, "data": lambda: game_dir() / "Data", "sniper": sniper_dir,
           "manifest": manifest, "buildid": buildid, "profile": profile_dir, "saves": saves_dir,
           "se": se_dir, "depots": lambda: "\n".join(f"{d} {m}" for d, m in depots().items())}.get(what)

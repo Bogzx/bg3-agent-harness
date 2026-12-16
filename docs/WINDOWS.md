@@ -63,8 +63,9 @@ winget install --id OpenJS.NodeJS.LTS -e
 
    `git checkout` says you are in "detached HEAD" state, which is expected: you are on the benchmark's release.
    `uv sync` ends without an error.
-2. Check the game: `uv run python tools/steam_paths.py buildid` prints `27290467`, and
-   `uv run python tools/steam_paths.py saves` prints your Story save folder,
+2. Check the game: `uv run python tools/steam_paths.py buildid` prints `27290467` (while Steam is still downloading
+   the game, it says "download not finished" instead), and `uv run python tools/steam_paths.py saves` prints your Story
+   save folder,
    `C:\Users\<you>\AppData\Local\Larian Studios\Baldur's Gate 3\PlayerProfiles\Public\Savegames\Story`.
 3. Install the Script Extender (section 2): its `DWrite.dll` and two settings files in the game's `bin` folder
    (`uv run python tools/steam_paths.py game` prints the game's folder). Start the game once from Steam, wait for
