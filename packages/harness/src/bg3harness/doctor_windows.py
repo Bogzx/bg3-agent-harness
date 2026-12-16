@@ -155,7 +155,7 @@ def check_capture(probe: WinProbe) -> Check:
         if probe.monitors() == 0:
             return Check("win-capture", FAIL, f"grab failed: {e}; no monitor attached: DXGI duplication gets no frames",
                          "turn the display on or plug in a dummy display; without one, window capture (wgc) needs an "
-                         "ffmpeg 8.0+ full build with gfxcapture on PATH")  # fmt: skip
+                         "ffmpeg 8.1+ full build with gfxcapture on PATH")  # fmt: skip
         return Check("win-capture", FAIL, f"grab failed: {e}", "see bg3ai.screen_win (window visible, not minimized)")
     detail = f"{backend} {w}x{h} in {ms:.0f} ms, {black:.0%} black"
     if backend == "wgc":

@@ -19,7 +19,7 @@ this adds what a first install misses:
              ($BG3AI_BENCH_RECORD_ENCODER, else ~/.config/bg3ai/record-encoder, on Windows
              %LOCALAPPDATA%\\bg3ai\\record-encoder; with neither, the first of h264_nvenc,
              h264_amf and libx264 that encodes is written there); the h264 encoders ffmpeg lists; on Windows, whether
-             it has the ddagrab screen grab the recorder uses, and gfxcapture (window capture, ffmpeg 8.0+) for a
+             it has the ddagrab screen grab the recorder uses, and gfxcapture (window capture, ffmpeg 8.1+) for a
              PC with no monitor attached
   disk       free space for the runtime dir: recordings take 1-2 GB per hour
   uv/python  uv on PATH and the Python it runs the repo with: WARN unless it is the repo's .python-version
@@ -275,7 +275,7 @@ def check_ffmpeg(ctx: Ctx) -> list[Check]:
 
 def check_grab(ctx: Ctx, ffmpeg: str) -> Check:
     """Windows: ffmpeg has the screen grab the recorder uses (ddagrab, a filter since ffmpeg 6.1), and whether it has
-    gfxcapture (window capture, ffmpeg 8.0+), which the recorder takes when no monitor is attached or ddagrab gets
+    gfxcapture (window capture, ffmpeg 8.1+), which the recorder takes when no monitor is attached or ddagrab gets
     no frame (recorder.choose_grab)."""
     rc, out = ctx.run([ffmpeg, "-hide_banner", "-filters"])
     if rc == 0 and re.search(r"\bddagrab\b", out):
@@ -283,7 +283,7 @@ def check_grab(ctx: Ctx, ffmpeg: str) -> Check:
             return Check("grab", PASS, "ffmpeg has ddagrab (the bench recording's screen grab) and gfxcapture (its "
                          "window capture when no monitor is attached or ddagrab gets no frame)")  # fmt: skip
         return Check("grab", PASS, "ffmpeg has ddagrab (the bench recording's screen grab); no gfxcapture (window "
-                     "capture, ffmpeg 8.0+): with no monitor attached the recording gets no frame")  # fmt: skip
+                     "capture, ffmpeg 8.1+): with no monitor attached the recording gets no frame")  # fmt: skip
     return Check("grab", FAIL, "ffmpeg lists no ddagrab", "install an ffmpeg 6.1+ full build (gyan.dev or BtbN)")
 
 
