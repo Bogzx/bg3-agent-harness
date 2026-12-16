@@ -115,7 +115,8 @@ date out of the library (section 3). This was checked on 2026-12-14 on two machi
 Debian 13 with Docker 29. A plain `git clone --recursive` on each machine, plus a clone on the laptop that borrows
 objects from another checkout, built the same commit into byte-identical libraries (sha256 `1619f67b...` for that
 commit). It has not been tried on another Linux distribution. If your build's sha256 is not the release's, `bench run`
-says so before the run (below), and a run played on it is a local run.
+says so before the run (below), and a run played on it is a local run. community-arena-v2 pins bench-v0.13's bg3le,
+so the same holds for its matches.
 
 Up to bench-v0.12 and community-arena-v1, the build is not reproducible. A bg3le you build yourself for those releases
 has another sha256, even from the same sources: the binary holds the checkout's path and the build's date, and the
@@ -136,7 +137,7 @@ lists its runs with the `parity_unchecked` flag.
 ### Benchmark runs and arena matches
 
 The two use different tags. The checkout above is for benchmark runs. For community arena matches, check out
-`community-arena-v1` instead ([SUBMIT-ARENA.md](SUBMIT-ARENA.md)). The two tags have the same patches, native code,
+`community-arena-v2` instead ([SUBMIT-ARENA.md](SUBMIT-ARENA.md)). The two tags have the same patches, native code,
 submodules, mod, `uv.lock` and pi, so the builds of this step carry over: to switch, run `git checkout` with the
 other tag, then `git submodule update --init --recursive` and `uv sync --locked`, without building again. What an
 arena player does differently:
