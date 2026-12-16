@@ -287,17 +287,17 @@ class App:
         given = {tickets.SITE_ENV: self.fixed_site} if self.fixed_site else {}
         return {tickets.CONFIG_ENV: str(self.settings.config_dir), **given}
 
-    def sent_token(self) -> str | None:
-        """The token Upload, Status and resend_end send to this panel's site, read with the site: PanelError naming
-        both sites when it was saved for another (tickets.OtherSite, #201's rule for the matrix). With no usable site
-        the saved token, as before: Upload and Status refuse that site themselves."""
+    def sent_login(self) -> tuple[str | None, str | None]:
+        """The site Upload, Status and resend_end send to and the token they send, read together once, so a login
+        between two reads never sends one site's token to another (review-202 N1): PanelError naming both sites when
+        the token was saved for another (tickets.OtherSite, #201's rule for the matrix). With no usable site this
+        panel's site and the saved token, as before: Upload and Status refuse that site themselves."""
         try:
-            _, token = tickets.saved_login(self.login_env())
+            return tickets.saved_login(self.login_env())
         except tickets.OtherSite as e:
             raise panel.PanelError(f"refusing: {e}; next: {e.fix}") from None
         except ValueError:
-            return self.settings.site_token()
-        return token
+            return self.site, self.settings.site_token()
 
     def ticket_view(self) -> dict[str, Any]:
         """What New run says: the suite's runs need a ticket, and whether Start gives them one (a token and a site).
@@ -318,12 +318,12 @@ class App:
     def resend_end(self, run: str) -> None:
         """A ticketed run's end the site never got: one more try. It never stands in the way of the panel's step."""
         try:
-            client = self.ticket_client(tickets.base_url(self.site))
-        except ValueError:  # no usable site URL: Upload says so
+            base, token = self.sent_login()
+        except panel.PanelError:  # the token is another site's: nothing is sent, Upload says why
             return
         try:
-            token = self.sent_token()
-        except panel.PanelError:  # the token is another site's: nothing is sent, Upload says why
+            client = self.ticket_client(tickets.base_url(base))
+        except ValueError:  # no usable site URL: Upload says so
             return
         tickets.deliver_end(self.runtime / "sessions" / run, client, token, self.literals(), self.now)
 
@@ -377,12 +377,13 @@ class App:
                 raise panel.PanelError(submit.refusal(checked))
             said.extend(checked["lines"])
 
+        base, token = self.sent_login()
         doc = submit.upload(
             self.submissions(),
             body.get("run"),  # type: ignore[arg-type] - submit checks it
             bundle_sha256=body.get("bundle_sha256"),
-            token=self.sent_token(),
-            site=self.site_client(submit.site_url(self.site)),
+            token=token,
+            site=self.site_client(submit.site_url(base)),
             resend_end=self.resend_end,
             before_send=gate,
         )
@@ -482,11 +483,12 @@ class App:
         if path == "/api/v1/submit/upload":
             return self.upload(body)
         if path == "/api/v1/submit/status":
+            base, token = self.sent_login()
             return submit.poll(
                 self.submissions(),
                 body.get("run"),  # type: ignore[arg-type]
-                token=self.sent_token(),
-                site=self.site_client(submit.site_url(self.site)),
+                token=token,
+                site=self.site_client(submit.site_url(base)),
             )
         if path == "/api/v1/render":
             return self.render(body)
