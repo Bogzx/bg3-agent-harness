@@ -103,6 +103,7 @@ class Strip:
     passed_s: float | None = None  # the goal was met at this run second (shown once the clock reaches it)
     party_at_s: float | None = None  # the run second of the facts snapshot the party's HP comes from
     wiped_s: float | None = None  # the party wiped at this run second (a WIPED ending shows from then)
+    ended_s: float | None = None  # an arena match ended at this run second (its ending shows from then)
 
 
 @dataclass(frozen=True)
@@ -443,6 +444,13 @@ def wiped_at(facts: Iterable[Mapping[str, Any]], start: float) -> float | None:
     return None
 
 
+def ended_at(facts: Iterable[Mapping[str, Any]], start: float) -> float | None:
+    """The run second an arena match ended: its facts' first arena_end event (the match's winner and reason are
+    decided then; the recording goes on for a few seconds). None: no such event (a bench run)."""
+    ends = [float(f["t"]) - start for f in facts if f.get("kind") == "event" and f.get("ev") == "arena_end"]
+    return min(ends, default=None)
+
+
 def strip_states(
     duration_s: float,
     facts: Iterable[Mapping[str, Any]],
@@ -453,7 +461,8 @@ def strip_states(
     """One Strip per whole second of the run (0 .. ceil(duration) - 1): the gold and party of the last facts
     snapshot at or before that second (the first snapshot's gold is the start) and that snapshot's time, a member
     downed (at 0 HP) or revived after it by the facts event (downed / revived) at or before that second, the cost of
-    the run so far (running_costs; None until something prices it) and the run second of a wipe (wiped_at)."""
+    the run so far (running_costs; None until something prices it), the run second of a wipe (wiped_at) and of an
+    arena match's end (ended_at)."""
     facts = list(facts)
     snaps = sorted(((float(f["t"]) - start, f) for f in facts if f.get("kind") == "snapshot"), key=lambda p: p[0])
     downs = sorted(
@@ -463,6 +472,7 @@ def strip_states(
     )
     costs = running_costs(logs, start)
     wiped_s = wiped_at(facts, start)
+    ended_s = ended_at(facts, start)
     gold_start = next((int(s["gold"]) for _, s in snaps if s.get("gold") is not None), None)
     out: list[Strip] = []
     si = ci = di = 0
@@ -497,6 +507,7 @@ def strip_states(
                 t_pass_s,
                 None if snap_at is None else round(snap_at, 3),
                 None if wiped_s is None else round(wiped_s, 3),
+                None if ended_s is None else round(ended_s, 3),
             )
         )
     return out

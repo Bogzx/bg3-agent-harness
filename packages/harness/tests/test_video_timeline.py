@@ -291,6 +291,15 @@ def test_the_cost_runs_with_the_usage_events_and_the_result_replaces_it():
     assert [s.cost_usd for s in T.strip_states(5.0, [], claude, T0)] == [None, None, 0.5, 0.7, 0.8]
 
 
+def test_an_arena_match_ends_at_its_arena_end_event():
+    end = {"kind": "event", "ev": "arena_end", "t": T0 + 823.3, "winner": "A", "reason": "wipe"}
+    died = {"kind": "event", "ev": "died", "t": T0 + 832.4, "name": "Blue Birch"}
+    assert T.ended_at([died, end], T0) == pytest.approx(823.3)
+    assert T.ended_at([died], T0) is None  # a bench run
+    states = T.strip_states(841.9, [end, died], {}, T0)
+    assert {s.ended_s for s in states} == {823.3} and states[-1].wiped_s is None
+
+
 def test_a_wipe_is_the_game_over_event_or_every_member_down():
     def snap(t: float, *down: str) -> dict[str, Any]:
         party = [{"name": n, "hp": 0 if n in down else 9, "max_hp": 9, "downed": n in down} for n in ("Tav", "Us")]
