@@ -16,6 +16,7 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import lua_image
 import probe_arena as pa
 import probe_arena_judges as pj
 
@@ -840,14 +841,12 @@ class SidesTest(unittest.TestCase):
 
 class LuaLibraryTest(unittest.TestCase):
     def test_install_in_lua(self):
-        import shutil
         import subprocess
 
-        if not shutil.which("docker"):
-            self.skipTest("no docker")
+        lua_image.require(self)
         src = LUA_STUBS + pa.INSTALL + LUA_CHECKS + pa.INSTALL + LUA_REINSTALL
         r = subprocess.run(
-            ["docker", "run", "--rm", "-i", "nickblah/lua:5.4", "lua", "-"],
+            ["docker", "run", "--rm", "-i", lua_image.IMAGE, "lua", "-"],
             input=src,
             capture_output=True,
             text=True,
@@ -856,11 +855,9 @@ class LuaLibraryTest(unittest.TestCase):
         self.assertIn("LUA OK", r.stdout, r.stderr)
 
     def test_sides_snippets_run_without_a_global_bg3ai(self):
-        import shutil
         import subprocess
 
-        if not shutil.which("docker"):
-            self.skipTest("no docker")
+        lua_image.require(self)
         stubs = (
             "Ext = { Json = { Stringify = function(t) return tostring(t.ok) .. ',' .. tostring(t.state) end } }\n"
             "Mods = { BG3AI = { BG3AI = { Arena = { state = { names = {} }, active = function() return true end,\n"
@@ -870,7 +867,7 @@ class LuaLibraryTest(unittest.TestCase):
         server = pa.SERVER_TRY.format(call=f"{pa.MOD}.Arena.begin({{A = {{}}, B = {{}}}})")
         src = stubs + f"print((function() {server} end)())\nprint((function() {pa.CLIENT_ARENA} end)())\n"
         r = subprocess.run(
-            ["docker", "run", "--rm", "-i", "nickblah/lua:5.4", "lua", "-"],
+            ["docker", "run", "--rm", "-i", lua_image.IMAGE, "lua", "-"],
             input=src,
             capture_output=True,
             text=True,
@@ -879,11 +876,9 @@ class LuaLibraryTest(unittest.TestCase):
         self.assertEqual(r.stdout.split(), ["true,nil", "nil,true"], r.stderr)
 
     def test_split_groups_in_lua(self):
-        import shutil
         import subprocess
 
-        if not shutil.which("docker"):
-            self.skipTest("no docker")
+        lua_image.require(self)
         stubs = r"""
 local ents = {}
 local function ent(u, team) ents[u] = { Uuid = { EntityUuid = u }, TurnBased = { CombatTeam = team },
@@ -921,7 +916,7 @@ assert(g.error == nil and g.round == 2 and #g.next == 4, tostring(g.error))
 print("GROUPS OK")
 """
         r = subprocess.run(
-            ["docker", "run", "--rm", "-i", "nickblah/lua:5.4", "lua", "-"],
+            ["docker", "run", "--rm", "-i", lua_image.IMAGE, "lua", "-"],
             input=stubs + pa.GROUPS + checks,
             capture_output=True,
             text=True,
@@ -930,13 +925,11 @@ print("GROUPS OK")
         self.assertIn("GROUPS OK", r.stdout, r.stderr)
 
     def test_popup_parses(self):
-        import shutil
         import subprocess
 
-        if not shutil.which("docker"):
-            self.skipTest("no docker")
+        lua_image.require(self)
         r = subprocess.run(
-            ["docker", "run", "--rm", "-i", "nickblah/lua:5.4", "sh", "-c", "cat > /tmp/p.lua && luac -p /tmp/p.lua"],
+            ["docker", "run", "--rm", "-i", lua_image.IMAGE, "sh", "-c", "cat > /tmp/p.lua && luac -p /tmp/p.lua"],
             input=pa.POPUP,
             capture_output=True,
             text=True,

@@ -80,6 +80,7 @@ JOBS: dict[str, tuple[Step, ...]] = {
     "test": (
         # bench's Inspect export (test_export_inspect.py) and scipy (test_stats.py's cross-check)
         Step(("uv", "sync", "--locked", "--extra", "inspect", "--group", "crosscheck")),
+        Step(("bash", "tools/ci/lua_images.sh", "5.4")),  # the Lua tests' image, by digest
         uv("pytest", "-m", "not live and not e2e", "--cov", "--cov-report="),
         uv("python", "tools/ci/coverage_gate.py"),
     ),
@@ -93,7 +94,7 @@ JOBS: dict[str, tuple[Step, ...]] = {
         uv("playwright", "install", "chromium"),
         uv("pytest", "-m", "e2e and not live"),
     ),
-    "lua": (Step(("bash", "tools/ci/lua_suites.sh")),),
+    "lua": (Step(("bash", "tools/ci/lua_images.sh")), Step(("bash", "tools/ci/lua_suites.sh"))),
     # CI runs it on windows-latest with PYTHONUTF8=1; here it checks the same commands on this machine
     "windows": (
         SYNC,
