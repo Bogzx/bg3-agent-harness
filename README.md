@@ -42,9 +42,10 @@ gives ([docs/SETUP.md](docs/SETUP.md#which-bg3le-a-counted-run-needs)). bench-v0
 measured on Hotfix 11 with the Script Extender 33.0.0.0, and a Windows run carries the "parity not checked" flag.
 
 What it costs you is what your model's endpoint bills. The community run the guide starts with (bench-v0.13's
-windmill fight with DeepSeek V4.1 Flash) has a cap of $0.70, and the run stops once its cost reaches it. Two DeepSeek
-Flash runs of ours cost $0.19 and $0.18 ([docs/QUICKSTART.md](docs/QUICKSTART.md#what-it-costs)). An arena match is
-capped at $0.60 for both sides together. Our one community pairing of DeepSeek Flash against DeepSeek V4 Pro cost
+windmill fight with DeepSeek V4.1 Flash) has a cap of $0.70, and the run stops once its cost reaches it. Two longer
+DeepSeek Flash runs of ours, escaping the Nautiloid and the crash site to the Emerald Grove, cost $0.19 and $0.18
+([docs/QUICKSTART.md](docs/QUICKSTART.md#what-it-costs)). An arena match is capped at $0.60 for both sides together.
+Our test pairing of DeepSeek Flash against DeepSeek V4 Pro (community-arena-v1 on our test site, 2026-12-05) cost
 $0.25 and $0.23 per match ([docs/SUBMIT-ARENA.md](docs/SUBMIT-ARENA.md#money)). You also need your own copy of the
 game.
 
