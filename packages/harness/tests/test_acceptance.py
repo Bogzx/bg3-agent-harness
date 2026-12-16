@@ -270,32 +270,3 @@ def test_a_result_the_console_encoding_lacks_is_printed_not_a_crash(monkeypatch:
     acc.show(acc.Row("save_load", acc.FAIL, "save_game()", excerpt))
     sys.stdout.flush()
     assert b"FAIL save_load" in raw.getvalue() and excerpt.encode() in raw.getvalue()
-
-
-def test_recorder_row_names_a_capture_that_gave_no_frame(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    """Windows walk 1216: the row said "0 segment(s) [] B, ffmpeg exit 1" next to an empty ffmpeg.log; it now adds
-    the recorder's cause (Recorder.no_frames)."""
-    cause = "no frame from ddagrab in 10 s (ffmpeg wrote no segment and nothing to ffmpeg.log)"
-
-    class Recording:
-        rec = SimpleNamespace(run=None, no_frames=cause)
-
-        def start(self) -> None:
-            (tmp_path / "recording").mkdir()
-
-        def check(self) -> None:
-            pass
-
-        def stop(self) -> None:
-            (tmp_path / "recording" / "index.json").write_text('{"segments": []}', encoding="utf-8")
-
-    def run_recording(*_a: object, **_k: object) -> Recording:
-        return Recording()
-
-    def bench_encoder(_env: object) -> str:
-        return "libx264"
-
-    monkeypatch.setattr(acc.recorder, "run_recording", run_recording)
-    monkeypatch.setattr(acc.recorder, "bench_encoder", bench_encoder)
-    row = acc.recorder_row(tmp_path, tmp_path / "runtime", {}, 0)
-    assert row.status == acc.FAIL and row.excerpt == f"0 segment(s) [] B, ffmpeg exit None; {cause}"

@@ -570,7 +570,6 @@ class Run:
     spec: RecordSpec
     ended_at: float | None = None
     pump: threading.Thread | None = None
-    log_at: int = 0  # ffmpeg.log's size when this ffmpeg started (spawn_ffmpeg appends to it)
 
 
 @dataclass
@@ -596,9 +595,6 @@ class Recorder:
     # the capture broke 80 s before the game died and nothing but index.json said so)
     warn: Callable[[str], None] = lambda _msg: None
     empty_warned: set[str] = field(default_factory=set[str])
-    # why the last ffmpeg recorded nothing when it didn't say (Windows walk 1216: ddagrab without a monitor waits for
-    # its first frame and ffmpeg at -loglevel warning prints nothing); None: it wrote a segment or its log says why
-    no_frames: str | None = None
 
     def __post_init__(self) -> None:
         self.out.mkdir(parents=True, exist_ok=True)
@@ -657,9 +653,8 @@ class Recorder:
     def _start(self, capture: Capture, now: float) -> None:
         prefix = run_prefix(now)
         args = ffmpeg_args(self.spec, capture, prefix, self.ffmpeg)
-        log_at = self._log_size()
         proc = self.spawn(args, self.out / "ffmpeg.log")
-        self.run = Run(prefix, now, capture, proc, self.spec, log_at=log_at)
+        self.run = Run(prefix, now, capture, proc, self.spec)
         if self.reason.startswith(("ffmpeg exited", "restart backoff")):
             self.warn(f"recorder: ffmpeg restarted after it exited ({self.last_exit}, {self.crashes} crash(es))")
         self._event(now, "start", after=self.reason)
@@ -708,12 +703,6 @@ class Recorder:
         run.ended_at = now
         self._collect(run)
         self.run = None
-        log = self.out / "ffmpeg.log"
-        wrote = any(s["run"] == run.prefix for s in self.segments)  # ffmpeg opens a segment once frames come
-        self.no_frames = None
-        if not wrote and self._log_size() <= run.log_at:
-            self.no_frames = (f"no frame from {run.capture.grab} in {now - run.t0:.0f} s (ffmpeg wrote no segment and "
-                              f"nothing to {log})")  # fmt: skip
         if crashed:
             self.crashes = 0 if now - run.t0 >= STABLE_RUN_S else self.crashes + 1
             delay = BACKOFF_S[min(self.crashes, len(BACKOFF_S)) - 1] if self.crashes else 0.0
@@ -721,18 +710,10 @@ class Recorder:
             self.last_exit = run.proc.poll()
             self.reason = f"ffmpeg exited ({self.last_exit})"
             self._event(now, "exit", code=self.last_exit, restart_in=round(delay, 1))
-            why = f": {self.no_frames}" if self.no_frames else f" (see {log})"
             self.warn(
-                f"recorder: ffmpeg exited ({self.last_exit}) after {now - run.t0:.0f} s, restart in {delay:.0f} s{why}"
+                f"recorder: ffmpeg exited ({self.last_exit}) after {now - run.t0:.0f} s, restart in {delay:.0f} s "
+                f"(see {self.out / 'ffmpeg.log'})"
             )
-        elif self.no_frames:
-            self.warn(f"recorder: {self.no_frames}")
-
-    def _log_size(self) -> int:
-        try:
-            return (self.out / "ffmpeg.log").stat().st_size
-        except OSError:
-            return 0
 
     # -------------------------------------------------- index, cap
 

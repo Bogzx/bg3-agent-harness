@@ -561,33 +561,6 @@ def test_recorder_warns_the_runner_log_on_exit_restart_and_empty_segments(tmp_pa
     assert len(warned) == 4
 
 
-def test_recorder_names_a_capture_that_gave_no_frame(tmp_path: Path, fake_env):
-    """Windows walk 1216 (findings for pin 2): with no monitor, ddagrab waits for its first frame, ffmpeg at -loglevel
-    warning prints nothing, and the recorder said only "ffmpeg exited (1)" next to an empty ffmpeg.log. A run that
-    opened no segment and wrote nothing to the log now names the cause."""
-    fake_env.setenv("FAKE_SEGMENTS", "0")
-    fake_env.setenv("FAKE_EXIT", "1")
-    warned: list[str] = []
-    clock, game = Clock(1000.0), {"cap": Capture("0:0", grab="ddagrab")}
-    rec = make(tmp_path, clock, game, warn=warned.append)
-    rec.poll()
-    rec.run.proc.wait(10)
-    clock.t = 1012.0
-    rec.poll()
-    log = tmp_path / "video" / "ffmpeg.log"
-    cause = f"no frame from ddagrab in 12 s (ffmpeg wrote no segment and nothing to {log})"
-    assert rec.no_frames == cause
-    assert warned == [f"recorder: ffmpeg exited (1) after 12 s, restart in 5 s: {cause}"]
-    clock.t = 1017.0
-    rec.poll()
-    with log.open("a") as f:  # an exit ffmpeg explains in its log is left to the log
-        f.write("[ddagrab] Failed to capture frame\n")
-    rec.run.proc.wait(10)
-    clock.t = 1018.0
-    rec.poll()
-    assert rec.no_frames is None and warned[-1].endswith(f"(see {log})")
-
-
 def test_recorder_restarts_when_the_window_changes(tmp_path: Path, fake_env):
     clock, game = Clock(1000.0), {"cap": Capture(":1", "0x5")}
     rec = make(tmp_path, clock, game)
