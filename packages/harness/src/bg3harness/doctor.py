@@ -370,13 +370,20 @@ def check_node(ctx: Ctx) -> list[Check]:
         "needed for pi profiles such as community-v013 (the matrix a run is submitted from) and to build the web "
         "apps (the bench panel, the playthrough app)"
     )
+    fix = f"install Node.js >= {NODE}"
+
+    def no_pi(node_is: str) -> Check:  # Windows walk 1216 #2: the pi row says why pi isn't started, as WINDOWS.md says
+        return Check("pi", WARN, f"pi needs Node.js >= {NODE} ({node_is}): needed for pi profiles such as "
+                     "community-v013", fix)  # fmt: skip
+
     node = ctx.which("node")
     if not node:
-        return [Check("node", WARN, f"no node on PATH: {why}", f"install Node.js >= {NODE}")]
+        return [Check("node", WARN, f"no node on PATH: {why}", fix), no_pi("no node on PATH")]
     rc, out = ctx.run([node, "--version"])
     ver = _version(out) if rc == 0 else ()
     if not ver or ver < MIN_NODE:
-        return [Check("node", WARN, f"node {out.strip() or '?'} < {NODE}: {why}", f"install Node.js >= {NODE}")]
+        got = f"node {out.strip() or '?'}"
+        return [Check("node", WARN, f"{got} < {NODE}: {why}", fix), no_pi(got)]
     checks = [Check("node", PASS, f"node {out.strip()}")]
     # started as a run starts it (QA Q7-17: on Windows .bin/pi is a file the OS can't run, and the row said PASS)
     argv = pi_client.pi_program(ctx.env, pi_dir=ctx.repo / "tools" / "pi")

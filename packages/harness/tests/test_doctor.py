@@ -280,7 +280,12 @@ class TestDoctor(DoctorFixture):
     def test_node_and_pi(self):
         for old in ("v18.19.0", "v22.12.0"):  # pi needs 22.19
             self.cmds["node"] = (0, old)
-            self.assertEqual(self.checks()["node"].status, WARN, old)
+            got = self.checks()
+            self.assertEqual(got["node"].status, WARN, old)
+            # Windows walk 1216 #2: WINDOWS.md promises a pi row saying why pi doesn't start; an old node printed none
+            self.assertEqual(got["pi"].status, WARN, old)
+            self.assertIn(f"pi needs Node.js >= {doctor.NODE} (node {old})", got["pi"].detail)
+            self.assertIn("needed for pi profiles such as community-v013", got["pi"].detail)
         self.cmds["node"] = (0, "v22.19.0")
         self.assertEqual(self.checks()["node"].status, PASS)
         self.cmds["node"] = (0, "v24.20.0")
@@ -308,7 +313,8 @@ class TestDoctor(DoctorFixture):
         self.have.discard("node")
         got = self.checks()
         self.assertEqual(got["node"].status, WARN)
-        self.assertNotIn("pi", got)
+        self.assertEqual(got["pi"].status, WARN)
+        self.assertIn(f"pi needs Node.js >= {doctor.NODE} (no node on PATH)", got["pi"].detail)
 
     def test_pi_starts_on_windows_as_the_runner_starts_it(self):
         """QA Q7-17: the doctor runs `--version` through pi_client.pi_program, as a run starts pi: on Windows node
