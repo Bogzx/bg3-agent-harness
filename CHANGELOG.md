@@ -696,8 +696,8 @@ game unless it says so.
   recorded fingerprint (its size, then the sha256 of `bin/bg3`). Another build's files copied over an install Steam had
   updated to the pin, such as Hotfix 10's depots over Hotfix 11, counted as the pin; now the doctor's build line fails
   with "let Steam verify the game's files", `tools/ci/game_build.py` says another build, and a run's pins record no
-  build. While the pin's fingerprint is the TODO-FINGERPRINT placeholder the check is off; `tools/dev/pin_move.py` fills
-  it from the install (review-hotfix11-prep M4).
+  build. A build whose fingerprint is not recorded yet (a placeholder entry) gets no such check; `tools/dev/pin_move.py`
+  records it from the install (review-hotfix11-prep M4).
 - A `play.py run` child of `play.py bench run --runner legacy` (and resume and start-states) no longer exits at its
   runner lock. play.py bench holds `runtime/runner.lock` for the whole matrix and plays each job as such a child, whose
   own lock refused with "another runner is already active", so every job ended as "no run record (play.py exit 1)".
