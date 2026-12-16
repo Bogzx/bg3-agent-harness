@@ -205,8 +205,12 @@ def render_job(match_dir: Path, bdir: Path, site_base: str | None, rel: communit
     env = json.loads((bdir / submit.ENVELOPE).read_text(encoding="utf-8"))
     grade = json.loads((bdir / arena_pack.GRADE).read_text(encoding="utf-8"))
     p = env["players"]
-    reason = grade.get("reason")
+    reason, winner = grade.get("reason"), grade.get("result")
+    # the header's chip at the match's end (its arena_end second): e2e-v2-linux~m2 ended in a wipe that A won and
+    # its video said "GOAL: NOT YET" to the last frame
     ending = {"wall_cap": "TIME CAP", "over_budget": "COST CAP"}.get(str(reason), "")
+    if not ending and winner in ("A", "B", "draw") and reason:
+        ending = f"{'DRAW' if winner == 'draw' else f'{winner} WON'}: {str(reason).replace('_', ' ').upper()}"
     return video.Job(
         run_dir=match_dir,
         source=bdir,
