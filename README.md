@@ -13,7 +13,7 @@ that scores models on short scenarios and an app for watching an agent play the 
 
 | You want to | Read |
 |---|---|
-| Benchmark a model of your choice and submit its run to the [bench site](https://benchmark.bogdantruta.com) | After cloning and `uv sync`, run `uv run bg3bench start`, which walks you through each step. The steps by hand are in [packages/bench/docs/SUBMIT.md](packages/bench/docs/SUBMIT.md); on Windows, [docs/WINDOWS.md](docs/WINDOWS.md) walks you from zero |
+| Benchmark a model of your choice and submit its run to the [bench site](https://benchmark.bogdantruta.com) | After cloning and `uv sync`, run `uv run bg3bench start` on main, which walks you through each step. The steps by hand are in [packages/bench/docs/SUBMIT.md](packages/bench/docs/SUBMIT.md); on Windows, [docs/WINDOWS.md](docs/WINDOWS.md) walks you from zero |
 | Play and submit community arena matches | [docs/SUBMIT-ARENA.md](docs/SUBMIT-ARENA.md) |
 | Set up a machine | [docs/SETUP.md](docs/SETUP.md) (Linux) or [docs/WINDOWS.md](docs/WINDOWS.md) (Windows) |
 | Test your own model, or plug in your own MCP client | [docs/QUICKSTART.md](docs/QUICKSTART.md) |
@@ -23,7 +23,9 @@ that scores models on short scenarios and an app for watching an agent play the 
 
 Which version to check out:
 
-- Benchmark runs: the tag `bench-v0.13`. Its
+- Benchmark runs: main, or the tag `bench-v0.13`. `uv run bg3bench start` is on main and isn't in the tag; on the
+  tag, follow SUBMIT.md by hand. A run played from main counts for bench-v0.13 while main's code digest is the
+  release's (a07b81ea; the site checks the digest the run records). The
   [release](https://github.com/Bogzx/bg3-agent-harness/releases/tag/bench-v0.13) lists which other code also counts.
   bench-v0.13 is the current community suite, open on the bench site since 2026-12-16: bench-v0.12's scenarios on
   Patch 8 Hotfix 11. Its start saves are on the bench site's [/submit page](https://benchmark.bogdantruta.com/submit).
