@@ -550,7 +550,7 @@ def test_a_token_without_a_site_url_says_how_to_name_the_site(tmp_path, capsys):
         assert env.submit()[0] == 0
         code, _ = env.submit("--video", VIDEO_URL)
         err = capsys.readouterr().err
-        assert code == 1 and "error: no site URL" in err and "next: run `bg3bench login --site <address>`" in err
+        assert code == 1 and "error: no site URL" in err and "next: run `uv run bg3bench login --site <address>`" in err
         assert "your browser shows on the site, then submit again\n" in err
         assert "this computer isn't logged in to a site and no --site was given" in err and "<the site>" not in err
         assert site.requests == []  # no site known: not even the ticket's end was resent

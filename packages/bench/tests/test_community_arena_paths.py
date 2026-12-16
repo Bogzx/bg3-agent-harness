@@ -649,8 +649,8 @@ def test_arena_refuses_a_player_the_release_doesnt_allow_and_no_site(tmp_path, c
     err = capsys.readouterr().err
     assert "error: no site URL: a community arena match needs a ticket from the site\n" in err
     assert (
-        "next: run `bg3bench login --site <address>`, <address> being the site's https:// address, the address your "
-        "browser shows on the site\n"
+        "next: run `uv run bg3bench login --site <address>`, <address> being the site's https:// address, the address "
+        "your browser shows on the site\n"
     ) in err
 
 

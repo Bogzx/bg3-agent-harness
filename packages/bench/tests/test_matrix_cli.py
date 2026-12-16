@@ -673,8 +673,8 @@ def test_plan_names_everything_a_community_run_still_needs_with_its_fix(tmp_path
         ),
         (
             f"not logged in to the site (no site URL (--site or ${tickets.SITE_ENV})): the run plays without a "
-            "ticket and the site takes it into review; run `bg3bench login --site <address>`, <address> being the "
-            "site's https:// address, the address your browser shows on the site"
+            "ticket and the site takes it into review; run `uv run bg3bench login --site <address>`, <address> being "
+            "the site's https:// address, the address your browser shows on the site"
         ),
     ]
     # each made ready in turn: its line goes
