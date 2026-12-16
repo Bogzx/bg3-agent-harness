@@ -161,9 +161,35 @@ class Win(unittest.TestCase):
         def boom() -> tuple[str, int, int, float, float]:
             raise RuntimeError("no game window")
 
-        broken = D.WinProbe(session_id=lambda: 1, game_running=lambda: True, grab=boom, dxcam_ok=lambda: True)
+        broken = D.WinProbe(session_id=lambda: 1, game_running=lambda: True, grab=boom, dxcam_ok=lambda: True,
+                            monitors=lambda: 1)  # fmt: skip
         c = self.checks(probe=broken)["win-capture"][0]
         self.assertEqual((c.status, "no game window" in c.detail), (FAIL, True))
+        self.assertNotIn("monitor", c.detail + c.fix)
+
+    def test_capture_names_a_missing_monitor_and_the_window_capture(self) -> None:
+        """tudorpc 2026-12-16 (win-report.md): no monitor present, DXGI duplication got no frames, and the row said
+        "window visible, not minimized"; window capture (wgc) works there."""
+
+        def none() -> tuple[str, int, int, float, float]:
+            raise TimeoutError("no new frame from the dxgi capture in 5 s")
+
+        dark = D.WinProbe(session_id=lambda: 1, game_running=lambda: True, grab=none, dxcam_ok=lambda: True,
+                          monitors=lambda: 0)  # fmt: skip
+        c = self.checks(probe=dark)["win-capture"][0]
+        self.assertEqual(c.status, FAIL)
+        self.assertIn("no monitor attached: DXGI duplication gets no frames", c.detail)
+        self.assertIn("turn the display on or plug in a dummy display", c.fix)
+        wgc = D.WinProbe(session_id=lambda: 1, game_running=lambda: True, grab=lambda: ("wgc", 3840, 2160, 850.0, 0.1),
+                         dxcam_ok=lambda: True, monitors=lambda: 0)  # fmt: skip
+        c = self.checks(probe=wgc)["win-capture"][0]
+        self.assertEqual((c.status, c.detail), (PASS, "wgc 3840x2160 in 850 ms, 10% black (window capture: no monitor "
+                                                      "attached, DXGI duplication gets no frames)"))  # fmt: skip
+        asked: list[int] = []
+        dxgi = D.WinProbe(session_id=lambda: 1, game_running=lambda: True, grab=self.probe.grab, dxcam_ok=lambda: True,
+                          monitors=lambda: asked.append(1) or 1)  # fmt: skip
+        self.assertEqual(self.checks(probe=dxgi)["win-capture"][0].detail, "dxgi 2560x1440 in 21 ms, 1% black")
+        self.assertEqual(asked, [])  # a DXGI grab that worked asks nothing more
 
     def test_ffmpeg_is_left_to_the_doctors_own_check(self) -> None:
         # doctor.check_ffmpeg already probes the recording's encoder (NVENC, AMF or libx264) and ddagrab on Windows;
