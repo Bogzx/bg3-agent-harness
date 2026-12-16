@@ -98,6 +98,7 @@ def test_run_on_a_machine_without_the_game_refuses_before_anything_is_made(tmp_p
 def test_before_play_runs_once_after_every_refusal_and_before_the_first_job(tmp_path, monkeypatch, capsys):
     """review-197 F3: play.py bench run started the movie skipper, the RAM watchdog and runtime/runner.lock before
     a refused start; matrix_cli.main calls its before_play only once the setup and bg3le refusals have passed."""
+    monkeypatch.setattr(hostos, "WINDOWS", False)  # the shim and bg3le refusals are Linux's
     repo = fake_repo(tmp_path)
     body = "name = 'm'\nscenarios = ['nautiloid']\nmodels = ['profiles/claude.toml']\nconditions = ['rules']"
     path = matrix_file(tmp_path, body + "\nallow_gaps = true")
