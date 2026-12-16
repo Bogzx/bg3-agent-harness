@@ -6,7 +6,6 @@
 from __future__ import annotations
 
 import os
-import shutil
 import sys
 import tempfile
 import unittest
@@ -21,6 +20,7 @@ os.environ.setdefault("BG3AI_RUNTIME", str(Path(_scratch) / "rt"))
 os.environ.setdefault("BG3AI_MEMORY_DIR", str(Path(_scratch) / "memory"))
 
 import acceptance_check as AC  # noqa: E402
+import lua_image  # noqa: E402
 from server_view import S  # noqa: E402
 
 SRC = {p.name: p.read_text() for p in sorted((HERE / "acceptance").glob("*.py"))}
@@ -113,12 +113,12 @@ class TestCheck(unittest.TestCase):
         self.assertIn("sec_loads:bg3le_log", got["names defined"][1])
 
 
-    @unittest.skipUnless(shutil.which("docker"), "no docker")
     def test_luac_syntax(self):
+        lua_image.require(self)
         got = run(mutate("return tostring(A.LADDER_WATCH_AT_USE)", "return tostring(A.LADDER_WATCH_AT_USE"), luac=True)
         v, ev = got["Lua snippets compile (luac 5.4)"]
         if v == "SKIP":
-            self.skipTest(ev)
+            lua_image.skip_or_fail(self, ev)
         self.assertEqual(v, "FAIL")
         self.assertIn("sec_act", ev)
 

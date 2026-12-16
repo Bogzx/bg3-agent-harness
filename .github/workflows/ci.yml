@@ -75,6 +75,8 @@ jobs:
           command -v ffmpeg && exit 0
           sudo sed -i '/azure\.archive\.ubuntu\.com/s/priority:1/priority:9/' /etc/apt/apt-mirrors.txt
           sudo apt-get update -q && sudo apt-get install -y --no-install-recommends ffmpeg
+      - name: The Lua image, by digest (test_probe_arena's and test_acceptance_check's Lua tests run in nickblah/lua:5.4)
+        run: bash tools/ci/lua_images.sh 5.4
       - name: pytest -m "not live and not e2e"
         run: uv run pytest -m "not live and not e2e" --cov --cov-report=
       - name: Coverage per package, with the floors of pyproject [tool.bg3ci.coverage-min]
@@ -137,8 +139,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
-      - name: Pull the Lua images
-        run: docker pull -q nickblah/lua:5.3 && docker pull -q nickblah/lua:5.4
+      - name: The Lua images, by digest (mirror.gcr.io, else Docker Hub)
+        run: bash tools/ci/lua_images.sh
       - name: Run the suites
         run: bash tools/ci/lua_suites.sh
 

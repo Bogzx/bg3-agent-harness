@@ -21,8 +21,7 @@ CI_ONLY = {
         'echo "version=$(uv run python -c \'from importlib.metadata import version; print(version("playwright"))\')"'
         ' >> "$GITHUB_OUTPUT"',
     },
-    # prefetches the images; docker run pulls them when missing
-    "lua": {"docker pull -q nickblah/lua:5.3", "docker pull -q nickblah/lua:5.4"},
+    "lua": set[str](),
 }
 # Commands the runner has before ci.yml does (appended to that job's commands); drop an entry once ci.yml runs it.
 AHEAD_OF_CI: dict[str, tuple[str, ...]] = {}
@@ -235,7 +234,7 @@ def test_a_job_stops_at_its_first_failure_and_ci_keeps_going(tmp_path: Path, mon
 def test_all_passing_exits_zero_without_a_summary_for_one_task(tmp_path: Path) -> None:
     lines: list[str] = []
     assert task.run_tasks(["lua"], lambda _: 0, lines.append, tmp_path) == 0
-    assert lines == ["[lua] $ bash tools/ci/lua_suites.sh"]
+    assert lines == ["[lua] $ bash tools/ci/lua_images.sh", "[lua] $ bash tools/ci/lua_suites.sh"]
 
 
 @pytest.mark.unit
@@ -247,5 +246,5 @@ def test_ci_expands_to_every_task_in_ci_order() -> None:
 @pytest.mark.unit
 def test_list_prints_commands_and_no_task_prints_usage(capsys: pytest.CaptureFixture[str]) -> None:
     assert task.main(["--list", "lua"]) == 0
-    assert capsys.readouterr().out == "lua: bash tools/ci/lua_suites.sh\n"
+    assert capsys.readouterr().out == "lua: bash tools/ci/lua_images.sh\nlua: bash tools/ci/lua_suites.sh\n"
     assert task.main([]) == 2
