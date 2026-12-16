@@ -54,7 +54,7 @@ class Win(unittest.TestCase):
         (self.profile / "PlayerProfiles/Public/modsettings.lsx").write_text(f'<attribute value="{W.MOD_UUID}"/>')
         self.env = {"BG3_DIR": str(self.game), "BG3AI_PROFILE_DIR": str(self.profile)}
         self.probe = D.WinProbe(session_id=lambda: 1, game_running=lambda: True,
-                                grab=lambda: ("dxgi", 2560, 1440, 21.0, 0.01), dxcam_ok=lambda: True)  # fmt: skip
+                                grab=lambda: ("wgc", 2560, 1440, 21.0, 0.01), dxcam_ok=lambda: True)  # fmt: skip
 
     def ctx(self) -> doctor.Ctx:
         def run(cmd: list[str]) -> tuple[int, str]:
@@ -79,7 +79,7 @@ class Win(unittest.TestCase):
                          {n: [PASS] for n in ("win-game", "win-bg3se", "win-mod", "win-session", "win-capture",
                                               "win-checkout")},
                          got)  # fmt: skip
-        self.assertIn("dxgi 2560x1440", got["win-capture"][0].detail)
+        self.assertIn("wgc 2560x1440", got["win-capture"][0].detail)
 
     def test_linux_build_and_other_buildid(self) -> None:
         (self.bin / "bg3.exe").unlink()
@@ -155,41 +155,33 @@ class Win(unittest.TestCase):
                           dxcam_ok=lambda: True)  # fmt: skip
         self.assertEqual(self.status("win-capture", probe=idle), [WARN])
         black = D.WinProbe(session_id=lambda: 1, game_running=lambda: True,
-                           grab=lambda: ("dxgi", 2560, 1440, 30.0, 1.0), dxcam_ok=lambda: True)  # fmt: skip
+                           grab=lambda: ("wgc", 2560, 1440, 30.0, 1.0), dxcam_ok=lambda: True)  # fmt: skip
         self.assertEqual(self.status("win-capture", probe=black), [FAIL])
 
         def boom() -> tuple[str, int, int, float, float]:
             raise RuntimeError("no game window")
 
-        broken = D.WinProbe(session_id=lambda: 1, game_running=lambda: True, grab=boom, dxcam_ok=lambda: True,
-                            monitors=lambda: 1)  # fmt: skip
+        broken = D.WinProbe(session_id=lambda: 1, game_running=lambda: True, grab=boom, dxcam_ok=lambda: True)
         c = self.checks(probe=broken)["win-capture"][0]
         self.assertEqual((c.status, "no game window" in c.detail), (FAIL, True))
         self.assertNotIn("monitor", c.detail + c.fix)
 
-    def test_capture_names_a_missing_monitor_and_the_window_capture(self) -> None:
-        """tudorpc 2026-12-16 (win-report.md): no monitor present, DXGI duplication got no frames, and the row said
-        "window visible, not minimized"; window capture (wgc) works there."""
+    def test_capture_is_window_capture_and_a_failed_grab_names_its_ffmpeg(self) -> None:
+        """tudorpc 2026-12-16: window capture (wgc) is the only screenshot route now, monitor or not (win-report.md
+        Task 7), so a failed grab points at gfxcapture's ffmpeg, not at a display to turn on."""
 
         def none() -> tuple[str, int, int, float, float]:
-            raise TimeoutError("no new frame from the dxgi capture in 5 s")
+            raise TimeoutError("no new frame from the wgc capture in 5 s")
 
-        dark = D.WinProbe(session_id=lambda: 1, game_running=lambda: True, grab=none, dxcam_ok=lambda: True,
-                          monitors=lambda: 0)  # fmt: skip
+        dark = D.WinProbe(session_id=lambda: 1, game_running=lambda: True, grab=none, dxcam_ok=lambda: True)
         c = self.checks(probe=dark)["win-capture"][0]
         self.assertEqual(c.status, FAIL)
-        self.assertIn("no monitor attached: DXGI duplication gets no frames", c.detail)
-        self.assertIn("turn the display on or plug in a dummy display", c.fix)
+        self.assertIn("ffmpeg 8.1+ full build with gfxcapture", c.fix)
+        self.assertNotIn("dummy display", c.fix)
         wgc = D.WinProbe(session_id=lambda: 1, game_running=lambda: True, grab=lambda: ("wgc", 3840, 2160, 850.0, 0.1),
-                         dxcam_ok=lambda: True, monitors=lambda: 0)  # fmt: skip
+                         dxcam_ok=lambda: True)  # fmt: skip
         c = self.checks(probe=wgc)["win-capture"][0]
-        self.assertEqual((c.status, c.detail), (PASS, "wgc 3840x2160 in 850 ms, 10% black (window capture: no monitor "
-                                                      "attached, DXGI duplication gets no frames)"))  # fmt: skip
-        asked: list[int] = []
-        dxgi = D.WinProbe(session_id=lambda: 1, game_running=lambda: True, grab=self.probe.grab, dxcam_ok=lambda: True,
-                          monitors=lambda: asked.append(1) or 1)  # fmt: skip
-        self.assertEqual(self.checks(probe=dxgi)["win-capture"][0].detail, "dxgi 2560x1440 in 21 ms, 1% black")
-        self.assertEqual(asked, [])  # a DXGI grab that worked asks nothing more
+        self.assertEqual((c.status, c.detail), (PASS, "wgc 3840x2160 in 850 ms, 10% black (window capture)"))
 
     def test_the_capture_time_is_the_grab_not_the_game_lookup(self) -> None:
         # win, tudorpc 2026-12-16 (Task 6): "wgc 3840x2160 in 1759 ms" was mostly tasklist finding the game

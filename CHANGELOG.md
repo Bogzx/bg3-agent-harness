@@ -48,6 +48,11 @@ game unless it says so.
 
 ### Harness
 
+- On Windows the recording and the screenshots capture the game window alone with ffmpeg's `gfxcapture`
+  (Windows.Graphics.Capture), with or without a monitor. With a monitor on, the recorder took ddagrab of the whole
+  screen and the screenshots took DXGI duplication of the window's area of the screen (tudorpc's paid runs,
+  2026-12-16). A bench run refuses to record with an ffmpeg that has no gfxcapture (8.1 or newer), and the doctor's
+  grab row fails then.
 - The bench recording's encoder no longer defaults to `h264_nvenc` (on an AMD machine without NVENC, every recorded run died
   at recorder start). It is `BG3AI_BENCH_RECORD_ENCODER`, else the machine's `~/.config/bg3ai/record-encoder`, which
   `bg3harness.doctor` writes once with the first of `h264_nvenc` and `libx264` that encodes a test frame. With

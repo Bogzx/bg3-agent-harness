@@ -248,11 +248,14 @@ Not yet tested on Windows: playthrough runs and Claude Code running on the Windo
 `h264_nvenc` is being checked: the doctor may pick it as the recording encoder on an NVIDIA card, and its first
 Windows recordings are being looked at now.
 
-Window capture (for a PC with no monitor attached, or with its display off when the run starts) is new: on such a PC
-(Windows 11, an NVIDIA RTX 4070, ffmpeg 8.1, 2026-12-16) ffmpeg's `gfxcapture` of the game window gave clean recording
-segments with `h264_nvenc` and screenshots that weren't black. The harness's own use of it passed its first live run
-there the same day: the doctor's capture and record rows, `python -m bg3ai.screen_win --check`, and the acceptance tool
-with `--launch` and a recording that shows the game window only.
+Window capture is new. It is now the only way the harness captures the game on Windows, with or without a monitor:
+the recording and the screenshots take the game window alone. Until 2026-12-17 a PC with a monitor recorded the whole
+screen and took screenshots of the window's area of the screen, and window capture served only a PC with no monitor
+attached. On such a PC (Windows 11, an NVIDIA RTX 4070, ffmpeg 8.1, 2026-12-16) ffmpeg's `gfxcapture` of the game
+window gave clean recording segments with `h264_nvenc` and screenshots that weren't black. The harness's own use of it
+passed its first live run there the same day: the doctor's capture and record rows, `python -m bg3ai.screen_win
+--check`, and the acceptance tool with `--launch` and a recording that shows the game window only. Window capture
+with a monitor attached has not been run live yet.
 
 ## 1. Prerequisites
 
@@ -284,10 +287,10 @@ with `--launch` and a recording that shows the game window only.
   ```
 
   On Windows this also installs `dxcam` (screenshots) and its numpy and comtypes dependencies.
-- ffmpeg, if you record (every bench run is recorded): a full build, version 6.1 or newer, because the recorder uses
-  its `ddagrab` filter. On a PC with no monitor attached (or with the display off when the run starts), desktop
-  duplication gets no frames, and the recorder and the screenshots capture the game window itself with ffmpeg's
-  `gfxcapture` instead, which needs ffmpeg 8.1 or newer (gyan.dev's 8.1 full build has it). The gyan.dev 9.1 build
+- ffmpeg: a full build, version 8.1 or newer, because the recorder and the screenshots capture the game window
+  itself with its `gfxcapture` filter (Windows.Graphics.Capture), so nothing else on the desktop reaches the video or
+  the model. A bench run refuses to start with an ffmpeg that lacks it (gyan.dev's 8.1 full build has it). The
+  gyan.dev 9.1 build
   was tested (`winget install Gyan.FFmpeg`). AMD's `h264_amf` and the CPU's `libx264` both worked. On an NVIDIA card the
   doctor may pick NVIDIA's `h264_nvenc` (it saves the encoder that encodes its test frame); its first Windows recordings
   are being checked now. To use another encoder, write its name to `%LOCALAPPDATA%\bg3ai\record-encoder`.
@@ -390,9 +393,8 @@ uv run python -m bg3harness.doctor
 
 On Windows the doctor adds its own section: the game executable and build, bg3se's updater, pin and debugger setting,
 the mod pak and its modsettings entry, whether this shell is on the desktop, and a screenshot of the running game (it
-must not be black; the row names the capture that worked, `dxgi` or `wgc` for window capture, and says "no monitor
-attached" when Windows sees none). Its ffmpeg check (on both systems) also tests `ddagrab` on Windows, and says whether
-ffmpeg has `gfxcapture` (window capture, ffmpeg 8.1 or newer), which a PC with no monitor attached needs to record. Fix
+must not be black; the row names the capture that worked, `wgc` for window capture). Its ffmpeg check (on both
+systems) also fails on Windows when ffmpeg has no `gfxcapture` (window capture, ffmpeg 8.1 or newer). Fix
 every FAIL first. On the test machine it reported READY with no FAIL; on an AMD card its VRAM row warns that it wasn't
 checked, and its bg3se row warns about a missing `"DisableUpdates": true` until you add it after the first start
 (section 2).
@@ -535,10 +537,10 @@ recorder.
   public networks. Nothing of the harness listens beyond 127.0.0.1: bg3se's Lua debugger listens on 127.0.0.1 only,
   the bridge talks to its MCP client over stdin and stdout, and the local web viewers bind 127.0.0.1 by default.
   Whether blocking the game at that prompt changes anything for the harness was not tested.
-- Input, screenshots and recording: the input tools call Windows' SendInput and the screenshots use DXGI Desktop
-  Duplication, both from the Python process, with no driver installed. The recorder is ffmpeg's `ddagrab` capture.
-  Without a presented display, screenshots and the recording use ffmpeg's `gfxcapture` (Windows.Graphics.Capture)
-  of the game window, also without a driver.
+- Input, screenshots and recording: the input tools call Windows' SendInput from the Python process, with no driver
+  installed. Screenshots and the recording use ffmpeg's `gfxcapture` (Windows.Graphics.Capture) of the game window,
+  also without a driver. (The runs below used DXGI Desktop Duplication and ffmpeg's `ddagrab`, the capture before
+  2026-12-17.)
   In the runs on the test machine they added no firewall rule and raised no Defender event, and the runs finished.
   Nobody watched the desktop for a UAC or SmartScreen dialog during those runs.
 - SmartScreen and downloaded files: on the test machine the files were fetched without a browser, so they had no
@@ -553,16 +555,12 @@ recorder.
   closes. The bridge and the runner hold it only while their calls come back to back, and let it go after 0.3 s idle
   or 1 s held, so they take turns. Don't attach another debugger (for example VS Code's bg3se extension) while the
   harness runs.
-- The game must be in front. Screenshots capture what the desktop shows, so the game window must be visible,
-  not minimized and not covered. (Window capture, used when no monitor is attached or desktop duplication gives no
-  frame, sees the game window alone, even covered; it still can't capture a minimized window.) Tools that click or press keys through Windows' SendInput (level-up spell picks,
+- The game must be in front. Screenshots and the recording capture the game window alone, even covered, but not a
+  minimized window. Tools that click or press keys through Windows' SendInput (level-up spell picks,
   reaction prompts, the character-creation name field and the raw click and key tools) move the real mouse
   cursor and need the game focused: don't use the machine while an agent plays. The rest of the tools act through
   the game engine and don't touch the mouse. Question boxes are answered with the game's own key input (Enter for
   Yes, Escape for No).
-- With a monitor attached, bench-v0.13 records the whole screen on Windows: close other windows and notifications
-  first. Always-on-top widgets and overlays (for example an antivirus desktop widget) end up in the video over the
-  game, so close them too. Window capture (no monitor attached) records the game window alone, without them.
 - bg3se loads only when the game loads `bin\DWrite.dll`. A game started by a process whose image-load policy prefers
   System32 (`Get-ProcessMitigation -Id <pid>` shows `PreferSystem32: ON`; on the test machine every process started
   from WSL had it) loads `C:\Windows\System32\DWrite.dll` instead, so the game runs without bg3se and the launcher
