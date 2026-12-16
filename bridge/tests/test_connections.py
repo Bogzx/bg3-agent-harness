@@ -152,15 +152,24 @@ class LongRun(unittest.TestCase):
     def test_release_after_close_closes_the_connection(self):
         """A connection in flight when close() runs must not go back into the closed pool's idle list."""
         fake = FakeBg3le(server_tick_s=0.2, client_tick_s=0.2).start()
-        fake.op("state.status", lambda a, c: {})
+        running, answer = threading.Event(), threading.Event()
+
+        def status(a, c):  # the game runs the eval and answers once the test has closed the pool
+            running.set()
+            answer.wait(10)
+            return {}
+
+        fake.op("state.status", status)
         g = Game(port=fake.port, pool_max=2)
         g._ev_synced = True   # no event-cursor sync RPCs: the in-flight eval at close() is state.status
         try:
             t = threading.Thread(target=lambda: g.rpc("state.status"))
             t.start()
-            time.sleep(0.05)  # the eval is waiting for the tick
+            self.assertTrue(running.wait(10))  # in flight (review-179: a 0.05 s sleep stood in for this)
             g.close()
-            t.join(5)
+            answer.set()
+            t.join(10)
+            self.assertFalse(t.is_alive())
             self.assertEqual(g.open_connections, 0)
             self.assertEqual(_wait_conns(fake, 0), 0)
         finally:

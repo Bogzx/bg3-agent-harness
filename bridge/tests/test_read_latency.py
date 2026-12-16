@@ -414,10 +414,15 @@ class Pool(unittest.TestCase):
         g.metrics = rec = M.Recorder(None)
         try:
             with _Queue(g):
-                time.sleep(0.25)
                 t0 = time.time()
                 g.begin_tool()
                 g.read([("state.status", {})], [("ui.state", {})])
+                # the queue polled inside the tool's window, however slow the runner (review-179: a 0.25 s sleep
+                # before the window stood in for this, and the test passed with no poll in it)
+                end = time.monotonic() + 10
+                while not any(op == "job.poll" and a >= t0 for a, _, op, _ in list(rec.rpcs)):
+                    self.assertLess(time.monotonic(), end, "the queue never polled")
+                    time.sleep(0.01)
                 r = rec.tool_done("get_status", (time.time() - t0) * 1000)
             self.assertEqual(r["rpc_n"], 2)  # the queue's job.poll calls in the window aren't this tool's
             self.assertEqual(sorted(o[0] for o in r["ops"]), ["state.status+events.since", "ui.state+events.since"])

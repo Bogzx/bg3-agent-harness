@@ -103,10 +103,11 @@ class AsyncTravel(Base):
                          ["act.move_to", "act.interact"])
 
     def test_cancel_queue_also_stops_the_walk_it_waits_for(self):
-        self.g.dur["act.move_to"] = 1.0
+        self.g.dur["act.move_to"] = 3600.0  # it only ends when cancelled, however slow the runner
         h = world_tools.move_to(x=5.0, y=0.0, z=0.0, wait=False).split("started ", 1)[1].split(",")[0].split()[0]
         batch.queue_actions(json.dumps([{"tool": "interact", "target": core.H.get(CHEST)}]))
-        time.sleep(0.1)
+        # the queue runs its wait for the walk (review-179: a 0.1 s sleep stood in for this)
+        self.assertTrue(wait_until(lambda: any(q["running"] for q in queueing._queues().status())))
         batch.cancel_queue()
         batch.wait_for("queue", timeout_s=5)
         self.assertEqual(self.g.jobs[int(h[1:])]["status"], "interrupted")
