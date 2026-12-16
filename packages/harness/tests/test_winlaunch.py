@@ -204,6 +204,24 @@ class Prechecks(Base):
         self.assertTrue(self.said("not enabled"))
         self.assertFalse(self.said("no BG3AI*.pak"))
 
+    def test_first_start_without_the_mod_until_the_game_wrote_modsettings(self) -> None:
+        # Windows walk 1216: Larian's launcher (Steam's start) needs the .NET 6 Desktop Runtime; without it the game
+        # never ran, so no modsettings.lsx: install_mod.py refused for that and winlaunch refused for the missing mod
+        settings = self.profile / "PlayerProfiles" / "Public" / "modsettings.lsx"
+        settings.unlink()
+        (self.profile / "Mods" / "BG3AI.pak").unlink()
+        self.assertEqual(self.run_launch(), W.EXIT_ERROR)
+        self.assertTrue(self.said("--first-start"), self.out)  # the refusal names the way out
+        self.out.clear()
+        self.assertEqual(self.run_launch("--first-start", "--dry-run"), 0)
+        self.assertTrue(self.said("first start without the mod"), self.out)
+        self.assertFalse(self.said("our mod is not"), self.out)
+        settings.write_text(MODSETTINGS)  # the game wrote it: the mod is installed next, and no start goes without it
+        self.out.clear()
+        self.assertEqual(self.run_launch("--first-start"), W.EXIT_ERROR)
+        self.assertTrue(self.said("already exists"), self.out)
+        self.assertTrue(self.said("tools/install_mod.py"), self.out)
+
     def test_more_than_one_mod_pak_refused(self) -> None:
         # live box 2026-12-03: BG3AI-wl-ng.pak and BG3AI-h9c-<sha>.pak beside each other, one module UUID
         self.install_pak("BG3AI-h9c.pak", self.mod)

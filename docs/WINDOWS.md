@@ -75,8 +75,12 @@ terminal, `node --version` then prints the new version.
    save folder,
    `C:\Users\<you>\AppData\Local\Larian Studios\Baldur's Gate 3\PlayerProfiles\Public\Savegames\Story`.
 3. Install the Script Extender (section 2): its `DWrite.dll` and two settings files in the game's `bin` folder
-   (`uv run python tools/steam_paths.py game` prints the game's folder). Start the game once from Steam, wait for
-   the main menu and close it.
+   (`uv run python tools/steam_paths.py game` prints the game's folder). Start the game once from Steam, wait for the
+   main menu and close it. Steam starts Larian's launcher first, which needs Microsoft's .NET 6 Desktop Runtime (x64);
+   without it the start fails. Install that runtime from https://dotnet.microsoft.com/download/dotnet/6.0, or start the
+   game once without Larian's launcher and without the mod: `uv run python -m bg3harness.game.winlaunch --first-start`.
+   Either way the game writes its `modsettings.lsx`, which step 4 needs. Close the game at the main menu
+   (`uv run python -m bg3harness.game.winlaunch stop` after a `--first-start`).
 4. Install the mod (section 3): `uv run python tools/install_mod.py`. It prints `built BG3AI.pak from ...`, a `copying`
    line, `writing BG3AI.pak.json: mod_sha1 2c638770...` (bench-v0.13's mod pin) and a line saying it added BG3AI to
    `modsettings.lsx` (or that BG3AI is listed already).

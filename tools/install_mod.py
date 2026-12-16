@@ -17,7 +17,8 @@
 2. The load order: <larian>/PlayerProfiles/Public/modsettings.lsx gets a ModuleShortDesc for BG3AI (from meta.lsx:
    Folder, Name, UUID, Version64) under Mods, and a Module entry under ModOrder when the file has one (pre-Patch 7).
    Every other entry stays. The old file is copied to modsettings.lsx.bak-<time> first. Nothing changes when BG3AI
-   is already listed. No modsettings.lsx (the game writes it on its first start): refused, start the game once.
+   is already listed. No modsettings.lsx (the game writes it on its first start): refused, start the game once
+   (on Windows `python -m bg3harness.game.winlaunch --first-start` starts it without the mod).
 
 <larian> = --larian-dir, else %LOCALAPPDATA%\\Larian Studios\\Baldur's Gate 3 on Windows, else the harness's
 profile folder (steam_paths.profile_dir). Exit 0 done or dry run, 1 refused.
@@ -142,7 +143,11 @@ def install(larian: Path, pak_file: Path | None, dry_run: bool, out=print, now=t
     settings = larian / SETTINGS_REL
     dest = larian / "Mods" / PAK_NAME
     if not settings.is_file():
-        raise Refused(f"{settings} doesn't exist: start the game once (it writes the file), then run this again")
+        raise Refused(
+            f"{settings} doesn't exist: start the game once (it writes the file), then run this again; on Windows, "
+            "if Steam's start fails (Larian's launcher needs the .NET 6 Desktop Runtime), `uv run python -m "
+            "bg3harness.game.winlaunch --first-start` starts the game without the mod"
+        )
     old = settings.read_text(encoding="utf-8")
     new = add_module(old, info)
     if new is not None:
