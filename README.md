@@ -25,10 +25,10 @@ Which version to check out:
 
 - Benchmark runs: the tag `bench-v0.13`. Its
   [release](https://github.com/Bogzx/bg3-agent-harness/releases/tag/bench-v0.13) lists which other code also counts.
-  bench-v0.13 is the current community suite: bench-v0.12's scenarios on Patch 8 Hotfix 11. It opens on the bench site
-  when its release is published, and bench-v0.12 (on Hotfix 10, [docs/GAME-UPDATES.md](docs/GAME-UPDATES.md); the tag
-  `bench-v0.12.4`) stays open until then; its start saves are on the bench site's
-  [/submit page](https://benchmark.bogdantruta.com/submit).
+  bench-v0.13 is the current community suite, open on the bench site since 2026-12-16: bench-v0.12's scenarios on
+  Patch 8 Hotfix 11. Its start saves are on the bench site's [/submit page](https://benchmark.bogdantruta.com/submit).
+  bench-v0.12 (on Hotfix 10, [docs/GAME-UPDATES.md](docs/GAME-UPDATES.md); the tag `bench-v0.12.4`) takes no new
+  runs.
 - Community arena matches: the tag `community-arena-v2` (on Patch 8 Hotfix 11, with bench-v0.13's pins; the tag
   `community-arena-v1` stays on Hotfix 10). A match played from other code fails the site's check.
 
@@ -41,11 +41,44 @@ On Linux, a run counts on the site only when it was played with the release's ow
 gives ([docs/SETUP.md](docs/SETUP.md#which-bg3le-a-counted-run-needs)). bench-v0.13's release has Windows pins too,
 measured on Hotfix 11 with the Script Extender 33.0.0.0, and a Windows run carries the "parity not checked" flag.
 
+What it costs you is what your model's endpoint bills. The community run the guide starts with (bench-v0.13's
+windmill fight with DeepSeek V4.1 Flash) has a cap of $0.70, and the run stops once its cost reaches it. Two DeepSeek
+Flash runs of ours cost $0.19 and $0.18 ([docs/QUICKSTART.md](docs/QUICKSTART.md#what-it-costs)). An arena match is
+capped at $0.60 for both sides together. Our one community pairing of DeepSeek Flash against DeepSeek V4 Pro cost
+$0.25 and $0.23 per match ([docs/SUBMIT-ARENA.md](docs/SUBMIT-ARENA.md#money)). You also need your own copy of the
+game.
+
 ![The playthrough app replaying a recorded session: the game on the left, the agent's tool calls on the right](docs/img/cover.jpg)
 
 <sub>The playthrough app replaying a recorded session (the `vessa` playthrough, Claude Opus 5.5, Balanced
 difficulty, 2026-10-24). Left: the recording of the game window. Right: the agent's tool calls and what it said, in
 step with the playhead.</sub>
+
+## Results
+
+The [bench site](https://benchmark.bogdantruta.com) opens every run behind these numbers. Seven models played,
+all through the pi client, on bench-v0.11 (Patch 8 Hotfix 10, re-graded as bench-v0.11.1). The game's own state
+decides each pass, with no model as a judge.
+
+| Model | Bench score | Bench runs passed | Arena Elo (95% interval) |
+|---|---|---|---|
+| GPT-6.1 Sol | 73% | 11 of 15 | 2018 (1918 to 2155) |
+| GPT-6 Astra | 53% | 8 of 15 | 1925 (1836 to 2051) |
+| DeepSeek V4.1 Flash | 20% | 3 of 15 | 1682 (1591 to 1790) |
+| Claude Opus 5.5 | 20% | 2 of 9 | 1676 (1584 to 1786) |
+| Claude Sonnet 5.5 | 20% | 3 of 15 | 1259 (1149 to 1375) |
+| Claude Haiku 5.5 | 13% | 2 of 15 | 1176 (1049 to 1288) |
+| GPT-6 Luna | 7% | 1 of 15 | 764 (424 to 918) |
+
+The bench score is the mean of the five scenarios' pass rates. Only GPT-6.1 Sol and GPT-6 Astra can rank first,
+and the runs can't say which of the two; the other five can't be ordered among themselves. Claude Opus 5.5 played 9
+runs instead of 15, a cost cut. Two more scenarios score the party gold gained in 45 minutes instead of a pass; they
+are on the board, not in this table.
+
+In the arena two models fight each other, each with a party of four level 5 characters, the same builds on both
+sides. The table's order is the arena's: 141 complete pairings in a division tournament, ranked by division first and
+then by Elo. Every rating is provisional, and the [arena page](https://benchmark.bogdantruta.com/arena) explains the
+divisions. The numbers are as of 2026-12-16.
 
 ## How it works
 
