@@ -77,13 +77,6 @@ class Geometry(unittest.TestCase):
         self.assertEqual(S.pick_window([small, empty, big]), big)
         self.assertIsNone(S.pick_window([empty]))
 
-    def test_relative_and_clip(self) -> None:
-        second = (2560, 0, 4480, 1080)
-        self.assertEqual(S.relative((2600, 10, 3880, 730), second), (40, 10, 1320, 730))
-        self.assertEqual(S.clip((-10, -20, 1280, 720), MON), (0, 0, 1280, 720))
-        with self.assertRaises(S.CaptureError):
-            S.clip((3000, 0, 3100, 100), MON)
-
     def test_recorded_pid(self) -> None:
         d = Path(tempfile.mkdtemp())
         self.assertIsNone(S.recorded_pid(d))
@@ -109,38 +102,21 @@ class Grab(unittest.TestCase):
         with self.assertRaisesRegex(S.CaptureError, "minimized"):
             cap.grab()
 
-    def test_dxgi_picks_the_output_showing_the_window(self) -> None:
-        # the test machine: three 2560x1440 monitors side by side, the game on the middle one
-        rects = [(0, 0, 2560, 1440), (2560, 0, 5120, 1440), (5120, 0, 7680, 1440)]
-        mod = fake_dxcam(rects)
-        b = S.DxgiBackend(mod)
-        self.assertEqual(b.outputs, [(0, i, r) for i, r in enumerate(rects)])
-        middle = win((2552, -8, 5128, 1432), monitor=rects[1], primary=False)  # a window a bit past its monitor
-        self.assertIsNone(b.grab(middle))
-        mod.create.assert_called_once_with(device_idx=0, output_idx=1, output_color="RGB", processor_backend="numpy")
-        mod.create.return_value.grab.assert_called_once_with(region=(0, 0, 2560, 1432))
-        b.grab(middle)
-        self.assertEqual(mod.create.call_count, 1)  # one camera per output, reused
-
     def test_output_for_falls_back_to_the_centre_and_names_a_miss(self) -> None:
         outs = [(0, 0, (0, 0, 1920, 1080)), (1, 0, (1920, 0, 3840, 1080))]
         self.assertEqual(S.output_for(win((2000, 100, 3000, 900), monitor=(9, 9, 9, 9)), outs)[:2], (1, 0))
         with self.assertRaisesRegex(S.CaptureError, "no DXGI output"):
             S.output_for(win((5000, 0, 6000, 500), monitor=(9, 9, 9, 9)), outs)
 
-    def test_backend_is_dxgi_then_window_capture_never_gdi(self) -> None:
-        one = lambda: 1  # noqa: E731
-        with mock.patch.dict(sys.modules, {"dxcam": None}), self.assertRaisesRegex(S.CaptureError, "dxcam"):
-            S.make_backend(one)  # not installed (a monitor present): say so
-        with mock.patch.dict(sys.modules, {"dxcam": fake_dxcam([MON])}):
-            b = S.make_backend(one)
-            self.assertEqual(b.name, "dxgi")
-            self.assertIsInstance(b, S.FallbackBackend)
-        wgc = mock.Mock(name="wgc")
-        dxgi = mock.Mock(side_effect=AssertionError("no DXGI without a monitor"))
-        self.assertIs(S.make_backend(lambda: 0, dxgi, lambda: wgc), wgc)  # no monitor: window capture at once
-        unknown = S.make_backend(lambda: None, lambda: Frames([]), lambda: wgc)  # review-wgc N3 (S8)
-        self.assertIsInstance(unknown, S.FallbackBackend)  # a count it can't tell: DXGI first, with the fallback
+    def test_backend_is_window_capture_with_or_without_a_monitor(self) -> None:
+        # tudorpc 2026-12-16 (win-report.md Task 7): a monitor was on, so screenshots took DXGI duplication of the
+        # window's rectangle on the screen, which shows whatever covers the game there; window capture sees the game
+        # window alone (fairness), so it is the only backend, monitor or not, and never GDI
+        with mock.patch.object(S, "monitors_present", lambda *_a: 1, create=True), \
+             mock.patch.dict(sys.modules, {"dxcam": fake_dxcam([MON])}):  # fmt: skip
+            b = S.make_backend()
+        self.assertIsInstance(b, S.WgcBackend)
+        self.assertEqual(b.name, "wgc")
         self.assertFalse(hasattr(S, "GdiBackend"))
 
     def test_black_fraction(self) -> None:
@@ -170,15 +146,6 @@ class FakePipe:
 class WindowCapture(unittest.TestCase):
     """tudorpc 2026-12-16: no monitor attached, DXGI duplication gives no frames; ffmpeg's gfxcapture of the game
     window works there (win-report.md Task 5)."""
-
-    def test_monitors_present_reads_the_pnp_count(self) -> None:
-        def run(out: str, code: int = 0) -> Any:
-            return lambda cmd, **kw: types.SimpleNamespace(returncode=code, stdout=out, cmd=cmd)
-
-        self.assertEqual(S.monitors_present(run("0\r\n")), 0)
-        self.assertEqual(S.monitors_present(run("2")), 2)
-        self.assertIsNone(S.monitors_present(run("", 1)))
-        self.assertIsNone(S.monitors_present(mock.Mock(side_effect=FileNotFoundError("powershell"))))
 
     def test_wgc_args_capture_the_window_alone(self) -> None:
         # fairness: the window's client area by its hwnd, no cursor, no border, never a monitor (other windows)
@@ -219,36 +186,6 @@ class WindowCapture(unittest.TestCase):
         self.assertIsNotNone(b.grab(small))
         self.assertIsNone(b.grab(small))
         b.close()
-
-    def test_dxgi_without_any_frame_falls_back_to_window_capture_for_good(self) -> None:
-        clock, frame = Clock(), Image.new("RGB", (2, 2))
-        made: list[Frames] = []
-
-        def second() -> Frames:
-            made.append(Frames([frame, frame]))
-            made[-1].name = "wgc"
-            return made[-1]
-
-        b = S.FallbackBackend(Frames([None] * 10), second, clock, after_s=2.0)
-        self.assertIsNone(b.grab(win()))
-        clock.t = 1.9
-        self.assertIsNone(b.grab(win()))
-        self.assertEqual((b.name, made), ("fake", []))
-        clock.t = 2.0
-        self.assertIs(b.grab(win()), frame)
-        self.assertEqual(b.name, "wgc")
-        self.assertIs(b.grab(win()), frame)
-        self.assertEqual(len(made), 1)
-
-    def test_dxgi_that_gave_a_frame_keeps_its_no_new_frame_answers(self) -> None:
-        clock = Clock()
-        b = S.FallbackBackend(Frames([Image.new("RGB", (1, 1))] + [None] * 10),
-                              mock.Mock(side_effect=AssertionError("no fallback")), clock)  # fmt: skip
-        self.assertIsNotNone(b.grab(win()))
-        self.assertIsNone(b.grab(win()))  # review-wgc N3 (S6): the first None at t=0, so only the frame keeps DXGI
-        clock.t = 100.0
-        self.assertIsNone(b.grab(win()))  # the screen hasn't changed: DXGI still works
-        self.assertEqual(b.name, "fake")
 
     def test_game_target_adds_the_hwnd(self) -> None:
         outs: list[tuple[int, int, S.Rect]] = [(0, 0, MON)]
