@@ -375,3 +375,130 @@ def test_ctrl_c_while_a_command_runs_waits_for_it_to_stop(monkeypatch):
     except KeyboardInterrupt:
         pytest.fail("Ctrl-C left the command running and reached the caller")
     assert rc == 3 and Proc.waits == 2
+
+
+# ---------------------------------------------------------------------------------------- refusals and the defaults
+
+
+def test_each_step_stops_with_what_to_do_when_it_cant_go_on(repo, tmp_path, monkeypatch):
+    w, _ = wizard(repo, tmp_path, ["", "n"])  # keep the choice; the key: not pasted
+    chosen(w)
+    with pytest.raises(start.Stop, match="put DEEPSEEK_API_KEY=<your key> in"):
+        start.step_model(w)
+    (repo / "runtime").mkdir(exist_ok=True)
+    (repo / "runtime/budget.json").write_text("{", encoding="utf-8")
+    with pytest.raises(start.Stop, match="unreadable"):
+        start.step_budget(w)
+    with pytest.raises(start.Stop, match="no Story save folder"):  # BG3AI_SAVE_DIR names no folder
+        start.step_save(w)
+    with pytest.raises(start.Stop, match="the matrix records no folder"):
+        start.run_dir(w, {"attempts": [{"result": {"valid": False}, "run_dir": "x"}]})
+    assert start.run_dir(w, {"attempts": [{"result": {"valid": True}, "run_dir": "rel/r1"}]}) == repo / "rel/r1"
+    w, _ = wizard(repo, tmp_path, cli=lambda a, gp, e: 1)
+    w.state["run_dir"] = "/runs/r1"
+    with pytest.raises(start.Stop, match="submit stopped"):
+        start.step_submit(w)
+
+
+def test_the_save_step_refuses_another_save_in_its_folder_a_no_and_a_site_without_saves(repo, tmp_path, monkeypatch):
+    story = tmp_path / "Story"
+    story.mkdir()
+    published(monkeypatch)  # the save is published; the site below names no download place
+    w, _ = wizard(repo, tmp_path, ["n", "y"], fetch=lambda u, e: b'{"saves_base_url": null}')
+    chosen(w)
+    with pytest.raises(start.Stop, match="saves install <the zip>"):
+        start.step_save(w)
+    with pytest.raises(start.Stop, match="names no download place"):
+        start.step_save(w)
+    (story / SAVE).mkdir()
+    (story / SAVE / "x.lsv").write_bytes(b"another save")
+    with pytest.raises(start.Stop, match="move that folder out of"):
+        start.step_save(w)
+    monkeypatch.setattr(saves, "load", lambda *a: {TAG: {}})
+    with pytest.raises(start.Stop, match="not a published save"):
+        start.step_save(w)
+
+
+def test_the_model_step_asks_again_on_a_bad_number_and_a_new_choice_drops_the_old_matrix(repo, tmp_path):
+    (repo / "profiles/broken.toml").write_text("client = ", encoding="utf-8")  # a profile of your own, broken: skipped
+    w, t = wizard(repo, tmp_path, ["n", "99", "", "", "", "y"])  # not kept, a bad number, then the defaults
+    chosen(w)
+    w.state["matrix"] = "start-1"
+    start.step_model(w)
+    assert "give a number from 1 to" in t.out.getvalue() and "broken.toml" not in t.out.getvalue()
+    assert "matrix" not in w.state and w.state["profile"] == "profiles/deepseek-flash.toml"
+
+
+def test_login_says_to_open_the_page_when_no_browser_opens(repo, tmp_path, monkeypatch):
+    monkeypatch.setattr(matrix_cli, "login_problem", lambda env: "no site token")
+
+    def no_browser(url):
+        raise OSError("no display")
+
+    w, t = wizard(repo, tmp_path, [""], cli=lambda a, gp, e: 0, open_page=no_browser)
+    start.step_login(w)
+    assert f"Open {tickets.PUBLIC_SITE}/account in your browser." in t.out.getvalue()
+
+
+def test_plan_refusals_name_bg3le_and_the_login_and_main_stops_on_them(repo, tmp_path, monkeypatch):
+    plan_ok(monkeypatch)
+    monkeypatch.setattr(matrix_cli, "bg3le_problem", lambda repo, env: "another sha256")
+    monkeypatch.setattr(matrix_cli, "login_problem", lambda env: "no token")
+    w, t = wizard(repo, tmp_path)
+    chosen(w)
+    with pytest.raises(start.Stop, match="2 thing"):
+        start.step_plan(w)
+    monkeypatch.setattr(matrix_cli, "main", lambda argv, **kw: 2)
+    with pytest.raises(start.Stop, match="the plan above refuses"):
+        start.step_plan(w)
+    for raised, rc in ((start.Stop("x"), 1), (start.client_setup.SetupRefused(".env is not UTF-8"), 1)):
+
+        def doctor(e=raised):
+            raise e
+
+        w, t = wizard(repo, tmp_path, doctor=doctor)
+        assert start.main(w) == rc and "Stopped" in t.out.getvalue()
+
+
+def test_the_defaults_reach_the_network_terminal_doctor_and_commands_as_given(monkeypatch):
+    seen = {}
+
+    class Resp:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def read(self, n):
+            seen["n"] = n
+            return b"body"
+
+    def urlopen(req, timeout):
+        seen["url"], seen["timeout"] = req.full_url, timeout
+        return Resp()
+
+    monkeypatch.setattr(start.urllib.request, "urlopen", urlopen)
+    assert start._fetch("https://site.example/api/config", {}) == b"body"
+    assert seen == {"url": "https://site.example/api/config", "timeout": 60, "n": saves.MAX_ZIP_BYTES + 1}
+    monkeypatch.setattr(start.guided, "ask_line", lambda prompt, out: " y \n")
+    assert start._ask("q? ") == "y"
+    from bg3harness import doctor
+
+    monkeypatch.setattr(doctor, "doctor", lambda: ["row"])
+    assert start._doctor() == ["row"]
+    from bg3bench import cli
+
+    monkeypatch.setattr(cli, "read_secret", lambda prompt: PASTED)
+    assert start._secret("key: ") == PASTED
+    calls = []
+    monkeypatch.setattr(cli, "main", lambda argv, deps: calls.append((argv, deps.getpass("t"), deps.environ)) or 0)
+    assert start._cli(["login"], lambda p: PASTED, {"A": "1"}) == 0
+    assert calls == [(["login"], PASTED, {"A": "1"})]
+
+
+def test_bg3bench_start_runs_the_walk(monkeypatch):
+    from bg3bench import cli
+
+    monkeypatch.setattr(start, "main", lambda: 7)
+    assert cli.main(["start"]) == 7
