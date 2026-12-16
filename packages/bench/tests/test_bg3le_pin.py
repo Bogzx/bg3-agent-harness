@@ -304,7 +304,7 @@ def test_arena_refuses_a_bg3le_off_the_pin_before_the_first_ticket(tmp_path, lin
     err = capsys.readouterr().err
     assert rc == 1 and asked == [] and not (tmp_path / "sessions" / "p~m1").exists()
     assert (
-        f"error: this machine's bg3le ({lib}, sha256 {OWN}) is not the one community-arena-v1 pins (sha256 "
+        f"error: this machine's bg3le ({lib}, sha256 {OWN}) is not the one {REL.name} pins (sha256 "
         f"{REL.pins['bg3le_sha256']}): the site would reject a run played on it (R05, pins differ from the release: "
         "bg3le_sha256); no match played, no ticket was taken"
     ) in err

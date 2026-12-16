@@ -1,5 +1,7 @@
 # pyright: basic
-"""The community arena's release (releases/arena/community-arena-v1.json, kind bg3bench.arena_release, `community`).
+"""The community arena's release (releases/arena/<release>.json, kind bg3bench.arena_release, `community`): DEFAULT,
+community-arena-v2, is the current one; community-arena-v1 stays as released (bg3bench submit checks a pairing against
+the release its pairing.json names: arena_submit.recorded_release).
 
 A community arena match is played and submitted by someone else, both sides on their own keys, and rated only
 against other community matches (never in our arena tables). The release fixes what such a match must cite:
@@ -7,7 +9,8 @@ against other community matches (never in our arena tables). The release fixes w
 - `arena`: the arena definition (packages/bench/arenas/<name>.json) by sha256, with its start save. A match plays it
   on a seed the site draws with the match-1 ticket, `seeds.base + k` for k in 0..seeds.count-1; only `seed` differs
   from the released file (`arena_for_seed`).
-- `pins`: bench-v0.12's release pins (game build, bg3le, mod tree, code digest), exact: no suite.json exception lists.
+- `pins`: a suite's release pins (game build, bg3le, mod tree, code digest; v2: bench-v0.13's, v1: bench-v0.12's),
+  exact: no suite.json exception lists.
 - `players`: the client profiles a side may play, by player name ("<client>/<model slug>", bg3bench.arena_matrix.player)
   and profile digest (bg3harness.profiles.digest, which leaves out the status). `verified` false marks a profile the
   arena allows without it being a verified bench profile. Each side's tool list and prompt hash, as the side's
@@ -42,7 +45,7 @@ Json = dict[str, Any]
 
 KIND = "bg3bench.arena_release"
 RELEASE_DIR = suite.PACKAGE_ROOT / "releases" / "arena"
-DEFAULT = "community-arena-v1"
+DEFAULT = "community-arena-v2"
 SIDES = ("A", "B")
 SCRIPTED = "scripted"  # the harness's no-model client (play.py arena --a scripted): plumbing tests only
 SCRIPTED_PLAYER = "scripted/none"
