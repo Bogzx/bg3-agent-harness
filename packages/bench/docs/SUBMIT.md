@@ -45,11 +45,10 @@ it was on the day of the tag, and it can be out of date.
 - A GitHub account at least 30 days old, to sign in to the site. The site's /submit page shows the minimum age it
   asks for.
 - Linux or Windows. We have played whole bench runs on Windows: on 2026-12-04 and 2026-12-05 two runs of bench-v0.12's
-  community matrix, packed and uploaded to a test copy of the site with the submit command, and on 2026-12-16 a run of
-  bench-v0.13's `community-v013.toml` ([docs/WINDOWS.md](../../../docs/WINDOWS.md) says what was checked). No parity
-  test against Linux has been run, so a Windows run carries the `parity_unchecked` flag ("parity not checked").
-  bench-v0.13's release has Windows pins, measured on Hotfix 11 with the Script Extender 33.0.0.0
-  ([docs/GAME-UPDATES.md](../../../docs/GAME-UPDATES.md)).
+  community matrix, packed and uploaded to a test copy of the site with the submit command
+  ([docs/WINDOWS.md](../../../docs/WINDOWS.md) says what was checked). No parity test against Linux has been run, so a
+  Windows run carries the `parity_unchecked` flag ("parity not checked"). bench-v0.13's release has Windows pins,
+  measured on Hotfix 11 with the Script Extender 33.0.0.0 ([docs/GAME-UPDATES.md](../../../docs/GAME-UPDATES.md)).
 - On Linux, the release's exact bg3le binary: the site rejects a run that recorded another bg3le sha256 (P02). From
   bench-v0.13 on, `tools/build_bg3le.sh` at the release's tag builds that binary
   ([docs/SETUP.md](../../../docs/SETUP.md#which-bg3le-a-counted-run-needs) says on which machines this was checked).
@@ -63,11 +62,11 @@ it was on the day of the tag, and it can be out of date.
 
 ## The model you benchmark
 
-A run plays one model through one profile, a file under [profiles/](../../../profiles) that names the client, the
-model, its reasoning effort and, for pi, the endpoint and the name of the variable that holds its API key. You pick the
-profile. The ready matrix of step 2, `community-v013.toml`, plays `profiles/deepseek-flash.toml` (DeepSeek V4.1
-Flash), the cheapest pi profile that has played the game live, so it is the cheapest way to go through the whole
-procedure once. It is an example: you need a DeepSeek key only to play that file.
+A run plays one model through one profile, a file under [profiles/](../../../profiles) that names the client, the model,
+its reasoning effort and, for pi, the endpoint and the name of the variable that holds its API key. You pick the
+profile. The ready matrix of step 2, `community-v013.toml`, plays `profiles/deepseek-flash.toml` (DeepSeek V4.1 Flash),
+the cheapest verified pi profile with a billed cost, so it is the cheapest way to go through the whole procedure once.
+It is an example: you need a DeepSeek key only to play that file.
 
 What bench-v0.13 takes:
 
@@ -90,9 +89,10 @@ The pi profiles in this repo, and the variable each one reads its key from (in t
 - offline: `gpt-6-astra-pi.toml`, `gpt-6-luna-pi.toml` and `gpt-6.1-sol-pi.toml`, GPT-6 Astra, GPT-6 Luna and
   GPT-6.1 Sol, no key: they use the Codex CLI's ChatGPT login ([profiles/README.md](../../../profiles/README.md)).
 
-Status is the profile's `status` line. Verified profiles have played the game live; an offline one has passed only
-the offline checks, and a matrix plays it only when the matrix file sets `allow_unverified = true`. `submit` doesn't
-look at the status. For a model with no profile here, write one: copy a pi profile and change the model, as
+Status is the profile's `status` line. Verified profiles have played the game live; an offline one has passed only the
+offline checks, and a matrix plays it only when the matrix file sets `allow_unverified = true`. The three GPT-6 profiles
+are the exception: they say offline but played bench-v0.11 live, through matrices that set `allow_unverified`. `submit`
+doesn't look at the status. For a model with no profile here, write one: copy a pi profile and change the model, as
 [QUICKSTART.md](../../../docs/QUICKSTART.md#1-a-profile) shows for any OpenAI-compatible endpoint (OpenRouter, the
 model's own API, or yours), and put its key in `.env` under the name its `api_key_env` gives.
 
