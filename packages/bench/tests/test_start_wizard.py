@@ -72,6 +72,7 @@ def wizard(repo, tmp_path, answers=(), **kw) -> tuple[start.Wizard, Term]:
         doctor=kw.pop("doctor", lambda: [Check("install", "PASS")]),
         cli=kw.pop("cli", lambda argv, gp, env: pytest.fail(f"bg3bench {argv}")),
         open_page=kw.pop("open_page", lambda url: None),
+        steam=kw.pop("steam", lambda: (True, "Steam runs")),
         python="PY",
         ignored=lambda p: True,
         **kw,
@@ -95,7 +96,8 @@ def test_checks_show_what_fails_with_its_fix_and_install_pi_in_tools_pi_after_as
     w, t = wizard(repo, tmp_path, ["y"], doctor=lambda: checks, run=lambda a, c, e: ran.append((a, c)) or 0,
                   windows=windows)  # fmt: skip
     start.step_checks(w)
-    assert ran == [([npm, "ci", "--ignore-scripts"], repo / "tools" / "pi")]
+    # live-11: npm's audit and funding lines came in the middle of the wizard
+    assert ran == [([npm, "ci", "--ignore-scripts", "--no-audit", "--no-fund"], repo / "tools" / "pi")]
     assert "2 of 3 checks pass." in t.out.getvalue() and "WARN pi: no pi" in t.out.getvalue()
     assert "fix: cd tools/pi && npm ci" in t.out.getvalue()
 
@@ -121,6 +123,9 @@ def test_model_offers_verified_pi_profiles_takes_a_known_cap_and_pastes_the_key_
     assert "opus-5.5-claude-code.toml: pilot" in text
     # the status only: GPT-6 and deepseek-v4-pro profiles have played live though they aren't verified (review-210 F1)
     assert "deepseek-v4-pro.toml: status offline, not a verified profile" in text and "never played" not in text
+    # live-11: the intro said "has played the game live through pi, so its run counts" (review-210 F1's rule)
+    assert "The model you benchmark: one of the verified pi profiles (any other needs allow_unverified" in text
+    assert "played the game live" not in text and "its run counts" not in text
     assert "$0.70 is what community-v013.toml gives this profile" in text
     state = json.loads((repo / start.STATE).read_text(encoding="utf-8"))
     assert state == {"profile": "profiles/deepseek-flash.toml", "scenario": SCEN, "max_cost": 0.7}
@@ -156,6 +161,15 @@ def test_budget_offers_room_for_two_attempts_and_writes_it(repo, tmp_path, max_c
     assert (b["cap"], b["spent"]) == (cap, 0.0)
 
 
+def test_budget_shows_the_cap_in_dollars_and_cents(repo, tmp_path):
+    (repo / "runtime").mkdir()
+    (repo / "runtime/budget.json").write_text('{"cap": 1.5, "spent": 0}', encoding="utf-8")
+    w, t = wizard(repo, tmp_path)
+    chosen(w)
+    start.step_budget(w)
+    assert "$0.00 of $1.50 spent" in t.out.getvalue()  # live-11: "$0.00 of $1.5 spent" beside the plan's $1.50
+
+
 def test_budget_never_edits_one_that_is_there(repo, tmp_path):
     (repo / "runtime").mkdir()
     (repo / "runtime/budget.json").write_text('{"cap": 1.0, "spent": 0.5}', encoding="utf-8")
@@ -166,7 +180,7 @@ def test_budget_never_edits_one_that_is_there(repo, tmp_path):
     assert (repo / "runtime/budget.json").read_text(encoding="utf-8") == '{"cap": 1.0, "spent": 0.5}'
     chosen(w, 0.5)
     start.step_budget(w)  # $0.50 free is room for it
-    assert "$0.50 of $1 spent, $0.50 free" in t.out.getvalue()
+    assert "$0.50 of $1.00 spent, $0.50 free" in t.out.getvalue()
 
 
 # --------------------------------------------------------------------------------------------------------- 4 save
@@ -431,7 +445,8 @@ def test_the_model_step_asks_again_on_a_bad_number_and_a_new_choice_drops_the_ol
     assert "matrix" not in w.state and w.state["profile"] == "profiles/deepseek-flash.toml"
 
 
-def test_login_says_to_open_the_page_when_no_browser_opens(repo, tmp_path, monkeypatch):
+def test_login_leaves_the_page_line_to_login_when_no_browser_opens(repo, tmp_path, monkeypatch):
+    """live-11: "Open .../account in your browser." came twice, the wizard's and then login's own first line."""
     monkeypatch.setattr(matrix_cli, "login_problem", lambda env: "no site token")
 
     def no_browser(url):
@@ -439,7 +454,35 @@ def test_login_says_to_open_the_page_when_no_browser_opens(repo, tmp_path, monke
 
     w, t = wizard(repo, tmp_path, [""], cli=lambda a, gp, e: 0, open_page=no_browser)
     start.step_login(w)
-    assert f"Open {tickets.PUBLIC_SITE}/account in your browser." in t.out.getvalue()
+    assert "/account" not in t.out.getvalue().replace(f"Site (Enter for {tickets.PUBLIC_SITE}): ", "")
+
+
+def test_a_first_login_says_not_logged_in_yet_without_the_internal_reason(repo, tmp_path):
+    """live-11: a first login said "Not logged in to the site (no site URL (--site or $BG3BENCH_SITE))."."""
+    w, t = wizard(repo, tmp_path, [""], cli=lambda a, gp, e: 0)
+    start.step_login(w)
+    assert "Not logged in to the site yet." in t.out.getvalue() and "--site or" not in t.out.getvalue()
+    (tmp_path / "cfg").mkdir()
+    (tmp_path / "cfg" / tickets.SITE_FILE).write_text("not a url\n", encoding="utf-8")
+    w, t = wizard(repo, tmp_path, [""], cli=lambda a, gp, e: 0)
+    start.step_login(w)
+    assert "Not logged in to the site (" in t.out.getvalue()  # another case: its reason stays
+
+
+@pytest.mark.parametrize("windows", [False, True])
+def test_plan_wont_offer_to_play_while_steam_isnt_running(repo, tmp_path, monkeypatch, windows):
+    """live-11: step 6 asked "Play it now?" with no Steam, and after a y the launch refused ("Steam not ready")."""
+    plan_ok(monkeypatch)
+    w, t = wizard(repo, tmp_path, [""], steam=lambda: (False, "Steam isn't running (offline: ...)"), windows=windows)
+    chosen(w)
+    if windows:  # the Windows launcher starts Steam itself; launch_ok is the Linux launcher's check
+        with pytest.raises(start.Stop, match="nothing was played"):
+            start.step_plan(w)
+        return
+    with pytest.raises(start.Stop, match="1 thing"):
+        start.step_plan(w)
+    assert "missing: Steam: Steam isn't running (offline: ...): start Steam and leave it running" in t.out.getvalue()
+    assert "Play it now?" not in t.out.getvalue()
 
 
 def test_plan_refusals_name_bg3le_and_the_login_and_main_stops_on_them(repo, tmp_path, monkeypatch):
@@ -480,6 +523,7 @@ def test_the_defaults_reach_the_network_terminal_doctor_and_commands_as_given(mo
         seen["url"], seen["timeout"] = req.full_url, timeout
         return Resp()
 
+    assert start.Wizard(io.StringIO()).steam is start.steam_paths.launch_ok  # the runner's own Steam check
     monkeypatch.setattr(start.urllib.request, "urlopen", urlopen)
     assert start._fetch("https://site.example/api/config", {}) == b"body"
     assert seen == {"url": "https://site.example/api/config", "timeout": 60, "n": saves.MAX_ZIP_BYTES + 1}

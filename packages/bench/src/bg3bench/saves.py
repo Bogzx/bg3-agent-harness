@@ -274,7 +274,10 @@ class Saves:
         if got != want:
             return {"status": "wrong_hash", "detail": f"its .lsv sha1 is {got}, the scenario's {want}"}
         if save not in self.record.names():
-            return {"status": "stray", "detail": "a copy this panel did not install (Steam's cloud restores them)"}
+            return {
+                "status": "stray",
+                "detail": "sha1 checked; not installed by bg3bench (by hand, or Steam's cloud put it back)",
+            }
         return {"status": "installed", "detail": "sha1 checked"}
 
     def install(self, name: str, store: Store) -> str:

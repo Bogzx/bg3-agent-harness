@@ -148,6 +148,11 @@ def test_status():
     assert p.status(NAME, lsv_sha1)["status"] == "wrong_hash"
     p.story.write(NAME, {f"{NAME}.lsv": LSV})
     assert p.status(NAME, lsv_sha1)["status"] == "stray"
+    # live-11 (bg3bench start's step 4): "a copy this panel did not install"; it isn't a panel, and the sha1 was checked
+    assert (
+        p.status(NAME, lsv_sha1)["detail"]
+        == "sha1 checked; not installed by bg3bench (by hand, or Steam's cloud put it back)"
+    )
     p.record.add(NAME)
     st = p.status(NAME, lsv_sha1)
     assert st["status"] == "installed" and set(st) == {"status", "detail"}

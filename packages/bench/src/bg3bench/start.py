@@ -108,6 +108,7 @@ class Wizard:
     windows: bool = hostos.WINDOWS
     python: str = sys.executable
     ignored: Callable[[Path], bool] = settings.git_ignored
+    steam: Callable[[], tuple[bool, str]] = steam_paths.launch_ok  # off Windows: may the launcher start the game?
     state: Json = field(default_factory=dict)
 
     def say(self, *lines: str) -> None:
@@ -148,7 +149,10 @@ def step_checks(w: Wizard) -> None:
     ):
         npm = "npm.cmd" if w.windows else "npm"  # Windows PowerShell refuses npm.ps1 (doctor's fix says the same)
         if w.yes(f"Install pi now ({npm} ci --ignore-scripts in tools/pi)?"):
-            rc = w.run([npm, "ci", "--ignore-scripts"], w.repo / matrix_cli.PI_DIR, w.environ)
+            # no audit or funding report: npm's advisories for pi's locked tree aren't the newcomer's to act on
+            rc = w.run(
+                [npm, "ci", "--ignore-scripts", "--no-audit", "--no-fund"], w.repo / matrix_cli.PI_DIR, w.environ
+            )
             w.say("pi installed." if rc == 0 else f"{npm} ci ended with exit {rc}: see its output above.")
     if any(c.status == "FAIL" for c in bad):
         w.say("A FAIL above stops the run at step 6 or 7; the steps before it can be done now.")
@@ -256,7 +260,7 @@ def step_model(w: Wizard) -> None:
         if not w.yes("Keep it?"):
             st.clear()
     if not st.get("profile"):
-        w.say("The model you benchmark: a profile that has played the game live through pi, so its run counts.")
+        w.say("The model you benchmark: one of the verified pi profiles (any other needs allow_unverified, SUBMIT.md).")
         names = [c.path for c in ok]
         labels = [f"{c.path}: {c.profile.model}, key {c.profile.endpoint.api_key_env if c.profile.endpoint else '-'}"
                   for c in ok]  # fmt: skip
@@ -312,7 +316,7 @@ def step_budget(w: Wizard) -> None:
         raise Stop(f'{e}: fix the file (for example {{"cap": {default_cap(need)}, "spent": 0}}), then {AGAIN}')
     if b is not None:
         left = round(b["cap"] - b["spent"], 6)
-        w.say(f"{BUDGET}: ${b['spent']:.2f} of ${b['cap']:g} spent, ${left:.2f} free; a run holds back ${need:.2f}.")
+        w.say(f"{BUDGET}: ${b['spent']:.2f} of ${b['cap']:.2f} spent, ${left:.2f} free; a run holds back ${need:.2f}.")
         if left < need:
             raise Stop(f"raise cap in {path} (a live budget changes only by editing it), then {AGAIN}")
         return
@@ -390,14 +394,18 @@ def step_login(w: Wizard) -> None:
     if why is None:
         w.say(f"Logged in to {tickets.site_url(w.environ)}.")
         return
-    w.say(f"Not logged in to the site ({why}).", "The run takes its ticket from the site with this login.")
+    first = tickets.site_url(w.environ) is None and not (tickets.config_dir(w.environ) / tickets.SITE_TOKEN).exists()
+    w.say(
+        "Not logged in to the site yet." if first else f"Not logged in to the site ({why}).",
+        "The run takes its ticket from the site with this login.",
+    )
     a = w.ask(f"Site (Enter for {tickets.PUBLIC_SITE}): ")
     base = a or tickets.PUBLIC_SITE
     try:
         w.open_page(f"{base}/account")
         w.say(f"Opened {base}/account in your browser.")
     except OSError:
-        w.say(f"Open {base}/account in your browser.")
+        pass  # login's own first line says to open it
     if w.cli(["login", "--site", base], w.getpass, w.environ) != 0:
         raise Stop(f"the login above failed: {AGAIN}")
 
@@ -467,6 +475,11 @@ def step_plan(w: Wizard) -> None:
         blockers.append(f"bg3le: {why}")
     if (why := matrix_cli.login_problem(w.environ)) is not None:
         blockers.append(f"not logged in: {why}")
+    if not w.windows:  # live-11: "Play it now?" with no Steam, then the launch refused ("Steam not ready")
+        ready, said = w.steam()
+        if not ready:
+            blockers.append(f"Steam: {said}: start Steam and leave it running")
+            w.say(f"missing: {blockers[-1]}")
     if blockers:
         raise Stop(f"{len(blockers)} thing(s) above are missing (each line names its fix): fix them, then {AGAIN}")
     w.say(
