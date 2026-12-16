@@ -155,7 +155,7 @@ def test_v2_is_v1_on_bench_v013s_pins_and_the_current_release():
     community arena match can count. community-arena-v2 is v1's arena, players, seeds, cap and start save on
     bench-v0.13's pins: its game, bg3le and mod pins and its code pin, which is the CODE_TREE digest the two releases
     are built from (a re-pin of bench-v0.13 fails this until v2 is rebuilt: research round-1216 fix-report Task 4).
-    bench-v0.13 has no Windows pins yet, and neither has v2: a Windows match isn't counted (P02)."""
+    bench-v0.13's Windows pins (platform_pins.windows) are v2's too: a Windows match is checked against them (P02)."""
     v013 = json.loads((PKG / "releases" / "bench-v0.13.json").read_text())
     assert (community_arena.DEFAULT, REL.name) == ("community-arena-v2", "community-arena-v2")
     assert REL.pins == {k: v013["pins"][k] for k in ("game_build", "bg3le_sha256", "mod_sha1", "code_sha1")}

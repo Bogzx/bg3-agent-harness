@@ -1153,8 +1153,8 @@ game unless it says so.
   changed a fingerprinted field for a save, every run of that scenario is rejected. A save that starts right but plays
   differently would show up first in a submitted run.
 - community-arena-v2 (round 2026-12-16): community-arena-v1's arena, players, seeds, money cap and start save on
-  bench-v0.13's pins (Patch 8 Hotfix 11, 27290467; its bg3le, mod and code pins), with no Windows pins while
-  bench-v0.13 has none. It is the default release of `bg3bench arena`, `bg3bench saves install` and `bg3bench submit`.
+  bench-v0.13's pins (Patch 8 Hotfix 11, 27290467; its bg3le, mod and code pins, and its Windows pins: the Script
+  Extender 33.0.0.0's digest 10efd553..., parity unchecked). It is the default release of `bg3bench arena`, `bg3bench saves install` and `bg3bench submit`.
   `bg3bench submit` checks a pairing or match against the release its `pairing.json` or `ticket.json` names, so a v1
   pairing played from its tag is still checked against v1. `releases/arena/community-arena-v1.json` is unchanged.
 - For a bg3le that isn't the release's, `bench plan`, `bench run`, the panel's Start and `bg3bench arena` say that
