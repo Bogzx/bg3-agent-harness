@@ -13,7 +13,7 @@ that scores models on short scenarios and an app for watching an agent play the 
 
 | You want to | Read |
 |---|---|
-| Play a benchmark scenario and submit the run to the [bench site](https://benchmark.bogdantruta.com) | [packages/bench/docs/SUBMIT.md](packages/bench/docs/SUBMIT.md); on Windows, [docs/WINDOWS.md](docs/WINDOWS.md) walks you from zero |
+| Benchmark a model of your choice and submit its run to the [bench site](https://benchmark.bogdantruta.com) | [packages/bench/docs/SUBMIT.md](packages/bench/docs/SUBMIT.md); on Windows, [docs/WINDOWS.md](docs/WINDOWS.md) walks you from zero |
 | Play and submit community arena matches | [docs/SUBMIT-ARENA.md](docs/SUBMIT-ARENA.md) |
 | Set up a machine | [docs/SETUP.md](docs/SETUP.md) (Linux) or [docs/WINDOWS.md](docs/WINDOWS.md) (Windows) |
 | Test your own model, or plug in your own MCP client | [docs/QUICKSTART.md](docs/QUICKSTART.md) |

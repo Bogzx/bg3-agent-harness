@@ -33,9 +33,10 @@ refuses with all of those fixes at once. `resume` continues a matrix that alread
 Ctrl-C ends the run playing now (it is recorded invalid) and starts no new one.
 
 `matrices/community-v013.toml` is an example: one bench-v0.13 run you can submit, DeepSeek V4.1 Flash through pi on
-`fight_act1_windmill`. Its comments list what it needs. `matrices/try-claude-code.toml` is one run for a Claude Code
-login; Claude Code runs are pilots, so they can't be submitted. The other files in `matrices/` are the matrices we
-played for past releases, kept as a record.
+`fight_act1_windmill`. Its comments list what it needs. To benchmark another model, copy it and change `models` and
+`max_cost` ([docs/SUBMIT.md](docs/SUBMIT.md#the-model-you-benchmark)). `matrices/try-claude-code.toml` is one run for a
+Claude Code login; Claude Code runs are pilots, so they can't be submitted. The other files in `matrices/` are the
+matrices we played for past releases, kept as a record.
 
 A matrix file looks like this. The full format is in the docstring of `src/bg3bench/matrix_cli.py`.
 
