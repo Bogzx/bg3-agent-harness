@@ -218,7 +218,7 @@ def test_upload_without_a_token_says_to_log_in(tmp_path, capsys):
         assert env.submit("--site", site.url)[0] == 0
         code, _ = env.submit("--site", site.url, "--video", VIDEO_URL)
         err = capsys.readouterr().err
-        assert code == 1 and "error: no site token" in err and "next: run `bg3bench login` once" in err
+        assert code == 1 and "error: no site token" in err and "next: run `uv run bg3bench login` once" in err
         assert site.posts("/api/submissions") == []
 
 
@@ -310,7 +310,7 @@ def test_login_refuses_a_token_the_site_does_not_know_and_saves_nothing(tmp_path
         assert cli.main(["login", "--site", site.url], deps=deps, out=io.StringIO()) == 1
     err = capsys.readouterr().err
     assert "the site doesn't accept this token: the site refused it (HTTP 401): log in or send a panel token" in err
-    assert f"next: create a new token on {site.url}/account and run bg3bench login again" in err
+    assert f"next: create a new token on {site.url}/account and run `uv run bg3bench login` again" in err
     assert not (cfg / tickets.SITE_TOKEN).exists() and not (cfg / tickets.SITE_FILE).exists()
 
 
@@ -332,7 +332,8 @@ def test_login_with_a_site_that_does_not_answer_saves_nothing(tmp_path, capsys):
         url = site.url
     assert cli.main(["login", "--site", url], deps=deps, out=io.StringIO()) == 1  # the server is gone
     err = capsys.readouterr().err
-    assert f"couldn't reach {url}" in err and "next: check your network and the site's address" in err
+    assert f"couldn't reach {url}" in err
+    assert "next: check your network and the site's address, then run `uv run bg3bench login` again\n" in err
     assert not (cfg / tickets.SITE_TOKEN).exists()
 
 
@@ -550,7 +551,11 @@ def test_a_token_without_a_site_url_says_how_to_name_the_site(tmp_path, capsys):
         assert env.submit()[0] == 0
         code, _ = env.submit("--video", VIDEO_URL)
         err = capsys.readouterr().err
-        assert code == 1 and "error: no site URL" in err and "next: run `uv run bg3bench login --site <address>`" in err
+        assert (
+            code == 1
+            and "error: no site URL" in err
+            and "next: run `uv run bg3bench login --site https://benchmark.bogdantruta.com`" in err
+        )
         assert "your browser shows on the site, then submit again\n" in err
         assert "this computer isn't logged in to a site and no --site was given" in err and "<the site>" not in err
         assert site.requests == []  # no site known: not even the ticket's end was resent
@@ -927,7 +932,7 @@ def test_login_with_a_site_error_saves_nothing_and_says_to_try_later(tmp_path, c
     with Site(paths={PROBE: (500, {"error": {"code": "internal", "message": "the database is down"}})}) as site:
         assert cli.main(["login", "--site", site.url], deps=deps, out=io.StringIO()) == 1
     err = capsys.readouterr().err
-    assert "(HTTP 500): the database is down" in err and "next: try bg3bench login again later" in err
+    assert "(HTTP 500): the database is down" in err and "next: try `uv run bg3bench login` again later" in err
     assert not (cfg / tickets.SITE_TOKEN).exists()
 
 

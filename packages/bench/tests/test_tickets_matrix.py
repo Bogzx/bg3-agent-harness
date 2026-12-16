@@ -271,7 +271,7 @@ def test_a_saved_token_the_site_does_not_take_stops_the_run_and_says_to_log_in_a
     assert r.refused and run.calls == 0 and not (tmp_path / "j1-r1").exists() and warned == []
     assert r.invalid_reason == (
         f"ticket refused: the site doesn't know the saved token (HTTP 401 ({code}): {sentence}); nothing played: run"
-        " `bg3bench login` again, then the same command"
+        " `uv run bg3bench login` again, then the same command"
     )
 
 
@@ -392,8 +392,8 @@ def test_a_matrix_without_the_key_plays_without_a_ticket_otherwise(tmp_path, mon
             "this token expired",
             (
                 "the site no longer accepts the token this matrix started with (HTTP 401 (token_expired): this token"
-                " expired); nothing played: run `bg3bench login` again if you haven't yet, then the same command again:"
-                " it starts with the new login"
+                " expired); nothing played: run `uv run bg3bench login` again if you haven't yet, then the same command"
+                " again: it starts with the new login"
             ),
         ),
         (
@@ -485,7 +485,7 @@ def test_a_token_saved_for_another_site_refuses_the_matrix_before_anything_plays
             f"refusing: the token in {path} is for https://b.example, not https://site.test; nothing played, no"
             " attempt was used"
         ),
-        "next: run `bg3bench login --site https://site.test`, or drop --site and $BG3BENCH_SITE to use https://b.example",
+        "next: run `uv run bg3bench login --site https://site.test`, or drop --site and $BG3BENCH_SITE to use https://b.example",
     ]
     code, out = cli(repo, tmp_path, "plan", body=body)
     assert (

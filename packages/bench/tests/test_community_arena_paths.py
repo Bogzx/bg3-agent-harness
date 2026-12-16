@@ -524,7 +524,9 @@ def test_submit_dry_run_and_without_a_token(tmp_path, capsys):
     rc, out = submit(tmp_path, deps, sessions / "p~m1", "--video", "https://youtu.be/abcdefghijk", "--dry-run")
     assert rc == 0 and "dry run, nothing was uploaded" in out and "files would leave this machine" in out
     rc, _ = submit(tmp_path, deps, sessions / "p~m1", "--video", "https://youtu.be/abcdefghijk")
-    assert rc == 1 and "no site token or site URL" in capsys.readouterr().err and not sites
+    err = capsys.readouterr().err
+    assert rc == 1 and "no site token or site URL" in err and not sites
+    assert f"next: {tickets.LOGIN_STEP}\n" in err and "uv run bg3bench login --site https://benchmark" in err
 
 
 def test_python_m_bg3bench_cli_prints_an_arena_refusal_without_a_traceback(tmp_path):
@@ -649,8 +651,8 @@ def test_arena_refuses_a_player_the_release_doesnt_allow_and_no_site(tmp_path, c
     err = capsys.readouterr().err
     assert "error: no site URL: a community arena match needs a ticket from the site\n" in err
     assert (
-        "next: run `uv run bg3bench login --site <address>`, <address> being the site's https:// address, the address "
-        "your browser shows on the site\n"
+        "next: run `uv run bg3bench login --site https://benchmark.bogdantruta.com`, or with another site's https:// "
+        "address, the address your browser shows on the site\n"
     ) in err
 
 

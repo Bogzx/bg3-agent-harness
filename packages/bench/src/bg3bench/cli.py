@@ -157,12 +157,12 @@ def _check_token(site: submit.Site, base: str, token: str) -> None:
         status, body = site.get_submission(token, LOGIN_PROBE)
     except PanelError as e:
         raise _unreachable(
-            e, base, "check your network and the site's address, then run bg3bench login again"
+            e, base, "check your network and the site's address, then run `uv run bg3bench login` again"
         ) from None
     if status == 401:  # unknown, expired or revoked: the site's message says which
         raise Refused(
             f"the site doesn't accept this token: {submit.site_error(status, body)}",
-            f"create a new token on {base}/account and run bg3bench login again",
+            f"create a new token on {base}/account and run `uv run bg3bench login` again",
         )
     if status == 403:
         raise Refused(
@@ -170,7 +170,7 @@ def _check_token(site: submit.Site, base: str, token: str) -> None:
             "the message says why; a new token won't change it",
         )
     if status != 404:
-        raise Refused(submit.site_error(status, body), "try bg3bench login again later")
+        raise Refused(submit.site_error(status, body), "try `uv run bg3bench login` again later")
 
 
 def _unreachable(e: PanelError, base: str | None, next_step: str) -> Refused:
@@ -348,7 +348,7 @@ def submit_cmd(a: argparse.Namespace, deps: Deps, out: TextIO) -> int:
         s.say("Nothing was sent.")
         raise Refused(stop, _model_stop_next(prepared))
     if not s.token:
-        raise Refused(f"no site token in {token_path}", "run `bg3bench login` once, then submit again")
+        raise Refused(f"no site token in {token_path}", "run `uv run bg3bench login` once, then submit again")
     if not s.base:
         raise Refused(
             "no site URL: this computer isn't logged in to a site and no --site was given",

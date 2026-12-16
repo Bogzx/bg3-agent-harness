@@ -33,7 +33,10 @@ def test_submit_never_sends_a_token_saved_for_another_site(tmp_path, capsys):
                 f"error: the token in {env.config / tickets.SITE_TOKEN} is for {b.url}, not {a.url}; nothing was sent"
                 in err
             )
-            assert f"next: run `bg3bench login --site {a.url}`, or drop --site and $BG3BENCH_SITE to use {b.url}" in err
+            assert (
+                f"next: run `uv run bg3bench login --site {a.url}`, or drop --site and $BG3BENCH_SITE to use {b.url}"
+                in err
+            )
         (env.config / tickets.SITE_FILE).unlink()  # no saved site: the token goes to the site in use, as before
         assert env.submit("--site", a.url)[0] == 0
 
@@ -104,8 +107,8 @@ def test_arena_holds_its_token_so_a_401_says_so_and_points_at_a_new_pairing(tmp_
     assert arena_play.play_pairing(t, x, y, "p", say=said.append) == 2 and len(run.cmds) == 1
     assert (
         "m2: refused, nothing played: ticket refused: the site no longer accepts the token this pairing started with"
-        " (HTTP 401 (token_revoked): revoked); nothing played: run `bg3bench login` again if you haven't yet, then"
-        " `bg3bench arena` with another --out: a new pairing starts with the new login. Submit what was ticketed:"
+        " (HTTP 401 (token_revoked): revoked); nothing played: run `uv run bg3bench login` again if you haven't yet,"
+        " then `uv run bg3bench arena` with another --out: a new pairing starts with the new login. Submit what was ticketed:"
     ) in said[-1]
     held: list = []
     monkeypatch.setattr(arena_play, "play_pairing", lambda ticketed, *a, **kw: held.append(ticketed.held) or 0)

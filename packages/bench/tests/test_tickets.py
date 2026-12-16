@@ -268,7 +268,7 @@ def test_a_line_the_scrub_can_not_read_holds_its_stream_only(tmp_path):
         (422, "HTTP 422 (nope)"),
         (429, "HTTP 429 (nope)"),
         (403, "HTTP 403 (nope)"),
-        (401, "doesn't know the saved token (HTTP 401 (nope)); nothing played: run `bg3bench login` again"),
+        (401, "doesn't know the saved token (HTTP 401 (nope)); nothing played: run `uv run bg3bench login` again"),
         (urlerror.URLError("offline"), "didn't answer: URLError"),
         (TimeoutError(), "didn't answer: TimeoutError"),
     ],
@@ -334,6 +334,7 @@ def test_no_token_refuses_before_any_request(tmp_path):
     site, run = FakeSite(), FakeRun(tmp_path)
     r = ticketed(site, run, token=None)(JOB)
     assert r.refused and "no site token" in str(r.invalid_reason) and run.calls == 0
+    assert "run `uv run bg3bench login` or save one in the panel's Settings" in str(r.invalid_reason)
     assert site.issued == []
 
 
