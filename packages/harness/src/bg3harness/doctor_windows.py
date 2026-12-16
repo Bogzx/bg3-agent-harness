@@ -9,7 +9,9 @@ and display checks when sys.platform is win32; on Linux it is not run, so the Li
                 matching the checkout's mod/ (the launcher's check)
   win-session   this shell is on the logged-in desktop (not session 0 / ssh): the game, the capture and SendInput
                 need that desktop; from ssh the launcher goes through a scheduled task
-  win-capture   one screenshot of the running game window (bg3ai.screen_win): backend, size, time, not black
+  win-capture   one screenshot of the running game window (bg3ai.screen_win): the backend that gave it (dxgi, or wgc:
+                window capture, which needs no presented display), size, time, not black; "no monitor attached" when
+                Windows sees none present (DXGI duplication then gets no frames)
   win-checkout  the checkout's mod/ files have LF line ends, so the pak and the run's mod pin match Linux's
 ffmpeg (the recording's encoder and ddagrab) is the doctor's own ffmpeg check on both OSes, not repeated here.
 """
@@ -39,6 +41,12 @@ def _game_running() -> bool:
     return bool(hostos.windows_processes(tuple(winlaunch.GAME_NAMES)))
 
 
+def _monitors() -> int | None:
+    from bg3ai import screen_win
+
+    return screen_win.monitors_present()
+
+
 def _grab() -> tuple[str, int, int, float, float]:
     """(backend, width, height, ms, black fraction) of one grab of the game window."""
     from bg3ai import screen_win
@@ -57,6 +65,7 @@ class WinProbe:
     game_running: Callable[[], bool] = _game_running
     grab: Callable[[], tuple[str, int, int, float, float]] = _grab
     dxcam_ok: Callable[[], bool] = field(default=lambda: _importable("dxcam"))
+    monitors: Callable[[], int | None] = _monitors
 
 
 def _importable(mod: str) -> bool:
@@ -141,8 +150,15 @@ def check_capture(probe: WinProbe) -> Check:
     try:
         backend, w, h, ms, black = probe.grab()
     except Exception as e:
+        if probe.monitors() == 0:
+            return Check("win-capture", FAIL, f"grab failed: {e}; no monitor attached: DXGI duplication gets no frames",
+                         "turn the display on or plug in a dummy display; without one, window capture (wgc) needs an "
+                         "ffmpeg 8.0+ full build with gfxcapture on PATH")  # fmt: skip
         return Check("win-capture", FAIL, f"grab failed: {e}", "see bg3ai.screen_win (window visible, not minimized)")
     detail = f"{backend} {w}x{h} in {ms:.0f} ms, {black:.0%} black"
+    if backend == "wgc":
+        none = probe.monitors() == 0
+        detail += " (window capture" + (": no monitor attached, DXGI duplication gets no frames)" if none else ")")
     if black > 0.98:
         fix = "the grab shows the screen: bring the game window to the front, uncovered, not minimized"
         return Check("win-capture", FAIL, f"black frame: {detail}", fix)
