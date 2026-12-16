@@ -139,6 +139,8 @@ class Grab(unittest.TestCase):
         wgc = mock.Mock(name="wgc")
         dxgi = mock.Mock(side_effect=AssertionError("no DXGI without a monitor"))
         self.assertIs(S.make_backend(lambda: 0, dxgi, lambda: wgc), wgc)  # no monitor: window capture at once
+        unknown = S.make_backend(lambda: None, lambda: Frames([]), lambda: wgc)  # review-wgc N3 (S8)
+        self.assertIsInstance(unknown, S.FallbackBackend)  # a count it can't tell: DXGI first, with the fallback
         self.assertFalse(hasattr(S, "GdiBackend"))
 
     def test_black_fraction(self) -> None:
@@ -209,6 +211,15 @@ class WindowCapture(unittest.TestCase):
         b.close()
         self.assertTrue(procs[2].killed)
 
+    def test_wgc_grab_never_returns_a_frame_from_before_the_call(self) -> None:
+        # review-wgc F3 (S1, rev's repro): one frame, the process still running; the next grab has no new frame
+        bgra = bytes([1, 2, 3, 255, 10, 20, 30, 255])
+        b = S.WgcBackend(spawn=lambda _args: FakePipe([bgra]), wait_s=0.2)
+        small = win((0, 0, 2, 1), hwnd=42)
+        self.assertIsNotNone(b.grab(small))
+        self.assertIsNone(b.grab(small))
+        b.close()
+
     def test_dxgi_without_any_frame_falls_back_to_window_capture_for_good(self) -> None:
         clock, frame = Clock(), Image.new("RGB", (2, 2))
         made: list[Frames] = []
@@ -234,6 +245,7 @@ class WindowCapture(unittest.TestCase):
         b = S.FallbackBackend(Frames([Image.new("RGB", (1, 1))] + [None] * 10),
                               mock.Mock(side_effect=AssertionError("no fallback")), clock)  # fmt: skip
         self.assertIsNotNone(b.grab(win()))
+        self.assertIsNone(b.grab(win()))  # review-wgc N3 (S6): the first None at t=0, so only the frame keeps DXGI
         clock.t = 100.0
         self.assertIsNone(b.grab(win()))  # the screen hasn't changed: DXGI still works
         self.assertEqual(b.name, "fake")

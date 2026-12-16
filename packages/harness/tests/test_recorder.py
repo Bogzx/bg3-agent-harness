@@ -825,6 +825,22 @@ def test_no_frame_is_named_while_running_and_at_the_stop(tmp_path: Path):
     assert events[2] == {"t": clock.t, "ev": "stop", "reason": "run end", "cause": cause}
 
 
+
+def test_a_windows_run_that_writes_segments_gets_no_no_frame(tmp_path: Path):
+    """review-wgc F3 (R8): a healthy ffmpeg at -loglevel warning writes no log line, so the open segment alone tells
+    a working Windows run from one whose source gives no frame."""
+    clock, warned = Clock(), []
+    rec = Recorder(RecordSpec(tmp_path, live=False), lambda: Capture("0:0", grab="ddagrab"), clock,
+                   spawn=lambda _a, _l: WaitingProc(), warn=warned.append)  # fmt: skip
+    rec.poll()
+    assert rec.run is not None
+    (tmp_path / f"{rec.run.prefix}-0000.mp4").write_bytes(b"x" * 10)  # the muxer opened its first segment
+    clock.t += recorder.NO_FRAME_S + 10
+    rec.poll()
+    rec.stop("run end")
+    assert warned == []
+    events = json.loads((tmp_path / "index.json").read_text(encoding="utf-8"))["events"]
+    assert [e["ev"] for e in events] == ["start", "stop"] and "cause" not in events[-1]
 def test_no_frame_names_the_crash_and_stays_quiet_when_ffmpeg_logged(tmp_path: Path):
     def crash(out: Path, log: str = "") -> Recorder:
         clock, procs = Clock(), []
