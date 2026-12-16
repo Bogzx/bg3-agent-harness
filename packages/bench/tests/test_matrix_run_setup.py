@@ -150,12 +150,13 @@ def test_run_prints_each_runs_folder_as_submit_takes_it(tmp_path, monkeypatch):
     assert (first.name, second.name) == ("m-nautiloid-claude-opus-5-5-claude-high-rules",
                                          "m-nautiloid-claude-opus-5-5-claude-high-rules-r2")  # fmt: skip
     lines = [ln.split(": ", 1)[1] for ln in out.splitlines() if ln.startswith("claude-opus-5-5~") and ": " in ln]
-    assert lines == [
-        f"playing in {first}",
+    assert lines == [  # pin-15: the run id too, the one its video title and the site name it by
+        f"playing {first.name}-r001 in {first}",
         f"ended in {first}; to submit it: uv run bg3bench submit {first}",
-        f"playing in {second}",
+        f"playing {first.name}-r002 in {second}",
         f"ended in {second}; to submit it: uv run bg3bench submit {second}",
     ]
+    assert out.count(f"note: {matrix_cli.ONE_MACHINE}\n") == 1
     failed = Host([], fail_start=True)  # a start that failed leaves no finished run
     code, out = main(repo, "run", "--matrix", str(matrix_file(tmp_path, body.replace("'m'", "'f'"))),
                      environ=ready(repo), host=failed)  # fmt: skip

@@ -53,7 +53,7 @@ from bg3harness import runs as harness_runs
 from bg3harness.game.io import Bg3leStale, LaunchBlocked, LaunchGaveUp
 from bg3harness.session import Recovery, SessionHooks, SessionOutcome, SessionSpec, run_session
 
-from bg3bench import conditions, graders, pins, run_artifacts, saves, scenario, series
+from bg3bench import conditions, graders, manifest, pins, run_artifacts, saves, scenario, series
 from bg3bench.facts import FactsError
 from bg3bench.matrix import PAID_CLIENTS, RunResult
 
@@ -217,6 +217,10 @@ class SessionRun:
     def run_dir(self, job: JSON) -> Path:
         """Where the job's next run plays (the matrix's start record: an interrupted run's spend is read there)."""
         return self._next_run(job)[1]
+
+    def run_id(self, job: JSON) -> str:
+        """The job's next run's id (manifest.run_id: <series>-r001, ...), the one its video and the site name it by."""
+        return manifest.run_id(series_name(self.matrix, job), self._next_run(job)[0])
 
     def __call__(self, job: JSON) -> RunResult:
         try:

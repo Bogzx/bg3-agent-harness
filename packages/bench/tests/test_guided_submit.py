@@ -14,7 +14,7 @@ from typing import Any
 from urllib.parse import quote
 
 import pytest
-from test_cli import VIDEO_URL, Env, Site  # pyright: ignore[reportMissingImports]
+from test_cli import VIDEO_URL, Env, Site, runs_path  # pyright: ignore[reportMissingImports]
 from test_community_arena_paths import URL1, URL2, deps_for, pairing_dir, submit  # pyright: ignore[reportMissingImports]
 
 from bg3bench import guided, youtube_check
@@ -120,7 +120,7 @@ def test_enter_alone_stops_after_todays_text_and_sends_nothing(tmp_path, capsys)
         assert code == 0 and len(h.prompts) == 1
         assert out.rstrip().endswith("The title is on the clipboard (xclip): paste it as the video's title.")
         assert f"Then: bg3bench submit {env.run_dir} --video <its YouTube URL>" in out
-        assert site.requests == [] and yt.asked == []
+        assert [r["path"] for r in site.requests] == [runs_path(env)[0]] and yt.asked == []  # the run number only
 
 
 @pytest.mark.parametrize("why", ["no terminal", "--no-open", "--dry-run"])

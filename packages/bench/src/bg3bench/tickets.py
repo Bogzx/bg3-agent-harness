@@ -716,22 +716,24 @@ def run_numbers(
     if token is None:
         return None
     site = http_site(base, environ, urlopen)
+    return lambda series: site_highest(site, token, series, say, "numbering from this machine's runs")
 
-    def highest(series: str) -> int | None:
-        try:
-            status, body = site.highest_run(token, series)
-        except Exception as e:  # noqa: BLE001 - a run's start never fails on this
-            why = type(e).__name__
-        else:
-            h = body.get("highest")
-            ok = (h is None and "highest" in body) or (type(h) is int and 0 <= h <= RUNS_MAX)
-            if status == 200 and body.get("series") == series and ok:
-                return h
-            why = f"HTTP {status}" if status != 200 else "a bad answer"
-        say(f"run numbers: the site's highest run of {series} is unknown ({why}): numbering from this machine's runs")
-        return None
 
-    return highest
+def site_highest(site: Site, token: str, series: str, say: Callable[[str], None], then: str) -> int | None:
+    """The account's highest run number of `series` on the site (Site.highest_run), checked as run_numbers says; any
+    problem answers None after one line ending with `then`, what the caller does without it."""
+    try:
+        status, body = site.highest_run(token, series)
+    except Exception as e:  # noqa: BLE001 - neither a run's start nor a submit fails on this
+        why = type(e).__name__
+    else:
+        h = body.get("highest")
+        ok = (h is None and "highest" in body) or (type(h) is int and 0 <= h <= RUNS_MAX)
+        if status == 200 and body.get("series") == series and ok:
+            return h
+        why = f"HTTP {status}" if status != 200 else "a bad answer"
+    say(f"run numbers: the site's highest run of {series} is unknown ({why}): {then}")
+    return None
 
 
 def from_env(

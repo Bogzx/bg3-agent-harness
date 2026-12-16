@@ -55,6 +55,7 @@ from bg3bench import (
     bg3le_pin,
     community_arena,
     guided,
+    manifest,
     saves,
     suite,
     tickets,
@@ -301,6 +302,7 @@ def submit_cmd(a: argparse.Namespace, deps: Deps, out: TextIO) -> int:
             )
         return _status(s)
     _refuse_untick_suite(a.release)
+    _refuse_held_run_id(s)
     prepared = st["prepared"]
     final = isinstance(prepared, dict) and prepared.get("final") and "added" in (prepared.get("render") or {})
     if a.repack or not final:
@@ -409,6 +411,35 @@ def _refuse_untick_suite(release: Path) -> None:
         raise Refused(
             f"{doc.get('suite') or release} doesn't use tickets, so the site takes none of its runs",
             "submit a run of a suite whose release has `tickets` (packages/bench/docs/SUBMIT.md, Tickets)",
+        )
+
+
+def _refuse_held_run_id(s: Submitting) -> None:
+    """Pin-15 (2026-12-16): two machines logged in to one account played the same cell before either submitted, both
+    took <series>-r001, and the site refused the second upload (D01) after its render and its video upload. Before
+    any render or upload, every step asks the site for the account's highest run number of the run's series
+    (tickets.site_highest): this run's own number means the account holds this run id, and the site would refuse the
+    run. A higher number says nothing about this one (a checkout may send r001 after r002), so submit goes on, as it
+    does on a machine that isn't logged in and when the site can't say: D01 is still the site's check."""
+    if not (s.token and s.base):
+        return
+    try:
+        man = json.loads((s.run_dir / "manifest.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return  # pack refuses a manifest it can't read, with its own message
+    if not isinstance(man, dict):
+        return
+    name, n, run_id = man.get("series"), man.get("run"), man.get("run_id")
+    if not isinstance(name, str) or type(n) is not int or run_id != manifest.run_id(name, n):
+        return  # not a bench series run: pack refuses what it can't pack
+    then = "submit goes on, and the site checks the run id when it gets the run"
+    if tickets.site_highest(s.deps.ticket_site(s.base, s.deps.environ), s.token, name, s.say, then) == n:
+        raise Refused(
+            f"your account already has {run_id} on the site (played on another machine, or in another checkout, "
+            "too?), and the site refuses a second run with that id (D01); nothing was sent",
+            "play the cell again under a new matrix name: copy the matrix file, change its `name =` line, play the "
+            "copy and submit that run (packages/bench/docs/SUBMIT.md, the run ids under The four steps); play a "
+            "job on one machine at a time",
         )
 
 

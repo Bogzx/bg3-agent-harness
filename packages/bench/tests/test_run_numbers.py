@@ -218,6 +218,32 @@ def test_bench_run_on_a_logged_in_machine_numbers_after_the_sites_highest(tmp_pa
     ((job,),) = [r["jobs"] for r in queue if r["type"] == "plan"]
     series = series_name("m", job)
     assert asked == [series] and Path(start["run_dir"]).name == f"{series}-r5" == host.started[0][2].name
+    assert f"{job['id']}: playing {series}-r005 in " in out.getvalue()  # pin-15: the id the site will know it by
+
+
+def test_plan_names_each_jobs_next_run_id_from_this_checkout_and_asks_the_site_nothing(tmp_path):
+    """Pin-15: plan names the run id each job plays next (after this checkout's runs: it asks no site, so run may
+    count higher) and says to play a job on one machine at a time, the case D01 refused on 2026-12-16."""
+    repo = fake_repo(tmp_path)
+    out = io.StringIO()
+
+    def site(req, timeout=None):
+        raise AssertionError(f"no request: {req.full_url}")
+
+    path = matrix_file(tmp_path, BODY)
+    code = matrix_cli.main(["plan", "--matrix", str(path)], repo=repo, out=out,
+                           environ={**ready(repo), **logged_in(tmp_path)}, urlopen=site)  # fmt: skip
+    (job,) = matrix_cli.load(str(path), repo, [])["jobs"]
+    series = series_name("m", job)
+    (repo / "runtime" / "sessions" / series).mkdir(parents=True)  # run 1 recorded in this checkout
+    (repo / "runtime" / "sessions" / series / "runs.jsonl").write_text(json.dumps({"series": series, "run": 1}) + "\n")
+    again = io.StringIO()
+    matrix_cli.main(["plan", "--matrix", str(path)], repo=repo, out=again,
+                    environ={**ready(repo), **logged_in(tmp_path)}, urlopen=site)  # fmt: skip
+    for text, n in ((out.getvalue(), 1), (again.getvalue(), 2)):
+        assert f"{job['id']}: next run {series}-r{n:03d} {matrix_cli.PLAN_RUN_ID}\n" in text
+        assert f"note: {matrix_cli.ONE_MACHINE}\n" in text
+    assert code == 0
 
 
 @pytest.mark.parametrize("why", ["not logged in", "no tickets"])

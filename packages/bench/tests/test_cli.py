@@ -156,7 +156,8 @@ def test_submit_renders_then_uploads_with_the_video_and_shows_what_leaves(tmp_pa
         assert f"title:       BG3 Bench {run_id}" in out and f"BG3 Bench run {run_id}: " in out
         assert f"bg3bench submit {env.run_dir} --video" in out
         assert len(env.renders) == 1 and env.renders[0].video_code == ticket_hash.ticket_video_code(NONCE)
-        assert site.requests == []  # nothing left the machine yet
+        # nothing left the machine yet but the series, asking for the account's run number (pin-15)
+        assert [r["path"] for r in site.requests] == [runs_path(env)[0]]
 
         code, out = env.submit("--video", VIDEO_URL, "--dry-run")
         assert code == 0, capsys.readouterr().err
@@ -164,7 +165,8 @@ def test_submit_renders_then_uploads_with_the_video_and_shows_what_leaves(tmp_pa
         assert f"Ticket: yes, video code {ticket_hash.ticket_video_code(NONCE)}" in out
         for f in json.loads((env.bundle_dir() / "bundle.json").read_text())["files"]:
             assert f"  {f['name']}" in out  # every file that would leave is listed
-        assert site.requests == [] and len(env.renders) == 1  # a re-run goes on from where the run is
+        assert [r["path"] for r in site.requests] == [runs_path(env)[0]] * 2
+        assert len(env.renders) == 1  # a re-run goes on from where the run is
 
         code, out = env.submit("--video", VIDEO_URL)
         assert code == 0, capsys.readouterr().err
@@ -505,7 +507,8 @@ def test_a_bad_video_url_is_refused_with_the_urls_it_takes(tmp_path, capsys):
         assert env.submit()[0] == 0
         code, _ = env.submit("--video", "https://vimeo.com/123")
         err = capsys.readouterr().err
-        assert code == 1 and "next: pass the video's YouTube URL" in err and site.requests == []
+        assert code == 1 and "next: pass the video's YouTube URL" in err
+        assert [r["path"] for r in site.requests] == [runs_path(env)[0]] * 2  # the run number only, no upload
 
 
 def test_a_bundle_rejected_after_its_video_is_added_is_never_uploaded(tmp_path, capsys, monkeypatch):
@@ -985,3 +988,9 @@ def test_a_status_with_the_site_gone_says_it_could_not_reach_it(tmp_path, capsys
     code, _ = env.submit()  # the server is gone
     err = capsys.readouterr().err
     assert code == 1 and f"couldn't reach {site.url}" in err and "next: check your network, then run the same" in err
+
+
+def runs_path(env: Env) -> tuple[str, int, str]:
+    """The run-number route submit asks for env's run (GET /api/me/runs?series=<series>), its number and run id."""
+    man = json.loads((env.run_dir / "manifest.json").read_text())
+    return f"{tickets.RUNS_PATH}?series={man['series']}", man["run"], man["run_id"]

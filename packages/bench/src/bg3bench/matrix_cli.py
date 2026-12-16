@@ -647,13 +647,23 @@ def shown(path: Path) -> str:
         return str(path)
 
 
+# pin-15 (2026-12-16): two machines logged in to one account played the same job before either had submitted, both
+# runs took <series>-r001, and the site refused the second (D01). plan and run say it; bg3bench submit checks it.
+ONE_MACHINE = (
+    "play a job on one machine at a time: two machines logged in to one account that play the same job before either "
+    "run is submitted give both runs the same run id, and the site refuses the second (D01)"
+)
+PLAN_RUN_ID = "(after this checkout's runs; bench run also counts your account's runs on the site)"
+
+
 class Announced:
     """run_one that prints each run's folder as it starts and as it ends (QA walk-1213 M3: bench run never named
     it, and the docs' run ids didn't match the folders), with the submit command once the folder holds a finished
-    run (manifest.json and result.json, what submit packs)."""
+    run (manifest.json and result.json, what submit packs). `ids`: the run id a job's run plays as (the session
+    runner's), printed with its folder (pin-15)."""
 
-    def __init__(self, run_one: tickets.Inner, out: TextIO) -> None:
-        self.inner, self.out = run_one, out
+    def __init__(self, run_one: tickets.Inner, out: TextIO, ids: Callable[[dict], str] | None = None) -> None:
+        self.inner, self.out, self.ids = run_one, out, ids
 
     def run_dir(self, job: dict) -> Path:
         return self.inner.run_dir(job)
@@ -661,7 +671,8 @@ class Announced:
     def __call__(self, job: dict) -> matrix.RunResult:
         run_dir = self.inner.run_dir(job)
         folder = shown(run_dir)
-        print(f"{job['id']}: playing in {folder}", file=self.out, flush=True)
+        rid = f" {self.ids(job)}" if self.ids is not None else ""
+        print(f"{job['id']}: playing{rid} in {folder}", file=self.out, flush=True)
         result = self.inner(job)
         if (run_dir / "manifest.json").is_file() and (run_dir / "result.json").is_file():
             print(f"{job['id']}: ended in {folder}; to submit it: uv run bg3bench submit {folder}", file=self.out)
@@ -721,6 +732,14 @@ def main(
         return 2
     if args.command == "plan":
         print_plan(m, out, args.runner)
+        if args.runner == "session":
+            # no host and no Story folder: run_id reads only this checkout's sessions/
+            ids = session_run.SessionRun(m["name"], cast(session_run.RunHost, None), scenarios=m["scenarios"],
+                                         sessions=repo / SESSIONS, save_sha1=lambda save: None)  # fmt: skip
+            for j in m["jobs"]:
+                print(f"{j['id']}: next run {ids.run_id(j)} {PLAN_RUN_ID}", file=out)
+            if not args.local:
+                print(f"note: {ONE_MACHINE}", file=out)
         for need in setup_needs(m, repo, environ, args.local):
             print(f"missing: {need}", file=out)
         bg3le_why = bg3le_problem(repo, environ)
@@ -822,7 +841,9 @@ def main(
         return diskguard.start_refusal(runtime, m["scenarios"][job["scenario"]]["caps"]["run_hours"] * 60)
 
     if hasattr(run_one, "run_dir"):  # the legacy runner names no run dir
-        run_one = Announced(cast(tickets.Inner, run_one), out)
+        run_one = Announced(cast(tickets.Inner, run_one), out, session.run_id if session is not None else None)
+    if session is not None and not args.local:
+        print(f"note: {ONE_MACHINE}", file=out)
     mx = matrix.Matrix(root, run_one, m["budget"], now=now, sleep=sleep, stopped=stopped, disk=disk, shared=m["shared"])
     try:
         mx.create(m["name"], m["jobs"])
