@@ -194,10 +194,7 @@ def known_cost(repo: Path, profile: str, scen: str) -> tuple[float, str] | None:
     `scen`; None when none does."""
     for pattern in COST_SOURCES:
         for p in sorted((repo / EXAMPLE.parent).glob(pattern)):
-            try:
-                raw = tomllib.loads(p.read_text(encoding="utf-8"))
-            except (OSError, tomllib.TOMLDecodeError):
-                continue
+            raw = tomllib.loads(p.read_text(encoding="utf-8"))  # tracked matrices: CI loads every one
             cost = ((raw.get("budget") or {}).get("max_cost") or {}).get(scen)
             if raw.get("models") == [profile] and isinstance(cost, (int, float)) and not isinstance(cost, bool):
                 return float(cost), p.name
@@ -205,14 +202,11 @@ def known_cost(repo: Path, profile: str, scen: str) -> tuple[float, str] | None:
 
 
 def playable(repo: Path) -> list[str]:
-    """The suite's scenarios with a published start save that are ready to play."""
+    """The suite's scenarios with a published start save that are ready to play (so step 4 always has a save)."""
     out = []
     for s in saves.load().get(suite.suite_version(), {}).values():
         for name in s.scenarios:
-            try:
-                sc = scenario.load(repo / matrix_cli.SCENARIOS / f"{name}.json")
-            except (OSError, scenario.ScenarioError):
-                continue
+            sc = scenario.load(repo / matrix_cli.SCENARIOS / f"{name}.json")  # saves.json names only real ones
             if scenario.not_ready(sc) is None and name not in out:
                 out.append(name)
     return sorted(out)
@@ -356,10 +350,7 @@ def step_save(w: Wizard) -> None:
     from bg3bench.cli import INSTALLED_SAVES
 
     sc = scenario.load(w.repo / matrix_cli.SCENARIOS / f"{w.state['scenario']}.json")
-    start = sc["start"]
-    if start["kind"] != "save":
-        w.say("This scenario starts a new game: no save needed.")
-        return
+    start = sc["start"]  # a save start: step 2 offers only scenarios with a published save (playable)
     name, tag = start["save"], suite.suite_version()
     index = saves.load().get(tag, {})
     story = steam_paths.saves_dir(w.environ)
@@ -372,8 +363,9 @@ def step_save(w: Wizard) -> None:
         raise Stop(f"{story / name}: {got['detail']}: move that folder out of {story}, then {AGAIN}")
     if not story.is_dir():
         raise Stop(f"no Story save folder at {story}: {saves.NO_STORY_STEP}")
-    nbytes = index[name].bytes if name in index else None
-    size = f"{nbytes / 1e6:.0f} MB" if nbytes else "its zip"
+    if got["status"] != "missing":  # unknown: not a published save of this suite
+        raise Stop(f"{name}: {got['detail']}")
+    size = f"{(index[name].bytes or 0) / 1e6:.0f} MB"
     w.say(f"Start save {name} is not in {story}.")
     if not w.yes(f"Download it ({size}) from {site(w)} and install it?"):
         raise Stop(
