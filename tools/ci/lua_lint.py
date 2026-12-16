@@ -26,6 +26,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 DOCKERFILE = Path(__file__).with_name("luacheck.Dockerfile")
+LUA_IMAGES = Path(__file__).with_name("lua_images.sh")
+BASE = "5.4.9-luarocks"  # the Dockerfile's FROM, nickblah/lua:<BASE>
 BASELINE = Path(__file__).with_name("luacheck_baseline.json")
 VERSION = 1
 MOD = "mod/Mods/BG3AI/ScriptExtender/Lua"
@@ -94,10 +96,12 @@ def _run(argv: Sequence[str]) -> tuple[int, str, str]:
 
 
 def ensure_image(run: Runner, dockerfile: str) -> str:
-    """The luacheck image's tag, built from the Dockerfile (no context) when it isn't there yet."""
+    """The luacheck image's tag, built from the Dockerfile (no context) when it isn't there yet, on the base image
+    tools/ci/lua_images.sh puts in place by its pinned digest."""
     tag = image_tag(dockerfile)
     if run(["docker", "image", "inspect", tag])[0] != 0:
-        rc, out, err = run(["sh", "-c", f"docker build -q -t {tag} - < {DOCKERFILE.relative_to(ROOT)}"])
+        base = f"bash {LUA_IMAGES.relative_to(ROOT)} {BASE}"
+        rc, out, err = run(["sh", "-c", f"{base} && docker build -q -t {tag} - < {DOCKERFILE.relative_to(ROOT)}"])
         if rc:
             raise RuntimeError(f"building the luacheck image failed:\n{out}{err}")
     return tag
