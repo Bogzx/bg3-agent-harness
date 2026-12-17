@@ -2,6 +2,8 @@
 # serves only the dated id (-1214), never the plain deepseek/deepseek-v4.1-flash, and its price is DeepSeek's: cost
 # below is the weekday peak (01-04 and 06-10 UTC), twice the rest of the week's, so a cap set from it holds
 # (OpenRouter's /api/v1/models/<id>/endpoints, 2026-12-17).
+# OpenRouter refuses DeepSeek's endpoint if your account excludes providers that may train on prompts
+# (openrouter.ai/settings/privacy); if yours does, use profiles/deepseek-flash.toml with a DeepSeek key instead.
 # Example: compat from pi 1.3.0's catalog (2026-10-21); check the model and prices before a series.
 client = "pi"
 model = "deepseek/deepseek-v4.1-flash-1214"

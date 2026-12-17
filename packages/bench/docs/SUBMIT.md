@@ -111,7 +111,9 @@ The pi profiles in this repo, and the variable each one reads its key from (in t
   Opus 5.5 on Anthropic's API, `BG3AI_ANTHROPIC_API_KEY`;
 - offline: `deepseek-v4-pro.toml`, DeepSeek V4 Pro on DeepSeek's API, `DEEPSEEK_API_KEY`;
 - offline: `deepseek-v4.1-flash-pi.toml` and `opus-5.5-pi.toml`, DeepSeek V4.1 Flash and Claude Opus 5.5 through
-  OpenRouter, `OPENROUTER_API_KEY`;
+  OpenRouter, `OPENROUTER_API_KEY`. OpenRouter refuses DeepSeek's endpoint if your account excludes providers that
+  may train on prompts (openrouter.ai/settings/privacy); if yours does, use `deepseek-flash.toml` with a DeepSeek key
+  instead;
 - offline: `gpt-6-astra-pi.toml`, `gpt-6-luna-pi.toml` and `gpt-6.1-sol-pi.toml`, GPT-6 Astra, GPT-6 Luna and
   GPT-6.1 Sol, no key: they use the Codex CLI's ChatGPT login ([profiles/README.md](../../../profiles/README.md)).
 
