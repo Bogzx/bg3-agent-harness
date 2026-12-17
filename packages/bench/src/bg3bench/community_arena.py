@@ -1,7 +1,7 @@
 # pyright: basic
 """The community arena's release (releases/arena/<release>.json, kind bg3bench.arena_release, `community`): DEFAULT,
-community-arena-v3, is the current one; community-arena-v2 and v1 stay as released (bg3bench submit checks a pairing
-against the release its pairing.json names: arena_submit.recorded_release).
+community-arena-v2, is the current one; community-arena-v1 stays as released (bg3bench submit checks a pairing against
+the release its pairing.json names: arena_submit.recorded_release).
 
 A community arena match is played and submitted by someone else, both sides on their own keys, and rated only
 against other community matches (never in our arena tables). The release fixes what such a match must cite:
@@ -52,7 +52,7 @@ Json = dict[str, Any]
 
 KIND = "bg3bench.arena_release"
 RELEASE_DIR = suite.PACKAGE_ROOT / "releases" / "arena"
-DEFAULT = "community-arena-v3"
+DEFAULT = "community-arena-v2"
 SIDES = ("A", "B")
 SCRIPTED = "scripted"  # the harness's no-model client (play.py arena --a scripted): plumbing tests only
 SCRIPTED_PLAYER = "scripted/none"

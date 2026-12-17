@@ -32,9 +32,8 @@ Which version to check out:
   Patch 8 Hotfix 11. Its start saves are on the bench site's [/submit page](https://benchmark.bogdantruta.com/submit).
   bench-v0.12 (on Hotfix 10, [docs/GAME-UPDATES.md](docs/GAME-UPDATES.md); the tag `bench-v0.12.4`) takes no new
   runs.
-- Community arena matches: the tag `community-arena-v3` (on Patch 8 Hotfix 11, with bench-v0.13.1's pins; the tags
-  `community-arena-v2` and `community-arena-v1` take no new pairings). A match played from other code fails the
-  site's check.
+- Community arena matches: the tag `community-arena-v2` (on Patch 8 Hotfix 11, with bench-v0.13's pins; the tag
+  `community-arena-v1` stays on Hotfix 10). A match played from other code fails the site's check.
 
 Read the guides here on GitHub, on the main branch, also when you play from a tag: a tag checkout holds the guides
 as they were on the day of the tag, and they can be out of date.
@@ -46,13 +45,13 @@ gives, and so does a build on main while main's bg3le build inputs are the tag's
 ([docs/SETUP.md](docs/SETUP.md#which-bg3le-a-counted-run-needs)). bench-v0.13's release has Windows pins too,
 measured on Hotfix 11 with the Script Extender 33.0.0.0, and a Windows run carries the "parity not checked" flag.
 
-What it costs you is what your model's endpoint bills. The community run the guide starts with (bench-v0.13's windmill
-fight with DeepSeek V4.1 Flash) has a cap of $1.40, and the run stops once its cost reaches it. Two longer DeepSeek
-Flash runs of ours, escaping the Nautiloid and the crash site to the Emerald Grove, cost $0.19 and $0.18
-([docs/QUICKSTART.md](docs/QUICKSTART.md#what-it-costs)). In the arena you set each side's cap, at least its model's
-suggestion ($0.50 for DeepSeek Flash, $3.00 for Claude Opus), and a match stops at the two caps together. Our test
-pairing of DeepSeek Flash against DeepSeek V4 Pro (community-arena-v1 on our test site, 2026-12-05) cost $0.25 and $0.23
-per match ([docs/SUBMIT-ARENA.md](docs/SUBMIT-ARENA.md#money)). You also need your own copy of the game.
+What it costs you is what your model's endpoint bills. The community run the guide starts with (bench-v0.13's
+windmill fight with DeepSeek V4.1 Flash) has a cap of $1.40, and the run stops once its cost reaches it. Two longer
+DeepSeek Flash runs of ours, escaping the Nautiloid and the crash site to the Emerald Grove, cost $0.19 and $0.18
+([docs/QUICKSTART.md](docs/QUICKSTART.md#what-it-costs)). An arena match is capped at $0.60 for both sides together.
+Our test pairing of DeepSeek Flash against DeepSeek V4 Pro (community-arena-v1 on our test site, 2026-12-05) cost
+$0.25 and $0.23 per match ([docs/SUBMIT-ARENA.md](docs/SUBMIT-ARENA.md#money)). You also need your own copy of the
+game.
 
 ![The playthrough app replaying a recorded session: the game on the left, the agent's tool calls on the right](docs/img/cover.jpg)
 
