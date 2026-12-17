@@ -53,7 +53,7 @@ export function thermalLine(th: Thermal, now: number): ThermalLine {
   const old = age > 30 ? ` (${age > 120 ? `${Math.round(age / 60)} min` : `${age} s`} old)` : "";
   return {
     text: `CPU ${c(th.cpu)} · GPU ${c(th.gpu)}${old}`,
-    hot: th.cpu !== null && th.cpu >= th.pause_cpu_c,
+    hot: th.cpu !== null && th.pause_cpu_c !== null && th.cpu >= th.pause_cpu_c,
     stale: age > 30,
   };
 }

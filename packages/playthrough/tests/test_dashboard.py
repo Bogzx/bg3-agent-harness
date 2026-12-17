@@ -72,7 +72,8 @@ def get_json(server, path: str) -> dict:
     return json.loads(body)
 
 
-def test_state(server):
+def test_state(server, monkeypatch):
+    monkeypatch.delenv("BG3AI_HEAT_PAUSE_CPU_C", raising=False)  # a player's machine, even in a shell that opted in
     _, _, dash = server
     s = get_json(server, "/api/state")
     assert s["playthrough"] == "run1"
@@ -82,7 +83,7 @@ def test_state(server):
     assert s["agent_log"]["path_id"] == "S001.log"
     assert dash.viewers.watching(dash.clock())
     th = s["thermal"]  # runtime/thermal.log's last line (runner/ramwatch.py or thermal_log.sh)
-    assert (th["cpu"], th["gpu"], th["pause_cpu_c"]) == (51, 47, 92)
+    assert (th["cpu"], th["gpu"], th["pause_cpu_c"]) == (51, 47, None)  # no heat pause unless its env sets one
     assert "pause_gpu_c" not in th  # no GPU temperature limit (owner 2026-11-18)
     assert "profile=balanced" in th["line"]
     assert s["game"] == {"reachable": False, "error": "not polled yet"}

@@ -26,6 +26,8 @@ describe("machine lines", () => {
     // no GPU temperature limit (owner 2026-11-18): a hot GPU alone is not "hot"
     expect(thermalLine({ ...TH, gpu: 110 }, 1010)).toEqual({ text: "CPU 51°C · GPU 110°C", hot: false, stale: false });
     expect(thermalLine({ ...TH, cpu: null }, 1300).text).toBe("CPU ? · GPU 47°C (5 min old)");
+    // no heat pause on this machine (BG3AI_HEAT_PAUSE_CPU_C unset): nothing is "hot"
+    expect(thermalLine({ ...TH, cpu: 99, pause_cpu_c: null }, 1010).hot).toBe(false);
   });
 
   it("summarises check_all", () => {

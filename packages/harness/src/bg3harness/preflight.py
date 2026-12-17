@@ -22,7 +22,8 @@ One PASS / WARN / FAIL line per check; exit 1 on any FAIL, else 0.
   claude     the claude CLI (runs the play sessions, the memory keeper and the persona judge; missing: WARN, only
              Claude Code profiles need it; installed but broken: FAIL)
   docker     docker and its daemon (only for the container recipe of non-Claude clients: WARN, never FAIL)
-  ram, vram  vs the game's cgroup cap ($BG3AI_GAME_MEMORY_MAX, default 10G; the game peaks ~6.3 GB RSS) and BG3's
+  ram, vram  vs the game's cgroup cap ($BG3AI_GAME_MEMORY_MAX, default 10G; the game peaks ~6.3 GB RSS; less RAM
+             than the cap: WARN, never FAIL, owner 2026-12-17) and BG3's
              minimum spec (4 GB VRAM)
 
 AutoUpdateBehavior: Steam does not document the appmanifest format. The values below match the per-game
@@ -427,11 +428,11 @@ def check_ram(ctx: Ctx) -> list[tuple[str, str, str]]:
     if total < cap:
         return [
             (
-                FAIL,
+                WARN,
                 "ram",
                 (
                     f"{gib(total)} total < the game's {cap_s} cap (it peaks ~6.3 GB; the cap is what a "
-                    "fair series allows it)"
+                    "fair series allows it): a long run may end in an out-of-memory crash"
                 ),
             )
         ]
