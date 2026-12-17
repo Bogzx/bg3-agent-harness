@@ -180,25 +180,34 @@ The offline tests are in [CONTRIBUTING.md](../CONTRIBUTING.md#running-the-tests)
 
 ### Memory and heat limits
 
-By default the harness doesn't refuse, pause or stop a run because RAM runs low or the machine runs hot. It still
-logs free RAM and the game's memory to `runtime/ram.log` and the temperatures to `runtime/thermal.log`. With less
-RAM than the game's memory cap the doctor warns instead of failing. Each guard below is off until you set its
-variable in the environment that starts the runner (`play.py run`, `play.py bench`, the playthrough app):
+By default the harness doesn't refuse, pause or stop a run because RAM runs low or the machine runs hot, and the
+game has no memory cap. It still logs free RAM and the game's memory to `runtime/ram.log` and the temperatures to
+`runtime/thermal.log`. Each guard below is off until you set its variable, either in the environment that starts the
+runner or, so that every run on the machine gets it, as a `KEY=VALUE` line in `~/.config/bg3ai/guards`
+(`$BG3AI_CONFIG_DIR/guards`; `$BG3AI_GUARDS_FILE` names another file). `play.py`, the playthrough app, the doctor,
+the bench preflight and a standalone `python -m bg3harness.ramwatch` read that file when they start. The file holds
+only these variables, and one set in the environment wins over the file. For example:
+
+```bash
+mkdir -p ~/.config/bg3ai
+printf '%s\n' BG3AI_RAMWATCH_KILL=1 BG3AI_HEAT_KILL_CPU_C=97 BG3AI_HEAT_PAUSE_CPU_C=92 BG3AI_RECORD_GUARD=1 \
+    BG3AI_GAME_MEMORY_MAX=10G > ~/.config/bg3ai/guards
+```
 
 | Variable | Default | When set |
 |---|---|---|
+| `BG3AI_GAME_MEMORY_MAX=10G` | no cap | the game's own cgroup gets that memory cap, and `BG3AI_GAME_SWAP_MAX` of swap (default `2G`, `4G` under a cap below 10G). A game that goes past it is killed by the kernel, and the run ends as a harness failure. The doctor warns when the machine has less RAM than the cap |
 | `BG3AI_RAMWATCH_KILL=1` | off | the RAM watchdog kills the game above 9.5 GB of RAM or 9 GB of RAM plus swap (less under a smaller cap), or when less than 700 MB of RAM is left; when RAM runs low it marks this user's test runs (pytest, unittest, the Lua suites) as the kernel's first OOM victims and then stops them before the game |
 | `BG3AI_HEAT_KILL_CPU_C=97` | off | the watchdog kills the game when the CPU stays at that temperature or above for `BG3AI_HEAT_KILL_S` seconds (default 20) |
 | `BG3AI_HEAT_PAUSE_CPU_C=92` | off | the runner starts no session while the CPU stays at that temperature for `BG3AI_HEAT_PAUSE_S` seconds (default 60). It opens the game menu and waits until the CPU stays under it as long |
 | `BG3AI_RECORD_GUARD=1` | off | the bench recording stops while less than 1.5 GB of RAM is available or the CPU is at 90 C or more, so the video has a gap |
 
 The numbers in the first column are the ones our 15 GB test laptop uses. The GPU temperature is never a limit. The
-runner log names the guards that are on when the watchdog starts (`ramwatch: RAM kills off ...`). These guards don't
-change:
+runner log names the guards that are on when the watchdog starts (`ramwatch: RAM kills off ...`), and
+`launch_game.sh` prints the game's cgroup and its cap. These stay as they are:
 
-- The game runs in its own cgroup with a memory cap: `BG3AI_GAME_MEMORY_MAX` (default `10G`) and
-  `BG3AI_GAME_SWAP_MAX` (default `2G`, `4G` under a smaller cap). A game that goes past it is killed by the kernel,
-  and the run ends as a harness failure.
+- The game always runs in its own cgroup (`BG3AI_GAME_SCOPE=0` turns that off), so running out of memory kills
+  the game, never the terminal or service that started it.
 - Between sessions the runner restarts a game that holds 7000 MB of RAM plus swap or more (`BG3AI_RELAUNCH_RAM_MB`,
   `0` turns it off), and reloads the save.
 - The recording always stops while its disk has less than 1 GB free.
