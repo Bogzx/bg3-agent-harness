@@ -1,6 +1,6 @@
 """docs/SUBMIT-ARENA.md against the code: every `bg3bench ...` command it shows parses with cli.parser(), its players
-table is the release's players with their profiles, and the numbers it states (suggested caps, seeds, the save) are the
-release file's."""
+table is the release's players with their profiles, and the numbers it states (cap, expected split, seeds, the save)
+are the release file's."""
 
 from __future__ import annotations
 
@@ -76,14 +76,13 @@ def key_env(profile: str) -> str:
 def test_the_numbers_are_the_releases():
     t = text()
     seeds = REL.doc["seeds"]
-    assert REL.name == community_arena.DEFAULT == "community-arena-v3" and REL.max_cost_per_match is None
-    rows = dict(re.findall(r"^\| `(pi/[^`]+)` \| \$([0-9.]+) \|$", DOC.read_text(encoding="utf-8"), re.MULTILINE))
-    assert {p: float(c) for p, c in rows.items()} == REL.doc["suggested_cap_per_side"]
-    pair = REL.suggested_cap("pi/deepseek-flash") + REL.suggested_cap("pi/deepseek-v4-pro")
-    assert f"a match's cap is ${pair:.2f} and a pairing needs ${2 * pair:.2f}" in t
-    assert "--cap 0.50 1.00" in t
+    assert f"${REL.max_cost_per_match:.2f} per match" in t
+    split = REL.doc["expected_cost_per_side"]
+    assert f"${split['pi/deepseek-flash']:.2f} for `pi/deepseek-flash`" in t
+    assert f"${split['pi/deepseek-v4-pro']:.2f} for `pi/deepseek-v4-pro`" in t
     assert f"one of {seeds['count']} seeds, {seeds['base']} to {seeds['base'] + seeds['count'] - 1}" in t
     assert f"`{REL.doc['save_zip']['zip']}`" in t
+    assert f"with both matches' caps left (${2 * REL.max_cost_per_match:.2f})" in t
     assert "Those offline tests also run in CI's Windows job." in t
     assert "a match can pass its cap by one in-flight reply per side" in t
     assert "a match can pass its cap by one in-flight reply per side" in REL.doc["about"]

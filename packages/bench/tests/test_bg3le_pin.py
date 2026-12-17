@@ -310,7 +310,7 @@ def test_arena_refuses_a_bg3le_off_the_pin_before_the_first_ticket(tmp_path, lin
     ) in err
     assert f"next: {bg3le_pin.RELEASE_BUILD}" in err
     # the release's bg3le passes this check (the unreachable site then plays nothing): a release that pins PINNED
-    rel = community_arena.load(community_arena.release_path(REL.name))
+    rel = community_arena.load()
     rel.pins["bg3le_sha256"] = PINNED
     monkeypatch.setattr(community_arena, "load", lambda *a: rel)
     env[bg3le_pin.LIB_ENV] = str(dist(tmp_path, RELEASED_BYTES, "released"))
