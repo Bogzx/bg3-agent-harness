@@ -53,8 +53,11 @@ game unless it says so.
   actions (`BG3AI_RAMWATCH_KILL=1`), the heat kill (`BG3AI_HEAT_KILL_CPU_C`), the runner's heat pause
   (`BG3AI_HEAT_PAUSE_CPU_C`) and the bench recording's RAM and heat stops (`BG3AI_RECORD_GUARD=1`). `ram.log`,
   `thermal.log` and the RSS spike log stay. Less RAM than the game's memory cap is a doctor and preflight WARN,
-  no longer a FAIL. The runner log names the guards that are on. The game's cgroup cap (`BG3AI_GAME_MEMORY_MAX`)
-  is unchanged. docs/SETUP.md lists the variables.
+  no longer a FAIL. The runner log names the guards that are on. The game still runs in its own cgroup, but its
+  memory cap (`BG3AI_GAME_MEMORY_MAX`, was 10G by default) is set only when the machine sets one; without it the
+  doctor's ram row compares with nothing. A machine keeps its guards in `~/.config/bg3ai/guards` (KEY=VALUE, read by
+  play.py, the playthrough app, the doctor, the preflight and ramwatch at start; the environment wins).
+  docs/SETUP.md lists the variables.
 - On Windows the recording and the screenshots capture the game window alone with ffmpeg's `gfxcapture`
   (Windows.Graphics.Capture), with or without a monitor. With a monitor on, the recorder took ddagrab of the whole
   screen and the screenshots took DXGI duplication of the window's area of the screen (tudorpc's paid runs,
