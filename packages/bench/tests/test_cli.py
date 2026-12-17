@@ -284,6 +284,18 @@ def test_login_saves_the_token_unseen_and_the_site(tmp_path):
     assert tickets.read_token(token_file) == TOKEN
 
 
+def test_login_asks_again_after_an_enter_on_a_terminal_only(tmp_path):
+    """live-19 G: Enter at `site token:` ended login (and bg3bench start) with "that isn't a token"."""
+    for tty, pasted, rc in ((True, ["", "  \n", TOKEN], 0), (False, ["\n", TOKEN], 1)):  # a pipe: nothing more comes
+        cfg, out = tmp_path / str(tty), io.StringIO()
+        deps = cli.Deps(environ={tickets.CONFIG_ENV: str(cfg)}, getpass=lambda p, a=pasted: a.pop(0),
+                        interactive=lambda t=tty: t)  # fmt: skip
+        with Site(paths={PROBE: NO_SUCH_SUBMISSION}) as site:
+            assert cli.main(["login", "--site", site.url], deps=deps, out=out) == rc
+        nagged = out.getvalue().count("Nothing pasted: paste the token (Ctrl-C stops).\n")
+        assert (nagged, (cfg / tickets.SITE_TOKEN).exists(), len(pasted)) == ((2, True, 0) if tty else (0, False, 1))
+
+
 def test_login_says_that_every_ticketed_run_reports_to_the_site_even_one_never_submitted(tmp_path):
     """REVIEW-v012-legal gap 7: login said only that runs now take tickets. A ticketed run reports its start, a beat a
     minute and its end while it plays (tickets.Ticketed), whether or not it is ever submitted: login says so. QA Q6-14:
@@ -354,6 +366,7 @@ def test_login_asks_getpass_on_a_terminal(monkeypatch):
     monkeypatch.setattr(cli.sys, "stdin", Tty("not read\n"))
     monkeypatch.setattr(cli.getpass_mod, "getpass", lambda p: f"typed after {p}")
     assert cli.Deps().getpass("site token: ") == "typed after site token: "
+    assert cli.Deps().interactive() is True  # login asks again after an Enter here, not on a pipe
 
 
 @pytest.mark.parametrize(

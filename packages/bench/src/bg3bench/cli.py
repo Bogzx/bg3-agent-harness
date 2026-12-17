@@ -113,6 +113,7 @@ class Deps:
     )
     ticket_site: Callable[[str, Mapping[str, str]], tickets.Site] = tickets.http_site
     getpass: Callable[[str], str] = read_secret
+    interactive: Callable[[], bool] = lambda: sys.stdin.isatty()  # read_secret uses getpass (a terminal)
     now: Callable[[], float] = time.time
     environ: Mapping[str, str] = field(default_factory=lambda: dict(os.environ))
     code_digest: Callable[[Path], str | None] = harness_pins.code_digest  # this checkout's code (bg3harness.pins)
@@ -142,8 +143,11 @@ def login(a: argparse.Namespace, deps: Deps, out: TextIO) -> int:
         file=out,
     )
     print(f"Open {base}/account, sign in with GitHub, create a token, and paste it here (it isn't shown).", file=out)
+    # live-19 G: Enter at the prompt asks again on a terminal (a pipe's empty line is refused below: nothing more comes)
+    while not (pasted := deps.getpass("site token: ").strip()) and deps.interactive():
+        print("Nothing pasted: paste the token (Ctrl-C stops).", file=out)
     try:
-        token = settings.check_secret(deps.getpass("site token: ").strip())
+        token = settings.check_secret(pasted)
     except settings.SettingsError as e:
         raise Refused(f"that isn't a token: {e}", "copy the whole token from the site's Account page and try again")
     _check_token(deps.site(base), base, token)
