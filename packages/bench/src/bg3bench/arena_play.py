@@ -318,9 +318,10 @@ class ArenaTicketed(tickets.Ticketed):
 
 
 def suggested(a: Seat, b: Seat) -> Json:
-    """Each side's suggestion as a v3 ticket request and pairing.json carry it: {"A": {usd, floor, source}, "B"}."""
+    """Each side's suggestion as a v3 ticket request and pairing.json carry it: {"A": {usd, floor, source}, "B"}, null
+    for a scripted side (ARENA-V3-CAP.md 7.1: the site takes no other shape for it)."""
     return {
-        s: None if seat.suggestion is None else
+        s: None if seat.suggestion is None or seat.client == SCRIPTED else
         {"usd": seat.suggestion.usd, "floor": seat.suggestion.floor, "source": seat.suggestion.source}
         for s, seat in (("A", a), ("B", b))
     }  # fmt: skip

@@ -111,6 +111,15 @@ def test_a_scripted_side_has_no_floor(tmp_path):
     assert arena_play.match_cap(V3, (x, y), ["0.01", "0.5"], tmp_path).max_cost == 0.51
 
 
+def test_a_scripted_sides_suggestion_is_sent_as_null():
+    # ARENA-V3-CAP.md 7.1: S is null only for a scripted side; the site answers 400 to any other shape for it
+    x = arena_play.seat("scripted", V3, REPO, plumbing=True)
+    y = arena_play.seat("profiles/deepseek-flash.toml", V3, REPO)
+    assert arena_play.suggested(x, y)["A"] is None
+    assert arena_play.suggested(y, x)["B"] is None
+    assert arena_play.suggested(x, y)["B"] == {"usd": y.suggestion.usd, "floor": True, "source": "release"}  # pyright: ignore[reportOptionalMemberAccess]
+
+
 # ------------------------------------------------------------------------------------------------------ pairing
 
 
