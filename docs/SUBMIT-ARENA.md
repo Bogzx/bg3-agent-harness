@@ -98,7 +98,9 @@ release. Such a side is served the same prompt and tools as the listed players, 
 (the site's checks flag a match whose log names another model, or has no log, and don't count its pairing), and it
 plays with `--allow-unverified` when its profile isn't verified. A listed player's profile that was edited, or any side
 served another prompt or other tools than the release names, is refused before the match starts, and again when the
-match is packed.
+match is packed. The example `profiles/deepseek-v4.1-flash-pi.toml` plays DeepSeek V4.1 Flash through OpenRouter, which
+refuses DeepSeek's endpoint if your account excludes providers that may train on prompts
+(openrouter.ai/settings/privacy).
 
 ## Money
 
@@ -238,9 +240,9 @@ and v2 list bench-v0.13's Windows pins (Hotfix 11 and its Script Extender 33.0.0
 2026-12-16, parity unchecked), and community-arena-v1 lists Windows pins for Hotfix 10. A Windows match is checked
 against the pins of the release it was played on. The release's code starts pi on Windows.
 
-So far one community arena pairing with model players has been played: on Windows, as our own test on our test site
-(deepseek-flash against deepseek-v4-pro, 2026-12-05, community-arena-v1). None has been played on Linux yet. Our own
-arena's matches were played on Linux.
+The first community arena pairing with model players was played on Windows, as our own test on our test site
+(deepseek-flash against deepseek-v4-pro, 2026-12-05, community-arena-v1). A community-arena-v2 pairing of the same two
+players was played on Linux on 2026-12-16. Our own arena's matches were played on Linux.
 
 What ran on Windows, from community-arena-v1's tag against our test site:
 
