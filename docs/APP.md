@@ -277,8 +277,9 @@ still reads it.
 ## Recording
 
 `--record` runs ffmpeg against the game window (`x11grab`) while the game runs, in 10-minute MP4 segments. It
-needs the same `DISPLAY` and `XAUTHORITY` as the game. It stops when RAM or heat runs high and deletes the oldest
-segments above `--video-cap-gb`. Replay matches segments to sessions by wall-clock time. Use `--encoder libx264`
+needs the same `DISPLAY` and `XAUTHORITY` as the game. It stops while its disk has less than 1 GB free, and, with
+`BG3AI_RECORD_GUARD=1` ([SETUP.md](SETUP.md#memory-and-heat-limits)), while RAM runs low or the CPU runs hot. It
+deletes the oldest segments above `--video-cap-gb`. Replay matches segments to sessions by wall-clock time. Use `--encoder libx264`
 on a machine without an NVIDIA encoder.
 
 ## Trying it offline
