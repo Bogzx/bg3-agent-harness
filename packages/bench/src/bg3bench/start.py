@@ -9,7 +9,8 @@ submitted bench run, one screen per step (packages/bench/docs/SUBMIT.md, "The ea
     4 save     the scenario's start save: downloaded from the site (its /api/config names the saves' storage) and
                installed with `saves install`'s checks (size, sha256 and .lsv sha1 against packages/bench/saves.json)
     5 login    `bg3bench login` (the token pasted hidden)
-    6 plan     `bench plan` of the matrix this writes under runtime/start/, then asks before anything is spent
+    6 plan     `bench plan` of the matrix this writes under runtime/start/, this checkout's code digest against the
+               release's code pin, then asks before anything is spent
     7 play     `play.py bench run` of that matrix (it records the evidence video)
     8 submit   `bg3bench submit` of the run: the video, YouTube, the upload; again: the submission's status
 
@@ -26,6 +27,7 @@ import os
 import subprocess
 import sys
 import tomllib
+import urllib.parse
 import urllib.request
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -34,6 +36,7 @@ from typing import Any, TextIO
 
 from bg3ai import hostos
 from bg3harness import client_setup, profiles, spend, steam_paths
+from bg3harness import pins as harness_pins
 
 from bg3bench import guided, matrix, matrix_cli, saves, scenario, suite, tickets
 from bg3bench.adapters import legacy_cli
@@ -46,6 +49,7 @@ STATE = Path("runtime/start/state.json")
 BUDGET = Path(matrix_cli.BUDGET)
 DEFAULT_CAP = 1.5  # SUBMIT.md step 2's example: room for a second attempt of community-v013's $0.70
 AGAIN = "run `uv run bg3bench start` again"
+NPM_QUIET = ("--ignore-scripts", "--no-audit", "--no-fund", "--loglevel=error", "--no-progress")
 
 
 class Stop(Exception):
@@ -109,6 +113,9 @@ class Wizard:
     python: str = sys.executable
     ignored: Callable[[Path], bool] = settings.git_ignored
     steam: Callable[[], tuple[bool, str]] = steam_paths.launch_ok  # off Windows: may the launcher start the game?
+    steam_running: Callable[[], bool] = steam_paths.steam_running
+    offline_required: Callable[[], tuple[bool, str]] = steam_paths.offline_required
+    code: Callable[[Path], str | None] = harness_pins.code_digest  # what P02 compares with the release's code pin
     state: Json = field(default_factory=dict)
 
     def say(self, *lines: str) -> None:
@@ -149,11 +156,12 @@ def step_checks(w: Wizard) -> None:
     ):
         npm = "npm.cmd" if w.windows else "npm"  # Windows PowerShell refuses npm.ps1 (doctor's fix says the same)
         if w.yes(f"Install pi now ({npm} ci --ignore-scripts in tools/pi)?"):
-            # no audit or funding report: npm's advisories for pi's locked tree aren't the newcomer's to act on
-            rc = w.run(
-                [npm, "ci", "--ignore-scripts", "--no-audit", "--no-fund"], w.repo / matrix_cli.PI_DIR, w.environ
-            )
+            # no audit or funding report: npm's advisories for pi's locked tree aren't the newcomer's to act on;
+            # errors only, no spinner: live-19 saw a deprecation warn and raw cursor escapes in the middle of the steps
+            rc = w.run([npm, "ci", *NPM_QUIET], w.repo / matrix_cli.PI_DIR, w.environ)
             w.say("pi installed." if rc == 0 else f"{npm} ci ended with exit {rc}: see its output above.")
+    if not w.windows and any(c.name == "steam" for c in bad):  # step 6 checks it (the Linux launcher needs it)
+        w.say("Steam must be running before step 6.")
     if any(c.status == "FAIL" for c in bad):
         w.say("A FAIL above stops the run at step 6 or 7; the steps before it can be done now.")
         if not w.yes("Go on with the other steps?"):
@@ -167,6 +175,12 @@ def step_checks(w: Wizard) -> None:
 class Choice:
     path: str  # repo-relative, with / (the matrix file's models entry on Windows too)
     profile: profiles.Profile
+
+
+def served(prof: profiles.Profile) -> str:
+    """The model id the endpoint is sent and the endpoint's host: deepseek-flash from api.deepseek.com."""
+    host = urllib.parse.urlsplit(prof.endpoint.base_url).hostname if prof.endpoint else None
+    return f"{prof.model} from {host}" if host else prof.model
 
 
 def choices(repo: Path) -> tuple[list[Choice], list[str]]:
@@ -183,7 +197,7 @@ def choices(repo: Path) -> tuple[list[Choice], list[str]]:
         elif prof.client == "claude" and prof.status == "verified":
             other.append(f"{p.name}: pilot (Claude Code plays its own prompt file): the site refuses it")
         elif prof.client == "pi":
-            other.append(f"{p.name}: status {prof.status}, not a verified profile")
+            other.append(f"{p.name}: {served(prof)}: status {prof.status}, not a verified profile")
     return ok, other
 
 
@@ -262,11 +276,11 @@ def step_model(w: Wizard) -> None:
     if not st.get("profile"):
         w.say("The model you benchmark: one of the verified pi profiles (any other needs allow_unverified, SUBMIT.md).")
         names = [c.path for c in ok]
-        labels = [f"{c.path}: {c.profile.model}, key {c.profile.endpoint.api_key_env if c.profile.endpoint else '-'}"
+        labels = [f"{c.path}: {served(c.profile)}, key {c.profile.endpoint.api_key_env if c.profile.endpoint else '-'}"
                   for c in ok]  # fmt: skip
-        if other:
-            w.say("Not offered here (packages/bench/docs/SUBMIT.md says how to play them):", *(f"  {o}" for o in other))
         st["profile"] = _pick(w, "Profile", names, ex_profile if ex_profile in names else names[0], labels)
+        if other:  # after the pick (live-11: the list of 7 came before the 4 it offers)
+            w.say("Not offered here (packages/bench/docs/SUBMIT.md says how to play them):", *(f"  {o}" for o in other))
         scen = playable(w.repo)
         w.say("The scenario it plays:")
         st["scenario"] = _pick(w, "Scenario", scen, ex_scenario if ex_scenario in scen else scen[0])
@@ -361,7 +375,7 @@ def step_save(w: Wizard) -> None:
     s = saves.Saves(index, saves.DirStory(story), saves.FileRecord(tickets.config_dir(w.environ) / INSTALLED_SAVES))
     got = s.status(name, start.get("save_sha1"))
     if got["status"] in ("installed", "stray"):
-        w.say(f"Start save {name} is in {story} ({got['detail']}).")
+        w.say(f"Start save {name} is in {story}: {got['detail']}.")
         return
     if got["status"] == "wrong_hash":
         raise Stop(f"{story / name}: {got['detail']}: move that folder out of {story}, then {AGAIN}")
@@ -460,6 +474,38 @@ def job_state(w: Wizard) -> Json | None:
     return next(iter(st.values()), None)
 
 
+def steam_fix(w: Wizard, said: str) -> str:
+    """What to do about a Steam the launcher refuses: start it (in offline mode where this machine requires that), or
+    where it runs online on such a machine, launch_ok's `said` and restart it offline (live-19 A)."""
+    if w.steam_running():
+        return f"{said}: restart Steam in offline mode (docs/SETUP.md)"
+    if w.offline_required()[0]:
+        return "not running: start Steam in offline mode and leave it running (this machine requires it, docs/SETUP.md)"
+    return "not running: start Steam and leave it running"
+
+
+def code_problem(w: Wizard) -> str | None:
+    """Prints this checkout's code digest against the installed suite's release code pin (the README says a run from
+    main counts while they are equal, live-19 D); why the site would reject the run (P02) when they differ, or None."""
+    tag = suite.suite_version()
+    want = (json.loads((matrix_cli.RELEASES / f"{tag}.json").read_text(encoding="utf-8")).get("pins") or {}).get(
+        "code_sha1"
+    )
+    if not want:  # a release before code pins
+        return None
+    code = w.code(w.repo)
+    if code == want:
+        w.say(f"Code digest {code}: the same as {tag}'s code pin.")
+        return None
+    if code is not None and code in suite.code_exceptions(tag):
+        w.say(f"Code digest {code}: not {tag}'s code pin ({want}), but one its suite.json lets count.")
+        return None
+    return (
+        f"code: this checkout's code digest ({code or 'none: not a git checkout'}) is not {tag}'s code pin ({want}), "
+        f"so the site would reject the run (P02): check out the tag {tag} and follow packages/bench/docs/SUBMIT.md"
+    )
+
+
 def step_plan(w: Wizard) -> None:
     p = matrix_path(w)
     rel = p.relative_to(w.repo).as_posix()
@@ -475,13 +521,18 @@ def step_plan(w: Wizard) -> None:
         blockers.append(f"bg3le: {why}")
     if (why := matrix_cli.login_problem(w.environ)) is not None:
         blockers.append(f"not logged in: {why}")
+    if (why := code_problem(w)) is not None:
+        blockers.append(why)
+        w.say(why)
     if not w.windows:  # live-11: "Play it now?" with no Steam, then the launch refused ("Steam not ready")
         ready, said = w.steam()
         if not ready:
-            blockers.append(f"Steam: {said}: start Steam and leave it running")
+            blockers.append(f"Steam: {steam_fix(w, said)}")
             w.say(f"missing: {blockers[-1]}")
     if blockers:
-        raise Stop(f"{len(blockers)} thing(s) above are missing (each line names its fix): fix them, then {AGAIN}")
+        n = len(blockers)
+        raise Stop(f"{n} {'thing above stops' if n == 1 else 'things above stop'} the run (each line names its fix): "
+                   f"fix {'it' if n == 1 else 'them'}, then {AGAIN}")  # fmt: skip
     w.say(
         f"Ready: 1 run of {w.state['profile']} on {w.state['scenario']}; it may spend up to ${w.state['max_cost']:.2f} "
         "(a little more if its last call ends past the cap), and again for each attempt an invalid run needs.",

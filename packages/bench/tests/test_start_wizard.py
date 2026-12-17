@@ -23,6 +23,7 @@ SCEN = "fight_act1_windmill"
 SAVE = "Tav-26221264947__SCN-fight_act1_windmill"
 LSV = b"a fake windmill save"
 ZIP = make_zip({f"{SAVE}/{SAVE}.lsv": LSV})
+PIN = json.loads((matrix_cli.RELEASES / f"{TAG}.json").read_text(encoding="utf-8"))["pins"]["code_sha1"]
 
 
 @pytest.fixture
@@ -73,6 +74,9 @@ def wizard(repo, tmp_path, answers=(), **kw) -> tuple[start.Wizard, Term]:
         cli=kw.pop("cli", lambda argv, gp, env: pytest.fail(f"bg3bench {argv}")),
         open_page=kw.pop("open_page", lambda url: None),
         steam=kw.pop("steam", lambda: (True, "Steam runs")),
+        steam_running=kw.pop("steam_running", lambda: True),
+        offline_required=kw.pop("offline_required", lambda: (False, "not required")),
+        code=kw.pop("code", lambda repo: PIN),
         python="PY",
         ignored=lambda p: True,
         **kw,
@@ -97,9 +101,23 @@ def test_checks_show_what_fails_with_its_fix_and_install_pi_in_tools_pi_after_as
                   windows=windows)  # fmt: skip
     start.step_checks(w)
     # live-11: npm's audit and funding lines came in the middle of the wizard
-    assert ran == [([npm, "ci", "--ignore-scripts", "--no-audit", "--no-fund"], repo / "tools" / "pi")]
+    # live-19 E: npm's deprecation warn and its spinner's raw escapes too: errors only, no progress
+    quiet = ["--ignore-scripts", "--no-audit", "--no-fund", "--loglevel=error", "--no-progress"]
+    assert ran == [([npm, "ci", *quiet], repo / "tools" / "pi")]
     assert "2 of 3 checks pass." in t.out.getvalue() and "WARN pi: no pi" in t.out.getvalue()
     assert "fix: cd tools/pi && npm ci" in t.out.getvalue()
+
+
+@pytest.mark.parametrize("windows", [False, True])
+def test_checks_say_steam_must_run_before_step_6(repo, tmp_path, windows):
+    """live-19 B: step 1 said only a FAIL stops the run, and then step 6 stopped on the Steam WARN."""
+    checks = [Check("install", "PASS"), Check("steam", "WARN", "no Steam client running")]
+    w, t = wizard(repo, tmp_path, doctor=lambda: checks, windows=windows)
+    start.step_checks(w)
+    assert ("Steam must be running before step 6." in t.out.getvalue()) is not windows  # Windows' launcher starts it
+    w, t = wizard(repo, tmp_path, doctor=lambda: [Check("steam", "PASS")])
+    start.step_checks(w)
+    assert "Steam must" not in t.out.getvalue()
 
 
 def test_checks_never_offer_pi_without_node_and_a_fail_asks_whether_to_go_on(repo, tmp_path):
@@ -119,10 +137,15 @@ def test_model_offers_verified_pi_profiles_takes_a_known_cap_and_pastes_the_key_
     w, t = wizard(repo, tmp_path, ["", "", "", "y"])  # the example's profile, its scenario, its cap, paste the key
     start.step_model(w)
     text = t.out.getvalue()
-    assert "profiles/deepseek-flash.toml: deepseek-flash, key DEEPSEEK_API_KEY" in text
+    # live-11 #9: each DeepSeek named by the model id its endpoint is sent and the endpoint's host
+    assert "profiles/deepseek-flash.toml: deepseek-flash from api.deepseek.com, key DEEPSEEK_API_KEY" in text
+    assert "deepseek-v4.1-flash-pi.toml: deepseek/deepseek-v4.1-flash from openrouter.ai: status offline" in text
     assert "opus-5.5-claude-code.toml: pilot" in text
     # the status only: GPT-6 and deepseek-v4-pro profiles have played live though they aren't verified (review-210 F1)
-    assert "deepseek-v4-pro.toml: status offline, not a verified profile" in text and "never played" not in text
+    assert "deepseek-v4-pro.toml: deepseek-v4-pro from api.deepseek.com: status offline, not a verified profile" in text
+    assert "never played" not in text
+    # live-11 #9: the profiles it doesn't offer came before the ones it offers
+    assert text.index("Profile (number") < text.index("Not offered here")
     # live-11: the intro said "has played the game live through pi, so its run counts" (review-210 F1's rule)
     assert "The model you benchmark: one of the verified pi profiles (any other needs allow_unverified" in text
     assert "played the game live" not in text and "its run counts" not in text
@@ -212,7 +235,19 @@ def test_save_is_downloaded_checked_and_installed_once(repo, tmp_path, monkeypat
     w, t = wizard(repo, tmp_path, fetch=fetch)
     chosen(w)
     start.step_save(w)  # there: nothing asked, nothing fetched
-    assert len(urls) == 2 and f"Start save {SAVE} is in" in t.out.getvalue()
+    assert len(urls) == 2 and f"Start save {SAVE} is in {tmp_path / 'Story'}: sha1 checked." in t.out.getvalue()
+
+
+def test_a_save_put_there_by_hand_is_named_without_brackets_in_brackets(repo, tmp_path, monkeypatch):
+    """live-19 F: "(sha1 checked; not installed by bg3bench (by hand, or Steam's cloud put it back))"."""
+    (tmp_path / "Story" / SAVE).mkdir(parents=True)
+    (tmp_path / "Story" / SAVE / f"{SAVE}.lsv").write_bytes(LSV)
+    published(monkeypatch)
+    w, t = wizard(repo, tmp_path)
+    chosen(w)
+    start.step_save(w)
+    said = "sha1 checked; not installed by bg3bench (by hand, or Steam's cloud put it back)."
+    assert f"is in {tmp_path / 'Story'}: {said}\n" in t.out.getvalue()
 
 
 def test_a_download_that_isnt_the_published_zip_is_not_installed(repo, tmp_path, monkeypatch):
@@ -268,8 +303,8 @@ def test_plan_stops_on_a_missing_thing_and_plays_nothing_unless_confirmed(repo, 
     plan_ok(monkeypatch, ["start save X is not in the Story save folder"])
     w, _ = wizard(repo, tmp_path)
     chosen(w)
-    with pytest.raises(start.Stop, match="1 thing"):
-        start.step_plan(w)
+    with pytest.raises(start.Stop, match=r"^1 thing above stops the run \(each line names its fix\): fix it, then"):
+        start.step_plan(w)  # live-19 F: "1 thing(s) above are missing"
     plan_ok(monkeypatch)
     w, t = wizard(repo, tmp_path, [""])  # Enter: no
     chosen(w)
@@ -481,8 +516,58 @@ def test_plan_wont_offer_to_play_while_steam_isnt_running(repo, tmp_path, monkey
         return
     with pytest.raises(start.Stop, match="1 thing"):
         start.step_plan(w)
-    assert "missing: Steam: Steam isn't running (offline: ...): start Steam and leave it running" in t.out.getvalue()
     assert "Play it now?" not in t.out.getvalue()
+
+
+STEAM_SAID = (
+    ("no Steam", False, False, "missing: Steam: not running: start Steam and leave it running\n"),
+    ("no Steam, offline required", False, True,
+     ("missing: Steam: not running: start Steam in offline mode and leave it running (this machine requires it, "
+      "docs/SETUP.md)\n")),
+    ("Steam online, offline required", True, True,
+     ("missing: Steam: NOT offline: last Steam login was online [required: m]: restart Steam in offline mode "
+      "(docs/SETUP.md)\n")),
+)  # fmt: skip
+
+
+@pytest.mark.parametrize(("case", "running", "required", "line"), STEAM_SAID, ids=[c[0] for c in STEAM_SAID])
+def test_plans_steam_line_says_what_to_do_in_plain_words(repo, tmp_path, monkeypatch, case, running, required, line):
+    """live-19 A: with no Steam it read "Steam isn't running (Steam offline not required: not required (no ...
+    require-steam-offline, no BG3AI_REQUIRE_STEAM_OFFLINE=1))", and a Steam running online where offline is
+    required was told to start Steam."""
+    plan_ok(monkeypatch)
+    said = "NOT offline: last Steam login was online [required: m]" if running else "Steam isn't running (...)"
+    w, t = wizard(repo, tmp_path, steam=lambda: (False, said), steam_running=lambda: running,
+                  offline_required=lambda: (required, "m"))  # fmt: skip
+    chosen(w)
+    with pytest.raises(start.Stop, match="1 thing"):
+        start.step_plan(w)
+    assert line in t.out.getvalue() and ("Steam isn't running" in t.out.getvalue()) is False
+
+
+def test_plan_prints_the_code_digest_and_stops_when_it_isnt_the_releases(repo, tmp_path, monkeypatch):
+    """live-19 D: the README says a run from main counts while main's code digest is the release's, and nothing
+    printed it; a run from other code would spend money and fail P02."""
+    plan_ok(monkeypatch)
+    w, t = wizard(repo, tmp_path, [""])
+    chosen(w)
+    with pytest.raises(start.Stop, match="nothing was played"):
+        start.step_plan(w)
+    assert f"Code digest {PIN}: the same as {TAG}'s code pin.\n" in t.out.getvalue()
+    other = "f" * 40
+    for code, shown in ((other, other), (None, "none: not a git checkout")):
+        w, t = wizard(repo, tmp_path, code=lambda repo, c=code: c)
+        chosen(w)
+        with pytest.raises(start.Stop, match="1 thing"):
+            start.step_plan(w)
+        assert f"code: this checkout's code digest ({shown}) is not {TAG}'s code pin ({PIN})" in t.out.getvalue()
+        assert "Play it now?" not in t.out.getvalue()
+    monkeypatch.setattr(start.suite, "code_exceptions", lambda tag: {other: "why"})
+    w, t = wizard(repo, tmp_path, [""], code=lambda repo: other)
+    chosen(w)
+    with pytest.raises(start.Stop, match="nothing was played"):
+        start.step_plan(w)
+    assert f"Code digest {other}: not {TAG}'s code pin ({PIN}), but one its suite.json lets count." in t.out.getvalue()
 
 
 def test_plan_refusals_name_bg3le_and_the_login_and_main_stops_on_them(repo, tmp_path, monkeypatch):
@@ -491,7 +576,7 @@ def test_plan_refusals_name_bg3le_and_the_login_and_main_stops_on_them(repo, tmp
     monkeypatch.setattr(matrix_cli, "login_problem", lambda env: "no token")
     w, t = wizard(repo, tmp_path)
     chosen(w)
-    with pytest.raises(start.Stop, match="2 thing"):
+    with pytest.raises(start.Stop, match=r"^2 things above stop the run \(each line names its fix\): fix them, then"):
         start.step_plan(w)
     monkeypatch.setattr(matrix_cli, "main", lambda argv, **kw: 2)
     with pytest.raises(start.Stop, match="the plan above refuses"):
@@ -523,7 +608,11 @@ def test_the_defaults_reach_the_network_terminal_doctor_and_commands_as_given(mo
         seen["url"], seen["timeout"] = req.full_url, timeout
         return Resp()
 
-    assert start.Wizard(io.StringIO()).steam is start.steam_paths.launch_ok  # the runner's own Steam check
+    w = start.Wizard(io.StringIO())
+    assert w.steam is start.steam_paths.launch_ok  # the runner's own Steam check
+    assert w.steam_running is start.steam_paths.steam_running
+    assert w.offline_required is start.steam_paths.offline_required
+    assert w.code is start.harness_pins.code_digest  # what the run records and P02 compares
     monkeypatch.setattr(start.urllib.request, "urlopen", urlopen)
     assert start._fetch("https://site.example/api/config", {}) == b"body"
     assert seen == {"url": "https://site.example/api/config", "timeout": 60, "n": saves.MAX_ZIP_BYTES + 1}
