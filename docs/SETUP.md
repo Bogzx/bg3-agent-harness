@@ -178,6 +178,34 @@ way a run does (about $0.005, needs a logged-in `claude`), and fails when Claude
 
 The offline tests are in [CONTRIBUTING.md](../CONTRIBUTING.md#running-the-tests).
 
+### Memory and heat limits
+
+By default the harness doesn't refuse, pause or stop a run because RAM runs low or the machine runs hot. It still
+logs free RAM and the game's memory to `runtime/ram.log` and the temperatures to `runtime/thermal.log`. With less
+RAM than the game's memory cap the doctor warns instead of failing. Each guard below is off until you set its
+variable in the environment that starts the runner (`play.py run`, `play.py bench`, the playthrough app):
+
+| Variable | Default | When set |
+|---|---|---|
+| `BG3AI_RAMWATCH_KILL=1` | off | the RAM watchdog kills the game above 9.5 GB of RAM or 9 GB of RAM plus swap (less under a smaller cap), or when less than 700 MB of RAM is left; when RAM runs low it marks this user's test runs (pytest, unittest, the Lua suites) as the kernel's first OOM victims and then stops them before the game |
+| `BG3AI_HEAT_KILL_CPU_C=97` | off | the watchdog kills the game when the CPU stays at that temperature or above for `BG3AI_HEAT_KILL_S` seconds (default 20) |
+| `BG3AI_HEAT_PAUSE_CPU_C=92` | off | the runner starts no session while the CPU stays at that temperature for `BG3AI_HEAT_PAUSE_S` seconds (default 60). It opens the game menu and waits until the CPU stays under it as long |
+| `BG3AI_RECORD_GUARD=1` | off | the bench recording stops while less than 1.5 GB of RAM is available or the CPU is at 90 C or more, so the video has a gap |
+
+The numbers in the first column are the ones our 15 GB test laptop uses. The GPU temperature is never a limit. The
+runner log names the guards that are on when the watchdog starts (`ramwatch: RAM kills off ...`). These guards don't
+change:
+
+- The game runs in its own cgroup with a memory cap: `BG3AI_GAME_MEMORY_MAX` (default `10G`) and
+  `BG3AI_GAME_SWAP_MAX` (default `2G`, `4G` under a smaller cap). A game that goes past it is killed by the kernel,
+  and the run ends as a harness failure.
+- Between sessions the runner restarts a game that holds 7000 MB of RAM plus swap or more (`BG3AI_RELAUNCH_RAM_MB`,
+  `0` turns it off), and reloads the save.
+- The recording always stops while its disk has less than 1 GB free.
+
+Windows has none of these limits: the RAM watchdog, the heat guards and the RAM check are Linux-only, and the
+game runs without a memory cap.
+
 ## 4. First launch
 
 Steam must be running. `tools/dev/first_launch.sh` does one supervised launch and checks every layer in order:
