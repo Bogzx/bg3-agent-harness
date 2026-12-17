@@ -125,16 +125,17 @@ def test_p02_names_both_values_of_each_pin_that_differs():
 # bench-v0.12's code pins before this one: from c89f3a3c until the Windows new-user fixes (main from dce90c49 to
 # da97fc0e), then from those until the pinned-code fixes (main from e4fd394e to 7d9ed0f3)
 EARLIER_V012_CODES = ("d61932f9dc18c4a2435b78927f98a6460dcca1b0", "d27b20e60e4300907160d89e84d743547c568082")
-# bench-v0.13's tag (and community-arena-v2's): its code pin until bench-v0.13.1 (#213, #214)
-EARLIER_V013_CODES = ("a07b81eac349e8c8caeab9504de3fa278b968838",)
+# bench-v0.13's tag (and community-arena-v2's): its code pin until bench-v0.13.1 (#213, #214); bench-v0.13.1's tag
+# (0ea3bb64): its code pin until bench-v0.13.2 (#220)
+EARLIER_V013_CODES = ("a07b81eac349e8c8caeab9504de3fa278b968838", "09ad270a4eb934a502764665f4b45d747db491cf")
 
 
 @pytest.mark.parametrize(("tag", "earlier"), [("bench-v0.12", EARLIER_V012_CODES), ("bench-v0.13", EARLIER_V013_CODES)])
 def test_the_shipped_release_takes_the_code_earlier_clones_cite_on_windows_and_linux(tag: str, earlier: tuple):
     """P02 on Windows held repo.code_sha1 to platform_pins.windows only, so a Windows run from a clone of main at
     dce90c49..da97fc0e failed though suite.json `code` keeps d61932f9 valid for bench-v0.12, as Linux's P02 takes it.
-    Any other code is still refused on both. bench-v0.13.1 moved bench-v0.13's pin: a run from the tag bench-v0.13
-    (a07b81ea) still counts on both."""
+    Any other code is still refused on both. bench-v0.13.1 and bench-v0.13.2 moved bench-v0.13's pin: a run from the tag
+    bench-v0.13 (a07b81ea) or bench-v0.13.1 (09ad270a) still counts on both."""
     rel = validate.Release.from_json(json.loads(release.default_path(tag).read_text(encoding="utf-8")))
     win = (rel.platform_pins or {})["windows"]
     assert rel.suite == tag and not {*earlier} & {rel.pins["code_sha1"], win["code_sha1"]}

@@ -1181,6 +1181,16 @@ game unless it says so.
   on purpose: P01 holds a run's versions to the release's, so a bump would reject every run at a07b81ea.
   `releases/arena/community-arena-v2.json` is not edited: it pins a07b81ea exactly, and its matches are played from
   its tag. README, SUBMIT.md and WINDOWS.md name the tag bench-v0.13.1.
+- bench-v0.13.2 and community-arena-v3 (2026-12-17, one PR for #220 and #221, D277): the opt-in machine guards
+  (Harness, above) changed the harness code, so `releases/bench-v0.13.json` pins the new code_sha1 (3da82e58) in
+  `pins` and `platform_pins.windows`; mod_sha1, the Windows game and extender pins and parity "unchecked" stay.
+  suite.json adds bench-v0.13.1's pin, 09ad270a (its tag and main from 2a876140 to b96aa9ab), under bench-v0.13's
+  `code` next to a07b81ea, so runs from both older tags still count on Linux and Windows. No version bump, for the
+  same reason as bench-v0.13.1. The tag also carries the submitter's money caps (suggested caps doubled, `none`, a
+  suggestion for any model and a floor only for a model bench-v0.11 measured) and community-arena-v3
+  (`releases/arena/community-arena-v3.json`, on these pins: each side's cap from the submitter, any pi model may play
+  a side, R13-R15), which is now the default release of `bg3bench arena`. community-arena-v2.json is not edited (it
+  pins a07b81ea exactly and is played from its tag). README, SUBMIT.md and WINDOWS.md name the tag bench-v0.13.2.
 - For a bg3le that isn't the release's, `bench plan`, `bench run`, the panel's Start and `bg3bench arena` say that
   `tools/build_bg3le.sh` at the release's tag builds the one it pins (`bg3le_pin.RELEASE_BUILD`), instead of "a prebuilt
   of the release's bg3le is not published yet, so a Linux run can't count today", which no longer holds from bench-v0.13

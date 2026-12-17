@@ -34,10 +34,10 @@ SUGGESTED = {"pi/claude-haiku-5-5": 1.0, OPUS: 3.0, "pi/claude-sonnet-5-5": 1.1,
 # ------------------------------------------------------------------------------------------------------ release
 
 
-def test_v3_is_v2_on_bench_v0131s_pins_with_no_release_cap_and_doubled_suggestions_per_player():
+def test_v3_is_v2_on_bench_v0132s_pins_with_no_release_cap_and_doubled_suggestions_per_player():
     v013 = json.loads((PKG / "releases" / "bench-v0.13.json").read_text())
     assert V3.name == "community-arena-v3" and V3.pins == v013["pins"]
-    assert V3.pins["code_sha1"] == "09ad270a4eb934a502764665f4b45d747db491cf"
+    assert V3.pins["code_sha1"] == "3da82e58a610e463e4641835f46c46a10aec31e1"
     assert V3.doc["platform_pins"] == v013["platform_pins"]
     assert V3.max_cost_per_match is None and "expected_cost_per_side" not in V3.doc
     assert V3.doc["suggested_cap_per_side"] == SUGGESTED
