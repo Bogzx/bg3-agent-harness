@@ -393,7 +393,7 @@ def test_a_scenario_that_is_not_ready_is_skipped_visibly(tmp_path, capsys):
         (repo / "packages" / "bench" / "scenarios" / f"{name}.json").write_text(json.dumps(sc))
     body = "name = 'm'\nscenarios = ['nautiloid', 'unmade', 'refused']\nmodels = ['profiles/claude.toml']\nconditions = ['rules']"
     code, out = cli(repo, "plan", "--matrix", str(matrix_file(tmp_path, body)))
-    assert code == 0 and "1 jobs (0 paid)" in out
+    assert code == 0 and "1 job (0 paid)" in out
     assert "scenario refused: skipped, not ready: refused" in out
     assert "scenario unmade: skipped, not ready: no start save yet (start.needs_save: where to make it)" in out
     calls = []
@@ -468,7 +468,7 @@ def test_plan_and_run_name_every_fix_at_once(tmp_path, capsys):
     code, out = cli(repo, "plan", "--matrix", str(path))
     err = capsys.readouterr().err
     assert code == 2 and "claude.toml: profile status 'offline' (allow_unverified = true runs it)" in err
-    assert "1 jobs (0 paid)" in out  # the table and every note, not only the first refusal
+    assert "1 job (0 paid)" in out  # the table and every note, not only the first refusal
     assert "condition rules through claude: refused by run; a session run lacks" in out
     assert "(allow_gaps = true runs it as a pilot)" in out
     assert 'no budget file): run refuses to start; write {"cap": USD, "spent": 0} to it' in out
@@ -563,7 +563,7 @@ def test_the_try_claude_code_matrix_plans_with_nothing_to_fix(tmp_path):
     (repo / "runtime" / "budget.json").write_text(json.dumps({"cap": 0, "spent": 0}))
     path = real / "packages" / "bench" / "matrices" / "try-claude-code.toml"
     code, out = cli(repo, "plan", "--matrix", str(path))
-    assert code == 0 and "1 jobs (0 paid), reserve $0.00" in out
+    assert code == 0 and "1 job (0 paid), reserve $0.00" in out
     (row,) = [ln.split() for ln in out.splitlines()[1:2]]
     assert row[1:6] == ["claude", "medium", "opus-5.5-claude-code.toml", "fight_act1_grove_gate", "rules"]
     assert "skipped" not in out and "refused by run;" not in out and "unreadable" not in out
@@ -584,7 +584,7 @@ def test_the_community_v013_matrix_plans_one_countable_submittable_run(tmp_path)
     (repo / "runtime" / "budget.json").write_text(json.dumps({"cap": 1, "spent": 0}))  # the file's comment
     path = real / "packages" / "bench" / "matrices" / "community-v013.toml"
     code, out = cli(repo, "plan", "--matrix", str(path))
-    assert code == 0 and "1 jobs (1 paid), reserve $0.70" in out
+    assert code == 0 and "1 job (1 paid), reserve $0.70" in out
     # the session runner (play.py bench run's) refuses nothing, and the legacy runner's lines are left out (QA Q7-05)
     assert "skipped" not in out and "refused" not in out and "unreadable" not in out
     assert "a pilot (allow_gaps)" not in out
