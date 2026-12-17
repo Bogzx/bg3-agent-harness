@@ -16,10 +16,16 @@ A community arena match is the 4 vs 4 fight `builds-l5-4v4-v1`: two parties of t
 on each side. You run both sides on your own machine and your own API keys, and you pay for both.
 
 The release file is
-[packages/bench/releases/arena/community-arena-v2.json](../packages/bench/releases/arena/community-arena-v2.json). It
-fixes the arena, the code and mod pins, the players, the seeds and the money cap. Its pins are bench-v0.13's: the
-game build Patch 8 Hotfix 11 (Steam buildid 27290467), the build Steam installs, with bench-v0.13's bg3le, mod and
-code. The arena, the players, the seeds, the cap and the start save are community-arena-v1's.
+[packages/bench/releases/arena/community-arena-v3.json](../packages/bench/releases/arena/community-arena-v3.json). It
+fixes the arena, the code and mod pins, the listed players and the seeds; any other pi model can play too (see
+[Players](#players)). The money cap is yours: you give each side's cap
+when you play (see [Money](#money)). Its pins are bench-v0.13.1's: the game build Patch 8 Hotfix 11 (Steam buildid
+27290467), the build Steam installs, with bench-v0.13's bg3le and mod and bench-v0.13.1's code. The arena, the
+players, the seeds and the start save are community-arena-v1's and v2's.
+
+community-arena-v2 is the same arena with a fixed cap of $0.60 per match for both sides together, on bench-v0.13's
+first code pin. It takes no new pairings once v3 opens. Its release file stays in the repo as released, and
+`bg3bench submit` still checks a v2 pairing played from its tag against it.
 
 community-arena-v1 played the same arena on bench-v0.12's pins, Patch 8 Hotfix 10 (Steam buildid 25605617). Its
 release file stays in the repo as released. A v1 pairing played from its tag is still checked against v1 by
@@ -28,7 +34,7 @@ as the site takes v1 matches. To play v1 again you need Hotfix 10 from `download
 ([GAME-UPDATES.md](GAME-UPDATES.md#getting-the-pinned-build-with-download_depot)), with the depot ids of the 25605617
 rows.
 
-Play from the release's tag: `git checkout community-arena-v2` in your clone. The checks compare the code you played
+Play from the release's tag: `git checkout community-arena-v3` in your clone. The checks compare the code you played
 with against the release's code pin (R05), and `main`'s code can move on after the tag. `bg3bench arena` checks this
 before the first ticket: from any other code it refuses the pairing and tells you to check out the tag.
 
@@ -37,13 +43,13 @@ sha256 the match recorded with the release's pin. From community-arena-v2 on, as
 build with `tools/build_bg3le.sh` at the release's tag is the release's binary
 ([SETUP.md](SETUP.md#which-bg3le-a-counted-run-needs)). community-arena-v1's build is not reproducible: a bg3le you
 build yourself for it has another sha256, even from the same sources, and a prebuilt of its binary is not published,
-so a Linux match of community-arena-v1 can't count. `bg3bench arena` at the v2 tag refuses a pairing on a bg3le off
+so a Linux match of community-arena-v1 can't count. `bg3bench arena` from the v2 tag on refuses a pairing on a bg3le off
 the pin before the first ticket; v1's tag doesn't check it, and there `bg3bench submit` refuses the matches after they
 were played and paid for. A Windows match is pinned by the Script Extender digest instead.
 
-Save the repo's `.env` as UTF-8 (Windows PowerShell 5.1's `>` and `>>` write UTF-16). `bg3bench arena` at the v2 tag
-refuses a file in another encoding before the first ticket; community-arena-v1's tag reads it only after match 1 has
-taken its ticket, and doesn't refuse it.
+Save the repo's `.env` as UTF-8 (Windows PowerShell 5.1's `>` and `>>` write UTF-16). `bg3bench arena` from the v2
+tag on refuses a file in another encoding before the first ticket; community-arena-v1's tag reads it only after match
+1 has taken its ticket, and doesn't refuse it.
 
 ## Pairings
 
@@ -86,37 +92,56 @@ The arena allows `pi/deepseek-v4-pro` without it being a verified bench profile:
 Tested with it in the community arena: one pairing, against `pi/deepseek-flash`, on Windows, on 2026-12-05 (see "What
 ran on Windows" below).
 
-An edited profile, another model, or a side served another prompt or other tools than the release names is refused
-before the match starts, and again when the match is packed.
+Any other pi model can play too, with your own profile file for it: the player is `pi/<model>` with the model your
+profile names, and its profile's digest goes to the site with each ticket instead of being compared with the
+release. Such a side is served the same prompt and tools as the listed players, its client log must name its model
+(the site's checks flag a match whose log names another model, or has no log, and don't count its pairing), and it
+plays with `--allow-unverified` when its profile isn't verified. A listed player's profile that was edited, or any side
+served another prompt or other tools than the release names, is refused before the match starts, and again when the
+match is packed.
 
 ## Money
 
-You pay for both sides, and a match that costs more than $0.60 ends invalid (`over_budget`): its pairing is listed
-but never rated, and the money it spent is gone. A match with `pi/claude-opus-5-5` on a side is likely to go over (see
-the past costs below).
+You pay for both sides, and you set the cap. The `--cap X Y` option of `bg3bench arena` gives each side's cap in US
+dollars, X for the first profile of `--pair` and Y for the second; without `--cap`, it asks for each side in a terminal,
+and Enter takes the suggestion. For a model whose cost we measured in our bench-v0.11 runs, a side's cap is at least
+its suggestion, the lowest cap allowed: a lower one is refused, so a cap can't choose which matches count. `none` on a
+side stops the match only at your budget file: each match then gets half of what `runtime/budget.json` has left when
+the pairing starts, which must still reach those lowest caps.
 
-`bg3bench arena` passes a cap of $0.60 per match to the game runner, for both sides together. The release sized the
-cap for DeepSeek, with an estimate of about $0.10 for `pi/deepseek-flash` and $0.50 for `pi/deepseek-v4-pro` per side.
-Those two figures are the cap's sizing estimate, not measured costs. Nothing caps a single side, so a pricier model can
-take the whole match over the cap. The cost is read after each reply, so a match can pass its cap by one in-flight
-reply per side before it ends `over_budget`. The checks reject a match whose two sides cost more than $0.60 and that
-didn't end `over_budget`.
+| Player | Suggested cap per side |
+| --- | --- |
+| `pi/claude-haiku-5-5` | $1.00 |
+| `pi/claude-opus-5-5` | $3.00 |
+| `pi/claude-sonnet-5-5` | $1.10 |
+| `pi/deepseek-flash` | $0.50 |
+| `pi/deepseek-v4-pro` | $1.00 |
+
+The suggestions are twice what our arena tournament capped each model's side at (`pi/deepseek-v4-pro`: twice v2's
+estimate, never measured, so it is not a lower limit). Any other model's suggestion is the arena's 60 minutes times 3
+times its highest cost per minute in our bench-v0.11 runs (`packages/bench/cost_rates.json`), a lower limit too; for a
+model we never ran, 3 times the dearest token mix per minute we measured, at your profile's prices, and not a lower
+limit. A profile priced all zero gets no suggestion, and Enter takes `none`. What is enforced is the match's cap: the two sides' caps together, for both sides. The
+game runner gets it as one cap per match, so one side can spend more than its own share, and a match whose two sides
+reach it ends invalid (`over_budget`): its pairing is listed but never rated, and the money it spent is gone. Both
+matches of a pairing have the same cap, and it goes to the site with each match's ticket. The cost is read after
+each reply, so a match can pass its cap by one in-flight reply per side before it ends `over_budget`. The checks
+reject a match whose two sides cost more than its ticket's cap and that didn't end `over_budget`.
 
 Past costs per side, from our bench-v0.11 arena tournament at L5 on this fight (the
 [arena page](https://benchmark.bogdantruta.com/arena) has the tournament and its known issues). They come from a past
-tournament with the code and prices of then and a cap per side instead of this release's cap per match, so they are
-not an estimate or a promise for this release:
+tournament with the code and prices of then, so they are not an estimate or a promise for this release:
 
-- `pi/claude-opus-5-5`: its 54 sides in division A cost $29.64 together, $0.55 a side on average. At that cost, one
-  Opus side leaves the other side about $0.05 under this release's cap, and Opus against Opus goes over it.
+- `pi/claude-opus-5-5`: its 54 sides in division A cost $29.64 together, $0.55 a side on average.
 - `pi/claude-haiku-5-5` and `pi/claude-sonnet-5-5`: their 112 sides in division B cost $17.09 together, $0.15 a side
   on average. One Sonnet side, in playoff repeat 5 match 1, cost $0.5563.
 - `pi/deepseek-flash` and `pi/deepseek-v4-pro`: no published cost per side from that tournament, which
   `pi/deepseek-v4-pro` didn't play in. Our one community arena pairing of the two is under "What ran on Windows".
 
-A side that costs money needs a global budget file, `runtime/budget.json`, with both matches' caps left ($1.20), for
-example `{"cap": 1.20, "spent": 0}` for one pairing (a fresh clone has no `runtime` folder: make it first with `mkdir
-runtime`). Without it, `bg3bench arena` refuses before it takes a ticket.
+A side that costs money needs a global budget file, `runtime/budget.json`, with both matches' caps left: for
+`pi/deepseek-flash` against `pi/deepseek-v4-pro` at the suggestions, a match's cap is $1.50 and a pairing needs $3.00,
+for example `{"cap": 3.00, "spent": 0}` (a fresh clone has no `runtime` folder: make it first with `mkdir runtime`).
+Without it, `bg3bench arena` refuses before it takes a ticket.
 
 ## Before you start
 
@@ -144,7 +169,8 @@ runtime`). Without it, `bg3bench arena` refuses before it takes a ticket.
 
 ## Playing and submitting a pairing
 
-1. Play it: `uv run bg3bench arena --pair profiles/deepseek-flash.toml profiles/deepseek-v4-pro.toml --out my-pairing`.
+1. Play it: `uv run bg3bench arena --pair profiles/deepseek-flash.toml profiles/deepseek-v4-pro.toml --cap 0.50 1.00
+   --out my-pairing`.
    Each match takes its own ticket before the game starts and reports a heartbeat to the site while it plays, as a
    ticketed bench run does. The pairing's folder is `runtime/sessions/my-pairing/`; the two matches are
    `runtime/sessions/my-pairing~m1/` and `runtime/sessions/my-pairing~m2/`.
@@ -207,8 +233,8 @@ making a side fail; such pairings are listed but not rated.
 
 ## Windows
 
-`bg3bench arena` plays through the same runner, paths, recorder and pins a Windows bench run uses. community-arena-v2
-lists bench-v0.13's Windows pins (Hotfix 11 and its Script Extender 33.0.0.0, measured on a Windows 11 PC on
+`bg3bench arena` plays through the same runner, paths, recorder and pins a Windows bench run uses. community-arena-v3
+and v2 list bench-v0.13's Windows pins (Hotfix 11 and its Script Extender 33.0.0.0, measured on a Windows 11 PC on
 2026-12-16, parity unchecked), and community-arena-v1 lists Windows pins for Hotfix 10. A Windows match is checked
 against the pins of the release it was played on. The release's code starts pi on Windows.
 
