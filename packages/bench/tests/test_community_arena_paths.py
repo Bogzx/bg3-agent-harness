@@ -402,12 +402,12 @@ def test_the_validator_command_runs_in_process_and_refuses_an_unusable_release(t
     t = tmp_path / "server-ticket.json"
     t.write_text(json.dumps(ticket))
     argv = [str(bdir), "--where", "job", "--ticket", str(t), "--video-duration-s", "60"]
-    assert validate.main([*argv, "--release", str(community_arena.release_path())]) == 0
+    assert validate.main([*argv, "--release", str(community_arena.release_path(REL.name))]) == 0
     assert json.loads(capsys.readouterr().out)["accepted"] is True
     assert validate.main([*argv, "--release", str(tmp_path / "none.json")]) == 2
     assert "no usable arena release file" in capsys.readouterr().err
     set_env(bdir, seed=SEED + 1)
-    assert validate.main([*argv, "--release", str(community_arena.release_path())]) == 1
+    assert validate.main([*argv, "--release", str(community_arena.release_path(REL.name))]) == 1
 
 
 def test_kind_of_a_dir_without_a_readable_bundle_json(tmp_path):
@@ -638,7 +638,8 @@ def arena(tmp_path, *args, environ=None, repo=REPO, code=REL.pins["code_sha1"], 
         ticket_site=lambda base, env: tickets.Site(base, urlopen=unreachable),
         code_digest=lambda _repo: code,
     )
-    rc = cli.main(["arena", "--repo", str(repo), "--runtime", str(tmp_path), *args], deps=deps, out=out)
+    v2 = ["--arena-release", str(community_arena.release_path(REL.name))]  # the release with a fixed cap
+    rc = cli.main(["arena", "--repo", str(repo), "--runtime", str(tmp_path), *v2, *args], deps=deps, out=out)
     return rc, out.getvalue()
 
 
@@ -943,10 +944,7 @@ def test_an_unverified_profile_the_release_doesnt_allowlist_is_refused_before_an
         raise OSError("no site here")
 
     (tmp_path / "budget.json").write_text(json.dumps({"cap": 5, "spent": 0}))
-    deps = cli.Deps(environ={"BG3BENCH_SITE": "http://127.0.0.1:1"},
-                    ticket_site=lambda base, env: tickets.Site(base, urlopen=site))  # fmt: skip
-    rc = cli.main(["arena", "--repo", str(REPO), "--runtime", str(tmp_path), "--pair", str(offline),
-                   "profiles/deepseek-v4-pro.toml"], deps=deps, out=io.StringIO())  # fmt: skip
+    rc, _ = arena(tmp_path, "--pair", str(offline), "profiles/deepseek-v4-pro.toml", urlopen=site)
     assert rc == 1 and asked == [] and "only verified" in capsys.readouterr().err
 
 
