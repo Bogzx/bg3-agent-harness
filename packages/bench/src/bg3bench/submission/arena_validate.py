@@ -28,7 +28,9 @@ accepted, and the site counts no pairing with it and shows why from grade.json. 
                     over_budget (play.py stops a match only after the call that crossed the cap, so that end is a little
                     over it and is accepted invalid); the cost is the larger of arena.json's `costs` and the events
                     logs' (each play process's largest usage cost_usd, a running total, added over the processes; the
-                    ticket's root covers the logs, not arena.json)
+                    ticket's root covers the logs, not arena.json). A release without its own cap (community-arena-v3:
+                    the submitter's) checks against the server ticket's `max_cost` (job only; the panel reports ok
+                    null), and the facts' arena_end `max_cost` must be that cap: the match played with its ticket's cap
 
 A crashed match's bundle (bundle.json `crashed: true`, D-y: no arena.json, no grade.json, no video) is checked the same
 way where it can be: R01 allows only the record streams and bundle.json, R04 checks bundle.json alone, R06 its players
@@ -73,7 +75,7 @@ SUMMARY = {
     "R10": "the server's beats recompute from the streams",
     "R11": "the evidence video and its render",
     "R12": "a plumbing test (flag)",
-    "R13": "both sides' cost within the release's cap per match",
+    "R13": "both sides' cost within the match's cap (the release's, or the ticket's)",
 }
 
 
@@ -202,14 +204,23 @@ def match_cost(raw: dict[str, bytes], doc: Json) -> float:
     return round(max(told, logged), 6)
 
 
-def r13_cost(raw: dict[str, bytes], env: Json, doc: Json, rel: CommunityRelease) -> Outcome:
-    cost, cap = match_cost(raw, doc), rel.max_cost_per_match
+def r13_cost(raw: dict[str, bytes], env: Json, doc: Json, rel: CommunityRelease, server: Json | None = None) -> Outcome:
+    cost, cap, whose = match_cost(raw, doc), rel.max_cost_per_match, "the release's"
+    if cap is None:  # the submitter's cap, as the site stored it with the ticket
+        if server is None:
+            return None, "no server ticket here: the job checks the cost against the ticket's cap"
+        cap, whose = server.get("max_cost"), "its ticket's"
+        if not (isinstance(cap, int | float) and not isinstance(cap, bool) and cap > 0):
+            return False, "the server's ticket names no max_cost"
+        if not crashed(env):
+            ends = [r for r in _jsonl(raw["facts.jsonl"]) if r.get("ev") == "arena_end"]
+            played = ends[-1].get("max_cost") if ends else None
+            same = isinstance(played, int | float) and abs(played - cap) < 1e-6
+            if not (same or played is None and cost == 0):  # no cap at all only where no side spent (scripted)
+                return False, f"the match played with a cap of {played}, not its ticket's ${cap:g}"
     if cost <= cap or not crashed(env) and regrade(raw, env, rel).get("reason") == "over_budget":
         return True, ""
-    return (
-        False,
-        f"both sides cost ${cost:.4f}, over the release's ${cap:g} per match, and the match didn't end over_budget",
-    )
+    return False, f"both sides cost ${cost:.4f}, over {whose} ${cap:g} per match, and the match didn't end over_budget"
 
 
 def regrade(raw: dict[str, bytes], env: Json, rel: CommunityRelease) -> Json:
@@ -360,7 +371,7 @@ def validate(
     else:
         add("R11", _guarded(r11_video, raw, env, duration_s) if submission else (None, "not rendered"))
     add("R12", (False, "plumbing test") if env.get("plumbing") else (True, ""))
-    add("R13", _guarded(r13_cost, raw, env, doc or {}, rel))
+    add("R13", _guarded(r13_cost, raw, env, doc or {}, rel, ticket if where == "job" else None))
     return v
 
 
