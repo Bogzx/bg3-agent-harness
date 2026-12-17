@@ -86,7 +86,9 @@ The agent sees only what a player could see and acts only through the game's own
 - Any run ends at a party wipe, the game's Game Over screen. A goal not met by then fails; a maximise run keeps the
   gold it had.
 - Any run ends at its time cap. A goal not met by then fails (`timeout`).
-- A paid run ends when its cost reaches its cap (`over_budget`). That counts as a fail.
+- A paid run ends when its cost reaches its cap (`over_budget`). Its local grade is a fail. The bench site leaves
+  it out, neither a pass nor a fail, when its model is one bench-v0.11 measured and its cap was at least the suggested
+  one (`uv run bg3bench start` shows it); under it, or for a model we never measured, it counts as a fail there too.
 - If the model stops calling tools while the run is undecided and at least 8 minutes are left, the harness
   restarts it with the time left: a goal run at most 6 times, a maximise run as long as it made at least one acting
   call since its last restart. Otherwise the run ends there.
