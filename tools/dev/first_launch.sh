@@ -16,8 +16,9 @@
 #                 runner/launch_game.sh in the background (PRIME offload to NVIDIA when present)
 #   4 bg3le       wait for the Lua debug server on 127.0.0.1:$BG3LE_DEBUG_PORT, then sys.info from the mod
 #   5 health      no "WARNING: resolve:" in bg3le's log; the game is on the NVIDIA GPU (nvidia-smi); the game runs
-#                 in its own systemd scope bg3ai-game-<stamp>.scope (launch_game.sh: OOMPolicy=continue, MemoryMax
-#                 10G), so an OOM kills only the game, never the agents' unit (2026-10-10: one did)
+#                 in its own systemd scope bg3ai-game-<stamp>.scope (launch_game.sh: OOMPolicy=continue, and a
+#                 MemoryMax when the machine sets BG3AI_GAME_MEMORY_MAX), so an OOM kills only the game, never the
+#                 agents' unit (2026-10-10: one did)
 #   6 screen      one frame through the screenshot layer (bridge/src/bg3ai/screen.py)
 #   7 load        only for a launch with --load/--continue: wait until the game's own -loadSaveGame/-continueGame
 #                 load has finished (Running, server context up; bg3harness.game.launch_load). The game reaches the

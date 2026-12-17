@@ -55,6 +55,8 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, unquote, urlparse, urlsplit
 
+from bg3harness import machine_guards
+
 from . import api, client_profiles, config, operator, replay
 from . import game as gm
 from . import positions as pos
@@ -598,6 +600,7 @@ def options(argv: list[str] | None = None) -> argparse.Namespace:
     agents and session.py run in other directories, where a relative path points nowhere (live7 D.4b: the mod never
     loaded under `--runtime runtime --repo .`)."""
     opt = parser().parse_args(argv)
+    machine_guards.load()  # this machine's opt-in RAM and heat guards: the recorder and the runs the app starts
     for name in ("runtime", "playthroughs", "web", "video", "memory_dir", "repo"):
         if getattr(opt, name) is not None:
             setattr(opt, name, getattr(opt, name).absolute())

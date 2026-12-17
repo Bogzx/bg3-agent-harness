@@ -305,6 +305,19 @@ class Cli(TmpDir):
         rc, err = self.run_cli("--scenario", "beach")
         self.assertEqual((rc, "plays scenario other" in err), (2, True))
 
+    def test_play_py_reads_the_machines_guards_file_first(self):
+        # owner 2026-12-17: the test machine's RAM and heat guards come from its guards file, whatever shell starts
+        # the runner; launch_game.sh, ramwatch and the recorder read the env play.py hands them
+        guards = Path(tempfile.mkdtemp(prefix="bg3ai-guards-")) / "guards"
+        self.addCleanup(lambda: (guards.unlink(missing_ok=True), guards.parent.rmdir()))
+        guards.write_text("BG3AI_RAMWATCH_KILL=1\nBG3AI_HEAT_PAUSE_CPU_C=92\n")
+        with mock.patch.dict(os.environ, {"BG3AI_GUARDS_FILE": str(guards)}), \
+                contextlib.redirect_stdout(io.StringIO()):
+            os.environ.pop("BG3AI_RAMWATCH_KILL", None)
+            os.environ["BG3AI_HEAT_PAUSE_CPU_C"] = "80"
+            P.main(["scenarios"])   # (no scenario files here: its exit status doesn't matter)
+            self.assertEqual((os.environ["BG3AI_RAMWATCH_KILL"], os.environ["BG3AI_HEAT_PAUSE_CPU_C"]), ("1", "80"))
+
     def test_the_scenarios_command(self):
         self.write(save_scenario())
         self.write(save_scenario(name="todo", start=dict(save_scenario()["start"], save=None)))

@@ -54,7 +54,16 @@ from typing import Any
 
 from bg3ai import hostos
 
-from bg3harness import bg3le_buildinfo, bg3le_prebuilt, clients, display_env, pi_client, preflight, steam_paths
+from bg3harness import (
+    bg3le_buildinfo,
+    bg3le_prebuilt,
+    clients,
+    display_env,
+    machine_guards,
+    pi_client,
+    preflight,
+    steam_paths,
+)
 from bg3harness import recorder as hrec
 from bg3harness.preflight import FAIL, PASS, WARN
 
@@ -596,6 +605,7 @@ def main(argv: list[str] | None = None, ctx: Ctx | None = None) -> int:
         "$0.005 and needs a logged-in claude",
     )
     a = ap.parse_args(argv)
+    machine_guards.load(ctx.env if ctx is not None else None)  # the game cap the ram row compares with
     checks = doctor(ctx, claude_probe=a.claude_probe)
     rep = report(checks)
     if a.json:
