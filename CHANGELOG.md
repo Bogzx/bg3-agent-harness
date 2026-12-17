@@ -1189,8 +1189,13 @@ game unless it says so.
   uploaded. `bg3bench submit` now asks the site for the account's highest run number of the run's series before any
   render or upload and stops when the account already holds this run's own number, with a `next:` line (a new matrix
   name). `bench run` prints each run's id with its folder, `bench plan` the id each job plays next in this checkout, and
-  both say to play a job on one machine at a time. A site-side reservation of the number with the ticket would close the
-  race; it is not built yet.
+  both say to play a job on one machine at a time.
+- Run numbers reserved with the ticket (pin-16, 2026-12-17): a ticketed attempt asks for its ticket as its run is
+  numbered, with the series and the first number free in this checkout, and plays the number the site answers (`run`,
+  the next one none of the account's runs and tickets of the series holds). Two machines of one account that play a
+  series before either submits now get different run ids. A site that answers no `run` (before the website change)
+  leaves the numbering as it was; a run without a ticket still numbers from its checkout and the account's submitted
+  runs.
 
 ### Playthrough app (`packages/playthrough`)
 
