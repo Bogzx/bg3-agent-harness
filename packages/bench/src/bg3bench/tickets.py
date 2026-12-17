@@ -281,7 +281,7 @@ class Site:
             body = {}
         return status, cast(Json, body) if isinstance(body, dict) else {}
 
-    def issue(self, token: str, cell: Mapping[str, str]) -> tuple[int, Json]:
+    def issue(self, token: str, cell: Mapping[str, Any]) -> tuple[int, Json]:
         return self._post(token, self.prefix, cell)
 
     def beat(self, token: str, ticket_id: str, doc: Mapping[str, Any]) -> int:
@@ -550,6 +550,7 @@ class Ticketed:
         self.suite = suite_tag or suite.suite_version()
         self.now, self.start_beats = now, start_beats
         self.optional, self.warn = optional, warn
+        self._reserved: Json | str | None = None  # the attempt's ticket reserve asked, or why there is none
 
     def run_dir(self, job: dict[str, Any]) -> Path:
         return self.run_one.run_dir(job)
@@ -571,22 +572,37 @@ class Ticketed:
         }
 
     def accept(self, body: Json, cell: Json) -> Json | str:
-        """The ticket to keep from the site's 201 answer, or why it isn't one."""
+        """The ticket to keep from the site's 201 answer, or why it isn't one. `run`: the run number it reserved."""
         fields = ("issued_at", "expires_at", "beat_s")
+        run = body.get("run")
         if (
             not UUID.fullmatch(str(body.get("id")))
             or not HEX64.fullmatch(str(body.get("nonce")))
             or not all(type(body.get(k)) is int for k in fields)
             or body["beat_s"] < 1
+            or (run is not None and not (type(run) is int and 1 <= run <= RUNS_MAX))
         ):
             return "the site's answer isn't a ticket"
-        return {k: body[k] for k in ("id", "nonce", *fields)} | {"site": self.site.base, "cell": cell}
+        kept = {k: body[k] for k in ("id", "nonce", *fields)} | {"site": self.site.base, "cell": cell}
+        return kept if run is None else kept | {"run": run}
 
-    def _issue(self, job: Mapping[str, Any], token: str) -> Json | str:
-        """A usable ticket from the site, or why there is none."""
+    def reserve(self, job: Mapping[str, Any], series: str, first: int) -> int | None:
+        """SessionRun's reserve (pin-16): the attempt's ticket, asked as its run is numbered with the series and the
+        first number free in this checkout, so the site reserves the run's number and answers it. Kept for __call__,
+        which then asks no other. The number, or None: no token, no ticket, or a site that reserves none (bench-v0.13's
+        sites), and the run numbers as before."""
+        token = self.token()
+        if not token:
+            return None
+        self._reserved = ticket = self._issue(job, token, {"series": series, "min_run": first})
+        run = ticket.get("run") if isinstance(ticket, dict) else None
+        return run if isinstance(run, int) and run >= first else None
+
+    def _issue(self, job: Mapping[str, Any], token: str, ask: Json | None = None) -> Json | str:
+        """A usable ticket from the site, or why there is none. `ask`: the run number's series and first free one."""
         cell = self.cell(job)
         try:
-            status, body = self.site.issue(token, cell)
+            status, body = self.site.issue(token, cell | (ask or {}))
         except Exception as e:  # noqa: BLE001 - offline or the site down: resume when fixed
             return f"the site didn't answer: {type(e).__name__}"
         if status != 201:
@@ -614,7 +630,8 @@ class Ticketed:
         return self._refused(why, job)
 
     def __call__(self, job: dict[str, Any]) -> matrix.RunResult:
-        run_dir = self.run_dir(job)
+        run_dir = self.run_dir(job)  # a SessionRun numbering the run asks reserve: the ticket is then already here
+        reserved, self._reserved = self._reserved, None
         # a reused dir (an attempt killed before facts.jsonl) holds that attempt's ticket and beat log; a matrix restart
         # sent its late end before this (close_interrupted), and this attempt mustn't carry them on
         for name in (TICKET_FILE, BEATS_FILE) if run_dir.is_dir() else ():
@@ -622,7 +639,7 @@ class Ticketed:
         token = self.token()
         if not token:
             return self._refused("no site token: run `uv run bg3bench login` or save one in the panel's Settings", job)
-        ticket = self._issue(job, token)
+        ticket = reserved if reserved is not None else self._issue(job, token)
         if isinstance(ticket, str):
             return self._refused(ticket, job)
         off = ticket["issued_at"] - self.now()
