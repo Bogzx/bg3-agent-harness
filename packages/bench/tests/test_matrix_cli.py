@@ -581,7 +581,7 @@ def test_the_community_v013_matrix_plans_one_countable_submittable_run(tmp_path)
     (repo / "runtime").mkdir(parents=True)
     for d in ("packages", "profiles"):
         (repo / d).symlink_to(real / d)
-    (repo / "runtime" / "budget.json").write_text(json.dumps({"cap": 1, "spent": 0}))  # the file's comment
+    (repo / "runtime" / "budget.json").write_text(json.dumps({"cap": 3.0, "spent": 0}))  # the file's comment
     path = real / "packages" / "bench" / "matrices" / "community-v013.toml"
     code, out = cli(repo, "plan", "--matrix", str(path))
     assert code == 0 and "1 job (1 paid), reserve $1.40" in out
@@ -612,7 +612,7 @@ def community_repo(tmp_path: Path) -> tuple[Path, Path, str]:
     (repo / "runtime").mkdir(parents=True)
     for d in ("packages", "profiles"):
         (repo / d).symlink_to(REPO / d)
-    (repo / "runtime" / "budget.json").write_text(json.dumps({"cap": 1, "spent": 0}))
+    (repo / "runtime" / "budget.json").write_text(json.dumps({"cap": 3.0, "spent": 0}))  # room for its $1.40
     path = REPO / "packages" / "bench" / "matrices" / "community-v013.toml"
     sc = scenario.load(REPO / "packages" / "bench" / "scenarios" / "fight_act1_windmill.json")
     return repo, path, sc["start"]["save"]
