@@ -34,11 +34,19 @@ class RelaunchLimits(unittest.TestCase):
         with mock.patch.object(renv, "RELAUNCH_RAM_MB", 0):
             self.assertEqual(rpolicy.relaunch_limits(8192), (0, 7692))
 
+    @mock.patch.dict(rpolicy.ramwatch.os.environ, {"BG3AI_RAMWATCH_KILL": "1"})
     def test_the_reason_names_the_kill_it_was_given(self):
         now = 1_000_000.0
         why = rpolicy.relaunch_reason(now - 600, now, "", 2, ram_mb=6600, ram_limit_mb=6500, ram_kill_mb=7692) or ""
         self.assertIn("relaunched at 6500 MB", why)
         self.assertIn("kills it at 7692 MB", why)
+
+    @mock.patch.dict(rpolicy.ramwatch.os.environ, {"BG3AI_RAMWATCH_KILL": "0"})
+    def test_the_reason_names_no_kill_when_ramwatch_kills_nothing(self):
+        now = 1_000_000.0
+        why = rpolicy.relaunch_reason(now - 600, now, "", 2, ram_mb=6600, ram_limit_mb=6500, ram_kill_mb=7692) or ""
+        self.assertIn("relaunched at 6500 MB", why)
+        self.assertNotIn("kills", why)
 
 
 class RelaunchAtTheCap(unittest.TestCase):
@@ -47,6 +55,7 @@ class RelaunchAtTheCap(unittest.TestCase):
     killed: list[int]  # the rig's: set by _runner
     logs: list[str]
 
+    @mock.patch.dict(rpolicy.ramwatch.os.environ, {"BG3AI_RAMWATCH_KILL": "1"})
     def test_a_game_under_an_8g_cap_is_relaunched_at_6500(self):
         with tempfile.TemporaryDirectory() as td:
             r = self._runner(Path(td), launched=time.time() - 600, log_text="ok", save_mtime=100.0, ram=6600, cap=8192)

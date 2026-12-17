@@ -508,8 +508,13 @@ def disk_free_mb(path: Path) -> int | None:
         return None
 
 
+RECORD_GUARD_ENV = "BG3AI_RECORD_GUARD"  # "1": low RAM and CPU heat stop a recording too; the disk always does
+
+
 @dataclass(frozen=True)
 class GuardLimits:
+    # No RAM or heat stop on a player's machine (owner 2026-12-17) unless $BG3AI_RECORD_GUARD is 1
+    ram_heat: bool = field(default_factory=lambda: os.environ.get(RECORD_GUARD_ENV) == "1")
     min_avail_mb: int = 1500
     max_cpu_c: int = 90  # below ramwatch's heat pause (92 C): recording is the first thing to give up
     # No GPU limit (owner 2026-11-18: "you can put no limit on gpu temp overall and remove it"; the old 82 C, tuned
@@ -531,8 +536,9 @@ def resource_guard(
     disk: Path | None = None,
     free_mb: Callable[[Path], int | None] | None = None,
 ) -> Callable[[], str | None]:
-    """The default guard: a reason to stop recording (low RAM, hot CPU from thermal.log, little free space on
-    `disk`'s filesystem), or None. A reason says its numbers; while tripped, the limits are the resume levels."""
+    """The default guard: a reason to stop recording (low RAM and hot CPU from thermal.log when limits.ram_heat,
+    little free space on `disk`'s filesystem), or None. A reason says its numbers; while tripped, the limits are the
+    resume levels."""
     now = clock or time.time
     limits = limits or GuardLimits()
     held: list[str | None] = [None]
@@ -541,7 +547,7 @@ def resource_guard(
         on = held[0] is not None
         floor = limits.min_avail_mb + (limits.resume_ram_mb if on else 0)
         try:
-            avail = mem_available_mb(meminfo.read_text(encoding="utf-8"))
+            avail = mem_available_mb(meminfo.read_text(encoding="utf-8")) if limits.ram_heat else None
         except OSError:
             avail = None
         if avail is not None and avail < floor:
@@ -551,6 +557,8 @@ def resource_guard(
             dfloor = limits.min_disk_mb + (limits.resume_disk_mb if on else 0)
             if free is not None and free < dfloor:
                 return f"disk: {free} MB free < {dfloor}"
+        if not limits.ram_heat:
+            return None
         try:
             st = thermal_log.stat()
             if now() - st.st_mtime > limits.stale_s:
@@ -900,11 +908,12 @@ def run_recording(
     has_gfx: Callable[[], bool] | None = None,
 ) -> RunRecording:
     """A bench run's recording into out_dir: the game's window on env's DISPLAY at RUN_W x RUN_H, no live view, the
-    resource guard on runtime/thermal.log and out_dir's free space (low RAM, heat or under 1 GB free stops it until it
-    clears: the run's video then has a gap with its reason in index.json's events, which the evidence video shows as
-    a pause card; bg3harness.video.timeline.cuts). warn: the runner log (Recorder.warn). Windows session 0 (ssh, a
-    service) raises RecordingError: DXGI capture there fails with a COM error that names no cause (QA Q1-14). So does
-    an ffmpeg without gfxcapture (has_gfx; default `ffmpeg -filters`): Windows records the game window only.
+    resource guard on out_dir's free space and, with $BG3AI_RECORD_GUARD=1, runtime/thermal.log and RAM (under 1 GB
+    free, or low RAM or heat, stops it until it clears: the run's video then has a gap with its reason in
+    index.json's events, which the evidence video shows as a pause card; bg3harness.video.timeline.cuts). warn: the
+    runner log (Recorder.warn). Windows session 0 (ssh, a service) raises RecordingError: DXGI capture there fails
+    with a COM error that names no cause (QA Q1-14). So does an ffmpeg without gfxcapture (has_gfx; default
+    `ffmpeg -filters`): Windows records the game window only.
     session_id: hostos.off_desktop's."""
     if hostos.WINDOWS and hostos.off_desktop(session_id):
         raise RecordingError("screen capture needs the desktop session: this process runs in Windows session 0 (ssh "

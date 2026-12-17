@@ -92,6 +92,9 @@ class LongRun(unittest.TestCase):
             p = mock.patch.object(home(name), name, getattr(self.ui, name))
             p.start()
             self.addCleanup(p.stop)
+        p = mock.patch.dict(os.environ, {"BG3AI_HEAT_PAUSE_CPU_C": "92"})   # the heat pause is opt-in: the test machine's 92 C
+        p.start()
+        self.addCleanup(p.stop)
 
     def test_crash_loop(self):
         ev = [{"t": 1000.0 + 60 * k, "kind": "fault", "fault": "crash"} for k in range(5)]
@@ -158,6 +161,17 @@ class LongRun(unittest.TestCase):
         self.assertFalse(r.heat_paused())
         (renv.RUNTIME / "thermal.log").unlink()
         self.assertFalse(r.heat_paused())                                # no log (no ramwatch): no pause
+
+    def test_no_heat_pause_without_its_limit(self):
+        # owner 2026-12-17: no heat pause on a player's machine unless BG3AI_HEAT_PAUSE_CPU_C sets the limit
+        r = lpt.Runner(rstate.Options("long", None, 30, "opus"))
+        self.ui.screen = "game"
+        del os.environ["BG3AI_HEAT_PAUSE_CPU_C"]
+        self.thermal([(99, 70)] * 30)                                    # 145 s at 99 C
+        with mock.patch.object(rcode.time, "sleep", side_effect=AssertionError("paused")):
+            self.assertFalse(r.heat_paused())
+            self.assertFalse(r.heat_paused(after_kill=True))
+        self.assertEqual(self.ui.calls, [])
 
     def _hot_pause(self, r, logs, stop_at=None):
         """A heat pause that cools at the 2nd check (stop_at: STOP written at that check instead)."""

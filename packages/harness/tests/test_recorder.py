@@ -345,7 +345,7 @@ def test_resource_guard(tmp_path: Path):
     mem, therm = tmp_path / "meminfo", tmp_path / "thermal.log"
     mem.write_text("MemAvailable: 4096000 kB\n")
     clock = Clock(time.time())
-    guard = recorder.resource_guard(therm, recorder.GuardLimits(), clock, mem)
+    guard = recorder.resource_guard(therm, recorder.GuardLimits(ram_heat=True), clock, mem)
     assert guard() is None  # no thermal log
     therm.write_text("old\n2026-10-21 22:44:18 cpu=91 acpi=80 amdgpu=71 nvme=51 nv=[70,1,1,1,0x4] profile=b\n")
     assert guard() == "heat: cpu 91 C >= 90"
@@ -366,7 +366,7 @@ def test_resource_guard_never_stops_for_gpu_heat(tmp_path: Path):
     RTX 3050, stopped dev1's RX 6900 XT recordings 417 times within its spec). Only the CPU's heat stops a recording."""
     mem, therm = tmp_path / "meminfo", tmp_path / "thermal.log"
     mem.write_text("MemAvailable: 4096000 kB\n")
-    guard = recorder.resource_guard(therm, recorder.GuardLimits(), Clock(time.time()), mem)
+    guard = recorder.resource_guard(therm, recorder.GuardLimits(ram_heat=True), Clock(time.time()), mem)
     therm.write_text("2026-10-21 22:44:18 cpu=60 acpi=80 amdgpu=71 nvme=51 nv=[110,1,1,1,0x4] profile=b\n")
     assert guard() is None
     therm.write_text("2026-10-21 22:44:18 cpu=60 acpi=80 amdgpu=110 nvme=51 nv=[] profile=b\n")  # no nvidia-smi
@@ -381,7 +381,13 @@ def test_resource_guard_resumes_inside_the_limits_and_watches_the_disk(tmp_path:
     """Launch pilot 2026-10-29: RAM fell to 1860 MB available around the stop. Once tripped, the guard holds until
     RAM is 400 MB above the floor (ffmpeg's own ~300 MB would trip it again at once); under 1 GB free disk stops it."""
     mem, free = tmp_path / "meminfo", {"mb": 50_000}
-    guard = recorder.resource_guard(tmp_path / "thermal.log", meminfo=mem, disk=tmp_path, free_mb=lambda p: free["mb"])
+    guard = recorder.resource_guard(
+        tmp_path / "thermal.log",
+        recorder.GuardLimits(ram_heat=True),
+        meminfo=mem,
+        disk=tmp_path,
+        free_mb=lambda p: free["mb"],
+    )
     mem.write_text("MemAvailable: 1460000 kB\n")
     assert guard() == "ram: 1425 MB available < 1500"
     mem.write_text("MemAvailable: 1700000 kB\n")
@@ -395,6 +401,31 @@ def test_resource_guard_resumes_inside_the_limits_and_watches_the_disk(tmp_path:
     free["mb"] = 1600
     assert guard() is None
     assert recorder.disk_free_mb(tmp_path) is not None and recorder.disk_free_mb(tmp_path / "gone") is None
+
+
+def test_resource_guard_stops_for_ram_and_heat_only_with_the_env(tmp_path: Path, monkeypatch):
+    """Owner 2026-12-17: no RAM or heat limit on a player's machine; BG3AI_RECORD_GUARD=1 (the test machine) turns the
+    RAM and CPU-heat stops on. The disk stop is always on."""
+    mem, therm, free = tmp_path / "meminfo", tmp_path / "thermal.log", {"mb": 50_000}
+    mem.write_text("MemAvailable: 500000 kB\n")
+    therm.write_text("2026-10-21 22:44:18 cpu=99 acpi=80 amdgpu=71 nvme=51 nv=[70,1,1,1,0x4] profile=b\n")
+    for env in (None, "0"):
+        if env is None:
+            monkeypatch.delenv("BG3AI_RECORD_GUARD", raising=False)
+        else:
+            monkeypatch.setenv("BG3AI_RECORD_GUARD", env)
+        assert recorder.GuardLimits().ram_heat is False
+        guard = recorder.resource_guard(therm, None, Clock(time.time()), mem, tmp_path, lambda p: free["mb"])
+        assert guard() is None
+        free["mb"] = 900
+        assert guard() == "disk: 900 MB free < 1024"
+        free["mb"] = 50_000
+    monkeypatch.setenv("BG3AI_RECORD_GUARD", "1")
+    guard = recorder.resource_guard(therm, None, Clock(time.time()), mem)
+    assert guard() == "ram: 488 MB available < 1500"
+    mem.write_text("MemAvailable: 4096000 kB\n")
+    guard = recorder.resource_guard(therm, None, Clock(time.time()), mem)
+    assert guard() == "heat: cpu 99 C >= 90"
 
 
 # ------------------------------------------------------------ the recorder over a fake ffmpeg

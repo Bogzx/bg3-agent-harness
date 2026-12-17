@@ -2,6 +2,11 @@
 # pyright: basic
 """RAM watchdog: keeps the game alive when the 15 GB test machine runs short of memory.
 
+Its kills and the heat guard are off unless this machine opts in (owner 2026-12-17: no RAM or temperature
+limit on a player's machine). BG3AI_RAMWATCH_KILL=1 turns on every kill and test-run action below that RAM drives;
+BG3AI_HEAT_KILL_CPU_C=<C> the heat kill, BG3AI_HEAT_PAUSE_CPU_C=<C> the runner's heat pause (the test machine: 1, 97, 92).
+Without them it only logs: ram.log, the RSS spikes, the low-RAM warning, thermal.log and the game scope's end.
+
 2026-10-10 09:50 the kernel OOM killer killed bg3 (anon-rss 1.8 GB, oom_score_adj 200: the game inherits Steam's
 200, so it was the preferred victim) while 4 worker agents ran test suites in parallel. This watchdog:
   - logs free RAM once a minute to runtime/ram.log (every 10 s while low);
@@ -46,7 +51,7 @@ from pathlib import Path
 
 from bg3ai import hostos
 
-from bg3harness.recorder import find_window
+from bg3harness.recorder import RECORD_GUARD_ENV, find_window
 
 RUNTIME = Path(os.environ.get("BG3AI_RUNTIME", Path(__file__).resolve().parents[4] / "runtime"))
 LOG = RUNTIME / "ram.log"
@@ -70,6 +75,7 @@ KILL_ANON_SWAP_MB = 9000
 # C is the smallest numeric memory.max of the game scope and its ancestor cgroups when one reads, else
 # $BG3AI_GAME_MEMORY_MAX (launch_game.sh's MemoryMax: bytes or K/M/G/T, 1024-based), else 10G.
 GAME_CAP_ENV = "BG3AI_GAME_MEMORY_MAX"
+RAM_KILL_ENV = "BG3AI_RAMWATCH_KILL"   # "1": the game kills, test-run SIGTERMs and oom_score_adj marks; else none
 KILL_UNDER_CAP_MB = 500
 KILL_AVAIL_MB = 700            # … or when RAM available drops below this and no test run is left to kill
 KILLS = RUNTIME / "ram_kills.jsonl"   # the runner's OOM crash-loop guard counts these like kernel OOM kills
@@ -95,9 +101,10 @@ PLATFORM_PROFILE = Path("/sys/firmware/acpi/platform_profile")
 NV_QUERY = "temperature.gpu,power.draw,clocks.gr,utilization.gpu,clocks_throttle_reasons.active"
 SAMPLE_GAP_S = 15              # a longer gap between two thermal samples breaks a "sustained" run
 # (env var, default): CPU = k10temp Tctl. The GPU has no limit (owner 2026-11-18: "you can put no limit on gpu temp
-# overall and remove it"); its temperature is still sampled and logged.
-HEAT_ENV = {"pause_cpu_c": ("BG3AI_HEAT_PAUSE_CPU_C", 92), "pause_s": ("BG3AI_HEAT_PAUSE_S", 60),
-            "kill_cpu_c": ("BG3AI_HEAT_KILL_CPU_C", 97), "kill_s": ("BG3AI_HEAT_KILL_S", 20)}
+# overall and remove it"); its temperature is still sampled and logged. No CPU limit either unless its env var sets
+# one (owner 2026-12-17; the test machine sets the old defaults, pause 92 C and kill 97 C).
+HEAT_ENV = {"pause_cpu_c": ("BG3AI_HEAT_PAUSE_CPU_C", None), "pause_s": ("BG3AI_HEAT_PAUSE_S", 60),
+            "kill_cpu_c": ("BG3AI_HEAT_KILL_CPU_C", None), "kill_s": ("BG3AI_HEAT_KILL_S", 20)}
 # The game's own scope (runner/launch_game.sh, --collect): its memory.events/memory.stat go into every tick and sample;
 # when it ends, its Result from the user journal goes to ram.log and the runner log with the last snapshot (r13 a1:
 # the game died with nothing logged about how)
@@ -315,15 +322,36 @@ def game_window(display: str, run=subprocess.run) -> str:
     return f"{MAP_STATES.get(m.group(1), m.group(1).lower())} {w.group(1) if w else '?'}x{h.group(1) if h else '?'}"
 
 
-def heat_limits(env=None) -> dict[str, float]:
-    """The heat guard's limits (HEAT_ENV): the env var's number, else the default (a bad value = the default)."""
+def ram_kill_on(env=None) -> bool:
+    """Whether this machine opted in to ramwatch's RAM kills ($BG3AI_RAMWATCH_KILL=1)."""
+    return (os.environ if env is None else env).get(RAM_KILL_ENV) == "1"
+
+
+def guards(env=None) -> str:
+    """Which opt-in guards this machine turned on, for the runner log: 'RAM kills off (BG3AI_RAMWATCH_KILL unset),
+    heat kill at 97 C, …'."""
     env = os.environ if env is None else env
-    out = {}
+    lim = heat_limits(env)
+
+    def c(k: str, var: str) -> str:
+        v = lim[k]
+        return f"off ({var} unset)" if v is None else f"at {v:g} C"
+    ram = "on" if ram_kill_on(env) else f"off ({RAM_KILL_ENV} unset)"
+    rec = "on" if env.get(RECORD_GUARD_ENV) == "1" else f"off ({RECORD_GUARD_ENV} unset)"
+    return (f"RAM kills {ram}, heat kill {c('kill_cpu_c', HEAT_ENV['kill_cpu_c'][0])}, heat pause "
+            f"{c('pause_cpu_c', HEAT_ENV['pause_cpu_c'][0])}, recording's RAM/heat stop {rec}")
+
+
+def heat_limits(env=None) -> dict[str, float | None]:
+    """The heat guard's limits (HEAT_ENV): the env var's number, else the default (a bad value = the default); a
+    temperature limit of None is off."""
+    env = os.environ if env is None else env
+    out: dict[str, float | None] = {}
     for k, (var, default) in HEAT_ENV.items():
         try:
             out[k] = float(env.get(var) or default)
-        except ValueError:
-            out[k] = float(default)
+        except (TypeError, ValueError):
+            out[k] = None if default is None else float(default)
     return out
 
 
@@ -445,15 +473,15 @@ def held_for(samples, hot) -> float:
     return 0.0 if end is None else end - start
 
 
-def over(cpu_c: float):
-    """hot(cpu, gpu) for held_for(): the CPU at cpu_c or above (the GPU never counts)."""
-    return lambda cpu, gpu: cpu is not None and cpu >= cpu_c
+def over(cpu_c: float | None):
+    """hot(cpu, gpu) for held_for(): the CPU at cpu_c or above (the GPU never counts); never with no limit."""
+    return lambda cpu, gpu: cpu_c is not None and cpu is not None and cpu >= cpu_c
 
 
 def heat_state(samples, now: float, limits: dict | None = None, stale_s: float = 30) -> dict:
     """The runner's heat pause from thermal samples (t, cpu, gpu): {"pause": hot for pause_s, "cool": under the
     pause limit for pause_s, "hot_s", "cool_s", "cpu", "gpu", "fresh"}. Stale data (newest sample older than
-    stale_s, or none) pauses nothing."""
+    stale_s, or none) or no pause limit pauses nothing."""
     lim = limits or heat_limits()
     samples = list(samples)
     fresh = bool(samples) and now - samples[-1][0] <= stale_s
@@ -461,7 +489,8 @@ def heat_state(samples, now: float, limits: dict | None = None, stale_s: float =
     hot_s = held_for(samples, hot) if fresh else 0.0
     cool_s = held_for(samples, lambda c, g: not hot(c, g)) if fresh else 0.0
     cpu, gpu = (samples[-1][1], samples[-1][2]) if samples else (None, None)
-    return {"pause": fresh and hot_s >= lim["pause_s"], "cool": not fresh or cool_s >= lim["pause_s"],
+    off = lim["pause_cpu_c"] is None
+    return {"pause": not off and fresh and hot_s >= lim["pause_s"], "cool": off or not fresh or cool_s >= lim["pause_s"],
             "hot_s": hot_s, "cool_s": cool_s, "cpu": cpu, "gpu": gpu, "fresh": fresh}
 
 
@@ -522,8 +551,9 @@ def game_cap_mb(pids: list[int], proc: Path = Path("/proc"), root: Path = CGROUP
 
 class RamWatch:
     def __init__(self, log=None, logfile: Path = LOG, warn_mb: int = WARN_MB, kill_mb: int = KILL_MB,
-                 exclude: set[int] | None = None):
+                 exclude: set[int] | None = None, kill: bool | None = None):
         self.log = log or (lambda m: None)
+        self.kill = ram_kill_on() if kill is None else kill   # off: no RAM kill or test-run action, logging only
         self.logfile = logfile
         self.warn_mb, self.kill_mb = warn_mb, kill_mb
         self.env_cap_mb = cap_mb(os.environ.get(GAME_CAP_ENV))   # the fallback when no scope's memory.max reads
@@ -564,7 +594,7 @@ class RamWatch:
                "action": ""}
         snap = self.scope_snapshot(games)
         win = f" win={game_window(self.display, self.run)}" if games else ""
-        tests = test_pids(procs, self.exclude) if avail < self.warn_mb else []
+        tests = test_pids(procs, self.exclude) if self.kill and avail < self.warn_mb else []
         if avail < self.kill_mb and tests:
             for pid in tests:
                 try:
@@ -576,7 +606,8 @@ class RamWatch:
         elif avail < self.warn_mb:
             for pid in tests:
                 set_adj(pid, TEST_OOM_ADJ, sudo=False)
-            out["action"] = f"low RAM: {len(tests)} test run(s) marked oom_score_adj {TEST_OOM_ADJ}"
+            if self.kill:
+                out["action"] = f"low RAM: {len(tests)} test run(s) marked oom_score_adj {TEST_OOM_ADJ}"
             if not self.low:
                 self.log(f"ramwatch: WARNING only {avail} MB RAM available (game {out['game_rss_mb']} MB); "
                          "run fewer tests in parallel")
@@ -637,8 +668,8 @@ class RamWatch:
 
     def sample(self, now: float | None = None, rss: int | None = None, avail: int | None = None,
                pids: list[int] | None = None, anon_swap: int | None = None) -> dict | None:
-        """One game RSS sample. Kills bg3 (SIGKILL) above kill_game_mb RSS or kill_anon_swap_mb anon+swap, or below
-        KILL_AVAIL_MB available once no test run is left to kill; logs growth > SPIKE_MB within SPIKE_WINDOW_S (once per window). Returns the kill
+        """One game RSS sample. With self.kill, kills bg3 (SIGKILL) above kill_game_mb RSS or kill_anon_swap_mb
+        anon+swap, or below KILL_AVAIL_MB available once no test run is left to kill; logs growth > SPIKE_MB within SPIKE_WINDOW_S (once per window). Returns the kill
         record ({"kind": "kill", …}), the spike record ({"kind": "spike", …}) or None."""
         now = time.time() if now is None else now
         if pids is None:
@@ -665,7 +696,7 @@ class RamWatch:
         while q and q[0][0] < now - SPIKE_WINDOW_S:
             q.popleft()
         t0, low = min(q, key=lambda s: s[1])
-        if rss >= self.kill_game_mb or avail < KILL_AVAIL_MB:
+        if self.kill and (rss >= self.kill_game_mb or avail < KILL_AVAIL_MB):
             if rss < self.kill_game_mb and now - self.tests_killed_at > 10:   # still short soon after: the game
                 tests = test_pids(exclude=self.exclude)
                 if tests:      # RAM is short but the game is in bounds: test runs go first
@@ -679,7 +710,7 @@ class RamWatch:
                     self._write(f"only {avail} MB available (game {rss} MB): SIGTERM to test runs {tests[:8]}")
                     return None
             return self._kill_game(now, pids, rss, avail, low, t0)
-        if anon_swap >= self.kill_anon_swap_mb:
+        if self.kill and anon_swap >= self.kill_anon_swap_mb:
             return self._kill_game(now, pids, rss, avail, low, t0, anon_swap)
         if rss - low <= SPIKE_MB or now - self.spike_at < SPIKE_WINDOW_S:
             return None
@@ -727,7 +758,7 @@ class RamWatch:
 
     def thermal(self, now: float | None = None, s: dict | None = None, pids: list[int] | None = None) -> dict | None:
         """One thermal sample: the thermal.log line (when this watchdog is the writer, synced), then the heat kill:
-        bg3 is SIGKILLed when the CPU >= kill_cpu_c for kill_s. Returns the kill record."""
+        bg3 is SIGKILLed when the CPU >= kill_cpu_c for kill_s (no kill_cpu_c: never). Returns the kill record."""
         now = time.time() if now is None else now
         pids = game_pids() if pids is None else pids
         s = thermal_sample(game_up=bool(pids)) if s is None else s
@@ -744,7 +775,7 @@ class RamWatch:
         self.heat.append((now, cpu, gpu))
         lim = self.limits
         hot_s = held_for(self.heat, over(lim["kill_cpu_c"]))
-        if not pids or hot_s < lim["kill_s"]:
+        if not pids or lim["kill_cpu_c"] is None or hot_s < lim["kill_s"]:
             return None
         why = (f"CPU {cpu} C / GPU {gpu} C for {hot_s:.0f} s (heat kill at CPU >= {lim['kill_cpu_c']:g} C for "
                f"{lim['kill_s']:g} s)")
@@ -802,6 +833,8 @@ def start_background(log=None) -> threading.Event | None:
     lock = take_lock()
     if lock is None:
         return None
+    if log:
+        log(f"ramwatch: {guards()}")
     stop = threading.Event()
 
     def run():

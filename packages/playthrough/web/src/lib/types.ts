@@ -280,7 +280,7 @@ export interface Thermal {
   line: string;
   cpu: number | null;
   gpu: number | null;
-  pause_cpu_c: number;
+  pause_cpu_c: number | null; // null: no heat pause on this machine (BG3AI_HEAT_PAUSE_CPU_C unset)
 }
 
 export interface SessionClock {

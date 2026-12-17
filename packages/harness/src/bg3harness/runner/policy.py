@@ -127,8 +127,8 @@ def relaunch_reason(started: float | None, now: float, last_log: str | None,
         return (f"the game loads the mod from {mod_path}, not the runner's snapshot {mod_live} (a merge into main "
                 "mid-session would reach its next load_game: S090)")
     if ram_mb is not None and ram_limit_mb > 0 and ram_mb >= ram_limit_mb:
-        return (f"the game holds {ram_mb} MB RAM+swap (relaunched at {ram_limit_mb} MB: it grows ~0.9 GB/h and "
-                f"ramwatch kills it at {ram_kill_mb} MB)")
+        kill = f" and ramwatch kills it at {ram_kill_mb} MB" if ramwatch.ram_kill_on() else ""
+        return f"the game holds {ram_mb} MB RAM+swap (relaunched at {ram_limit_mb} MB: it grows ~0.9 GB/h{kill})"
     if started and max_age_h > 0 and now - started + session_s >= max_age_h * 3600:
         age = f"{(now - started) / 3600:.1f} h old"
         if session_s:
