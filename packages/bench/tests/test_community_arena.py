@@ -22,7 +22,9 @@ from bg3bench.submission import arena_pack, arena_validate, bundle, pack, ticket
 HERE = Path(__file__).resolve().parent
 PKG = HERE.parent
 REPO = PKG.parents[1]
-REL = community_arena.load()  # the current release: community-arena-v2
+# community-arena-v2: the release with a fixed cap per match (v3, the current one, takes the submitter's caps:
+# test_community_arena_v3.py)
+REL = community_arena.load(community_arena.release_path("community-arena-v2"))
 V1 = community_arena.load(community_arena.release_path("community-arena-v1"))  # closed, as released
 FLASH, HAIKU, PRO = "pi/deepseek-flash", "pi/claude-haiku-5-5", "pi/deepseek-v4-pro"
 PAIRING = "99999999-8888-4777-8666-555555555555"
@@ -152,7 +154,7 @@ def test_v1_pins_its_tags_code_and_bench_v012s_game_and_mod():
     assert V1.doc["platform_pins"]["windows"]["mod_sha1"] == V1.pins["mod_sha1"]
 
 
-def test_v2_is_v1_on_bench_v013s_pins_and_the_current_release():
+def test_v2_is_v1_on_bench_v013s_pins():
     """Round 2026-12-16 (owner: "make sure both scenarios and arena is tested"): v1 pins Hotfix 10, so on Hotfix 11 no
     community arena match can count. community-arena-v2 is v1's arena, players, seeds, cap and start save on
     bench-v0.13's pins: its game, bg3le and mod pins, and its code pin is the CODE_TREE digest of its tag (d4d08e37,
@@ -160,7 +162,7 @@ def test_v2_is_v1_on_bench_v013s_pins_and_the_current_release():
     released, as v1 was (D-r): its pins stay exact, players play from the tag, and bench-v0.13 still counts runs of that
     code (suite.json `code`). bench-v0.13's Windows game pins are v2's too: a Windows match is checked against them."""
     v013 = json.loads((PKG / "releases" / "bench-v0.13.json").read_text())
-    assert (community_arena.DEFAULT, REL.name) == ("community-arena-v2", "community-arena-v2")
+    assert REL.name == "community-arena-v2" != community_arena.DEFAULT  # community-arena-v3 is the current one
     game = ("game_build", "bg3le_sha256", "mod_sha1")
     assert {k: REL.pins[k] for k in game} == {k: v013["pins"][k] for k in game}
     assert REL.pins["code_sha1"] == ARENA_V2_CODE == REL.doc["platform_pins"]["windows"]["code_sha1"]
@@ -417,7 +419,7 @@ def test_the_validator_cli_dispatches_on_kind_arena(tmp_path):
     t.write_text(json.dumps(server_ticket(p.bundle_dir)))
     out = subprocess.run(
         [sys.executable, "-m", "bg3bench.submission.validate", str(p.bundle_dir), "--release",
-         str(community_arena.release_path()), "--where", "job", "--ticket", str(t), "--draft"],
+         str(community_arena.release_path(REL.name)), "--where", "job", "--ticket", str(t), "--draft"],
         capture_output=True, text=True, check=False,
     )  # fmt: skip
     doc = json.loads(out.stdout)
