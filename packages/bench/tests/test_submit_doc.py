@@ -370,11 +370,12 @@ def test_the_guides_say_what_a_windows_bench_run_gets():
     assert 'a Windows run carries the "parity not checked" flag' in depot
 
 
-def test_the_windows_guide_says_a_monitor_means_a_whole_screen_recording():
-    # D200 / rev G4 (2026-12-17): with a monitor attached, bench-v0.13's Windows recorder grabs the whole screen
-    # (harness #213 records the game window only); until that ships the guide says so where a submitter reads it
+def test_the_windows_guide_says_the_recording_takes_the_game_window_with_or_without_a_monitor():
+    # D200 / rev G4 (2026-12-17) warned that bench-v0.13 recorded the whole screen with a monitor attached; harness
+    # #213 records the game window only, so the guide says that and no longer tells a submitter to close other windows
     windows = _flat((suite.PACKAGE_ROOT.parents[1] / "docs" / "WINDOWS.md").read_text(encoding="utf-8"))
     assert (
-        "With a monitor attached, bench-v0.13 records the whole screen on Windows: close other windows and "
-        "notifications first." in windows
+        "It is now the only way the harness captures the game on Windows, with or without a monitor: the recording "
+        "and the screenshots take the game window alone." in windows
     )
+    assert "records the whole screen on Windows" not in windows
