@@ -29,7 +29,7 @@ def test_parse_takes_dollars_or_none_and_holds_the_floor():
 def test_ask_one_plain_question_enter_takes_the_suggestion():
     said = []
     answers = iter(["0.5", "", "x"])
-    assert costcap.ask(lambda p: said.append(p) or next(answers), said.append, "max_cost", 1.4) == 1.4
+    assert costcap.ask(lambda p: said.append(p) or next(answers), said.append, "max_cost", 1.4, 1.4) == 1.4
     assert said[0] == "max_cost, US dollars (Enter for 1.40, or none): "
     assert "under the suggested $1.40" in said[1]
     answers = iter(["", "none"])

@@ -3,9 +3,9 @@
 submitted bench run, one screen per step (packages/bench/docs/SUBMIT.md, "The easy way").
 
     1 checks   the doctor's rows that aren't PASS, each with its fix; offers to install pi (npm ci in tools/pi)
-    2 model    a verified pi profile (a run that counts on the suite), its scenario and max_cost (US dollars or none,
-               at least the suggestion where there is one: costcap); a missing API key is
-               pasted (hidden) into the repo's .env, as the panel's Settings write it
+    2 model    a verified pi profile (a run that counts on the suite), its scenario and max_cost (US dollars or none;
+               the suggestion, costcap's rule where no matrix caps it, is the floor for a measured model); a missing
+               API key is pasted (hidden) into the repo's .env, as the panel's Settings write it
     3 budget   runtime/budget.json: offers {"cap": ..., "spent": 0}; an existing one is only read
     4 save     the scenario's start save: downloaded from the site (its /api/config names the saves' storage) and
                installed with `saves install`'s checks (size, sha256 and .lsv sha1 against packages/bench/saves.json)
@@ -222,6 +222,23 @@ def known_cost(repo: Path, profile: str, scen: str) -> tuple[float, str] | None:
     return None
 
 
+def suggestion(repo: Path, profile: str, scen: str) -> tuple[costcap.Suggestion, str]:
+    """A run's suggested max_cost and where it comes from: a matrix of COST_SOURCES (known_cost), else the rule for any
+    model (costcap.suggest, D276 b) on the scenario's time cap. A floor only for a model bench-v0.11 measured."""
+    prof = profiles.load(repo / profile)
+    if (known := known_cost(repo, profile, scen)) is not None:
+        return costcap.Suggestion(known[0], costcap.measured(f"{prof.client}/{prof.model}"), "matrix"), known[1]
+    minutes = scenario.load(repo / matrix_cli.SCENARIOS / f"{scen}.json")["caps"]["run_hours"] * 60
+    s = costcap.suggest(prof, minutes)
+    why = {
+        "measured": f"{costcap.FACTOR} x this model's highest cost a minute in bench-v0.11, over {minutes:g} minutes",
+        "priced": f"from the profile's prices: {costcap.FACTOR} x the dearest token mix a minute we measured, over "
+        f"{minutes:g} minutes; we never ran this model",
+        "unpriced": "the profile's prices are all 0",
+    }
+    return s, why[s.source]
+
+
 def cap_text(max_cost: costcap.Cap) -> str:
     return "none (what the budget file has left)" if max_cost == costcap.NONE else f"${float(max_cost):.2f}"
 
@@ -230,8 +247,7 @@ def cap_need(w: Wizard) -> float:
     """What a run of the choice holds back in the budget: its cap; for none, the suggestion (0 without one)."""
     if (cap := w.state["max_cost"]) != costcap.NONE:
         return float(cap)
-    known = known_cost(w.repo, w.state["profile"], w.state["scenario"])
-    return known[0] if known else 0.0
+    return suggestion(w.repo, w.state["profile"], w.state["scenario"])[0].usd or 0.0
 
 
 def playable(repo: Path) -> list[str]:
@@ -299,19 +315,20 @@ def step_model(w: Wizard) -> None:
         scen = playable(w.repo)
         w.say("The scenario it plays:")
         st["scenario"] = _pick(w, "Scenario", scen, ex_scenario if ex_scenario in scen else scen[0])
-        known = known_cost(w.repo, st["profile"], st["scenario"])
+        sug, why = suggestion(w.repo, st["profile"], st["scenario"])
+        if sug.usd is None:
+            line = f"  No suggestion ({why}): Enter takes none."
+        else:
+            line = f"  ${sug.usd:.2f} is the suggestion for this profile on {st['scenario']} ({why})" + (
+                ", and the lowest cap allowed." if sug.floor else ", not a lower limit."
+            )
         w.say(
             "max_cost is the run's cap in US dollars: the run stops there and counts as a fail (over_budget), so it "
             "must cover the whole scenario.",
-            (
-                f"  ${known[0]:.2f} is the suggestion for this profile on {st['scenario']} ({known[1]}), and the "
-                "lowest cap allowed."
-                if known
-                else "  No matrix here caps this profile on that scenario: SUBMIT.md says how to size one."
-            ),
+            line,
             "  none: the run stops only at what your budget file has left.",
         )
-        st["max_cost"] = costcap.ask(w.ask, w.say, "max_cost", known[0] if known else None)
+        st["max_cost"] = costcap.ask(w.ask, w.say, "max_cost", sug.default, sug.lowest)
         st.pop("matrix", None)  # another choice: another matrix (step 6 names it)
         w.save_state()
     prof = profiles.load(w.repo / st["profile"])

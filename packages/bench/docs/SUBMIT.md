@@ -133,13 +133,17 @@ A run stops when its cost reaches its cap, and that run counts as a fail (`over_
 [docs/BENCHMARK.md](../../../docs/BENCHMARK.md)), so pick a cap that covers the whole scenario. `fight_act1_windmill`
 gives the agent at most one hour. The file's comment shows how its $1.40 was found: 60 minutes, times deepseek-flash's
 highest measured cost per minute, times 1.5, rounded up to the next $0.10, then doubled. Do the same with your model's
-cost per minute. `max_cost = { <scenario> = "none" }` instead stops the run only at what `runtime/budget.json` has left
-when it starts. If you don't know it, play the model once first as a local run: add `--local` to step 2's `play.py bench
-run` command, and the run takes no ticket and can't be submitted. The series folder's `runs.jsonl` records each run's
-cost and wall time ([QUICKSTART.md](../../../docs/QUICKSTART.md#where-results-land)). The comments of the
-`launch-v1-*.toml` matrices show how the caps for the Claude profiles were sized, and `launch-v1-opus.toml`'s gives
-Opus's measured cost per minute. `runtime/budget.json` needs `max_cost` free for every attempt (step 2). Everything else
-in step 2 is the same with your matrix in place of `community-v013.toml`.
+cost per minute. `uv run bg3bench start` does it for you where no matrix caps your model on that scenario: the
+scenario's minutes times 3 times the model's highest cost per minute in our bench-v0.11 runs
+(`packages/bench/cost_rates.json`), or, for a model we never ran, times the dearest token mix per minute we measured at
+your profile's prices. Only a measured model's suggestion is also the lowest cap it takes; a profile priced all zero
+gets no suggestion. `max_cost = { <scenario> = "none" }` instead stops the run only at what `runtime/budget.json` has
+left when it starts. If you don't know it, play the model once first as a local run: add `--local` to step 2's
+`play.py bench run` command, and the run takes no ticket and can't be submitted. The series folder's `runs.jsonl`
+records each run's cost and wall time ([QUICKSTART.md](../../../docs/QUICKSTART.md#where-results-land)). The
+comments of the `launch-v1-*.toml` matrices show how the caps for the Claude profiles were sized, and
+`launch-v1-opus.toml`'s gives Opus's measured cost per minute. `runtime/budget.json` needs `max_cost` free for every
+attempt (step 2). Everything else in step 2 is the same with your matrix in place of `community-v013.toml`.
 
 ## The four steps
 
