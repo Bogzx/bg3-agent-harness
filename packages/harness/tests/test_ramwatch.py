@@ -535,6 +535,20 @@ class ThermalTest(unittest.TestCase):
         self.assertEqual(R.guards(opted), "RAM kills on, heat kill at 97 C, heat pause at 92 C, recording's RAM/heat "
                          "stop on")
 
+    def test_guards_line_names_an_off_value_and_warns_on_a_bad_one(self):
+        # review-220 N1: a typo in the guards file must not read as "unset"; 0 is a plain "off"
+        off = {"BG3AI_RAMWATCH_KILL": "0", "BG3AI_HEAT_KILL_CPU_C": "0", "BG3AI_RECORD_GUARD": "0"}
+        self.assertEqual(R.heat_limits(off)["kill_cpu_c"], None)                # a 0 C limit is off, never "always"
+        self.assertEqual(R.guards(off), "RAM kills off (BG3AI_RAMWATCH_KILL=0), heat kill off (BG3AI_HEAT_KILL_CPU_C=0), "
+                         "heat pause off (BG3AI_HEAT_PAUSE_CPU_C unset), recording's RAM/heat stop off "
+                         "(BG3AI_RECORD_GUARD=0)")
+        bad = {"BG3AI_RAMWATCH_KILL": "yes", "BG3AI_HEAT_KILL_CPU_C": "97C", "BG3AI_HEAT_PAUSE_CPU_C": "92",
+               "BG3AI_HEAT_PAUSE_S": "1m", "BG3AI_RECORD_GUARD": "on"}
+        self.assertEqual(R.guards(bad), "RAM kills off (WARNING: BG3AI_RAMWATCH_KILL='yes' is not 1), heat kill off "
+                         "(WARNING: BG3AI_HEAT_KILL_CPU_C='97C' is not a number), heat pause at 92 C (WARNING: "
+                         "BG3AI_HEAT_PAUSE_S='1m' is not a number: 60 s), recording's RAM/heat stop off (WARNING: "
+                         "BG3AI_RECORD_GUARD='on' is not 1)")
+
     def test_no_heat_pause_or_kill_without_the_env(self):
         lim, t0 = R.heat_limits({}), 1_000_000.0
         h = R.heat_state(samples(t0, [(99, 99)] * 30), t0 + 146, lim)   # CPU 99 C for 145 s
