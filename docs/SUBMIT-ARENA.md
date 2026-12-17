@@ -19,8 +19,8 @@ The release file is
 [packages/bench/releases/arena/community-arena-v3.json](../packages/bench/releases/arena/community-arena-v3.json). It
 fixes the arena, the code and mod pins, the listed players and the seeds; any other pi model can play too (see
 [Players](#players)). The money cap is yours: you give each side's cap
-when you play (see [Money](#money)). Its pins are bench-v0.13.1's: the game build Patch 8 Hotfix 11 (Steam buildid
-27290467), the build Steam installs, with bench-v0.13's bg3le and mod and bench-v0.13.1's code. The arena, the
+when you play (see [Money](#money)). Its pins are bench-v0.13.2's: the game build Patch 8 Hotfix 11 (Steam buildid
+27290467), the build Steam installs, with bench-v0.13's bg3le and mod and bench-v0.13.2's code. The arena, the
 players, the seeds and the start save are community-arena-v1's and v2's.
 
 community-arena-v2 is the same arena with a fixed cap of $0.60 per match for both sides together, on bench-v0.13's

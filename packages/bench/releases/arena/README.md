@@ -5,7 +5,7 @@ and the matrix by sha256, and the pins its published matches played with. A chan
 makes a new arena; the release file is not edited.
 
 - `community-arena-v3.json`: the community arena, which anyone can play and submit. It fixes the arena, the code and
-  mod pins, the players and the seeds: v2's arena, players, seeds and start save on bench-v0.13.1's pins, with no
+  mod pins, the players and the seeds: v2's arena, players, seeds and start save on bench-v0.13.2's pins, with no
   release cap, and any other pi model may play a side (`open_players`: its own profile, the listed players' prompt
   and tools, its model checked against its client log, R14/R15). The submitter gives each side's cap (`bg3bench arena
   --cap X Y`), at least its suggestion for a model bench-v0.11 measured (a listed player's

@@ -3,7 +3,7 @@
  "kind": "bg3bench.arena_release",
  "community": true,
  "release": "community-arena-v3",
- "about": "The community arena: matches played and submitted by other people, both sides on the submitter's own keys, rated among themselves and never mixed into our arena results. A match plays the arena below on the seed its match-1 ticket draws (seeds.base + k, k < seeds.count; only the seed differs from the arena file), with the pins below exactly (bench-v0.13.1's), on each side a player of `players` (profile digest and each side's served prompt and tools) or any other pi model (open_players: its own profile, whose digest is recorded, served open_players' prompt and tools; its client log must name that model, R14 and R15). The release sets no money cap (max_cost_per_match null): the submitter gives each side's cap (`bg3bench arena --cap X Y`, US dollars or none = half of what runtime/budget.json has left, a pairing's two matches), at least its suggestion where that model's cost was measured in bench-v0.11 (a listed player's suggested_cap_per_side; any other's from packages/bench/cost_rates.json and its profile's prices, bg3bench.costcap), and the match's cap is the two together (play.py arena --max-cost: a match over it ends invalid, over_budget, and isn't counted). The cap is sent with each match's ticket (max_cost, uncapped), both matches of a pairing have the same one, and the validator checks a match against its ticket's cap (R13; the cost is read after each reply, so a match can pass its cap by one in-flight reply per side, accepted only when it ended over_budget). save_zip is the arena's start save as `bg3bench saves install` takes it. bench_commit: the commit whose bg3bench validates these bundles, set when the release is tagged.",
+ "about": "The community arena: matches played and submitted by other people, both sides on the submitter's own keys, rated among themselves and never mixed into our arena results. A match plays the arena below on the seed its match-1 ticket draws (seeds.base + k, k < seeds.count; only the seed differs from the arena file), with the pins below exactly (bench-v0.13.2's), on each side a player of `players` (profile digest and each side's served prompt and tools) or any other pi model (open_players: its own profile, whose digest is recorded, served open_players' prompt and tools; its client log must name that model, R14 and R15). The release sets no money cap (max_cost_per_match null): the submitter gives each side's cap (`bg3bench arena --cap X Y`, US dollars or none = half of what runtime/budget.json has left, a pairing's two matches), at least its suggestion where that model's cost was measured in bench-v0.11 (a listed player's suggested_cap_per_side; any other's from packages/bench/cost_rates.json and its profile's prices, bg3bench.costcap), and the match's cap is the two together (play.py arena --max-cost: a match over it ends invalid, over_budget, and isn't counted). The cap is sent with each match's ticket (max_cost, uncapped), both matches of a pairing have the same one, and the validator checks a match against its ticket's cap (R13; the cost is read after each reply, so a match can pass its cap by one in-flight reply per side, accepted only when it ended over_budget). save_zip is the arena's start save as `bg3bench saves install` takes it. bench_commit: the commit whose bg3bench validates these bundles, set when the release is tagged.",
  "arena": "builds-l5-4v4-v1",
  "versions": {
   "harness": "0.19.1",
@@ -13,14 +13,14 @@
   "game_build": "27290467",
   "bg3le_sha256": "1619f67b71999bafcba311b45b427e24723922d55f3851a1a503b71c74e027bc",
   "mod_sha1": "2c638770316b4d4e2d4bf723a47de9564f589750",
-  "code_sha1": "09ad270a4eb934a502764665f4b45d747db491cf"
+  "code_sha1": "3da82e58a610e463e4641835f46c46a10aec31e1"
  },
  "platform_pins": {
   "windows": {
    "game_build": "27290467",
    "extender_digest": "10efd553682357315c002b1f6bdeba7ec97dad1d0bdde8136aefd5b60f66df2d",
    "mod_sha1": "2c638770316b4d4e2d4bf723a47de9564f589750",
-   "code_sha1": "09ad270a4eb934a502764665f4b45d747db491cf",
+   "code_sha1": "3da82e58a610e463e4641835f46c46a10aec31e1",
    "parity": "unchecked"
   }
  },
