@@ -131,14 +131,15 @@ Then make a matrix for it. Copy `packages/bench/matrices/community-v013.toml` to
 
 A run stops when its cost reaches its cap, and that run counts as a fail (`over_budget`,
 [docs/BENCHMARK.md](../../../docs/BENCHMARK.md)), so pick a cap that covers the whole scenario. `fight_act1_windmill`
-gives the agent at most one hour. The file's comment shows how its $0.70 was found: 60 minutes, times deepseek-flash's
-highest measured cost per minute, times 1.5, rounded up to the next $0.10. Do the same with your model's cost per
-minute. If you don't know it, play the model once first as a local run: add `--local` to step 2's `play.py bench run`
-command, and the run takes no ticket and can't be submitted. The series folder's `runs.jsonl` records each run's cost
-and wall time ([QUICKSTART.md](../../../docs/QUICKSTART.md#where-results-land)). The comments of the `launch-v1-*.toml`
-matrices show how the caps for the Claude profiles were sized, and `launch-v1-opus.toml`'s gives Opus's measured cost
-per minute. `runtime/budget.json` needs `max_cost` free for every attempt (step 2). Everything else in step 2 is the
-same with your matrix in place of `community-v013.toml`.
+gives the agent at most one hour. The file's comment shows how its $1.40 was found: 60 minutes, times deepseek-flash's
+highest measured cost per minute, times 1.5, rounded up to the next $0.10, then doubled. Do the same with your model's
+cost per minute. `max_cost = { <scenario> = "none" }` instead stops the run only at what `runtime/budget.json` has left
+when it starts. If you don't know it, play the model once first as a local run: add `--local` to step 2's `play.py bench
+run` command, and the run takes no ticket and can't be submitted. The series folder's `runs.jsonl` records each run's
+cost and wall time ([QUICKSTART.md](../../../docs/QUICKSTART.md#where-results-land)). The comments of the
+`launch-v1-*.toml` matrices show how the caps for the Claude profiles were sized, and `launch-v1-opus.toml`'s gives
+Opus's measured cost per minute. `runtime/budget.json` needs `max_cost` free for every attempt (step 2). Everything else
+in step 2 is the same with your matrix in place of `community-v013.toml`.
 
 ## The four steps
 
@@ -173,11 +174,11 @@ You do four things by hand. The rest is automatic.
        `package-lock.json` pins;
      - the API key of the model's profile, under the name its `api_key_env` gives, in the repo's `.env` (or in the
        environment): `DEEPSEEK_API_KEY=<your key>` for community-v013's deepseek-flash;
-     - a budget file, `runtime/budget.json`, for example `{"cap": 1.5, "spent": 0}`. A fresh clone has no `runtime`
+     - a budget file, `runtime/budget.json`, for example `{"cap": 3.0, "spent": 0}`. A fresh clone has no `runtime`
        folder: make it first (`mkdir runtime`, the same in bash, cmd and PowerShell).
-   - community-v013's cap is $0.70 a run, which the budget holds back while it plays; the run stops once its cost
+   - community-v013's cap is $1.40 a run, which the budget holds back while it plays; the run stops once its cost
      reaches the cap, so it can end a little over. A run that ends invalid is played again, at most twice, and each
-     new attempt needs $0.70 free again: a cap of 1.5 leaves room for a second attempt after a first one that used its
+     new attempt needs $1.40 free again: a cap of 3.0 leaves room for a second attempt after a first one that used its
      whole cap. With your own matrix, the same holds for its `max_cost`.
    - Before you play, know the rule the site's terms (/terms) set: you submit every valid run of a cell (one
      scenario, one model, one condition) or none of them. Picking the best of several attempts is a false submission.
@@ -186,7 +187,7 @@ You do four things by hand. The rest is automatic.
    - Then play it: from the panel with Record ticked, or with
      `uv run python runner/play.py bench run --matrix packages/bench/matrices/community-v013.toml`, which records
      unless `BG3AI_BENCH_RECORD=0` is set. The panel's New run plays what community-v013 plays when you pick the
-     deepseek-flash profile, the fight_act1_windmill scenario, condition rules, 1 repeat and a max cost of 0.70. Its
+     deepseek-flash profile, the fight_act1_windmill scenario, condition rules, 1 repeat and a max cost of 1.40. Its
      run ids then start with the panel's matrix name, `panel-<date>-<time>`, not `community-v013`. Once you are
      logged in, a run of a suite that uses tickets gets one from the site on its own (see "Tickets" below). If the
      site can't be reached, the run plays anyway.
