@@ -128,6 +128,29 @@ class Examples(unittest.TestCase):
         goldens = {g.name for g in GOLDEN.glob("models.*.json")}
         self.assertEqual(goldens, {f"models.{p.stem}.json" for p in pi}, "one golden per pi profile")
 
+    def test_an_example_pinned_to_openrouter_providers_names_a_model_they_serve_at_their_dearest_price(self):
+        """A profile whose [routing] only names providers gets every request refused when none of them serves its
+        model, and only after the run's ticket and launch: deepseek-v4.1-flash-pi.toml named the plain
+        deepseek/deepseek-v4.1-flash, which OpenRouter's DeepSeek endpoint doesn't serve (it serves the dated -1214).
+        `served` is what https://openrouter.ai/api/v1/models/<model>/endpoints listed on 2026-12-17: per model, each
+        pinned provider's tag and its dearest (input, output, cache_read, cache_write) USD per million tokens over its
+        time-of-day prices. Re-read it when a pinned profile changes; a profile's cost must be that dearest price, so a
+        cap set from it holds."""
+        served = {
+            "deepseek/deepseek-v4.1-flash-1214": {"deepseek": (0.3, 1.2, 0.006, None)},
+            "anthropic/claude-opus-5.5": {"anthropic": (4.0, 20.0, 0.2, 5.0)},
+        }
+        pinned = [p for p in map(pr.load, sorted(EXAMPLES.glob("*.toml"))) if (p.routing or {}).get("only")]
+        self.assertEqual(len(pinned), 2)
+        for prof in pinned:
+            providers = served.get(prof.model, {})
+            assert prof.routing is not None and prof.model_info is not None
+            for tag in prof.routing["only"]:
+                self.assertIn(tag, providers, f"{prof.model}: OpenRouter lists no {tag} endpoint for it")
+                cost = prof.model_info.cost
+                got = tuple(cost.get(k) for k in ("input", "output", "cache_read", "cache_write"))
+                self.assertEqual(got, providers[tag], f"{prof.model}: {tag}'s dearest price")
+
 
 class Parse(unittest.TestCase):
     def err(self, raw: dict[str, Any], pattern: str) -> None:
