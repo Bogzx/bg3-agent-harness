@@ -160,16 +160,22 @@ def test_model_offers_verified_pi_profiles_takes_a_known_cap_and_pastes_the_key_
     assert "API key: DEEPSEEK_API_KEY is set." in t.out.getvalue()
 
 
-def test_model_asks_a_cap_where_no_matrix_gives_one_and_refuses_a_key_into_an_env_git_tracks(repo, tmp_path):
+def test_model_suggests_the_rule_where_no_matrix_caps_the_cell_and_refuses_a_key_into_an_env_git_tracks(repo, tmp_path):
     opus = [c.path for c in start.choices(repo)[0]].index("profiles/claude-opus-5-5.toml") + 1
     scen = start.playable(repo).index("fight_act3_sarevok") + 1  # no matrix caps opus there
-    w, t = wizard(repo, tmp_path, [str(opus), str(scen), "", "abc", "12.5", "y"])
+    w, t = wizard(repo, tmp_path, [str(opus), str(scen), "abc", "12.5", "45", "y"])
     w.ignored = lambda p: False
     with pytest.raises(start.Stop, match="not ignored by git"):
         start.step_model(w)
-    assert "No matrix here caps this profile on that scenario" in t.out.getvalue()
-    assert "is not a number of US dollars above 0, or none" in t.out.getvalue()  # "" and "abc" asked again
-    assert w.state["max_cost"] == 12.5 and not (repo / ".env").exists()
+    text = t.out.getvalue()
+    # D276 b: 3 x Opus's highest measured $/min in bench-v0.11 (0.222528) x the scenario's 60 minutes, a floor
+    assert (
+        "$40.10 is the suggestion for this profile on fight_act3_sarevok (3 x this model's highest cost a minute in "
+        "bench-v0.11, over 60 minutes), and the lowest cap allowed." in text
+    )
+    assert "is not a number of US dollars above 0, or none" in text  # "abc" asked again
+    assert "$12.50 is under the suggested $40.10, the lowest cap allowed" in text
+    assert w.state["max_cost"] == 45.0 and not (repo / ".env").exists()
 
 
 # ------------------------------------------------------------------------------------------------------- 3 budget
