@@ -76,13 +76,15 @@ def budget(tmp_path, cap, spent=0.0):
     return tmp_path
 
 
-def test_the_match_cap_is_the_two_sides_caps_each_at_least_its_suggestion(tmp_path):
+def test_the_match_cap_is_the_two_sides_caps_each_at_least_its_floor(tmp_path):
     x, y = seats()
     assert arena_play.match_cap(V3, (x, y), ["0.5", "$1.25"], tmp_path) == arena_play.MatchCap(
         {"X": 0.5, "Y": 1.25}, 1.75, False
     )
-    with pytest.raises(arena_play.ArenaPlayError, match=r"pi/deepseek-v4-pro's cap: \$0\.99 is under the suggested"):
-        arena_play.match_cap(V3, (x, y), ["0.5", "0.99"], tmp_path)
+    with pytest.raises(arena_play.ArenaPlayError, match=r"pi/deepseek-flash's cap: \$0\.49 is under the suggested"):
+        arena_play.match_cap(V3, (x, y), ["0.49", "1"], tmp_path)
+    # D276 b: a floor only for a model bench-v0.11 measured; deepseek-v4-pro's $1.00 is a suggestion only
+    assert arena_play.match_cap(V3, (x, y), ["0.5", "0.99"], tmp_path).max_cost == 1.49
     for bad in ("0", "-1", "abc", "nan", "inf"):
         with pytest.raises(arena_play.ArenaPlayError, match="not a number of US dollars above 0, or none"):
             arena_play.match_cap(V3, (x, y), [bad, "1"], tmp_path)
@@ -185,12 +187,12 @@ def test_bg3bench_arena_takes_cap_asks_each_side_at_a_terminal_and_refuses_other
     with pytest.raises(cli.Refused, match="plays with your own cost cap per side") as e:
         arena_cli(tmp_path, [])
     assert e.value.next_step == "pass --cap X_USD Y_USD (or none)"
-    # at a terminal: one plain question per side, Enter takes the suggestion, a cap under it is asked again
-    cap, said = arena_cli(tmp_path, [], answers=["", "0.5", "1.2"], interactive=True)
-    assert (cap.caps, cap.max_cost) == ({"X": 0.5, "Y": 1.2}, 1.7)
+    # at a terminal: one plain question per side, Enter takes the suggestion, a cap under a floor is asked again
+    cap, said = arena_cli(tmp_path, [], answers=["0.4", "", "0.5"], interactive=True)
+    assert (cap.caps, cap.max_cost) == ({"X": 0.5, "Y": 0.5}, 1.0)  # v4-pro: never measured, no floor
     assert "Cap for pi/deepseek-flash, US dollars (Enter for 0.50, or none): " in said
     assert "Cap for pi/deepseek-v4-pro, US dollars (Enter for 1.00, or none): " in said
-    assert "$0.50 is under the suggested $1.00, the lowest cap allowed" in said
+    assert "$0.40 is under the suggested $0.50, the lowest cap allowed" in said
     with pytest.raises(cli.Refused, match=r"\$0\.40 is under the suggested \$0\.50"):
         arena_cli(tmp_path, ["--cap", "0.4", "1"])
     with pytest.raises(cli.Refused, match=r"community-arena-v2 fixes the cap at \$0\.6 a match"):

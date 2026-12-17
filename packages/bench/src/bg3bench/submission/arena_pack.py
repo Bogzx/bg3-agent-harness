@@ -13,7 +13,8 @@ bundle.json: {schema, kind "arena", bundle_id, release, arena, arena_sha256, pai
 {A, B}, ticket_id, ticket_hash (the ticket's root over the packed streams), ticket {id, nonce, root, lines},
 video_code, video ({youtube_id, duration_s, mp4_sha256}, add_video) and video_url, cost_usd {A, B}, cost_kind,
 result {valid, winner, reason, rounds}, versions {bench, panel, code_sha1, mod_sha1}, plumbing, run_hash (over the
-RECORD files: the renderer draws it), files, scrub, packed}.
+RECORD files: the renderer draws it), files, scrub, packed}; a release with open_players (v3) adds model_identity
+{A, B}: each pi side's model as its client log names it (model_identity.extract_side; null for a scripted side).
 
 A crashed match (D-y: it took a ticket and then play.py ended without writing arena.json, its ticket ended invalid) is
 packed as a minimal invalid bundle: bundle.json with `crashed: true`, the release, arena, pairing, match, seed and players
@@ -25,7 +26,8 @@ Refused (PackError): a dir that isn't a finished match (no facts or a side's eve
 its ticket (ticket.json with the pairing and seed the site drew: there is no ticket-less community match), another
 arena or seed than the release's and the ticket's, pins that aren't the release's (P02's rule, Windows through the
 release's platform_pins), a player or profile the release doesn't allow or a side served other tools or another
-prompt than the release names, a scripted side without `plumbing`, and the size caps. An invalid match is packed: every
+prompt than the release names (a player the release doesn't list, where it plays any pi model: open_players' prompt
+and tools, and a profile of that model with a digest), a scripted side without `plumbing`, and the size caps. An invalid match is packed: every
 ticketed match is submitted, valid or not (its pairing then doesn't count).
 """
 
@@ -42,7 +44,7 @@ from typing import Any
 from bg3bench import __version__
 from bg3bench import arena as barena
 from bg3bench.community_arena import SCRIPTED_PLAYER, SIDES, CommunityRelease
-from bg3bench.submission import bundle, pack, scrub, ticket_hash
+from bg3bench.submission import bundle, model_identity, pack, scrub, ticket_hash
 from bg3bench.submission.pack import Packed, PackError
 
 Json = dict[str, Any]
@@ -108,7 +110,10 @@ def side_problems(doc: Json, rel: CommunityRelease, plumbing: bool) -> list[str]
             continue
         if player == SCRIPTED_PLAYER:
             continue
-        want = rel.players[player]["sides"][s]
+        if not rel.listed(player) and (f"pi/{side.get('model')}" != player or not isinstance(side.get("digest"), str)):
+            out.append(f"side {s}: {player} isn't the model its profile names, or no profile digest")
+            continue
+        want = rel.served(player, s)
         man = side.get("manifest") or {}
         if (man.get("prompt") or {}).get("sha256") != want["prompt_sha256"]:
             out.append(f"side {s}: {player} was served another prompt than the release's")
@@ -164,6 +169,14 @@ def cost_kind(files: Mapping[str, bytes]) -> str:
     """billed when the endpoint reported the cost of every priced call of both sides, else estimated (pack.cost_kind)."""
     usage = [e for s in SIDES for e in _jsonl(files.get(f"{s}.events.jsonl", b"")) if e.get("kind") == "usage"]
     return "billed" if usage and all(e.get("cost_usd") is not None for e in usage) else "estimated"
+
+
+def side_identities(match_dir: Path, players: Mapping[str, Any], rel: CommunityRelease) -> Json:
+    """bundle.json `model_identity` {A, B} of a release with open_players (else {}): None for a scripted side."""
+    if rel.open_players is None:
+        return {}
+    ids = {s: None if players[s] == SCRIPTED_PLAYER else model_identity.extract_side(match_dir, s) for s in SIDES}
+    return {"model_identity": ids}
 
 
 def envelope(
@@ -246,7 +259,7 @@ def pack_match(
     env = envelope(
         json.loads(files[ARENA]), g, ticket, files, rel, plumbing=plumbing, replacements=scrubber.replacements,
         bundle_id=new_id(), packed=round(now(), 3), panel_version=panel_version,
-    )  # fmt: skip
+    ) | side_identities(match_dir, {s: doc["sides"][s]["player"] for s in SIDES}, rel)  # fmt: skip
     return _write(match_dir, out_dir, files, env)
 
 
@@ -313,7 +326,7 @@ def pack_crashed(
     env = envelope(
         doc, CRASHED, ticket, files, rel, plumbing=plumbing, replacements=scrubber.replacements,
         bundle_id=new_id(), packed=round(now(), 3), panel_version=panel_version,
-    ) | {"crashed": True}  # fmt: skip
+    ) | {"crashed": True} | side_identities(match_dir, {s: cell[f"side_{s.lower()}"] for s in SIDES}, rel)  # fmt: skip
     return _write(match_dir, out_dir, files, env)
 
 

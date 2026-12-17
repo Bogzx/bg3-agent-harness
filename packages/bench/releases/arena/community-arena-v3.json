@@ -3,7 +3,7 @@
  "kind": "bg3bench.arena_release",
  "community": true,
  "release": "community-arena-v3",
- "about": "The community arena: matches played and submitted by other people, both sides on the submitter's own keys, rated among themselves and never mixed into our arena results. A match plays the arena below on the seed its match-1 ticket draws (seeds.base + k, k < seeds.count; only the seed differs from the arena file), with the pins below exactly (bench-v0.13.1's), a player of `players` on each side (profile digest and each side's served prompt and tools). The release sets no money cap (max_cost_per_match null): the submitter gives each side's cap (`bg3bench arena --cap X Y`, US dollars or none = half of what runtime/budget.json has left, a pairing's two matches), at least that player's suggested_cap_per_side, and the match's cap is the two together (play.py arena --max-cost: a match over it ends invalid, over_budget, and isn't counted). The cap is sent with each match's ticket (max_cost, uncapped), both matches of a pairing have the same one, and the validator checks a match against its ticket's cap (R13; the cost is read after each reply, so a match can pass its cap by one in-flight reply per side, accepted only when it ended over_budget). save_zip is the arena's start save as `bg3bench saves install` takes it. bench_commit: the commit whose bg3bench validates these bundles, set when the release is tagged.",
+ "about": "The community arena: matches played and submitted by other people, both sides on the submitter's own keys, rated among themselves and never mixed into our arena results. A match plays the arena below on the seed its match-1 ticket draws (seeds.base + k, k < seeds.count; only the seed differs from the arena file), with the pins below exactly (bench-v0.13.1's), on each side a player of `players` (profile digest and each side's served prompt and tools) or any other pi model (open_players: its own profile, whose digest is recorded, served open_players' prompt and tools; its client log must name that model, R14 and R15). The release sets no money cap (max_cost_per_match null): the submitter gives each side's cap (`bg3bench arena --cap X Y`, US dollars or none = half of what runtime/budget.json has left, a pairing's two matches), at least its suggestion where that model's cost was measured in bench-v0.11 (a listed player's suggested_cap_per_side; any other's from packages/bench/cost_rates.json and its profile's prices, bg3bench.costcap), and the match's cap is the two together (play.py arena --max-cost: a match over it ends invalid, over_budget, and isn't counted). The cap is sent with each match's ticket (max_cost, uncapped), both matches of a pairing have the same one, and the validator checks a match against its ticket's cap (R13; the cost is read after each reply, so a match can pass its cap by one in-flight reply per side, accepted only when it ended over_budget). save_zip is the arena's start save as `bg3bench saves install` takes it. bench_commit: the commit whose bg3bench validates these bundles, set when the release is tagged.",
  "arena": "builds-l5-4v4-v1",
  "versions": {
   "harness": "0.19.1",
@@ -159,6 +159,25 @@
     }
    },
    "note": "Allowed in this arena without being a verified bench profile (its status is offline: never played live in a bench run). Tested in the community arena: not yet (filled after the first test pairing)."
+  }
+ },
+ "open_players": {
+  "client": "pi",
+  "sides": {
+   "A": {
+    "prompt_sha256": "a22a0f58e23d866aafcd77b9e1a3ca7d1b8e75dc4015f5eaa74b0e91204868bb",
+    "tools": {
+     "allowlist_sha256": "79d8ceb2c03dbc92659fd8e8514e9baf78ffe182be5b9839cad6d31db2071614",
+     "count": 40
+    }
+   },
+   "B": {
+    "prompt_sha256": "a22a0f58e23d866aafcd77b9e1a3ca7d1b8e75dc4015f5eaa74b0e91204868bb",
+    "tools": {
+     "allowlist_sha256": "79d8ceb2c03dbc92659fd8e8514e9baf78ffe182be5b9839cad6d31db2071614",
+     "count": 40
+    }
+   }
   }
  }
 }

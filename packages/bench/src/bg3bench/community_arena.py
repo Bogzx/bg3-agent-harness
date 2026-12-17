@@ -21,6 +21,11 @@ against other community matches (never in our arena tables). The release fixes w
   over_budget) and `expected_cost_per_side` (the split it was sized for; not enforced). From community-arena-v3 it is
   null: the submitter sets each side's cap (`bg3bench arena --cap X Y`, USD or none) and the match's cap is their
   sum; `suggested_cap_per_side` gives each player's suggestion, which is also the lowest cap allowed (the floor).
+- `open_players` (community-arena-v3, D276 c): {"client": "pi", "sides": {A, B}}: any other pi model may play a side,
+  "pi/<model>" by its own profile (the digest is recorded, not pinned), served the prompt and tools these sides name
+  (the same every listed player is served); the client log must name that model (arena_validate R14, R15). Its
+  suggestion is costcap's rule on the arena's wall cap, a floor only for a model bench-v0.11 measured (D276 b); a
+  listed player's is `suggested_cap_per_side`, a floor too only for a measured model.
 - `save_zip`: the start save's published zip, which `bg3bench saves install` accepts for the arena (`saves_index`).
 - `bench_commit`: the commit whose bg3bench validates these bundles (the site's job), filled when it is tagged.
 
@@ -41,7 +46,7 @@ from pathlib import Path
 from typing import Any
 
 from bg3bench import arena as barena
-from bg3bench import saves, suite
+from bg3bench import costcap, saves, suite
 
 Json = dict[str, Any]
 
@@ -92,8 +97,29 @@ class CommunityRelease:
         return None if cap is None else float(cap)
 
     def suggested_cap(self, player: str) -> float:
-        """A side's suggested cap, the lowest it may set (a scripted side costs nothing: 0)."""
+        """A listed player's suggested cap (a scripted side costs nothing: 0)."""
         return 0.0 if player == SCRIPTED_PLAYER else float(self.doc["suggested_cap_per_side"][player])
+
+    @property
+    def open_players(self) -> Json | None:
+        """{"client", "sides"}: the release takes any model of that client (D276 c), else None (v1, v2)."""
+        return self.doc.get("open_players")
+
+    def listed(self, player: str) -> bool:
+        return player in self.players
+
+    def suggestion(self, player: str, profile: Any = None) -> costcap.Suggestion:
+        """A side's cap suggestion (D276 b): a listed player's from suggested_cap_per_side, any other's by costcap's rule
+        on the arena's wall cap from its bg3harness `profile`; a floor only for a model bench-v0.11 measured."""
+        if player == SCRIPTED_PLAYER:
+            return costcap.Suggestion(None, False, "scripted")
+        if self.listed(player):
+            return costcap.Suggestion(self.suggested_cap(player), costcap.measured(player), "release")
+        return costcap.suggest(profile, float(self.arena()["wall_cap_min"]))
+
+    def served(self, player: str, side: str) -> Json:
+        """The prompt and tools a side of `player` must be served: its own entry's, else open_players'."""
+        return (self.players.get(player) or self.open_players or {})["sides"][side]
 
     def seeds(self) -> range:
         s = self.doc["seeds"]
@@ -121,6 +147,11 @@ class CommunityRelease:
         if player == SCRIPTED_PLAYER:
             return None if plumbing else "a scripted side is a plumbing test (--plumbing), never a community match"
         entry = self.players.get(player)
+        if entry is None and (op := self.open_players) is not None:
+            client, _, model = player.partition("/")
+            if client != op["client"] or not model:
+                return f"{player} is not a {op['client']} model: {self.name} plays any {op['client']} model"
+            return None if isinstance(digest, str) or digest is None else f"{player}: no profile digest"
         if entry is None:
             return f"{player} is not a player of {self.name} (it allows {', '.join(sorted(self.players))})"
         if digest != entry["digest"]:
@@ -169,6 +200,16 @@ def errors(doc: Any) -> list[str]:
             out.append("a release without max_cost_per_match needs suggested_cap_per_side: USD > 0 for every player")
     elif not _usd(cap):
         out.append("max_cost_per_match must be > 0 (or null, with suggested_cap_per_side)")
+    if (op := doc.get("open_players")) is not None:
+        sides = op.get("sides") if isinstance(op, dict) else None
+        if not (
+            isinstance(op, dict) and isinstance(op.get("client"), str) and isinstance(sides, dict)
+            and set(sides) == set(SIDES)
+            and all(isinstance(v.get("prompt_sha256"), str) and isinstance(v.get("tools"), dict) for v in sides.values())
+        ):  # fmt: skip
+            out.append("open_players needs a client and sides A and B, each a prompt_sha256 and tools")
+        elif doc["max_cost_per_match"] is not None:
+            out.append("open_players needs the submitter's caps (max_cost_per_match null)")
     return out
 
 

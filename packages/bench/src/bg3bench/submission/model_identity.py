@@ -18,6 +18,10 @@ returns what pack writes to bundle.json `model_identity`:
   was started with: Codex CLI's --json stream), "missing" (no client log in the run dir).
 - `mixed`: more than one id in `model_ids` (a fallback or a router): shown as "mixed" with the list, not rejected.
 
+extract_side(match_dir, side) is the same block for one side of a community arena match (a pi side: its raw streams
+A.jsonl, A-r1.jsonl, ... and its A*.pi/models.json), which arena_pack writes to bundle.json `model_identity` {A, B}
+and arena_validate's R14/R15 hold to the side's player as M01/M02 do.
+
 m01_model(envelope, manifest) is the validator's M01: it flags a bundle whose manifest model or declared base model
 is not the logged one. The model id `family` drops what names the same model differently: a provider prefix
 ("anthropic/"), a date or version tag ("-20251001", "@2025-10-01", ":free") and case.
@@ -51,6 +55,8 @@ SOURCES = ("logged", "requested", "missing")
 PI_RESPONSE_APIS = frozenset({"anthropic-messages", "openai-completions"})
 # a client's raw stream: S001.jsonl, S001-c2.jsonl, S012-fix.jsonl; not the runner's .events/.turns/... files
 RAW_STREAM = re.compile(r"S\d{3,}(?:-[A-Za-z0-9]+)*\.jsonl")
+# an arena side's raw stream: A.jsonl, then A-r1.jsonl, ... for its resumed processes (bg3harness.arena.agents)
+ARENA_STREAM = re.compile(r"([AB])(?:-r\d+)?\.jsonl")
 SYNTHETIC = "<synthetic>"  # Claude Code's id for a message it wrote itself (an API error), not a model's
 
 # M01's detail on a pass whose log names only the model the client asked for (the site shows the mark 'requested')
@@ -195,10 +201,18 @@ def _result(
     }
 
 
-def _pi_hosts(d: Path) -> dict[str, str]:
+def extract_side(match_dir: str | Path, side: str) -> Json:
+    """The model identity of a pi side of the arena match in match_dir, from that side's raw streams only."""
+    d = Path(match_dir)
+    streams = [p for p in sorted(d.iterdir()) if (m := ARENA_STREAM.fullmatch(p.name)) and m.group(1) == side]
+    return {"schema": SCHEMA, "client": "pi", "client_version": None,
+            **_pi(d, _stream_messages(streams), f"{side}*.pi/models.json")}  # fmt: skip
+
+
+def _pi_hosts(d: Path, pattern: str = "S*.pi/models.json") -> dict[str, str]:
     """provider -> the API host of its baseUrl, from the per-session models.json the harness writes for pi."""
     hosts: dict[str, str] = {}
-    for f in sorted(d.glob("S*.pi/models.json")):
+    for f in sorted(d.glob(pattern)):
         try:
             provs = json.loads(f.read_text(encoding="utf-8")).get("providers") or {}
         except (OSError, ValueError, AttributeError):
@@ -221,21 +235,25 @@ def _pi_messages(d: Path) -> Iterator[Json]:
                 if row.get("type") == "message" and isinstance(m, dict) and m.get("role") == "assistant":
                     yield m
         return
-    for f in _raw_streams(d):
+    yield from _stream_messages(_raw_streams(d))
+
+
+def _stream_messages(streams: list[Path]) -> Iterator[Json]:
+    for f in streams:
         for row in _rows(f, '"message_end"'):
             m = row.get("message")
             if row.get("type") == "message_end" and isinstance(m, dict) and m.get("role") == "assistant":
                 yield m
 
 
-def _pi(d: Path) -> Json:
+def _pi(d: Path, messages: Iterator[Json] | None = None, hosts: str = "S*.pi/models.json") -> Json:
     ids: Counter[str] = Counter()
     requested: Counter[str] = Counter()
     providers: Counter[str] = Counter()
     apis: Counter[str] = Counter()
     efforts: set[str] = set()
     from_response = True
-    for m in _pi_messages(d):
+    for m in _pi_messages(d) if messages is None else messages:
         want = m.get("model")
         if not isinstance(want, str) or not want:
             continue
@@ -251,7 +269,9 @@ def _pi(d: Path) -> Json:
         level = m.get("providerThinkingLevel") or m.get("thinkingLevel")
         if isinstance(level, str):
             efforts.add(level)
-    return _result(ids, requested, providers, apis, efforts, "response" if from_response else "request", _pi_hosts(d))
+    return _result(
+        ids, requested, providers, apis, efforts, "response" if from_response else "request", _pi_hosts(d, hosts)
+    )
 
 
 def _claude(d: Path) -> Json:
