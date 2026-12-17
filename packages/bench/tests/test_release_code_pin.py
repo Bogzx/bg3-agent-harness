@@ -17,6 +17,9 @@ from bg3bench.submission import release
 # bench-v0.12's code pins before this one: from c89f3a3c until the Windows new-user fixes (main from dce90c49 to
 # da97fc0e), then from those until the pinned-code fixes (main from e4fd394e to 7d9ed0f3; community-arena-v1's)
 EARLIER_V012_CODES = ("d61932f9dc18c4a2435b78927f98a6460dcca1b0", "d27b20e60e4300907160d89e84d743547c568082")
+# bench-v0.13's code pin before this one: its tag (d4d08e37; community-arena-v2's) and main up to 1f1a5997, until
+# bench-v0.13.1 (#213's Windows game-window capture, #214's arena ending chip)
+EARLIER_V013_CODES = ("a07b81eac349e8c8caeab9504de3fa278b968838",)
 
 
 def test_the_checkouts_code_is_the_code_the_shipped_release_pins():
@@ -34,3 +37,8 @@ def test_the_checkouts_code_is_the_code_the_shipped_release_pins():
 def test_the_code_earlier_bench_v012_clones_played_still_counts():
     for code in EARLIER_V012_CODES:
         assert code in suite.code_exceptions("bench-v0.12"), code
+
+
+def test_the_code_earlier_bench_v013_clones_played_still_counts():
+    for code in EARLIER_V013_CODES:
+        assert code in suite.code_exceptions("bench-v0.13"), code

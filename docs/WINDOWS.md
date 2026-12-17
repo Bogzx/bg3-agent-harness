@@ -66,7 +66,7 @@ terminal, `node --version` then prints the new version.
 
    ```bat
    cd bg3-agent-harness
-   git checkout bench-v0.13
+   git checkout bench-v0.13.1
    uv python install 3.14
    uv sync --locked
    ```

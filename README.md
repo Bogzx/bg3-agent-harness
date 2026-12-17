@@ -23,11 +23,11 @@ that scores models on short scenarios and an app for watching an agent play the 
 
 Which version to check out:
 
-- Benchmark runs: main, or the tag `bench-v0.13`. `uv run bg3bench start` is on main and isn't in the tag; on the
-  tag, follow SUBMIT.md by hand. A run played from main counts for bench-v0.13 while main's code digest is the
-  release's (a07b81ea; step 6 of `uv run bg3bench start` prints it, and the site checks the digest the run
-  records). The [release](https://github.com/Bogzx/bg3-agent-harness/releases/tag/bench-v0.13) lists which other code
-  also counts.
+- Benchmark runs: main, or the tag `bench-v0.13.1`. A run played from main counts for bench-v0.13 while main's code
+  digest is the release's (09ad270a; step 6 of `uv run bg3bench start` prints it, and the site checks the digest the
+  run records). Runs from the older tag `bench-v0.13` still count, but on Windows it records only with a monitor
+  attached and has no `uv run bg3bench start`. The
+  [release](https://github.com/Bogzx/bg3-agent-harness/releases/tag/bench-v0.13.1) lists which other code also counts.
   bench-v0.13 is the current community suite, open on the bench site since 2026-12-16: bench-v0.12's scenarios on
   Patch 8 Hotfix 11. Its start saves are on the bench site's [/submit page](https://benchmark.bogdantruta.com/submit).
   bench-v0.12 (on Hotfix 10, [docs/GAME-UPDATES.md](docs/GAME-UPDATES.md); the tag `bench-v0.12.4`) takes no new
