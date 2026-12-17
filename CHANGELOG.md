@@ -1191,6 +1191,11 @@ game unless it says so.
   (`releases/arena/community-arena-v3.json`, on these pins: each side's cap from the submitter, any pi model may play
   a side, R13-R15), which is now the default release of `bg3bench arena`. community-arena-v2.json is not edited (it
   pins a07b81ea exactly and is played from its tag). README, SUBMIT.md and WINDOWS.md name the tag bench-v0.13.2.
+  `profiles/deepseek-v4.1-flash-pi.toml`, the example of a player v3 doesn't list, names
+  `deepseek/deepseek-v4.1-flash-1214`: its `[routing] only = ["deepseek"]` matched no OpenRouter endpoint for the plain
+  `deepseek/deepseek-v4.1-flash`, so every request would have been refused after the ticket and the launch. Its cost
+  stays DeepSeek's weekday peak price there; test_profiles holds each provider-pinned example to the endpoints
+  OpenRouter listed on 2026-12-17.
 - For a bg3le that isn't the release's, `bench plan`, `bench run`, the panel's Start and `bg3bench arena` say that
   `tools/build_bg3le.sh` at the release's tag builds the one it pins (`bg3le_pin.RELEASE_BUILD`), instead of "a prebuilt
   of the release's bg3le is not published yet, so a Linux run can't count today", which no longer holds from bench-v0.13

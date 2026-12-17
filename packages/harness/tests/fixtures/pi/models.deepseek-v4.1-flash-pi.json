@@ -6,8 +6,8 @@
    "apiKey": "${OPENROUTER_API_KEY}",
    "models": [
     {
-     "id": "deepseek/deepseek-v4.1-flash",
-     "name": "deepseek/deepseek-v4.1-flash",
+     "id": "deepseek/deepseek-v4.1-flash-1214",
+     "name": "deepseek/deepseek-v4.1-flash-1214",
      "api": "openai-completions",
      "reasoning": true,
      "input": [

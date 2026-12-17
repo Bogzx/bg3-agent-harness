@@ -139,7 +139,7 @@ def test_model_offers_verified_pi_profiles_takes_a_known_cap_and_pastes_the_key_
     text = t.out.getvalue()
     # live-11 #9: each DeepSeek named by the model id its endpoint is sent and the endpoint's host
     assert "profiles/deepseek-flash.toml: deepseek-flash from api.deepseek.com, key DEEPSEEK_API_KEY" in text
-    assert "deepseek-v4.1-flash-pi.toml: deepseek/deepseek-v4.1-flash from openrouter.ai: status offline" in text
+    assert "deepseek-v4.1-flash-pi.toml: deepseek/deepseek-v4.1-flash-1214 from openrouter.ai: status offline" in text
     assert "opus-5.5-claude-code.toml: pilot" in text
     # the status only: GPT-6 and deepseek-v4-pro profiles have played live though they aren't verified (review-210 F1)
     assert "deepseek-v4-pro.toml: deepseek-v4-pro from api.deepseek.com: status offline, not a verified profile" in text
