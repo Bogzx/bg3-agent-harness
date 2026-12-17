@@ -34,9 +34,10 @@ an NVIDIA RTX 4070. bench-v0.13's release has Windows pins measured there, with 
 the "parity not checked" flag (section 6).
 
 You need: the game on Steam at build 27290467, Git, ffmpeg 6.1 or newer (section 1), Node.js 22.19 or newer, a DeepSeek
-API key with about $3 of credit (the run's cap is $0.70, and three attempts cost about $2.10, step 7), a GitHub account
-at least 30 days old and a YouTube account verified by phone ([SUBMIT.md](../packages/bench/docs/SUBMIT.md), "Before you
-start"). Claude Code is not needed: this run plays DeepSeek V4.1 Flash through pi, the cheapest ready example. To
+API key with about $5 of credit (the run's cap is $1.40, and three attempts cost at most about $4.20, step 7), a
+GitHub account at least 30 days old and a YouTube account verified by phone
+([SUBMIT.md](../packages/bench/docs/SUBMIT.md), "Before you start"). Claude Code is not needed: this run plays
+DeepSeek V4.1 Flash through pi, the cheapest ready example. To
 benchmark another model, read "The model you benchmark" in
 [SUBMIT.md](../packages/bench/docs/SUBMIT.md#the-model-you-benchmark): it says which profiles count and how to make its
 matrix; the steps are the same with that matrix and the key its profile names. If Git or Node.js is missing, Windows'
@@ -110,12 +111,12 @@ terminal, `node --version` then prints the new version.
    edit it to use another one).
 7. Give the run its key and its budget. These two commands let Python write the files, so they are the same in cmd
    and PowerShell and the files come out as UTF-8 (PowerShell's `echo` and `>>` would write UTF-16, which the runner
-   can't read, and PowerShell doesn't pass `{...}` on as text). The first writes `{"cap": 1.5, "spent": 0}` to
+   can't read, and PowerShell doesn't pass `{...}` on as text). The first writes `{"cap": 3.0, "spent": 0}` to
    `runtime\budget.json`; the second asks for the key and doesn't show it as you paste it, so the key stays out of
    the shell's history. Keep the key command last: a line pasted after it would be read as the key.
 
    ```bat
-   uv run python -c "import json, os; os.makedirs('runtime', exist_ok=True); open('runtime/budget.json', 'w', encoding='utf-8').write(json.dumps({'cap': 1.5, 'spent': 0}))"
+   uv run python -c "import json, os; os.makedirs('runtime', exist_ok=True); open('runtime/budget.json', 'w', encoding='utf-8').write(json.dumps({'cap': 3.0, 'spent': 0}))"
    uv run python -c "import getpass; k = getpass.getpass('DeepSeek API key: ').strip(); open('.env', 'a', encoding='utf-8').write(chr(10) + 'DEEPSEEK_API_KEY=' + k + chr(10))"
    ```
 
@@ -123,13 +124,13 @@ terminal, `node --version` then prints the new version.
    uses the last `DEEPSEEK_API_KEY` line, so running it again replaces a wrong key.
 
    `.env` is ignored by git, and the runner reads the key from it. The budget file is the runner's spending limit in
-   USD: the runner refuses to start without it, and holds the run's cap ($0.70) back from it while the run plays. A
+   USD: the runner refuses to start without it, and holds the run's cap ($1.40) back from it while the run plays. A
    run that ends invalid (for example the game crashed or hung, or the agent stopped answering) is played again, at
-   most twice, and each rerun needs $0.70 free again. A run whose agent's client (pi) can't start is not played
+   most twice, and each rerun needs $1.40 free again. A run whose agent's client (pi) can't start is not played
    again: the matrix stops until you fix it (the two stops after step 13). A run stops once its cost reaches its cap,
-   so one that used its whole cap ends a little over $0.70; a cap of 1.5 still leaves room for one rerun after it.
-   With a cap of 1, a rerun starts only if the first run spent $0.30 or less; otherwise the run ends with
-   `stopped: budget`. Three attempts cost about $2.10.
+   so one that used its whole cap ends a little over $1.40; a cap of 3.0 still leaves room for one rerun after it.
+   With a cap of 2, a rerun starts only if the first run spent $0.60 or less; otherwise the run ends with
+   `stopped: budget`. Three attempts cost at most about $4.20.
 8. Log in to the site: `uv run bg3bench login --site https://benchmark.bogdantruta.com`. It tells you that while this
    computer is logged in every bench-v0.13 run reports to the site, and asks you to open the site's Account page, sign
    in with GitHub, create a token and paste it (you won't see it). Then it prints `The site accepts this token.` and
@@ -152,7 +153,7 @@ terminal, `node --version` then prints the new version.
     ```
 
     When everything is in place it prints one job (`deepseek-flash~fight_act1_windmill~rules~r1`, client `pi`),
-    `1 job (1 paid), reserve $0.70` and `budget ...\runtime\budget.json: $0.00 of $1.50 spent`, and nothing else.
+    `1 job (1 paid), reserve $1.40` and `budget ...\runtime\budget.json: $0.00 of $3.00 spent`, and nothing else.
     Anything still missing gets a line of its own that ends with its fix: `budget ...: unreadable` (step 7's file),
     `missing: start save ...` (step 9), `missing: DEEPSEEK_API_KEY ...` (step 7), `missing: pi ...` (step 5), and
     `not logged in to the site ...` (step 8: without it the run plays without a ticket, and the site takes it into
@@ -469,12 +470,12 @@ test machine (section 4).
 
 The bench run host is started the same way as on Linux, from a terminal on the desktop, with the game closed (it
 launches the game and records the run). `packages/bench/matrices/community-v013.toml` is the run you can submit to
-the bench site: DeepSeek V4.1 Flash through pi on the windmill fight, capped at $0.70. The steps at the top of this
+the bench site: DeepSeek V4.1 Flash through pi on the windmill fight, capped at $1.40. The steps at the top of this
 page play it; it needs pi and a DeepSeek key in `.env` (section 1) and `runtime\budget.json` (step 7 at the top).
 
 `packages/bench/matrices/try-claude-code.toml` is one ready run for a Claude Code login (the grove-gate fight). It
 needs the scenario's start save (from the bench site's /submit page), `runtime\budget.json`
-(`{"cap": 0, "spent": 0}` is enough, step 7's second command with 0 for 1.5: a Claude Code run uses your
+(`{"cap": 0, "spent": 0}` is enough, step 7's second command with 0 for 3.0: a Claude Code run uses your
 subscription and is never charged) and Claude Code logged in. Its runs are labelled pilot (Claude Code plays the
 rules with coaching), so they can't be published or packed into a bundle.
 

@@ -149,9 +149,9 @@ def test_model_offers_verified_pi_profiles_takes_a_known_cap_and_pastes_the_key_
     # live-11: the intro said "has played the game live through pi, so its run counts" (review-210 F1's rule)
     assert "The model you benchmark: one of the verified pi profiles (any other needs allow_unverified" in text
     assert "played the game live" not in text and "its run counts" not in text
-    assert "$0.70 is what community-v013.toml gives this profile" in text
+    assert "$1.40 is the suggestion for this profile on fight_act1_windmill (community-v013.toml)" in text
     state = json.loads((repo / start.STATE).read_text(encoding="utf-8"))
-    assert state == {"profile": "profiles/deepseek-flash.toml", "scenario": SCEN, "max_cost": 0.7}
+    assert state == {"profile": "profiles/deepseek-flash.toml", "scenario": SCEN, "max_cost": 1.4}
     assert f"DEEPSEEK_API_KEY={PASTED}" in (repo / ".env").read_text(encoding="utf-8").splitlines()
     assert PASTED not in text and PASTED not in json.dumps(state)
     # again: kept, and the key is there now: nothing asked but "Keep it?"
@@ -168,14 +168,14 @@ def test_model_asks_a_cap_where_no_matrix_gives_one_and_refuses_a_key_into_an_en
     with pytest.raises(start.Stop, match="not ignored by git"):
         start.step_model(w)
     assert "No matrix here caps this profile on that scenario" in t.out.getvalue()
-    assert "give a number of US dollars" in t.out.getvalue()  # "" and "abc" asked again
+    assert "is not a number of US dollars above 0, or none" in t.out.getvalue()  # "" and "abc" asked again
     assert w.state["max_cost"] == 12.5 and not (repo / ".env").exists()
 
 
 # ------------------------------------------------------------------------------------------------------- 3 budget
 
 
-@pytest.mark.parametrize(("max_cost", "cap"), [(0.7, 1.5), (20.98, 42.0)])
+@pytest.mark.parametrize(("max_cost", "cap"), [(1.4, 3.0), (20.98, 42.0)])
 def test_budget_offers_room_for_two_attempts_and_writes_it(repo, tmp_path, max_cost, cap):
     w, _ = wizard(repo, tmp_path, [""])
     chosen(w, max_cost)

@@ -15,7 +15,8 @@ The matrix file (paths relative to the repo):
     [budget]
     file = "runtime/budget.json"                      # the machine's shared budget (the default)
     shared = ["runtime/budget-anthropic.json"]        # optional: budgets this matrix also counts against
-    max_cost = { nautiloid = 5.0 }                    # USD per run of a scenario: the reserve and a paid run's cap
+    max_cost = { nautiloid = 5.0 }                    # USD per run of a scenario: the reserve and a paid run's cap;
+                                                      # "none": what the budget files have left as the run starts
 
 With `shared`, `file` is this matrix's own share: a job starts only if it fits every file, and its cost goes into
 every file (bench.matrix).
@@ -93,7 +94,7 @@ from typing import TextIO, cast
 from bg3ai import hostos
 from bg3harness import client_setup, diskguard, pi_client, profiles, steam_paths
 
-from bg3bench import bg3le_pin, conditions, matrix, saves, scenario, suite, tickets
+from bg3bench import bg3le_pin, conditions, costcap, matrix, saves, scenario, suite, tickets
 from bg3bench.adapters import legacy_cli, play_flags, session_run
 from bg3bench.submission import start_states
 from bg3bench.submission.pack import RELEASES
@@ -174,9 +175,9 @@ def _budget(budget: object, path: Path, where: str) -> tuple[dict, list[str]]:
         raise MatrixFileError(f"{path}: {where} takes max_cost and shared only, not {', '.join(extra)}")
     max_cost = budget.get("max_cost", {})
     if not isinstance(max_cost, dict) or not all(
-        isinstance(v, int | float) and not isinstance(v, bool) and v > 0 for v in max_cost.values()
+        v == costcap.NONE or isinstance(v, int | float) and not isinstance(v, bool) and v > 0 for v in max_cost.values()
     ):
-        raise MatrixFileError(f"{path}: {where}.max_cost maps scenarios to USD > 0")
+        raise MatrixFileError(f'{path}: {where}.max_cost maps scenarios to USD > 0 or "none"')
     shared = budget.get("shared", [])
     if not isinstance(shared, list) or not all(isinstance(f, str) and f for f in shared):
         raise MatrixFileError(f"{path}: {where}.shared lists budget files")
@@ -202,7 +203,13 @@ def _group(
     for c in conds:
         play_flags.entry(c)  # a malformed condition id raises here
     try:
-        jobs = matrix.plan(models, scenarios, conds, repeats, max_cost={k: float(v) for k, v in max_cost.items()})
+        jobs = matrix.plan(
+            models,
+            scenarios,
+            conds,
+            repeats,
+            max_cost={k: v if v == costcap.NONE else float(v) for k, v in max_cost.items()},
+        )
     except ValueError as e:
         raise MatrixFileError(f"{path}: {e}") from None
     return jobs, conds
@@ -300,8 +307,8 @@ def _table(rows: list[list[str]], out: TextIO) -> None:
         print("  ".join(c.ljust(w) for c, w in zip(r, widths, strict=True)).rstrip(), file=out)
 
 
-def _usd(x: float | None) -> str:
-    return "-" if x is None else f"${x:.2f}"
+def _usd(x: float | str | None) -> str:
+    return "-" if x is None else x if isinstance(x, str) else f"${x:.2f}"
 
 
 GAPS_FIX = "allow_gaps = true runs it as a pilot"
@@ -532,8 +539,12 @@ def print_plan(m: dict, out: TextIO, runner: str = "session") -> None:
         for j in jobs
     ]
     _table(rows, out)
-    reserve = sum(j["max_cost"] for j in paid)
-    print(f"\n{len(jobs)} job{'' if len(jobs) == 1 else 's'} ({len(paid)} paid), reserve {_usd(reserve)}", file=out)
+    reserve = sum(j["max_cost"] for j in paid if j["max_cost"] != costcap.NONE)
+    uncapped = sum(j["max_cost"] == costcap.NONE for j in paid)
+    left = f" + {uncapped} capped at what the budget has left as each starts" if uncapped else ""
+    print(
+        f"\n{len(jobs)} job{'' if len(jobs) == 1 else 's'} ({len(paid)} paid), reserve {_usd(reserve)}{left}", file=out
+    )
     for path in _budget_files(m):
         try:
             b = matrix.read_budget(path)
