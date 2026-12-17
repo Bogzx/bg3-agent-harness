@@ -50,10 +50,11 @@ allow_gaps = false                        # true: allow a condition the client c
 allow_unverified = false                  # true: allow a profile that has never played live
 
 [budget]
-max_cost = { fight_act1_windmill = 0.7 }  # USD per run: the reserve and the paid run's cap
+max_cost = { fight_act1_windmill = 1.4 }  # USD per run: the reserve and the paid run's cap ("none": what the
+                                          # budget has left as the run starts)
 ```
 
-Every matrix needs a budget file, `runtime/budget.json`, for example `{"cap": 1.5, "spent": 0}`. A run starts only
+Every matrix needs a budget file, `runtime/budget.json`, for example `{"cap": 3.0, "spent": 0}`. A run starts only
 if its `max_cost` fits in what is left. A subscription client such as Claude Code is never charged, so a cap of 0
 runs it. An invalid run is played again, at most twice.
 

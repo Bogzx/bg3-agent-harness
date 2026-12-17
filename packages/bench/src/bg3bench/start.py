@@ -3,7 +3,8 @@
 submitted bench run, one screen per step (packages/bench/docs/SUBMIT.md, "The easy way").
 
     1 checks   the doctor's rows that aren't PASS, each with its fix; offers to install pi (npm ci in tools/pi)
-    2 model    a verified pi profile (a run that counts on the suite), its scenario and max_cost; a missing API key is
+    2 model    a verified pi profile (a run that counts on the suite), its scenario and max_cost (US dollars or none,
+               at least the suggestion where there is one: costcap); a missing API key is
                pasted (hidden) into the repo's .env, as the panel's Settings write it
     3 budget   runtime/budget.json: offers {"cap": ..., "spent": 0}; an existing one is only read
     4 save     the scenario's start save: downloaded from the site (its /api/config names the saves' storage) and
@@ -38,16 +39,18 @@ from bg3ai import hostos
 from bg3harness import client_setup, profiles, spend, steam_paths
 from bg3harness import pins as harness_pins
 
-from bg3bench import guided, matrix, matrix_cli, saves, scenario, suite, tickets
+from bg3bench import costcap, guided, matrix, matrix_cli, saves, scenario, suite, tickets
 from bg3bench.adapters import legacy_cli
 from bg3bench.serve import settings
 
 Json = dict[str, Any]
 EXAMPLE = Path("packages/bench/matrices/community-v013.toml")  # the ready example: its profile and scenario are default
-COST_SOURCES = ("community-v013.toml", "launch-v1-*.toml")  # matrices whose max_cost a choice may take, in this order
+# matrices whose max_cost gives a choice's suggestion, in this order, and the factor on their value: community-v013's is
+# a suggestion already (doubled, D265); launch-v1's record what our runs used, so the suggestion is twice that
+COST_SOURCES = (("community-v013.toml", 1), ("launch-v1-*.toml", 2))
 STATE = Path("runtime/start/state.json")
 BUDGET = Path(matrix_cli.BUDGET)
-DEFAULT_CAP = 1.5  # SUBMIT.md step 2's example: room for a second attempt of community-v013's $0.70
+DEFAULT_CAP = 3.0  # SUBMIT.md step 2's example: room for a second attempt of community-v013's $1.40
 AGAIN = "run `uv run bg3bench start` again"
 NPM_QUIET = ("--ignore-scripts", "--no-audit", "--no-fund", "--loglevel=error", "--no-progress")
 
@@ -208,15 +211,27 @@ def example(repo: Path) -> tuple[str, str]:
 
 
 def known_cost(repo: Path, profile: str, scen: str) -> tuple[float, str] | None:
-    """(max_cost, the matrix it comes from) of the first matrix of COST_SOURCES that plays only `profile` and caps
-    `scen`; None when none does."""
-    for pattern in COST_SOURCES:
+    """(the suggested max_cost, the matrix it comes from) of the first matrix of COST_SOURCES that plays only `profile`
+    and caps `scen`, times its factor; None when none does."""
+    for pattern, factor in COST_SOURCES:
         for p in sorted((repo / EXAMPLE.parent).glob(pattern)):
             raw = tomllib.loads(p.read_text(encoding="utf-8"))  # tracked matrices: CI loads every one
             cost = ((raw.get("budget") or {}).get("max_cost") or {}).get(scen)
             if raw.get("models") == [profile] and isinstance(cost, (int, float)) and not isinstance(cost, bool):
-                return float(cost), p.name
+                return round(factor * float(cost), 2), p.name + (", doubled" if factor == 2 else "")
     return None
+
+
+def cap_text(max_cost: costcap.Cap) -> str:
+    return "none (what the budget file has left)" if max_cost == costcap.NONE else f"${float(max_cost):.2f}"
+
+
+def cap_need(w: Wizard) -> float:
+    """What a run of the choice holds back in the budget: its cap; for none, the suggestion (0 without one)."""
+    if (cap := w.state["max_cost"]) != costcap.NONE:
+        return float(cap)
+    known = known_cost(w.repo, w.state["profile"], w.state["scenario"])
+    return known[0] if known else 0.0
 
 
 def playable(repo: Path) -> list[str]:
@@ -270,7 +285,7 @@ def step_model(w: Wizard) -> None:
     ex_profile, ex_scenario = example(w.repo)
     st = w.state
     if st.get("profile") and st.get("scenario") and st.get("max_cost"):
-        w.say(f"Chosen: {st['profile']} on {st['scenario']}, max_cost ${st['max_cost']:.2f} a run.")
+        w.say(f"Chosen: {st['profile']} on {st['scenario']}, max_cost {cap_text(st['max_cost'])} a run.")
         if not w.yes("Keep it?"):
             st.clear()
     if not st.get("profile"):
@@ -288,13 +303,15 @@ def step_model(w: Wizard) -> None:
         w.say(
             "max_cost is the run's cap in US dollars: the run stops there and counts as a fail (over_budget), so it "
             "must cover the whole scenario.",
-            *(
-                [f"  ${known[0]:.2f} is what {known[1]} gives this profile on {st['scenario']}."]
+            (
+                f"  ${known[0]:.2f} is the suggestion for this profile on {st['scenario']} ({known[1]}), and the "
+                "lowest cap allowed."
                 if known
-                else ["  No matrix here caps this profile on that scenario: SUBMIT.md says how to size one."]
+                else "  No matrix here caps this profile on that scenario: SUBMIT.md says how to size one."
             ),
+            "  none: the run stops only at what your budget file has left.",
         )
-        st["max_cost"] = _number(w, f"max_cost{f' (Enter for {known[0]:.2f})' if known else ''}: ", known and known[0])
+        st["max_cost"] = costcap.ask(w.ask, w.say, "max_cost", known[0] if known else None)
         st.pop("matrix", None)  # another choice: another matrix (step 6 names it)
         w.save_state()
     prof = profiles.load(w.repo / st["profile"])
@@ -323,7 +340,7 @@ def default_cap(max_cost: float) -> float:
 
 
 def step_budget(w: Wizard) -> None:
-    path, need = w.repo / BUDGET, float(w.state["max_cost"])
+    path, need = w.repo / BUDGET, cap_need(w)
     try:
         b = spend.read_budget(path)
     except spend.BudgetError as e:
@@ -427,7 +444,7 @@ def step_login(w: Wizard) -> None:
 # --------------------------------------------------------------------------------------------------------- 6 plan
 
 
-def matrix_text(name: str, profile: str, scen: str, max_cost: float, offline: bool) -> str:
+def matrix_text(name: str, profile: str, scen: str, max_cost: costcap.Cap, offline: bool) -> str:
     return (
         f"# Written by `bg3bench start` ({STATE}): one run of {profile} on {scen}, like {EXAMPLE.name}.\n"
         f'name = "{name}"\n'
@@ -438,7 +455,7 @@ def matrix_text(name: str, profile: str, scen: str, max_cost: float, offline: bo
         'conditions = ["rules"]\n'
         "repeats = 1\n\n"
         "[budget]\n"
-        f"max_cost = {{ {scen} = {max_cost} }}\n"
+        f"max_cost = {{ {scen} = {json.dumps(max_cost)} }}\n"
     )
 
 
@@ -534,7 +551,7 @@ def step_plan(w: Wizard) -> None:
         raise Stop(f"{n} {'thing above stops' if n == 1 else 'things above stop'} the run (each line names its fix): "
                    f"fix {'it' if n == 1 else 'them'}, then {AGAIN}")  # fmt: skip
     w.say(
-        f"Ready: 1 run of {w.state['profile']} on {w.state['scenario']}; it may spend up to ${w.state['max_cost']:.2f} "
+        f"Ready: 1 run of {w.state['profile']} on {w.state['scenario']}; it may spend up to {cap_text(w.state['max_cost'])} "
         "(a little more if its last call ends past the cap), and again for each attempt an invalid run needs.",
         "Submit every valid run of a cell or none of them (the site's terms): picking the best of several attempts "
         "is a false submission.",

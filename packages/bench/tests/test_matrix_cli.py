@@ -584,7 +584,7 @@ def test_the_community_v013_matrix_plans_one_countable_submittable_run(tmp_path)
     (repo / "runtime" / "budget.json").write_text(json.dumps({"cap": 1, "spent": 0}))  # the file's comment
     path = real / "packages" / "bench" / "matrices" / "community-v013.toml"
     code, out = cli(repo, "plan", "--matrix", str(path))
-    assert code == 0 and "1 job (1 paid), reserve $0.70" in out
+    assert code == 0 and "1 job (1 paid), reserve $1.40" in out
     # the session runner (play.py bench run's) refuses nothing, and the legacy runner's lines are left out (QA Q7-05)
     assert "skipped" not in out and "refused" not in out and "unreadable" not in out
     assert "a pilot (allow_gaps)" not in out
@@ -593,7 +593,7 @@ def test_the_community_v013_matrix_plans_one_countable_submittable_run(tmp_path)
     assert unverified == [] and matrix_cli.run_refusals(m, unverified, "session") == []
     assert m["allow_gaps"] is False and not m["skipped"]
     (job,) = m["jobs"]
-    assert job["client"] == "pi" and job["max_cost"] == 0.7
+    assert job["client"] == "pi" and job["max_cost"] == 1.4
     assert conditions.session_gaps(job["condition"], job["client"]) == []  # no gap: not labelled pilot
     # a bench-v0.13 run: the release takes tickets (submittable), lists the scenario and the start save it names
     assert suite.suite_version() == "bench-v0.13"

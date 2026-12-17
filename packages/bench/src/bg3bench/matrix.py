@@ -20,7 +20,8 @@ own share): every file is checked before a job and charged when it ends. A job m
 own (its plan entry's `shared`: a matrix file's [[group]] budget, e.g. one model's share and its API's money in a
 matrix of several models), checked and charged for that job only. A job does not
 start when `spent + its reserve > cap` of any of them (reserve = a paid client's per-run `max_cost` for the scenario, 0 when it has
-none: then the overshoot is at most one run; 0 for a subscription client, never charged); a missing or broken file
+none: then the overshoot is at most one run; 0 for a subscription client, never charged; a max_cost of "none" is what the
+least of them has left as the job starts, to the cent, and then also the run's cap); a missing or broken file
 stops the matrix (`budget`), also one gone or broken when a run's cost is added (the end record keeps the cost). A run's cost is added as it ends unless the runner already settled it (`RunResult.charged`:
 play.py adds a paid run's cost itself, and subscription runs aren't billed). A paid run whose cost is unknown stops
 the matrix: the budget can't be enforced past it until a person fixes `spent`. A subscription run is never charged,
@@ -54,6 +55,8 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from bg3harness import runs, spend
+
+from bg3bench import costcap
 
 SCHEMA = 1
 MAX_RERUNS = 2
@@ -94,7 +97,7 @@ def plan(
     conditions: Sequence[str],
     repeats: int,
     *,
-    max_cost: Mapping[str, float | None] | None = None,
+    max_cost: Mapping[str, float | str | None] | None = None,
 ) -> list[dict[str, Any]]:
     """The jobs, repeat-major. A model is {"slug", "client"?, "effort"?, "profile"?}; max_cost per scenario is the
     reserve (and a profile job's per-run cap)."""
@@ -306,7 +309,7 @@ class Matrix:
                 # the matrix runner died mid-run: a paid run's spend from its run dir, else its reserve (or unknown)
                 job, last = st["job"], st["attempts"][-1]
                 att, paid = last["attempt"], job["client"] in PAID_CLIENTS
-                cost, why = (job["max_cost"] if paid else None), "interrupted"
+                cost, why = (job["max_cost"] if paid and job["max_cost"] != costcap.NONE else None), "interrupted"
                 if paid and last["run_dir"]:
                     tot = runs.claude_totals(Path(last["run_dir"]), last["t"] or 0.0)
                     if not tot["cost_unknown"] and not tot["open_streams"]:
@@ -333,7 +336,9 @@ class Matrix:
             except (OSError, ValueError):
                 self._progress(jobs, "stopped", stop=BUDGET)
                 return BUDGET
-            if any(b["spent"] + reserve(job) > b["cap"] for b in budgets):
+            if job["max_cost"] == costcap.NONE and job["client"] in PAID_CLIENTS:  # the run's cap: what is left now
+                job = {**job, "max_cost": costcap.floor_cents(min(b["cap"] - b["spent"] for b in budgets))}
+            if any(b["spent"] + reserve(job) > b["cap"] for b in budgets) or job["max_cost"] == 0.0:
                 self._progress(jobs, "stopped", stop=BUDGET)
                 return BUDGET
             if self.disk is not None and (why := self.disk(job)) is not None:

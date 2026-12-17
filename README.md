@@ -46,7 +46,7 @@ gives, and so does a build on main while main's bg3le build inputs are the tag's
 measured on Hotfix 11 with the Script Extender 33.0.0.0, and a Windows run carries the "parity not checked" flag.
 
 What it costs you is what your model's endpoint bills. The community run the guide starts with (bench-v0.13's
-windmill fight with DeepSeek V4.1 Flash) has a cap of $0.70, and the run stops once its cost reaches it. Two longer
+windmill fight with DeepSeek V4.1 Flash) has a cap of $1.40, and the run stops once its cost reaches it. Two longer
 DeepSeek Flash runs of ours, escaping the Nautiloid and the crash site to the Emerald Grove, cost $0.19 and $0.18
 ([docs/QUICKSTART.md](docs/QUICKSTART.md#what-it-costs)). An arena match is capped at $0.60 for both sides together.
 Our test pairing of DeepSeek Flash against DeepSeek V4 Pro (community-arena-v1 on our test site, 2026-12-05) cost
