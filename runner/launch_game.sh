@@ -312,8 +312,14 @@ SCOPE_UNIT="bg3ai-game-$stamp.scope"
 if [ "${BG3AI_GAME_SCOPE:-1}" = 1 ]; then
     if command -v systemd-run >/dev/null 2>&1 &&
        systemd-run --user --scope --quiet --collect -p OOMPolicy=continue true >/dev/null 2>&1; then
-        read -r mem_max swap_max < <(PYTHONPATH="$REPO/packages/harness/src:$REPO/bridge/src" \
-            python3 -m bg3harness.machine_guards)
+        # "<MemoryMax> <MemorySwapMax>" ('-' for none); a failure is its error's last line, without the class name
+        if ! caps="$(PYTHONPATH="$REPO/packages/harness/src:$REPO/bridge/src" python3 -m bg3harness.machine_guards 2>&1)"
+        then
+            echo "launch_game: can't read the machine's guards: $(printf '%s\n' "$caps" | tail -n 1 |
+                sed -E 's/^[A-Za-z_][A-Za-z0-9_.]*: //')" >&2
+            exit 1
+        fi
+        read -r mem_max swap_max < <(printf '%s\n' "$caps" | tail -n 1)
         scope=(systemd-run --user --scope --quiet --collect "--unit=$SCOPE_UNIT" -p OOMPolicy=continue)
         [ "$mem_max" = - ] || scope+=(-p "MemoryMax=$mem_max" -p "MemorySwapMax=$swap_max")
     else

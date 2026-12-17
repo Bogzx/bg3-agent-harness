@@ -208,8 +208,8 @@ runner log names the guards that are on when the watchdog starts (`ramwatch: RAM
 
 - The game always runs in its own cgroup (`BG3AI_GAME_SCOPE=0` turns that off), so running out of memory kills
   the game, never the terminal or service that started it.
-- Between sessions the runner restarts a game that holds 7000 MB of RAM plus swap or more (`BG3AI_RELAUNCH_RAM_MB`,
-  `0` turns it off), and reloads the save.
+- Between sessions the runner restarts a game that holds 7000 MB of RAM plus swap or more (less under a smaller
+  cap; `BG3AI_RELAUNCH_RAM_MB`, `0` turns it off), and reloads the save.
 - The recording always stops while its disk has less than 1 GB free.
 
 Windows has none of these limits: the RAM watchdog, the heat guards and the RAM check are Linux-only, and the

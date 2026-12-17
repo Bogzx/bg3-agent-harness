@@ -330,22 +330,35 @@ def ram_kill_on(env=None) -> bool:
 
 def guards(env=None) -> str:
     """Which opt-in guards this machine turned on, for the runner log: 'RAM kills off (BG3AI_RAMWATCH_KILL unset),
-    heat kill at 97 C, …'."""
+    heat kill at 97 C, …'. A value the guard can't use is a WARNING naming it (a typo in the guards file turns a
+    guard off: review-220 N1)."""
     env = os.environ if env is None else env
     lim = heat_limits(env)
 
-    def c(k: str, var: str) -> str:
-        v = lim[k]
-        return f"off ({var} unset)" if v is None else f"at {v:g} C"
-    ram = "on" if ram_kill_on(env) else f"off ({RAM_KILL_ENV} unset)"
-    rec = "on" if env.get(RECORD_GUARD_ENV) == "1" else f"off ({RECORD_GUARD_ENV} unset)"
-    return (f"RAM kills {ram}, heat kill {c('kill_cpu_c', HEAT_ENV['kill_cpu_c'][0])}, heat pause "
-            f"{c('pause_cpu_c', HEAT_ENV['pause_cpu_c'][0])}, recording's RAM/heat stop {rec}")
+    def flag(var: str) -> str:
+        v = env.get(var, "")
+        if v == "1":
+            return "on"
+        return f"off ({var} unset)" if not v else f"off ({var}=0)" if v == "0" else f"off (WARNING: {var}={v!r} is not 1)"
+
+    def c(k: str, s_key: str) -> str:
+        var, v = HEAT_ENV[k][0], env.get(HEAT_ENV[k][0], "")
+        if lim[k] is None:
+            out = f"off ({var} unset)" if not v else f"off ({var}={v})" if _num(v) is not None else (
+                f"off (WARNING: {var}={v!r} is not a number)")
+        else:
+            out = f"at {lim[k]:g} C"
+        s_var, s_v = HEAT_ENV[s_key][0], env.get(HEAT_ENV[s_key][0], "")
+        if s_v and _num(s_v) is None:
+            out += f" (WARNING: {s_var}={s_v!r} is not a number: {lim[s_key]:g} s)"
+        return out
+    return (f"RAM kills {flag(RAM_KILL_ENV)}, heat kill {c('kill_cpu_c', 'kill_s')}, heat pause "
+            f"{c('pause_cpu_c', 'pause_s')}, recording's RAM/heat stop {flag(RECORD_GUARD_ENV)}")
 
 
 def heat_limits(env=None) -> dict[str, float | None]:
-    """The heat guard's limits (HEAT_ENV): the env var's number, else the default (a bad value = the default); a
-    temperature limit of None is off."""
+    """The heat guard's limits (HEAT_ENV): the env var's number, else the default (a bad value = the default, which
+    guards() warns about); a temperature limit of None is off, and so is one of 0 or below."""
     env = os.environ if env is None else env
     out: dict[str, float | None] = {}
     for k, (var, default) in HEAT_ENV.items():
@@ -353,6 +366,8 @@ def heat_limits(env=None) -> dict[str, float | None]:
             out[k] = float(env.get(var) or default)
         except (TypeError, ValueError):
             out[k] = None if default is None else float(default)
+        if k.endswith("_c") and out[k] is not None and out[k] <= 0:
+            out[k] = None
     return out
 
 

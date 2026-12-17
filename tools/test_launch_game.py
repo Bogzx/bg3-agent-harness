@@ -115,6 +115,18 @@ class LaunchGameTest(unittest.TestCase):
         out = self.scope_launch(guards="BG3AI_GAME_MEMORY_MAX=10G\n", BG3AI_GAME_MEMORY_MAX="6G")  # the env wins
         self.assertIn("-p MemoryMax=6G -p MemorySwapMax=4G env", out)
 
+    def test_a_guards_file_it_cant_read_stops_the_launch_with_one_line(self):
+        # review-220 N3: one line that names the problem, not a Python traceback
+        self.scope_launch()  # the fake systemd-run
+        (self.tmp / "guards").write_bytes("BG3AI_GAME_MEMORY_MAX=10G\n".encode("utf-16"))  # PowerShell's >
+        r = self.launch("--dry-run", BG3AI_GAME_SCOPE="1", BG3AI_GUARDS_FILE=str(self.tmp / "guards"))
+        self.assertEqual(r.returncode, 1, r.stderr)
+        self.assertNotIn("Traceback", r.stderr)
+        self.assertIn(
+            f"launch_game: can't read the machine's guards: {self.tmp / 'guards'} is not UTF-8 text", r.stderr
+        )
+        self.assertNotIn("./bin/bg3", r.stdout)
+
     def test_another_build_is_refused(self):
         self.installed(OTHER)
         for args in ((), ("--dry-run",)):
