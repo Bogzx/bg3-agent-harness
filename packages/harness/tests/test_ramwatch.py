@@ -516,6 +516,17 @@ class ThermalTest(unittest.TestCase):
         lim = R.heat_limits({"BG3AI_HEAT_PAUSE_CPU_C": "88", "BG3AI_HEAT_KILL_S": "x", "BG3AI_HEAT_KILL_CPU_C": "y"})
         self.assertEqual((lim["pause_cpu_c"], lim["kill_s"], lim["kill_cpu_c"]), (88, 20, None))   # bad = the default
 
+    def test_standalone_reads_the_machines_guards_file(self):
+        guards = self.tmp / "guards"
+        guards.write_text("BG3AI_RAMWATCH_KILL=1\n")
+        with mock.patch.dict(R.os.environ, {"BG3AI_GUARDS_FILE": str(guards)}), \
+                mock.patch.object(R, "RamWatch") as rw, mock.patch.object(R, "thermal_sample", return_value={}), \
+                mock.patch.object(sys, "argv", ["ramwatch", "--once"]), mock.patch("builtins.print"):
+            R.os.environ.pop("BG3AI_RAMWATCH_KILL", None)
+            self.assertEqual(R.main(), 0)
+            self.assertEqual(R.os.environ["BG3AI_RAMWATCH_KILL"], "1")
+        rw.assert_called_once()
+
     def test_guards_line_names_what_is_on(self):
         self.assertEqual(R.guards({}), "RAM kills off (BG3AI_RAMWATCH_KILL unset), heat kill off (BG3AI_HEAT_KILL_CPU_C "
                          "unset), heat pause off (BG3AI_HEAT_PAUSE_CPU_C unset), recording's RAM/heat stop off "

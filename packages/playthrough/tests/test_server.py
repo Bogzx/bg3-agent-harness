@@ -1,5 +1,6 @@
 import http.client
 import json
+import os
 import sys
 import threading
 from collections.abc import Iterator
@@ -573,5 +574,12 @@ def test_every_path_option_is_absolute(tmp_path: Path, monkeypatch: pytest.Monke
     assert (opt.runtime, opt.repo, opt.playthroughs) == (tmp_path / "runtime", tmp_path, tmp_path / "pts")
     assert (opt.web, opt.video, opt.memory_dir) == (tmp_path / "w", tmp_path / "v", tmp_path / "m")
     assert srv_mod.options([]).runtime == tmp_path / "runtime"  # the default too
+    # the machine's guards file (owner 2026-12-17): the app's recorder and the runs it starts get the test machine's
+    (tmp_path / "guards").write_text("BG3AI_RECORD_GUARD=1\n")
+    monkeypatch.setenv("BG3AI_GUARDS_FILE", str(tmp_path / "guards"))
+    monkeypatch.delenv("BG3AI_RECORD_GUARD", raising=False)
+    srv_mod.options([])
+    assert os.environ["BG3AI_RECORD_GUARD"] == "1"
+    monkeypatch.delenv("BG3AI_RECORD_GUARD")
     host = AppHost(opt.runtime, opt.repo, log=lambda m: None)
     assert host.mod_live.is_absolute() and host.launch_sh.is_absolute()

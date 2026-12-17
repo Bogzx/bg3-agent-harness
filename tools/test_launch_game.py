@@ -89,6 +89,32 @@ class LaunchGameTest(unittest.TestCase):
 
     # the game build
 
+    # the game's memory cap (owner 2026-12-17): its own scope always, MemoryMax only when the machine sets one
+
+    def scope_launch(self, guards: str = "", **env: str) -> str:
+        """The dry run's launch line with a systemd-run that works (a fake: the dry run only probes it)."""
+        fake = self.tmp / "bin" / "systemd-run"
+        fake.write_text("#!/bin/sh\nexit 0\n")
+        fake.chmod(0o755)
+        (self.tmp / "guards").write_text(guards)
+        self.installed(PIN)
+        r = self.launch("--dry-run", BG3AI_GAME_SCOPE="1", BG3AI_GUARDS_FILE=str(self.tmp / "guards"), **env)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return r.stdout
+
+    def test_the_game_scope_has_no_memory_cap_unless_one_is_set(self):
+        for k in ("BG3AI_GAME_MEMORY_MAX", "BG3AI_GAME_SWAP_MAX"):
+            self.env.pop(k, None)
+        out = self.scope_launch()
+        self.assertIn("--unit=bg3ai-game-t1.scope -p OOMPolicy=continue env", out)
+        self.assertNotIn("MemoryMax", out)
+        out = self.scope_launch(BG3AI_GAME_MEMORY_MAX="8G")
+        self.assertIn("-p OOMPolicy=continue -p MemoryMax=8G -p MemorySwapMax=4G env", out)
+        out = self.scope_launch(guards="BG3AI_GAME_MEMORY_MAX=10G\n")  # the machine's guards file
+        self.assertIn("-p OOMPolicy=continue -p MemoryMax=10G -p MemorySwapMax=2G env", out)
+        out = self.scope_launch(guards="BG3AI_GAME_MEMORY_MAX=10G\n", BG3AI_GAME_MEMORY_MAX="6G")  # the env wins
+        self.assertIn("-p MemoryMax=6G -p MemorySwapMax=4G env", out)
+
     def test_another_build_is_refused(self):
         self.installed(OTHER)
         for args in ((), ("--dry-run",)):

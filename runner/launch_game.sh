@@ -59,14 +59,16 @@
 #                      Set, the launch warns: a run's pins check the game against the repo's file only, so a game
 #                      that only this file accepts plays a run that won't count
 #   BG3AI_GAME_SCOPE   1 (default): run the game in its own systemd user scope bg3ai-game-<stamp>.scope with
-#                      OOMPolicy=continue and a memory cap, so an OOM kills only the game, never the caller's unit
-#                      (2026-10-10: the game hit 13.3 GB inside the agents' service unit, OOMPolicy=stop, and
-#                      systemd killed every agent). 0: no scope (and no cap).
+#                      OOMPolicy=continue, so an OOM kills only the game, never the caller's unit (2026-10-10: the
+#                      game hit 13.3 GB inside the agents' service unit, OOMPolicy=stop, and systemd killed every
+#                      agent), and the memory cap below when one is set. 0: no scope (and no cap).
 #   host tuning        opt-in per machine: the marker ~/.config/bg3ai/host-tuning (platform_profile=balanced,
 #                      nvidia_max_clock=1500, ...) is applied with `sudo -n` before each launch, skipped with a
 #                      warning when sudo needs a password (bg3harness.host_tuning; the test machine froze twice uncapped)
-#   BG3AI_GAME_MEMORY_MAX / BG3AI_GAME_SWAP_MAX   the scope's MemoryMax / MemorySwapMax (default 10G / 2G, and 4G of
-#                      swap under a smaller MemoryMax: ramwatch.default_swap_max; the game normally peaks at ~6.3 GB RSS)
+#   BG3AI_GAME_MEMORY_MAX / BG3AI_GAME_SWAP_MAX   the scope's MemoryMax / MemorySwapMax, from the env or the
+#                      machine's guards file (bg3harness.machine_guards). Unset: no cap (owner 2026-12-17). The swap
+#                      defaults to 2G, and 4G under a MemoryMax below 10G (ramwatch.default_swap_max); the game normally
+#                      peaks at ~6.3 GB RSS. The test machine sets 10G
 set -euo pipefail
 
 # Never carry a flock fd into the game's lifetime: 10:52 the game was launched from inside a
@@ -310,13 +312,10 @@ SCOPE_UNIT="bg3ai-game-$stamp.scope"
 if [ "${BG3AI_GAME_SCOPE:-1}" = 1 ]; then
     if command -v systemd-run >/dev/null 2>&1 &&
        systemd-run --user --scope --quiet --collect -p OOMPolicy=continue true >/dev/null 2>&1; then
-        swap_max="${BG3AI_GAME_SWAP_MAX:-}"
-        [ -n "$swap_max" ] || swap_max="$(PYTHONPATH="$REPO/packages/harness/src:$REPO/bridge/src" python3 -c \
-            'import sys; from bg3harness.ramwatch import default_swap_max; print(default_swap_max(sys.argv[1]))' \
-            "${BG3AI_GAME_MEMORY_MAX:-}")"
-        scope=(systemd-run --user --scope --quiet --collect "--unit=$SCOPE_UNIT"
-               -p OOMPolicy=continue
-               -p "MemoryMax=${BG3AI_GAME_MEMORY_MAX:-10G}" -p "MemorySwapMax=$swap_max")
+        read -r mem_max swap_max < <(PYTHONPATH="$REPO/packages/harness/src:$REPO/bridge/src" \
+            python3 -m bg3harness.machine_guards)
+        scope=(systemd-run --user --scope --quiet --collect "--unit=$SCOPE_UNIT" -p OOMPolicy=continue)
+        [ "$mem_max" = - ] || scope+=(-p "MemoryMax=$mem_max" -p "MemorySwapMax=$swap_max")
     else
         echo "launch_game: warning: systemd-run --user --scope does not work here: the game shares the caller's" \
              "cgroup (an OOM could take the caller's unit down)" >&2
@@ -350,7 +349,7 @@ echo "launch_game: game log $GAME_LOG" >&2
 cd "$GAME"
 "${launch[@]}" >> "$GAME_LOG" 2>&1 &
 pid=$!
-[ ${#scope[@]} -gt 0 ] && echo "launch_game: game cgroup $SCOPE_UNIT (OOMPolicy=continue, MemoryMax=${BG3AI_GAME_MEMORY_MAX:-10G}, MemorySwapMax=$swap_max)" >&2
+[ ${#scope[@]} -gt 0 ] && echo "launch_game: game cgroup $SCOPE_UNIT (OOMPolicy=continue, $([ "$mem_max" = - ] && echo "no memory cap" || echo "MemoryMax=$mem_max, MemorySwapMax=$swap_max"))" >&2
 echo "launch_game: started (pid $pid); bg3le debug server will listen on 127.0.0.1:$PORT" >&2
 
 # If libsteam_api decides the game was not started by Steam it asks Steam to relaunch it and exits at once; the

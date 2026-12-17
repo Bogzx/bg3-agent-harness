@@ -4,8 +4,8 @@
 
 Its kills and the heat guard are off unless this machine opts in (owner 2026-12-17: no RAM or temperature
 limit on a player's machine). BG3AI_RAMWATCH_KILL=1 turns on every kill and test-run action below that RAM drives;
-BG3AI_HEAT_KILL_CPU_C=<C> the heat kill, BG3AI_HEAT_PAUSE_CPU_C=<C> the runner's heat pause (the test machine: 1, 97, 92).
-Without them it only logs: ram.log, the RSS spikes, the low-RAM warning, thermal.log and the game scope's end.
+BG3AI_HEAT_KILL_CPU_C=<C> the heat kill, BG3AI_HEAT_PAUSE_CPU_C=<C> the runner's heat pause (the test machine: 1,
+97, 92, in its guards file: bg3harness.machine_guards). Without them it only logs: ram.log, the RSS spikes, the low-RAM warning, thermal.log and the game scope's end.
 
 2026-10-10 09:50 the kernel OOM killer killed bg3 (anon-rss 1.8 GB, oom_score_adj 200: the game inherits Steam's
 200, so it was the preferred victim) while 4 worker agents ran test suites in parallel. This watchdog:
@@ -51,6 +51,7 @@ from pathlib import Path
 
 from bg3ai import hostos
 
+from bg3harness import machine_guards
 from bg3harness.recorder import RECORD_GUARD_ENV, find_window
 
 RUNTIME = Path(os.environ.get("BG3AI_RUNTIME", Path(__file__).resolve().parents[4] / "runtime"))
@@ -61,7 +62,7 @@ SAMPLE_S = 5                   # game RSS sampling (cheap: /proc/<pid>/status)
 FAST_SAMPLE_S = 1              # … while the RSS grows by more than FAST_GROWTH_MB per sample
 FAST_GROWTH_MB = 300
 # Last resort: ramwatch SIGKILLs bg3 itself (a kill from us is no kernel OOM, so systemd never stops a unit for it).
-# 9.5 GB: above the 6.3 GB normal peak and just under launch_game.sh's MemoryMax=10G, so a runaway dies here, with
+# 9.5 GB: above the 6.3 GB normal peak and just under the test machine's MemoryMax=10G, so a runaway dies here, with
 # the bg3le crumbs and last tool calls logged, rather than at the cgroup cap or the global OOM killer.
 KILL_GAME_MB = 9500
 # … or above KILL_ANON_SWAP_MB of anonymous memory incl. what is swapped out (RssAnon + VmSwap of all bg3 processes).
@@ -850,6 +851,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--once", action="store_true", help="one check, printed")
     a = ap.parse_args()
+    machine_guards.load()   # this machine's opt-in guards, as the runner's thread gets them from play.py
     w = RamWatch(lambda m: print(m, flush=True))
     if a.once:
         print(w.tick())

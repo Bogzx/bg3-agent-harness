@@ -25,6 +25,7 @@ from pathlib import Path
 ENV = "BG3AI_TEST_PROFILE"
 DIR_VARS = ("BG3AI_SAVE_DIR", "BG3AI_SE_DIR", "BG3AI_PROFILE_DIR")
 RUNTIME_VAR = "BG3AI_RUNTIME"
+GUARDS_VAR = "BG3AI_GUARDS_FILE"  # bg3harness.machine_guards.FILE_ENV
 PORT_VAR = "BG3LE_DEBUG_PORT"
 DEAD_PORT = "1"  # tcpmux: nothing listens, and an unprivileged fake can't bind it
 SHELL_PORT_VAR = "BG3AI_TEST_SHELL_PORT"  # the port the shell named before it was replaced (liveport guards it)
@@ -41,6 +42,7 @@ def temp_profile(environ: MutableMapping[str, str] = os.environ) -> Path:
     environ["BG3AI_SE_DIR"] = str(root / "se")
     environ["BG3AI_PROFILE_DIR"] = str(root / "profile")
     environ[RUNTIME_VAR] = str(root / "runtime")
+    environ[GUARDS_VAR] = str(root / "guards")  # none there: never the machine's opt-in RAM and heat guards
     if environ.get(PORT_VAR) not in (None, "", DEAD_PORT):
         environ.setdefault(SHELL_PORT_VAR, environ[PORT_VAR])
     environ[PORT_VAR] = DEAD_PORT

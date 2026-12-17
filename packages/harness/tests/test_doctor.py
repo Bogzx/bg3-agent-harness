@@ -464,6 +464,14 @@ class TestDoctor(DoctorFixture):
         self.assertIn("fix: native/bg3sdl/build.sh", out.getvalue())
         self.assertIn("NOT READY: 1 FAIL", out.getvalue())
 
+    def test_main_reads_the_machines_guards_file(self):
+        guards = self.tmp / "guards"
+        guards.write_text("BG3AI_GAME_MEMORY_MAX=10G\nBG3AI_RAMWATCH_KILL=1\n")
+        ctx = self.dctx()
+        with mock.patch.dict(os.environ, {"BG3AI_GUARDS_FILE": str(guards)}), redirect_stdout(io.StringIO()):
+            doctor.main([], ctx)
+        self.assertEqual((ctx.env["BG3AI_GAME_MEMORY_MAX"], ctx.env["BG3AI_RAMWATCH_KILL"]), ("10G", "1"))
+
     def test_default_ctx_is_this_checkout(self):
         ctx = doctor.default_ctx()
         self.assertTrue((ctx.repo / "runner" / "launch_game.sh").is_file())

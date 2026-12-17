@@ -35,7 +35,7 @@ import sys
 import _harness  # noqa: F401  (packages/harness/src and bridge/src on sys.path)
 import legacy_cli as lcli
 from bg3ai import milestones
-from bg3harness import clients, sandbox
+from bg3harness import clients, machine_guards, sandbox
 from bg3harness.game import controller
 from bg3harness.runner import env as renv
 from bg3harness.runner import judging
@@ -59,6 +59,7 @@ def savetime_refused(argv: list[str]) -> bool:
 
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else list(argv)
+    machine_guards.load()  # this machine's opt-in RAM and heat guards, for everything this run starts
     if argv[:1] == ["bench"]:  # bg3bench's matrix CLI (its own arguments) with the live RunHost
         if argv[1:2] and argv[1] in lcli.BENCH_LIVE and savetime_refused(argv):
             return 2
