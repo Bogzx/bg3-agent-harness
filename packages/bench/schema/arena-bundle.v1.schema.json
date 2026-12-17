@@ -11,7 +11,9 @@
   "hex64": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
   "uuid": {"type": "string", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},
   "player": {"type": "string", "pattern": "^[a-z0-9_.-]{1,40}/[A-Za-z0-9_.:/-]{1,120}$"},
-  "usd": {"type": ["number", "null"], "minimum": 0}
+  "usd": {"type": ["number", "null"], "minimum": 0},
+  "model_identity": {"type": "object", "additionalProperties": false, "required": ["schema", "client", "source", "model_ids", "mixed"], "properties": {"schema": {"const": 1}, "client": {"type": "string", "maxLength": 64}, "client_version": {"type": ["string", "null"], "maxLength": 64}, "source": {"enum": ["logged", "requested", "missing"]}, "id_from": {"enum": ["response", "request", null]}, "model_ids": {"$ref": "#/$defs/id_counts"}, "requested": {"$ref": "#/$defs/id_counts"}, "responses": {"type": "integer", "minimum": 0}, "mixed": {"type": "boolean"}, "provider": {"type": ["string", "null"], "maxLength": 128}, "providers": {"$ref": "#/$defs/id_counts"}, "api": {"type": ["string", "null"], "maxLength": 128}, "api_host": {"type": ["string", "null"], "maxLength": 253}, "params": {"type": "object", "additionalProperties": false, "properties": {"effort": {"type": "array", "maxItems": 8, "items": {"type": "string", "maxLength": 32}}}}}},
+  "id_counts": {"type": "object", "maxProperties": 33, "propertyNames": {"maxLength": 200}, "additionalProperties": {"type": "integer", "minimum": 0}}
  },
  "properties": {
   "schema": {"const": "bg3bench.arena_bundle.v1"},
@@ -82,6 +84,11 @@
   },
   "plumbing": {"type": "boolean"},
   "crashed": {"const": true, "description": "a crashed ticketed match: no arena.json, no grade.json, no video (D-y)"},
+  "model_identity": {
+   "description": "each pi side's model as its client log names it (a release with open_players); null: a scripted side",
+   "type": "object", "required": ["A", "B"], "additionalProperties": false,
+   "properties": {"A": {"anyOf": [{"$ref": "#/$defs/model_identity"}, {"type": "null"}]}, "B": {"anyOf": [{"$ref": "#/$defs/model_identity"}, {"type": "null"}]}}
+  },
   "run_hash": {"$ref": "#/$defs/hex64"},
   "files": {
    "type": "array", "maxItems": 32,

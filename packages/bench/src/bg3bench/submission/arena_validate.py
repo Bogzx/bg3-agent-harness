@@ -3,8 +3,8 @@
 
 The release's checks are R01-R39 (the site's job adds R40-R43, the site R50-R53: the ticket's owner and fields, a second
 live submission of a ticket, plumbing, the video's oEmbed). They reject only an integrity fault: a file missing or
-altered, the ticket, the pins, the players. R08 and R12 are flags: an invalid match (its grade's `valid` false) is
-accepted, and the site counts no pairing with it and shows why from grade.json. A check that can't run where it runs
+altered, the ticket, the pins, the players. R08, R12 and R14 are flags: an invalid match (its grade's `valid` false)
+is accepted, and the site counts no pairing with it and shows why from grade.json (R14: the model unconfirmed). A check that can't run where it runs
 (no server ticket on the panel, no video duration) reports ok null.
 
     R01 files       exactly the files bundle.json lists (flat, only the arena bundle's names), hashes, size caps
@@ -13,7 +13,8 @@ accepted, and the site counts no pairing with it and shows why from grade.json. 
     R04 release     the release, the arena (by sha256) and a seed of the release; arena.json's arena and seed agree
     R05 pins        arena.json's pins are the release's exactly (platform_checks.p02_pins; Windows: platform_pins)
     R06 players     the players are the release's, by profile digest, each side served the release's prompt and tools;
-                    a scripted side only in a plumbing bundle
+                    a scripted side only in a plumbing bundle; with open_players, any pi model too, by its own profile
+                    (digest recorded: arena.json's side names that model) and served open_players' prompt and tools
     R07 grade       bg3bench.arena.grade of the packed facts and rolls on the release's arena with the bundle's seed
                     equals grade.json, and its sides are the bundle's players
     R08 valid       flag: the match is invalid by that grade (accepted: its pairing doesn't count)
@@ -31,6 +32,12 @@ accepted, and the site counts no pairing with it and shows why from grade.json. 
                     ticket's root covers the logs, not arena.json). A release without its own cap (community-arena-v3:
                     the submitter's) checks against the server ticket's `max_cost` (job only; the panel reports ok
                     null), and the facts' arena_end `max_cost` must be that cap: the match played with its ticket's cap
+    R14 model       flag (a release with open_players): each pi side's client log names its player's model (bench M01's
+                    rule on bundle.json model_identity's block for the side: model_identity.m01_model); a side with no
+                    model log is ok null for a listed player (its profile digest pins the model) and flagged for any
+                    other, whose log is the only check of its model
+    R15 requested   (a release with open_players) each side's block names, as requested, the model its events log's
+                    init rows name (bench M02: a block edited after packing is rejected)
 
 A crashed match's bundle (bundle.json `crashed: true`, D-y: no arena.json, no grade.json, no video) is checked the same
 way where it can be: R01 allows only the record streams and bundle.json, R04 checks bundle.json alone, R06 its players
@@ -53,15 +60,15 @@ from typing import Any
 import jsonschema
 
 from bg3bench import __version__
-from bg3bench.community_arena import SIDES, CommunityRelease
-from bg3bench.submission import arena_pack, bundle, pack, scrub, ticket_hash
+from bg3bench.community_arena import SCRIPTED_PLAYER, SIDES, CommunityRelease
+from bg3bench.submission import arena_pack, bundle, model_identity, pack, scrub, ticket_hash
 
 Json = dict[str, Any]
 Outcome = tuple[bool | None, str]
 
 SCHEMA_PATH = bundle.SCHEMA_PATH.parent / "arena-bundle.v1.schema.json"
 VIDEO_SLACK_S = 5.0
-FLAGS = {"R08": "invalid_match", "R12": "plumbing"}
+FLAGS = {"R08": "invalid_match", "R12": "plumbing", "R14": "model_unconfirmed"}
 SUMMARY = {
     "R01": "the files are exactly bundle.json's, flat, hashes and sizes match, within the caps",
     "R02": "bundle.json is canonical and an arena bundle",
@@ -76,6 +83,8 @@ SUMMARY = {
     "R11": "the evidence video and its render",
     "R12": "a plumbing test (flag)",
     "R13": "both sides' cost within the match's cap (the release's, or the ticket's)",
+    "R14": "each side's client log names its player's model (flag)",
+    "R15": "each side's logged block names the model its events log asked for",
 }
 
 
@@ -221,6 +230,37 @@ def r13_cost(raw: dict[str, bytes], env: Json, doc: Json, rel: CommunityRelease,
     if cost <= cap or not crashed(env) and regrade(raw, env, rel).get("reason") == "over_budget":
         return True, ""
     return False, f"both sides cost ${cost:.4f}, over {whose} ${cap:g} per match, and the match didn't end over_budget"
+
+
+def _sides(env: Json) -> list[tuple[str, str, Json | None]]:
+    """(side, player, its model_identity block) of each pi side (scripted sides left out)."""
+    blocks = env.get("model_identity") or {}
+    return [(s, p, blocks.get(s)) for s in SIDES if (p := env["players"][s]) != SCRIPTED_PLAYER]
+
+
+def r14_model(env: Json, rel: CommunityRelease) -> Outcome:
+    if "model_identity" not in env:
+        return False, "bundle.json has no model_identity: pack the match with this release's bg3bench"
+    bad, unknown = [], []
+    for s, player, block in _sides(env):
+        ok, why = model_identity.m01_model({"model_identity": block}, {"model": {"slug": player.split("/", 1)[1]}})
+        if ok is False:
+            bad.append(f"side {s}: {why}")
+        elif ok is None:
+            (unknown if rel.listed(player) else bad).append(f"side {s} ({player}): {why}")
+    if bad:
+        return False, "; ".join(bad)
+    return (None, "; ".join(unknown)) if unknown else (True, "")
+
+
+def r15_requested(raw: dict[str, bytes], env: Json) -> Outcome:
+    bad = []
+    for s, _, block in _sides(env):
+        events = {f"{s}.events.jsonl": _jsonl(raw.get(f"{s}.events.jsonl", b""))}
+        ok, why = model_identity.m02_requested({"model_identity": block}, events)
+        if ok is False:
+            bad.append(f"side {s}: {why}")
+    return (False, "; ".join(bad)) if bad else (True, "")
 
 
 def regrade(raw: dict[str, bytes], env: Json, rel: CommunityRelease) -> Json:
@@ -372,6 +412,9 @@ def validate(
         add("R11", _guarded(r11_video, raw, env, duration_s) if submission else (None, "not rendered"))
     add("R12", (False, "plumbing test") if env.get("plumbing") else (True, ""))
     add("R13", _guarded(r13_cost, raw, env, doc or {}, rel, ticket if where == "job" else None))
+    if rel.open_players is not None:  # v1, v2: no R14, R15 (their verdicts as released)
+        add("R14", _guarded(r14_model, env, rel))
+        add("R15", _guarded(r15_requested, raw, env))
     return v
 
 
