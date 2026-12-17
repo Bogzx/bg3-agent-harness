@@ -212,6 +212,15 @@ def test_budget_never_edits_one_that_is_there(repo, tmp_path):
     assert "$0.50 of $1.00 spent, $0.50 free" in t.out.getvalue()
 
 
+def test_the_budget_question_asks_again_for_a_bad_or_too_small_cap(repo, tmp_path):
+    w, t = wizard(repo, tmp_path, ["abc", "1", "$2.5"])
+    chosen(w, 1.4)  # a run holds back $1.40, so the cap must be at least that
+    start.step_budget(w)
+    assert t.out.getvalue().count("give a number of US dollars above 1.395") == 2
+    b = json.loads((repo / "runtime/budget.json").read_text(encoding="utf-8"))
+    assert (b["cap"], b["spent"]) == (2.5, 0.0)
+
+
 # --------------------------------------------------------------------------------------------------------- 4 save
 
 
@@ -575,6 +584,14 @@ def test_plan_prints_the_code_digest_and_stops_when_it_isnt_the_releases(repo, t
     with pytest.raises(start.Stop, match="nothing was played"):
         start.step_plan(w)
     assert f"Code digest {other}: not {TAG}'s code pin ({PIN}), but one its suite.json lets count." in t.out.getvalue()
+
+
+def test_a_release_before_code_pins_has_no_code_problem(repo, tmp_path, monkeypatch):
+    (tmp_path / "rel").mkdir()
+    (tmp_path / "rel" / f"{TAG}.json").write_text('{"pins": {}}', encoding="utf-8")
+    monkeypatch.setattr(start.matrix_cli, "RELEASES", tmp_path / "rel")
+    w, t = wizard(repo, tmp_path, code=lambda repo: pytest.fail("read the code digest"))
+    assert start.code_problem(w) is None and "Code digest" not in t.out.getvalue()
 
 
 def test_plan_refusals_name_bg3le_and_the_login_and_main_stops_on_them(repo, tmp_path, monkeypatch):
