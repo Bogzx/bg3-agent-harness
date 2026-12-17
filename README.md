@@ -25,8 +25,9 @@ Which version to check out:
 
 - Benchmark runs: main, or the tag `bench-v0.13`. `uv run bg3bench start` is on main and isn't in the tag; on the
   tag, follow SUBMIT.md by hand. A run played from main counts for bench-v0.13 while main's code digest is the
-  release's (a07b81ea; the site checks the digest the run records). The
-  [release](https://github.com/Bogzx/bg3-agent-harness/releases/tag/bench-v0.13) lists which other code also counts.
+  release's (a07b81ea; step 6 of `uv run bg3bench start` prints it, and the site checks the digest the run
+  records). The [release](https://github.com/Bogzx/bg3-agent-harness/releases/tag/bench-v0.13) lists which other code
+  also counts.
   bench-v0.13 is the current community suite, open on the bench site since 2026-12-16: bench-v0.12's scenarios on
   Patch 8 Hotfix 11. Its start saves are on the bench site's [/submit page](https://benchmark.bogdantruta.com/submit).
   bench-v0.12 (on Hotfix 10, [docs/GAME-UPDATES.md](docs/GAME-UPDATES.md); the tag `bench-v0.12.4`) takes no new
@@ -40,7 +41,8 @@ as they were on the day of the tag, and they can be out of date.
 You need a copy of the game bought on Steam, at build 27290467 (Patch 8 Hotfix 11), 16 GB of RAM and a GPU with
 4 GB or more. Linux with the game's native build is the reference platform. Windows works but is experimental.
 On Linux, a run counts on the site only when it was played with the release's own bg3le, which a build at the tag
-gives ([docs/SETUP.md](docs/SETUP.md#which-bg3le-a-counted-run-needs)). bench-v0.13's release has Windows pins too,
+gives, and so does a build on main while main's bg3le build inputs are the tag's
+([docs/SETUP.md](docs/SETUP.md#which-bg3le-a-counted-run-needs)). bench-v0.13's release has Windows pins too,
 measured on Hotfix 11 with the Script Extender 33.0.0.0, and a Windows run carries the "parity not checked" flag.
 
 What it costs you is what your model's endpoint bills. The community run the guide starts with (bench-v0.13's

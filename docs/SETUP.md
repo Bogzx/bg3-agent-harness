@@ -56,8 +56,9 @@ On hybrid NVIDIA laptops, `runner/launch_game.sh` turns on PRIME offload by itse
 ## 3. Clone and build
 
 A benchmark run counts on the site only when it was played with the release's own bg3le. From bench-v0.13 on, the
-bg3le you build here at the release's tag is that bg3le. One built from other code, or for bench-v0.12 or earlier,
-plays and is fine for local runs only ([Which bg3le a counted run needs](#which-bg3le-a-counted-run-needs)).
+bg3le you build here at the release's tag is that bg3le. So is one built on main while main's bg3le build inputs are
+the tag's. One built from other code, or for bench-v0.12 or earlier, plays and is fine for local runs only
+([Which bg3le a counted run needs](#which-bg3le-a-counted-run-needs)).
 
 ```bash
 git clone https://github.com/Bogzx/bg3-agent-harness.git && cd bg3-agent-harness
@@ -124,6 +125,11 @@ objects from another checkout, built the same commit into byte-identical librari
 commit). It has not been tried on another Linux distribution. If your build's sha256 is not the release's, `bench run`
 says so before the run (below), and a run played on it is a local run. community-arena-v2 pins bench-v0.13's bg3le,
 so the same holds for its matches.
+
+A build on main gives the same binary while main's build inputs are the tag's, that is while
+`git diff --stat bench-v0.13 -- tools/build_bg3le.sh tools/bg3le-builder patches/bg3le third_party` prints nothing
+(it printed nothing on 2026-12-17, at main 341846dd). You don't need to check it by hand: `bench plan`, step 6 of
+`uv run bg3bench start` and `bench run` compare the library's sha256 with the release's pin either way.
 
 Up to bench-v0.12 and community-arena-v1, the build is not reproducible. A bg3le you build yourself for those releases
 has another sha256, even from the same sources: the binary holds the checkout's path and the build's date, and the
