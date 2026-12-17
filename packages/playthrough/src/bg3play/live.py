@@ -643,7 +643,7 @@ def milestones_payload(d: Path) -> dict[str, Any] | None:
 
 def thermal_view(path: Path) -> dict[str, Any] | None:
     """The last thermal.log line (bg3harness.ramwatch or an operator's thermal_log.sh) with its CPU/GPU C and
-    the CPU's heat-pause limit (the GPU has none), or None."""
+    the CPU's heat-pause limit (None: no heat pause on this machine; the GPU has none), or None."""
     last = ramwatch.last_thermal(path)
     if not last:
         return None

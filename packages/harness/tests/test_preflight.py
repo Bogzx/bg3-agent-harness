@@ -478,8 +478,10 @@ class TestMemory(Fixture):
         self.assertEqual(self.statuses(P.check_ram(self.ctx())), [P.PASS])
         self.write_meminfo(16, 8)
         self.assertEqual(self.statuses(P.check_ram(self.ctx())), [P.WARN])
-        self.write_meminfo(8, 6)
-        self.assertEqual(self.statuses(P.check_ram(self.ctx())), [P.FAIL])
+        self.write_meminfo(8, 6)  # owner 2026-12-17: less RAM than the game's cap warns, never refuses
+        ((s, _, d),) = P.check_ram(self.ctx())
+        self.assertEqual(s, P.WARN)
+        self.assertIn("8.0 GiB total < the game's 10G cap", d)
         self.assertEqual(self.statuses(P.check_ram(self.ctx(BG3AI_GAME_MEMORY_MAX="6G"))), [P.PASS])
 
     def test_ram_unknown_warns(self):

@@ -15,6 +15,7 @@ if sys.platform == "win32":  # cgroups, /proc and SIGKILL; the run host doesn't 
     raise unittest.SkipTest("ramwatch is Linux-only")
 
 REAL_ANON_SWAP_MB = R.anon_swap_mb
+TEST_MACHINE_HEAT = {"BG3AI_HEAT_PAUSE_CPU_C": "92", "BG3AI_HEAT_KILL_CPU_C": "97"}   # the test machine's opt-in
 
 PROCS = [
     (100, "bg3", "./bin/bg3 -continueGame"),
@@ -37,7 +38,7 @@ class RamWatchTest(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="bg3ai-test-ram"))
         self.logs = []
-        with mock.patch.dict(R.os.environ, clear=False):
+        with mock.patch.dict(R.os.environ, {R.RAM_KILL_ENV: "1"}):   # the kills are opt-in (the test machine sets it)
             R.os.environ.pop(R.GAME_CAP_ENV, None)  # the 10G numbers, whatever cap this shell's game runs at
             self.w = R.RamWatch(self.logs.append, logfile=self.tmp / "ram.log")
         patcher = mock.patch.object(R, "anon_swap_mb", return_value=0)   # never read the real game's /proc
@@ -196,7 +197,7 @@ class RamWatchTest(unittest.TestCase):
         self.assertEqual(R.kill_limits(R.cap_mb("8589934592")), (7692, 7692))
 
     def _watch(self, env: dict) -> R.RamWatch:
-        with mock.patch.dict(R.os.environ, env):
+        with mock.patch.dict(R.os.environ, {R.RAM_KILL_ENV: "1", **env}):
             if not env:
                 R.os.environ.pop(R.GAME_CAP_ENV, None)
             w = R.RamWatch(self.logs.append, logfile=self.tmp / "ram.log")
@@ -282,6 +283,37 @@ class RamWatchTest(unittest.TestCase):
         with mock.patch.object(R, "Path", return_value=st):
             self.assertEqual(REAL_ANON_SWAP_MB(1), (5400000 + 135824) // 1024)
         self.assertEqual(REAL_ANON_SWAP_MB(-1), 0)                     # no such process
+
+    def test_ram_kills_are_off_without_the_env(self):
+        # owner 2026-12-17: no RAM limit on a player's machine; ram.log, spikes and the warning stay
+        self._kill_setup()
+        for env in ({}, {R.RAM_KILL_ENV: "0"}):
+            with self.subTest(env=env), mock.patch.dict(R.os.environ, env):
+                R.os.environ.pop(R.GAME_CAP_ENV, None)
+                if not env:
+                    R.os.environ.pop(R.RAM_KILL_ENV, None)
+                self.assertFalse(R.ram_kill_on())
+                w = R.RamWatch(self.logs.append, logfile=self.tmp / "ram.log")
+                w.actions, w.spikes, w.kills, w.logs, w.run = (self.w.actions, self.w.spikes, self.w.kills, self.w.logs,
+                                                               self.w.run)
+                w.proc, w.cgroup_root = self.tmp / "no-proc", self.tmp / "no-cg"
+                with mock.patch.object(R, "test_pids", return_value=[200]), mock.patch.object(R.os, "kill") as k, \
+                        mock.patch.object(R, "set_adj") as sa, mock.patch.object(R, "rss_mb", return_value=5000), \
+                        mock.patch.object(R, "get_adj", return_value=200):
+                    self.assertIsNone(w.sample(90.0, 5000, 6000, [100]))
+                    rec = w.sample(91.0, R.KILL_GAME_MB + 1, 300, [100], anon_swap=R.KILL_ANON_SWAP_MB + 1)
+                    self.assertEqual(rec and rec["kind"], "spike")                # logged, not killed
+                    out = w.tick({"MemAvailable": 300}, PROCS)
+                k.assert_not_called()
+                sa.assert_not_called()
+                self.assertEqual(out["action"], "")
+                self.assertFalse(w.kills.exists())
+                self.assertTrue(any("WARNING only 300 MB" in m for m in self.logs))
+                self.assertIn("avail=300MB", (self.tmp / "ram.log").read_text())
+                self.assertIn("RSS SPIKE", (self.tmp / "ram.log").read_text())
+        with mock.patch.dict(R.os.environ, {R.RAM_KILL_ENV: "1"}):
+            self.assertTrue(R.ram_kill_on())
+            self.assertTrue(R.RamWatch(logfile=self.tmp / "ram.log").kill)
 
     def test_low_avail_kills_tests_first_then_game(self):
         self._kill_setup()
@@ -431,7 +463,7 @@ class ThermalTest(unittest.TestCase):
         self.w = R.RamWatch(self.logs.append, logfile=self.tmp / "ram.log")
         self.w.thermal_log, self.w.thermal_lock_path = self.tmp / "thermal.log", self.tmp / "thermal_log.lock"
         self.w.heat_kills, self.w.actions, self.w.logs = self.tmp / "heat_kills.jsonl", self.tmp / "a.jsonl", self.tmp
-        self.w.limits = R.heat_limits({})
+        self.w.limits = R.heat_limits(TEST_MACHINE_HEAT)
         self.addCleanup(lambda: self.w.thermal_lock and self.w.thermal_lock.close())
 
     def test_line_has_thermal_log_sh_format(self):
@@ -478,12 +510,33 @@ class ThermalTest(unittest.TestCase):
         self.assertEqual(R.last_thermal(log)[1], SH_LINE)
 
     def test_limits_from_env(self):
-        self.assertEqual(R.heat_limits({}), {"pause_cpu_c": 92, "pause_s": 60, "kill_cpu_c": 97, "kill_s": 20})
-        lim = R.heat_limits({"BG3AI_HEAT_PAUSE_CPU_C": "88", "BG3AI_HEAT_KILL_S": "x"})
-        self.assertEqual((lim["pause_cpu_c"], lim["kill_s"]), (88, 20))   # a bad value = the default
+        # owner 2026-12-17: no heat pause or heat kill unless its limit is set (the test machine: 92, 97)
+        self.assertEqual(R.heat_limits({}), {"pause_cpu_c": None, "pause_s": 60, "kill_cpu_c": None, "kill_s": 20})
+        self.assertEqual(R.heat_limits(TEST_MACHINE_HEAT), {"pause_cpu_c": 92, "pause_s": 60, "kill_cpu_c": 97, "kill_s": 20})
+        lim = R.heat_limits({"BG3AI_HEAT_PAUSE_CPU_C": "88", "BG3AI_HEAT_KILL_S": "x", "BG3AI_HEAT_KILL_CPU_C": "y"})
+        self.assertEqual((lim["pause_cpu_c"], lim["kill_s"], lim["kill_cpu_c"]), (88, 20, None))   # bad = the default
+
+    def test_guards_line_names_what_is_on(self):
+        self.assertEqual(R.guards({}), "RAM kills off (BG3AI_RAMWATCH_KILL unset), heat kill off (BG3AI_HEAT_KILL_CPU_C "
+                         "unset), heat pause off (BG3AI_HEAT_PAUSE_CPU_C unset), recording's RAM/heat stop off "
+                         "(BG3AI_RECORD_GUARD unset)")
+        opted = {**TEST_MACHINE_HEAT, "BG3AI_RAMWATCH_KILL": "1", "BG3AI_RECORD_GUARD": "1"}
+        self.assertEqual(R.guards(opted), "RAM kills on, heat kill at 97 C, heat pause at 92 C, recording's RAM/heat "
+                         "stop on")
+
+    def test_no_heat_pause_or_kill_without_the_env(self):
+        lim, t0 = R.heat_limits({}), 1_000_000.0
+        h = R.heat_state(samples(t0, [(99, 99)] * 30), t0 + 146, lim)   # CPU 99 C for 145 s
+        self.assertEqual((h["pause"], h["cool"], h["cpu"]), (False, True, 99))
+        self.w.limits = lim
+        with mock.patch.object(R.os, "kill") as k, mock.patch.object(R.os, "fsync"):
+            for i in range(20):                                          # 95 s at 99 C with a game
+                self.assertIsNone(self.w.thermal(t0 + 5 * i, {"k10temp": 99, "nv_temp": 90}, pids=[100]))
+        k.assert_not_called()
+        self.assertEqual(len(self.w.thermal_log.read_text().splitlines()), 20)   # thermal.log is still written
 
     def test_heat_state_needs_the_whole_window(self):
-        lim, t0 = R.heat_limits({}), 1_000_000.0
+        lim, t0 = R.heat_limits(TEST_MACHINE_HEAT), 1_000_000.0
         hot = samples(t0, [(60, 50)] + [(93, 60)] * 13)                  # 93 C from t0+5 to t0+65: 60 s
         h = R.heat_state(hot, t0 + 66, lim)
         self.assertTrue(h["pause"])
@@ -499,7 +552,7 @@ class ThermalTest(unittest.TestCase):
 
     def test_gpu_heat_alone_never_pauses(self):
         # owner 2026-11-18: "you can put no limit on gpu temp overall and remove it"; the GPU is logged, not limited
-        lim, t0 = R.heat_limits({}), 1_000_000.0
+        lim, t0 = R.heat_limits(TEST_MACHINE_HEAT), 1_000_000.0
         h = R.heat_state(samples(t0, [(70, 110)] * 30), t0 + 146, lim)   # GPU 110 C for 145 s
         self.assertEqual((h["pause"], h["cool"], h["gpu"]), (False, True, 110))
         self.assertTrue(R.heat_state(samples(t0, [(93, 110)] * 13), t0 + 61, lim)["pause"])   # the CPU still does
