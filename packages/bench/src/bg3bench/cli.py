@@ -54,6 +54,7 @@ from bg3bench import (
     arena_submit,
     bg3le_pin,
     community_arena,
+    costcap,
     guided,
     manifest,
     saves,
@@ -114,6 +115,7 @@ class Deps:
     ticket_site: Callable[[str, Mapping[str, str]], tickets.Site] = tickets.http_site
     getpass: Callable[[str], str] = read_secret
     interactive: Callable[[], bool] = lambda: sys.stdin.isatty()  # read_secret uses getpass (a terminal)
+    ask: Callable[[str], str] = lambda prompt: guided.ask_line(prompt, sys.stdout)  # a line typed at the terminal
     now: Callable[[], float] = time.time
     environ: Mapping[str, str] = field(default_factory=lambda: dict(os.environ))
     code_digest: Callable[[Path], str | None] = harness_pins.code_digest  # this checkout's code (bg3harness.pins)
@@ -747,6 +749,7 @@ def arena_cmd(a: argparse.Namespace, deps: Deps, out: TextIO) -> int:
     if (why := bg3le_pin.mismatch(repo, deps.environ, want, rel.name, "R05")) is not None:
         nxt = bg3le_pin.next_step(want) or "play the pairing once its release is published"
         raise Refused(f"{why}; no match played, no ticket was taken", nxt)
+    cap = _arena_cap(a, deps, rel, (x, y), runtime, out)
     out_name = a.out or f"arena-{rel.name}-{time.strftime('%Y%m%d-%H%M%S', time.localtime(deps.now()))}"
     run = arena_play.MatchRun(rel, repo, runtime, runtime / "sessions" / out_name, environ=deps.environ)
     site = replace(deps.ticket_site(base, deps.environ), prefix=arena_play.TICKETS_PREFIX)
@@ -755,9 +758,32 @@ def arena_cmd(a: argparse.Namespace, deps: Deps, out: TextIO) -> int:
         now=deps.now, held=True,
     )  # fmt: skip
     try:
-        return arena_play.play_pairing(ticketed, x, y, out_name, say=lambda m: print(m, file=out), now=deps.now)
+        return arena_play.play_pairing(
+            ticketed, x, y, out_name, say=lambda m: print(m, file=out), now=deps.now, cap=cap
+        )
     except arena_play.ArenaPlayError as e:
         raise Refused(str(e), "fix it, then run bg3bench arena again") from None
+
+
+def _arena_cap(a: argparse.Namespace, deps: Deps, rel: Any, seats: Sequence[Any], runtime: Path, out: TextIO) -> Any:
+    """The pairing's cap (arena_play.match_cap): --cap X Y, else asked per side at a terminal (costcap.ask, as bg3bench
+    start asks a run's); None for a release with its own cap per match, which takes no --cap."""
+    if rel.max_cost_per_match is not None:
+        if a.cap:
+            raise Refused(f"{rel.name} fixes the cap at ${rel.max_cost_per_match:g} a match", "leave --cap out")
+        return None
+    given = a.cap
+    if not given:
+        if not deps.interactive():
+            raise Refused(f"{rel.name} plays with your own cost cap per side", "pass --cap X_USD Y_USD (or none)")
+        print("Each side's cost cap: a match stops when both sides together reach the two caps' sum, and a match "
+              "stopped there isn't counted. The suggestion is the lowest cap allowed.", file=out)  # fmt: skip
+        given = [costcap.ask(deps.ask, lambda m: print(m, file=out), f"Cap for {s.player}", rel.suggested_cap(s.player))
+                 for s in seats]  # fmt: skip
+    try:
+        return arena_play.match_cap(rel, seats, given, runtime)
+    except arena_play.ArenaPlayError as e:
+        raise Refused(str(e), "give each side a cap of at least its suggestion, or none") from None
 
 
 # ------------------------------------------------------------------------------------------------------- saves
@@ -885,6 +911,10 @@ def parser() -> argparse.ArgumentParser:
     ar.add_argument("--runtime", type=Path, help="the dir holding sessions/ (default: <repo>/runtime)")
     ar.add_argument("--arena-release", type=Path, help="the community arena's release file (default: the shipped one)")
     ar.add_argument("--plumbing", action="store_true", help="allow `scripted` sides: a plumbing test, never rated")
+    ar.add_argument(
+        "--cap", nargs=2, metavar=("X_USD", "Y_USD"),
+        help="each side's cost cap in US dollars, or none (community-arena-v3; asked at a terminal when left out)",
+    )  # fmt: skip
     tc = sub.add_parser("ticket-code", help="the run's ticket video code")
     tc.add_argument("run_dir", type=Path)
     sv = sub.add_parser("saves", help="install the suite's start saves")
