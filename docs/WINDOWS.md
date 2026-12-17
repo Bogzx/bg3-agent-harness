@@ -573,8 +573,8 @@ recorder.
 - There is no sandbox yet. On Linux the agent can run in a container; on Windows it runs as your user, with your
   files.
 - Nothing limits the game's memory or the machine's temperature on Windows: the doctor checks no RAM, and there is
-  no RAM watchdog, memory cap or heat guard. The `BG3AI_RAMWATCH_KILL` and `BG3AI_HEAT_*` variables in
-  [SETUP.md](SETUP.md#memory-and-heat-limits) have no effect here.
+  no RAM watchdog, memory cap or heat guard. The `BG3AI_RAMWATCH_KILL`, `BG3AI_HEAT_*` and `BG3AI_GAME_MEMORY_MAX`
+  variables in [SETUP.md](SETUP.md#memory-and-heat-limits) have no effect here.
 - A stop can disable mods for the next start. The game creates a `ModCrashSanityCheck` folder in
   `%LOCALAPPDATA%\Larian Studios\Baldur's Gate 3` when it starts and usually removes it once the main menu has loaded
   the mods (after "Press any key"), but not always: on the test machine two stops after a loaded save left it (cause

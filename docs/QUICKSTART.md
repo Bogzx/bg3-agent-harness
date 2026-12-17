@@ -74,9 +74,9 @@ uv run python runner/play.py runs --playthrough naut-my-model
 ```
 
 The first command checks the machine (the same doctor as in SETUP.md; the bench preflight,
-`tools/bench_preflight.py`, runs a subset of its checks). Less RAM than the game's 10 GB memory cap is a warning,
-not a failure. Nothing pauses or stops a run because RAM runs low or the machine runs hot unless you turn those
-guards on ([SETUP.md](SETUP.md#memory-and-heat-limits)). The second plays three runs. The third prints their
+`tools/bench_preflight.py`, runs a subset of its checks). Nothing caps the game's memory, and nothing pauses or stops
+a run because RAM runs low or the machine runs hot, unless you turn those guards on
+([SETUP.md](SETUP.md#memory-and-heat-limits)). The second plays three runs. The third prints their
 results. The block is for a Linux shell (bash), and this path has been tested on Linux only. On Windows, the tested
 run is the bench run in [WINDOWS.md](WINDOWS.md) (`community-v013.toml`: the steps at the top and section 6).
 
