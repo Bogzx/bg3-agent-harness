@@ -133,7 +133,7 @@ Then make a matrix for it. Copy `packages/bench/matrices/community-v013.toml` to
 
 A run stops when its cost reaches its cap, and its local grade is a fail (`over_budget`,
 [docs/BENCHMARK.md](../../../docs/BENCHMARK.md)). On the site, such a run isn't counted, neither a pass nor a fail,
-when its model is one bench-v0.11 measured and its cap was at least the suggested one; under it, or for a model we
+when its model is one bench-v0.11 measured and its cost reached the suggested cap; below it, or for a model we
 never measured, it counts as a fail. So pick a cap that covers the whole scenario. `fight_act1_windmill`
 gives the agent at most one hour. The file's comment shows how its $1.40 was found: 60 minutes, times deepseek-flash's
 highest measured cost per minute, times 1.5, rounded up to the next $0.10, then doubled. Do the same with your model's
