@@ -154,6 +154,7 @@ class SessionRun:
         sessions: str | Path,
         save_sha1: Callable[[str], str | None] | None = None,
         site_highest: Callable[[str], int | None] | None = None,
+        reserve: Callable[[JSON, str, int], int | None] | None = None,
     ):
         self.matrix, self.host, self.scenarios, self.sessions = matrix, host, dict(scenarios), Path(sessions)
         self.save_sha1 = save_sha1 or saves.DirStory(steam_paths.saves_dir()).lsv_sha1
@@ -162,6 +163,10 @@ class SessionRun:
         # attempt's answers: _next_run runs for the matrix's start record, Ticketed's run_dir and the run, one ask
         self.site_highest = site_highest
         self._site: dict[str, int | None] = {}
+        # the number the attempt's ticket reserves on the site (tickets.Ticketed.reserve; None: no ticket asks one),
+        # asked with the series and the first number free here, once per attempt like site_highest (pin-16)
+        self.reserve = reserve
+        self._reserved: dict[str, int | None] = {}
 
     def _series(self, name: str, job: JSON, sc: JSON) -> JSON:
         """series.json; its scenario's start_save_sha1 is the sha1 of the start save's .lsv in the Story folder as the
@@ -202,7 +207,9 @@ class SessionRun:
         runs and after the account's highest on the site (site_highest, asked once per attempt), so a new clone doesn't
         reuse a run id the site holds (QA Q8-03). A directory with a facts.jsonl has been played in, even with no
         runs.jsonl line: an attempt killed before its record leaves that, and a rerun sharing it would append to its
-        facts and be rejected as two runs."""
+        facts and be rejected as two runs. A ticketed attempt then plays the number its ticket reserved on the site
+        (reserve, pin-16), one at or above that: two machines of one account that play a series before either submits
+        no longer both take the same number."""
         name = series_name(self.matrix, job)
         k = series.next_run_index(series.series_records(self.sessions / name / "runs.jsonl", name))
         if self.site_highest is not None:
@@ -212,6 +219,13 @@ class SessionRun:
                 k = max(k, highest + 1)
         while (self.sessions / series.run_name(name, k) / run_artifacts.FACTS).exists():
             k += 1
+        if self.reserve is not None:
+            if name not in self._reserved:
+                self._reserved[name] = self.reserve(job, name, k)
+            if (reserved := self._reserved[name]) is not None and reserved > k:
+                k = reserved
+                while (self.sessions / series.run_name(name, k) / run_artifacts.FACTS).exists():
+                    k += 1
         return k, self.sessions / series.run_name(name, k)
 
     def run_dir(self, job: JSON) -> Path:
@@ -227,6 +241,7 @@ class SessionRun:
             return self._play(job)
         finally:
             self._site.clear()  # the next attempt asks the site again
+            self._reserved.clear()
 
     def _play(self, job: JSON) -> RunResult:
         if job["scenario"] not in self.scenarios:
