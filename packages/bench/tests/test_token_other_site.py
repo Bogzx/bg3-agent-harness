@@ -84,7 +84,7 @@ def test_arena_reads_the_site_and_its_token_once_per_pairing(tmp_path, monkeypat
     (cfg / tickets.SITE_FILE).write_text("http://127.0.0.1:1\n")
     seen: list = []
 
-    def play_pairing(ticketed, x, y, out, say, now):
+    def play_pairing(ticketed, x, y, out, say, now, cap=None):
         (cfg / tickets.SITE_TOKEN).write_text("bgb_tokenB\n")  # bg3bench login --site B: the token, then the site
         (cfg / tickets.SITE_FILE).write_text("https://b.example\n")
         seen.append((ticketed.site.base, ticketed.token()))

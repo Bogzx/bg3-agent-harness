@@ -11,7 +11,10 @@ expected end: both matches play.
 
 Each match is `runner/play.py arena` in a process of its own, as a match on this machine is played anyway (the same
 runner, launcher, recorder and paths a bench run uses, on Windows too): `--arena <pairing dir>/arena/<arena>.json`, the
-released arena file with only the seed changed, `--max-cost` = the release's max_cost_per_match when a side is paid.
+released arena file with only the seed changed, `--max-cost` = the match's cap when a side is paid: the release's
+max_cost_per_match (v1, v2), else the submitter's (`--cap X Y`, match_cap: the two sides' caps together, each at least
+its player's suggestion; `none` = half of what runtime/budget.json has left). That cap goes into pairing.json and each
+match's ticket request (max_cost, uncapped), the same for both matches.
 
 Folders, under <runtime>/sessions/: `<out>/` holds pairing.json and the arena file; the matches play in `<out>~m1/` and
 `<out>~m2/` (their ticket.json and ticket.beats.jsonl stay there, never bundled). `bg3bench submit <out>` submits both.
@@ -32,7 +35,7 @@ from typing import Any
 
 from bg3harness import profiles, spend
 
-from bg3bench import matrix, tickets
+from bg3bench import costcap, matrix, tickets
 from bg3bench.community_arena import SCRIPTED, SCRIPTED_PLAYER, CommunityRelease
 from bg3bench.submission import ticket_hash
 
@@ -46,6 +49,7 @@ REFUSED_EXIT = 2  # play.py arena: refused before the match played
 # The site's grace (website src/arena/releases.ts GRACE_S): a started ticket still unsubmitted this long after it
 # expired leaves its submitter out of the community ratings.
 GRACE_H = 48
+MAX_MATCH_CAP = 1000.0  # USD: the site's ceiling on a ticket's max_cost (a "none" cap is cut to it)
 
 
 class ArenaPlayError(ValueError):
@@ -97,6 +101,49 @@ def seat(ref: str, rel: CommunityRelease, repo: Path, *, plumbing: bool = False)
 
 def match_names(out: str) -> dict[str, str]:
     return {m: f"{out}~{m}" for m in MATCHES}
+
+
+@dataclass(frozen=True)
+class MatchCap:
+    """A pairing's money cap per match, the submitter's: `caps` {"X", "Y"} as given (USD or "none"), `max_cost` the
+    match's cap (both sides together), `uncapped` when a side said none."""
+
+    caps: dict[str, costcap.Cap]
+    max_cost: float
+    uncapped: bool
+
+
+def match_cap(rel: CommunityRelease, seats: Sequence[Seat], given: Sequence[str | float], runtime: Path) -> MatchCap:
+    """The match's cap from each side's (ArenaPlayError when one is under its player's suggestion, the floor, or the
+    whole is). `none` on a side: the match's cap is half of what runtime/budget.json has left now (a pairing's two
+    matches), cut to the cent and to MAX_MATCH_CAP, and it must still reach the floor."""
+    caps: dict[str, costcap.Cap] = {}
+    for name, s, g in zip(("X", "Y"), seats, given, strict=True):
+        try:
+            caps[name] = costcap.parse(g, rel.suggested_cap(s.player))
+        except costcap.CapError as e:
+            raise ArenaPlayError(f"{s.player}'s cap: {e}") from None
+    parts = [rel.suggested_cap(s.player) if c == costcap.NONE else float(c) for c, s in zip(caps.values(), seats)]
+    floor = round(sum(parts), 6)
+    if costcap.NONE not in caps.values():
+        total = round(sum(float(c) for c in caps.values()), 6)
+        if total > MAX_MATCH_CAP:
+            raise ArenaPlayError(f"the match's cap ${total:g} is over ${MAX_MATCH_CAP:g}, the most the site takes")
+        return MatchCap(caps, total, False)
+    try:
+        budget = spend.read_budget(runtime / "budget.json")
+    except spend.BudgetError as e:
+        raise ArenaPlayError(str(e)) from None
+    if budget is None:
+        raise ArenaPlayError(f"a cap of none stops at the global budget: write {{\"cap\": <USD>, \"spent\": 0}} to "
+                             f"{runtime / 'budget.json'}")  # fmt: skip
+    total = min(costcap.floor_cents((budget["cap"] - budget["spent"]) / 2), MAX_MATCH_CAP)
+    if total + costcap.SLACK < floor:
+        raise ArenaPlayError(
+            f"a cap of none gives each match half of what {runtime / 'budget.json'} has left, ${total:.2f}, under the "
+            f"${floor:.2f} these caps need (the suggested caps are the lowest allowed): raise its cap"
+        )
+    return MatchCap(caps, total, True)
 
 
 def budget_refusal(seats: Sequence[Seat], cap: float, runtime: Path) -> str | None:
@@ -159,7 +206,7 @@ class MatchRun:
         if a.unverified or b.unverified:  # only an allowlist entry of the release gets here unverified (seat)
             cmd += ["--allow-unverified"]
         if a.paid or b.paid:
-            cmd += ["--max-cost", f"{self.rel.max_cost_per_match:g}"]
+            cmd += ["--max-cost", f"{job.get('max_cost') or self.rel.max_cost_per_match:g}"]
         return cmd
 
     def __call__(self, job: dict[str, Any]) -> matrix.RunResult:
@@ -243,6 +290,8 @@ class ArenaTicketed(tickets.Ticketed):
             "side_b": b.player,
             "digests": {"A": a.digest, "B": b.digest},
         }
+        if self.rel.max_cost_per_match is None:  # v3: the submitter's cap goes to the site (v1, v2: never)
+            req |= {"max_cost": job["max_cost"], "uncapped": job["uncapped"]}
         return req | ({"pairing": job["pairing"]} if job.get("pairing") else {})
 
     def accept(self, body: Json, cell: Json) -> Json | str:
@@ -270,15 +319,25 @@ def play_pairing(
     *,
     say: Callable[[str], None],
     now: Callable[[], float] = time.time,
+    cap: MatchCap | None = None,
 ) -> int:
     """Play the pairing: 0 both matches valid (a plumbing pairing: both ended as plumbing tests), 1 a match ended
-    invalid, 2 refused before a match played."""
+    invalid, 2 refused before a match played. `cap`: the submitter's (match_cap), which a release without its own
+    max_cost_per_match needs and one with it never takes."""
     runner: MatchRun = ticketed.run_one  # type: ignore[assignment]
     pdir = runner.pairing_dir
     if (pdir / PAIRING).exists():
         raise ArenaPlayError(f"{pdir} holds a pairing already: pass another --out")
-    if why := budget_refusal((x, y), runner.rel.max_cost_per_match, runner.runtime):
+    if (cap is None) != (runner.rel.max_cost_per_match is not None):
+        raise ArenaPlayError(f"{runner.rel.name}: " + ("give each side's cap (--cap X Y)" if cap is None else
+                             "the release fixes the cap per match: leave --cap out"))  # fmt: skip
+    max_cost = cap.max_cost if cap else runner.rel.max_cost_per_match
+    assert max_cost is not None
+    if why := budget_refusal((x, y), max_cost, runner.runtime):
         raise ArenaPlayError(why)
+    if cap is not None:  # only the match's cap is enforced (review S2): the sides' caps are its parts
+        say(f"Cap: ${max_cost:.2f} a match, both sides together" + (" (none: half of what the budget file has left)"
+            if cap.uncapped else f" (X ${float(cap.caps['X']):.2f} + Y ${float(cap.caps['Y']):.2f})"))  # fmt: skip
     names = match_names(out)
     plumbing = SCRIPTED in (x.client, y.client)  # seat allows a scripted side only with --plumbing
     pairing: str | None = None
@@ -286,6 +345,8 @@ def play_pairing(
     for i, m in enumerate(MATCHES, 1):
         a, b = (x, y) if i == 1 else (y, x)
         job = {"id": f"{out} {m}", "name": names[m], "match": i, "A": a, "B": b, "pairing": pairing}
+        if cap is not None:
+            job |= {"max_cost": cap.max_cost, "uncapped": cap.uncapped}
         say(f"{m}: A {a.player} vs B {b.player}")
         result = ticketed(job)
         ticket = _read_json(runner.run_dir(job) / tickets.TICKET_FILE)
@@ -304,6 +365,8 @@ def play_pairing(
                 "matches": names,
                 "created": round(now(), 3),
             }
+            if cap is not None:
+                doc |= {"caps": cap.caps, "max_cost": cap.max_cost, "uncapped": cap.uncapped}
             (pdir / PAIRING).write_text(json.dumps(doc, indent=1) + "\n", encoding="utf-8")
         if result.refused:
             # a refused match played nothing and its ticket (if any) ends not_played, which the site doesn't count as

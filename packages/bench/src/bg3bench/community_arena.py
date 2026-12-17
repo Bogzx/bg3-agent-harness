@@ -18,7 +18,9 @@ against other community matches (never in our arena tables). The release fixes w
   arena.json records per side): the prompt hash doesn't depend on the seed (run_manifest.manifest_fields keeps the
   seed apart from it).
 - `max_cost_per_match` (both sides together: `play.py arena --max-cost`, where a match over it ends invalid,
-  over_budget) and `expected_cost_per_side` (the split it was sized for; not enforced).
+  over_budget) and `expected_cost_per_side` (the split it was sized for; not enforced). From community-arena-v3 it is
+  null: the submitter sets each side's cap (`bg3bench arena --cap X Y`, USD or none) and the match's cap is their
+  sum; `suggested_cap_per_side` gives each player's suggestion, which is also the lowest cap allowed (the floor).
 - `save_zip`: the start save's published zip, which `bg3bench saves install` accepts for the arena (`saves_index`).
 - `bench_commit`: the commit whose bg3bench validates these bundles (the site's job), filled when it is tagged.
 
@@ -84,8 +86,14 @@ class CommunityRelease:
         return self.doc["players"]
 
     @property
-    def max_cost_per_match(self) -> float:
-        return float(self.doc["max_cost_per_match"])
+    def max_cost_per_match(self) -> float | None:
+        """The release's cap per match; None: the submitter's (each side's cap, summed: community-arena-v3)."""
+        cap = self.doc["max_cost_per_match"]
+        return None if cap is None else float(cap)
+
+    def suggested_cap(self, player: str) -> float:
+        """A side's suggested cap, the lowest it may set (a scripted side costs nothing: 0)."""
+        return 0.0 if player == SCRIPTED_PLAYER else float(self.doc["suggested_cap_per_side"][player])
 
     def seeds(self) -> range:
         s = self.doc["seeds"]
@@ -155,9 +163,17 @@ def errors(doc: Any) -> list[str]:
     for p, e in doc["players"].items():
         if not isinstance(e.get("digest"), str) or set(e.get("sides") or {}) != set(SIDES):
             out.append(f"players.{p} needs a digest and sides A and B")
-    if not (isinstance(doc["max_cost_per_match"], int | float) and doc["max_cost_per_match"] > 0):
-        out.append("max_cost_per_match must be > 0")
+    cap, sug = doc["max_cost_per_match"], doc.get("suggested_cap_per_side")
+    if cap is None:
+        if not (isinstance(sug, dict) and set(sug) == set(doc["players"]) and all(_usd(v) for v in sug.values())):
+            out.append("a release without max_cost_per_match needs suggested_cap_per_side: USD > 0 for every player")
+    elif not _usd(cap):
+        out.append("max_cost_per_match must be > 0 (or null, with suggested_cap_per_side)")
     return out
+
+
+def _usd(v: Any) -> bool:
+    return isinstance(v, int | float) and not isinstance(v, bool) and v > 0
 
 
 def saves_index(rel: CommunityRelease) -> dict[str, saves.Save]:
