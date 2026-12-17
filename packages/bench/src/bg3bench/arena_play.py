@@ -13,8 +13,9 @@ Each match is `runner/play.py arena` in a process of its own, as a match on this
 runner, launcher, recorder and paths a bench run uses, on Windows too): `--arena <pairing dir>/arena/<arena>.json`, the
 released arena file with only the seed changed, `--max-cost` = the match's cap when a side is paid: the release's
 max_cost_per_match (v1, v2), else the submitter's (`--cap X Y`, match_cap: the two sides' caps together, each at least
-its player's suggestion; `none` = half of what runtime/budget.json has left). That cap goes into pairing.json and each
-match's ticket request (max_cost, uncapped), the same for both matches.
+its player's suggestion where that is a floor; `none` = half of what runtime/budget.json has left). That cap goes into
+pairing.json and each match's ticket request (max_cost, uncapped), the same for both matches, with each side's
+suggestion (`suggested`). A release with open_players (v3) seats any pi model too (CommunityRelease.suggestion).
 
 Folders, under <runtime>/sessions/: `<out>/` holds pairing.json and the arena file; the matches play in `<out>~m1/` and
 `<out>~m2/` (their ticket.json and ticket.beats.jsonl stay there, never bundled). `bg3bench submit <out>` submits both.
@@ -60,13 +61,19 @@ class ArenaPlayError(ValueError):
 class Seat:
     """One side's player: its profile as play.py arena takes it (a path, or `scripted`), name and profile digest;
     `unverified` when its profile's status isn't verified, which the release allows only for an arena allowlist entry
-    (its `players` entry with verified false): play.py arena then needs --allow-unverified."""
+    (its `players` entry with verified false) or a player it doesn't list (open_players): play.py arena then needs
+    --allow-unverified. `suggestion`: its cap's (a release with the submitter's caps)."""
 
     profile: str
     player: str
     digest: str | None
     client: str
     unverified: bool = False
+    suggestion: costcap.Suggestion | None = None
+
+    @property
+    def floor(self) -> float | None:
+        return self.suggestion.lowest if self.suggestion else None
 
     @property
     def paid(self) -> bool:
@@ -76,10 +83,13 @@ class Seat:
 def seat(ref: str, rel: CommunityRelease, repo: Path, *, plumbing: bool = False) -> Seat:
     """The side a profile plays in `rel` (ArenaPlayError when the release doesn't allow it). A profile inside the repo is
     named by its path from the repo, so the match's arena.json names no home folder."""
+    capped = rel.max_cost_per_match is None  # the submitter's caps: each side has a suggestion
     if ref == SCRIPTED:
         if why := rel.player_problem(SCRIPTED_PLAYER, None, plumbing=plumbing):
             raise ArenaPlayError(why)
-        return Seat(SCRIPTED, SCRIPTED_PLAYER, None, SCRIPTED)
+        return Seat(
+            SCRIPTED, SCRIPTED_PLAYER, None, SCRIPTED, suggestion=rel.suggestion(SCRIPTED_PLAYER) if capped else None
+        )
     path = Path(ref) if Path(ref).is_file() else repo / ref
     try:
         p = profiles.load(path)
@@ -91,12 +101,13 @@ def seat(ref: str, rel: CommunityRelease, repo: Path, *, plumbing: bool = False)
         raise ArenaPlayError(f"{ref}: {why}")
     # play.py arena refuses an unverified profile without --allow-unverified (matrix_cli.load_profile), after the
     # ticket: so it is decided here, before any ticket. The status isn't part of the digest.
-    allowlisted = rel.players[player].get("verified") is False
+    allowlisted = not rel.listed(player) or rel.players[player].get("verified") is False
     if p.status == "unsupported" or (p.status != "verified" and not allowlisted):
         raise ArenaPlayError(f"{ref}: profile status {p.status!r}; {rel.name} plays {player} only verified")
     resolved = path.resolve()
     shown = resolved.relative_to(repo.resolve()).as_posix() if resolved.is_relative_to(repo.resolve()) else str(path)
-    return Seat(shown, player, digest, p.client, unverified=p.status != "verified")
+    sug = rel.suggestion(player, p) if rel.max_cost_per_match is None else None
+    return Seat(shown, player, digest, p.client, unverified=p.status != "verified", suggestion=sug)
 
 
 def match_names(out: str) -> dict[str, str]:
@@ -114,16 +125,16 @@ class MatchCap:
 
 
 def match_cap(rel: CommunityRelease, seats: Sequence[Seat], given: Sequence[str | float], runtime: Path) -> MatchCap:
-    """The match's cap from each side's (ArenaPlayError when one is under its player's suggestion, the floor, or the
-    whole is). `none` on a side: the match's cap is half of what runtime/budget.json has left now (a pairing's two
-    matches), cut to the cent and to MAX_MATCH_CAP, and it must still reach the floor."""
+    """The match's cap from each side's (ArenaPlayError when one is under its player's floor, its suggestion for a
+    measured model, or the whole is). `none` on a side: the match's cap is half of what runtime/budget.json has left
+    now (a pairing's two matches), cut to the cent and to MAX_MATCH_CAP, and it must still reach the floors."""
     caps: dict[str, costcap.Cap] = {}
     for name, s, g in zip(("X", "Y"), seats, given, strict=True):
         try:
-            caps[name] = costcap.parse(g, rel.suggested_cap(s.player))
+            caps[name] = costcap.parse(g, s.floor)
         except costcap.CapError as e:
             raise ArenaPlayError(f"{s.player}'s cap: {e}") from None
-    parts = [rel.suggested_cap(s.player) if c == costcap.NONE else float(c) for c, s in zip(caps.values(), seats)]
+    parts = [(s.floor or 0.0) if c == costcap.NONE else float(c) for c, s in zip(caps.values(), seats)]
     floor = round(sum(parts), 6)
     if costcap.NONE not in caps.values():
         total = round(sum(float(c) for c in caps.values()), 6)
@@ -203,7 +214,7 @@ class MatchRun:
         a, b = job["A"], job["B"]
         cmd = [self.python, str(self.repo / "runner" / "play.py"), "arena", "--arena", str(arena_file)]
         cmd += ["--a", a.profile, "--b", b.profile, "--out", job["name"]]
-        if a.unverified or b.unverified:  # only an allowlist entry of the release gets here unverified (seat)
+        if a.unverified or b.unverified:  # only an allowlist entry or an unlisted player gets here unverified (seat)
             cmd += ["--allow-unverified"]
         if a.paid or b.paid:
             cmd += ["--max-cost", f"{job.get('max_cost') or self.rel.max_cost_per_match:g}"]
@@ -291,7 +302,7 @@ class ArenaTicketed(tickets.Ticketed):
             "digests": {"A": a.digest, "B": b.digest},
         }
         if self.rel.max_cost_per_match is None:  # v3: the submitter's cap goes to the site (v1, v2: never)
-            req |= {"max_cost": job["max_cost"], "uncapped": job["uncapped"]}
+            req |= {"max_cost": job["max_cost"], "uncapped": job["uncapped"], "suggested": suggested(a, b)}
         return req | ({"pairing": job["pairing"]} if job.get("pairing") else {})
 
     def accept(self, body: Json, cell: Json) -> Json | str:
@@ -304,6 +315,15 @@ class ArenaTicketed(tickets.Ticketed):
         if cell.get("pairing") and pairing != cell["pairing"]:
             return "the site's answer names another pairing"
         return ticket | {"pairing": pairing, "seed": seed}
+
+
+def suggested(a: Seat, b: Seat) -> Json:
+    """Each side's suggestion as a v3 ticket request and pairing.json carry it: {"A": {usd, floor, source}, "B"}."""
+    return {
+        s: None if seat.suggestion is None else
+        {"usd": seat.suggestion.usd, "floor": seat.suggestion.floor, "source": seat.suggestion.source}
+        for s, seat in (("A", a), ("B", b))
+    }  # fmt: skip
 
 
 def submit_by(expires_at: float) -> str:
@@ -366,7 +386,8 @@ def play_pairing(
                 "created": round(now(), 3),
             }
             if cap is not None:
-                doc |= {"caps": cap.caps, "max_cost": cap.max_cost, "uncapped": cap.uncapped}
+                doc |= {"caps": cap.caps, "max_cost": cap.max_cost, "uncapped": cap.uncapped,
+                        "suggested": dict(zip(("X", "Y"), suggested(x, y).values(), strict=True))}  # fmt: skip
             (pdir / PAIRING).write_text(json.dumps(doc, indent=1) + "\n", encoding="utf-8")
         if result.refused:
             # a refused match played nothing and its ticket (if any) ends not_played, which the site doesn't count as

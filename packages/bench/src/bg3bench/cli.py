@@ -777,14 +777,21 @@ def _arena_cap(a: argparse.Namespace, deps: Deps, rel: Any, seats: Sequence[Any]
         if not deps.interactive():
             raise Refused(f"{rel.name} plays with your own cost cap per side", "pass --cap X_USD Y_USD (or none)")
         print("Each side's cost cap: a match stops when both sides together reach the two caps' sum, and a match "
-              "stopped there isn't counted. The suggestion is the lowest cap allowed.", file=out)  # fmt: skip
-        given = [costcap.ask(deps.ask, lambda m: print(m, file=out), f"Cap for {s.player}",
-                             rel.suggested_cap(s.player), rel.suggested_cap(s.player))
+              "stopped there isn't counted. For a model we measured, the suggestion is the lowest cap allowed.",
+              file=out)  # fmt: skip
+        given = [costcap.ask(deps.ask, lambda m: print(m, file=out), f"Cap for {s.player}", _side_default(s), s.floor)
                  for s in seats]  # fmt: skip
     try:
         return arena_play.match_cap(rel, seats, given, runtime)
     except arena_play.ArenaPlayError as e:
-        raise Refused(str(e), "give each side a cap of at least its suggestion, or none") from None
+        raise Refused(
+            str(e), "give each side a cap of at least its floor (a measured model's suggestion), or none"
+        ) from None
+
+
+def _side_default(seat: Any) -> Any:
+    """The Enter default of a side's cap question: its suggestion, none when its profile is priced all zero."""
+    return seat.suggestion.default if seat.suggestion else None
 
 
 # ------------------------------------------------------------------------------------------------------- saves
