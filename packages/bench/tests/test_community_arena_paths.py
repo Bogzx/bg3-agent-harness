@@ -839,18 +839,18 @@ def test_r13_reads_each_sessions_running_total_and_adds_the_sessions(tmp_path):
 
 def test_a_pairing_needs_both_matches_caps_in_the_budget_before_a_ticket(tmp_path):
     """D-v: with one match's cap left, match 1 would play and match 2 be refused: a pairing that never counts."""
-    flash = arena_play.seat("profiles/deepseek-flash.toml", REL, REPO)
+    flash, fixed = arena_play.seat("profiles/deepseek-flash.toml", REL, REPO), float(REL.doc["max_cost_per_match"])
     (tmp_path / "budget.json").write_text(json.dumps({"cap": 1.19, "spent": 0}))
-    assert arena_play.budget_refusal((flash, flash), REL.max_cost_per_match, tmp_path) == (
+    assert arena_play.budget_refusal((flash, flash), fixed, tmp_path) == (
         f"the global budget in {tmp_path / 'budget.json'} has $1.19 left, less than the $1.20 a pairing's two matches "
         "need (2 x $0.6): raise its cap by $0.01"
     )
     (tmp_path / "budget.json").write_text(json.dumps({"cap": 1.5, "spent": 0.3}))
-    assert arena_play.budget_refusal((flash, flash), REL.max_cost_per_match, tmp_path) is None
+    assert arena_play.budget_refusal((flash, flash), fixed, tmp_path) is None
     # review-194 S1: a shortfall under half a cent printed "$1.20 left, less than the $1.20 ...: raise its cap by $0.00"
     for cap, spent, left in ((1.2, 0.004, "1.19"), (1.5, 0.3049, "1.19"), (0.6, 0.31, "0.29")):
         (tmp_path / "budget.json").write_text(json.dumps({"cap": cap, "spent": spent}))
-        got = arena_play.budget_refusal((flash, flash), REL.max_cost_per_match, tmp_path) or ""
+        got = arena_play.budget_refusal((flash, flash), fixed, tmp_path) or ""
         assert f"has ${left} left, less than the $1.20" in got, got
         assert got.endswith(f"raise its cap by ${1.2 - float(left):.2f}"), got
 
