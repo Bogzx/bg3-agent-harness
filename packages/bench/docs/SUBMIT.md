@@ -228,12 +228,17 @@ the condition, joined by `-` in lower case and cut at 100 characters, for exampl
 checkout's `runtime/sessions/` and, for a run that takes a site ticket (you are logged in and the suite takes tickets),
 after the highest number your account already has on the site for that series, so a new clone or a deleted `runtime/`
 doesn't reuse an id; when the site can't be asked, `play.py bench run` prints a line saying so and numbers from the
-checkout alone. Two checkouts playing the same series at the same time, or a run sent but not checked yet when its
-checkout was wiped, can still get an id your account already has, and the site rejects that run (D01) even when the run
-itself is new. So play a job on one machine at a time. `play.py bench plan` names the id each job would play next in
-this checkout, and `play.py bench run` names each run's id as it starts. Before `uv run bg3bench submit <run>` renders
-or uploads anything, it asks the site for the highest number your account has in the run's series. If that is this
-run's own number, submit stops and says so, and you don't render and upload a video for a run the site would reject.
+checkout alone. The site then reserves the number with the run's ticket: it gives the run the next number of the
+series that none of your account's runs and tickets holds, at or above the one this checkout would use, and the run
+plays under that number. So two machines logged in to one account that play the same series at the same time get
+different ids. A run that plays without a ticket (`--local`, or the site couldn't give one), or a site that doesn't
+reserve numbers, numbers as before: two checkouts playing the same series at the same time, or a run sent but not
+checked yet when its checkout was wiped, can then get an id your account already has, and the site rejects that run
+(D01) even when the run itself is new. So play a job on one machine at a time. `play.py bench plan` names the id each
+job would play next in this checkout, and `play.py bench run` names each run's id as it starts. Before
+`uv run bg3bench submit <run>` renders or uploads anything, it asks the site for the highest number your account has
+in the run's series. If that is this run's own number, submit stops and says so, and you don't render and upload a
+video for a run the site would reject.
 To play the same cell again, copy the matrix file, change the `name = ` line in the copy to a short name
 you haven't played under (for example `name = "community-v013-b"`), and play the copy: `uv run python runner/play.py
 bench run --matrix <the copy>`. The file's own name doesn't matter. Keep the `name` short, because it starts the run id
@@ -243,9 +248,10 @@ submitted still uses its number in that checkout only.
 ## What leaves your machine
 
 - When the run starts (only for a run with a ticket), the site gets your account, plus the scenario, model, client and
-  condition. While it plays, the site gets a heartbeat every minute: line counts and hashes of the run's record
-  files, but no text from them. At the end it gets whether the run was valid (and if not, a reason from a fixed
-  list). The site gets this even for runs you never submit.
+  condition, the run's series name and the run number this checkout would use next. While it plays, the site gets a
+  heartbeat every minute: line counts and hashes of the run's record files, but no text from them. At the end it gets
+  whether the run was valid (and if not, a reason from a fixed list). The site gets this even for runs you never
+  submit.
 - When you run `submit` on a logged-in machine, the site first gets the run's series name, and answers with the highest
   run number your account has in that series (see the run ids above). Nothing else is sent before the upload.
 - When you submit, the site gets the bundle, one `bundle.tar.gz`. `submit` lists every file in it, with its size, before
