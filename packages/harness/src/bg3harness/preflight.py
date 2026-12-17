@@ -22,8 +22,9 @@ One PASS / WARN / FAIL line per check; exit 1 on any FAIL, else 0.
   claude     the claude CLI (runs the play sessions, the memory keeper and the persona judge; missing: WARN, only
              Claude Code profiles need it; installed but broken: FAIL)
   docker     docker and its daemon (only for the container recipe of non-Claude clients: WARN, never FAIL)
-  ram, vram  vs the game's cgroup cap ($BG3AI_GAME_MEMORY_MAX, default 10G; the game peaks ~6.3 GB RSS; less RAM
-             than the cap: WARN, never FAIL, owner 2026-12-17) and BG3's
+  ram, vram  vs the game's cgroup cap when the machine sets one ($BG3AI_GAME_MEMORY_MAX, also from its guards file:
+             bg3harness.machine_guards; the game peaks ~6.3 GB RSS; less RAM than the cap: WARN, never FAIL, owner
+             2026-12-17) and BG3's
              minimum spec (4 GB VRAM)
 
 AutoUpdateBehavior: Steam does not document the appmanifest format. The values below match the per-game
@@ -45,7 +46,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from bg3harness import game_fingerprint
+from bg3harness import game_fingerprint, machine_guards
 
 PINNED_BUILD = "27290467"  # fallback only: tools/dev/first_launch.sh's WANT_BUILD is the source
 UPDATE_BEHAVIOR = {
@@ -54,7 +55,6 @@ UPDATE_BEHAVIOR = {
     "2": "high priority: always auto-update this game before others",
 }
 STATE_UPDATE_REQUIRED, STATE_FULLY_INSTALLED, STATE_UPDATE_RUNNING = 2, 4, 256  # EAppState bits
-DEFAULT_GAME_CAP = "10G"
 MIN_VRAM_MIB = 4000  # BG3's minimum spec is a 4 GB card (nvidia-smi reports 4096 MiB for one)
 PASS, WARN, FAIL = "PASS", "WARN", "FAIL"
 
@@ -418,13 +418,16 @@ def meminfo(path: Path) -> dict[str, int]:
 
 
 def check_ram(ctx: Ctx) -> list[tuple[str, str, str]]:
-    cap_s = ctx.env.get("BG3AI_GAME_MEMORY_MAX", DEFAULT_GAME_CAP)
-    cap = parse_size(cap_s) or parse_size(DEFAULT_GAME_CAP)
+    cap_s = ctx.env.get("BG3AI_GAME_MEMORY_MAX", "")
+    cap = parse_size(cap_s)
     mi = meminfo(ctx.meminfo)
     total, avail = mi.get("MemTotal"), mi.get("MemAvailable")
     if not total:
         return [(WARN, "ram", f"can't read {ctx.meminfo}")]
     gib = lambda b: f"{b / 2**30:.1f} GiB"
+    if cap is None:  # no game memory cap (opt-in, owner 2026-12-17): nothing to compare with
+        return [(PASS, "ram", f"{gib(avail or total)} available of {gib(total)}, no game memory cap "
+                 "(BG3AI_GAME_MEMORY_MAX unset)")]  # fmt: skip
     if total < cap:
         return [
             (
@@ -502,6 +505,7 @@ def main(argv: list[str] | None, ctx: Ctx) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--series", help="also compare the installed build with this series' frozen pins")
     a = ap.parse_args(argv)
+    machine_guards.load(ctx.env)  # the game cap the ram row compares with
     lines = preflight(ctx, a.series)
     width = max(len(n) for _, n, _ in lines)
     for status, name, detail in lines:

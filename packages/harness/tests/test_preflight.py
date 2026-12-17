@@ -5,7 +5,9 @@ is read or run. The checks run with the harness's real tools/steam_paths.py and 
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
+import io
 import json
 import os
 import subprocess
@@ -475,14 +477,33 @@ class TestMemory(Fixture):
         self.assertIsNone(P.parse_size("infinity"))
 
     def test_ram(self):
-        self.assertEqual(self.statuses(P.check_ram(self.ctx())), [P.PASS])
+        cap = {"BG3AI_GAME_MEMORY_MAX": "10G"}
+        self.assertEqual(self.statuses(P.check_ram(self.ctx(**cap))), [P.PASS])
         self.write_meminfo(16, 8)
-        self.assertEqual(self.statuses(P.check_ram(self.ctx())), [P.WARN])
+        self.assertEqual(self.statuses(P.check_ram(self.ctx(**cap))), [P.WARN])
         self.write_meminfo(8, 6)  # owner 2026-12-17: less RAM than the game's cap warns, never refuses
-        ((s, _, d),) = P.check_ram(self.ctx())
+        ((s, _, d),) = P.check_ram(self.ctx(**cap))
         self.assertEqual(s, P.WARN)
         self.assertIn("8.0 GiB total < the game's 10G cap", d)
         self.assertEqual(self.statuses(P.check_ram(self.ctx(BG3AI_GAME_MEMORY_MAX="6G"))), [P.PASS])
+
+    def test_ram_without_a_game_cap_is_not_compared(self):
+        # owner 2026-12-17: the game's memory cap is opt-in; without one there is nothing to compare RAM with
+        self.write_meminfo(8, 2)
+        ((s, _, d),) = P.check_ram(self.ctx())
+        self.assertEqual(s, P.PASS)
+        self.assertIn("2.0 GiB available of 8.0 GiB, no game memory cap (BG3AI_GAME_MEMORY_MAX unset)", d)
+
+    def test_main_reads_the_machines_guards_file(self):
+        guards = self.tmp / "guards"
+        guards.write_text("BG3AI_GAME_MEMORY_MAX=10G\n")
+        self.write_meminfo(8, 6)
+        ctx = self.ctx()
+        out = io.StringIO()
+        with mock.patch.dict(os.environ, {"BG3AI_GUARDS_FILE": str(guards)}), contextlib.redirect_stdout(out):
+            P.main([], ctx)
+        self.assertEqual(ctx.env["BG3AI_GAME_MEMORY_MAX"], "10G")
+        self.assertIn("8.0 GiB total < the game's 10G cap", out.getvalue())
 
     def test_ram_unknown_warns(self):
         self.meminfo.write_text("MemTotal: lots\nHugePages_Total: 0\n")  # no kB values

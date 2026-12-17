@@ -37,6 +37,7 @@ class TempProfile(unittest.TestCase):
         self.assertEqual(steam_paths.se_dir(env), root / "se")
         self.assertEqual(steam_paths.profile_dir(env), root / "profile")
         self.assertEqual(env["BG3AI_RUNTIME"], str(root / "runtime"))  # renv.RUNTIME reads it once, at import
+        self.assertEqual(env["BG3AI_GUARDS_FILE"], str(root / "guards"))  # never the machine's own guards file
 
     def test_a_second_call_reuses_the_first_dir(self) -> None:
         env: dict[str, str] = {}
