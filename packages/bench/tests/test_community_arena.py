@@ -135,6 +135,8 @@ def checks(v):
 
 # the CODE_TREE digest at the release's tag community-arena-v1 (14e61c9f), bench-v0.12's code pin then
 ARENA_V1_CODE = "d27b20e60e4300907160d89e84d743547c568082"
+# the CODE_TREE digest at the release's tag community-arena-v2 (d4d08e37), bench-v0.13's code pin until bench-v0.13.1
+ARENA_V2_CODE = "a07b81eac349e8c8caeab9504de3fa278b968838"
 
 
 def test_v1_pins_its_tags_code_and_bench_v012s_game_and_mod():
@@ -153,14 +155,22 @@ def test_v1_pins_its_tags_code_and_bench_v012s_game_and_mod():
 def test_v2_is_v1_on_bench_v013s_pins_and_the_current_release():
     """Round 2026-12-16 (owner: "make sure both scenarios and arena is tested"): v1 pins Hotfix 10, so on Hotfix 11 no
     community arena match can count. community-arena-v2 is v1's arena, players, seeds, cap and start save on
-    bench-v0.13's pins: its game, bg3le and mod pins and its code pin, which is the CODE_TREE digest the two releases
-    are built from (a re-pin of bench-v0.13 fails this until v2 is rebuilt: research round-1216 fix-report Task 4).
-    bench-v0.13's Windows pins (platform_pins.windows) are v2's too: a Windows match is checked against them (P02)."""
+    bench-v0.13's pins: its game, bg3le and mod pins, and its code pin is the CODE_TREE digest of its tag (d4d08e37,
+    bench-v0.13's then). bench-v0.13.1 moved bench-v0.13's code pin past it (#213, #214) and left this file as
+    released, as v1 was (D-r): its pins stay exact, players play from the tag, and bench-v0.13 still counts runs of that
+    code (suite.json `code`). bench-v0.13's Windows game pins are v2's too: a Windows match is checked against them."""
     v013 = json.loads((PKG / "releases" / "bench-v0.13.json").read_text())
     assert (community_arena.DEFAULT, REL.name) == ("community-arena-v2", "community-arena-v2")
-    assert REL.pins == {k: v013["pins"][k] for k in ("game_build", "bg3le_sha256", "mod_sha1", "code_sha1")}
+    game = ("game_build", "bg3le_sha256", "mod_sha1")
+    assert {k: REL.pins[k] for k in game} == {k: v013["pins"][k] for k in game}
+    assert REL.pins["code_sha1"] == ARENA_V2_CODE == REL.doc["platform_pins"]["windows"]["code_sha1"]
+    assert ARENA_V2_CODE in suite.code_exceptions("bench-v0.13")
     assert REL.pins["game_build"] == "27290467" and REL.doc["versions"] == v013["versions"]
-    assert REL.doc.get("platform_pins") == v013.get("platform_pins")
+    win = ("game_build", "extender_digest", "mod_sha1", "parity")
+    assert {k: REL.doc["platform_pins"]["windows"][k] for k in win} == {
+        k: v013["platform_pins"]["windows"][k] for k in win
+    }
+    assert set(REL.doc["platform_pins"]) == set(v013["platform_pins"]) == {"windows"}
     same = {"schema", "kind", "community", "arena", "arenas", "seeds", "max_cost_per_match", "expected_cost_per_side",
             "players", "bench_commit", "tickets"}  # fmt: skip
     assert {k: REL.doc[k] for k in same} == {k: V1.doc[k] for k in same}

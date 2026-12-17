@@ -26,9 +26,9 @@ it was on the day of the tag, and it can be out of date.
 
 Once the repo is cloned and `uv sync` has run in it ([docs/SETUP.md](../../../docs/SETUP.md) on Linux,
 [docs/WINDOWS.md](../../../docs/WINDOWS.md) on Windows), run `uv run bg3bench start` from the repo's folder, on main:
-the tag bench-v0.13 doesn't have it. A run played from main counts for bench-v0.13 while main's code digest is the
-release's (a07b81ea). It works the same in a Linux terminal, cmd and PowerShell, and walks you through this guide
-one screen at a time:
+the tag bench-v0.13.1 has it too, the older tag bench-v0.13 doesn't. A run played from main counts for bench-v0.13
+while main's code digest is the release's (09ad270a). It works the same in a Linux terminal, cmd and PowerShell, and
+walks you through this guide one screen at a time:
 
 - It runs the doctor's checks and shows each one that fails with its fix. It offers to install pi.
 - You pick the model to benchmark, from the verified pi profiles, then the scenario and the run's max_cost. If the

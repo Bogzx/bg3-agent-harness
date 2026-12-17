@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import json
 
+import pytest
+
 from bg3bench import suite
 from bg3bench.submission import codes, release, validate
 
@@ -123,15 +125,19 @@ def test_p02_names_both_values_of_each_pin_that_differs():
 # bench-v0.12's code pins before this one: from c89f3a3c until the Windows new-user fixes (main from dce90c49 to
 # da97fc0e), then from those until the pinned-code fixes (main from e4fd394e to 7d9ed0f3)
 EARLIER_V012_CODES = ("d61932f9dc18c4a2435b78927f98a6460dcca1b0", "d27b20e60e4300907160d89e84d743547c568082")
+# bench-v0.13's tag (and community-arena-v2's): its code pin until bench-v0.13.1 (#213, #214)
+EARLIER_V013_CODES = ("a07b81eac349e8c8caeab9504de3fa278b968838",)
 
 
-def test_the_shipped_bench_v012_release_takes_the_code_earlier_clones_cite_on_windows_and_linux():
+@pytest.mark.parametrize(("tag", "earlier"), [("bench-v0.12", EARLIER_V012_CODES), ("bench-v0.13", EARLIER_V013_CODES)])
+def test_the_shipped_release_takes_the_code_earlier_clones_cite_on_windows_and_linux(tag: str, earlier: tuple):
     """P02 on Windows held repo.code_sha1 to platform_pins.windows only, so a Windows run from a clone of main at
     dce90c49..da97fc0e failed though suite.json `code` keeps d61932f9 valid for bench-v0.12, as Linux's P02 takes it.
-    Any other code is still refused on both."""
-    rel = validate.Release.from_json(json.loads(release.default_path("bench-v0.12").read_text(encoding="utf-8")))
+    Any other code is still refused on both. bench-v0.13.1 moved bench-v0.13's pin: a run from the tag bench-v0.13
+    (a07b81ea) still counts on both."""
+    rel = validate.Release.from_json(json.loads(release.default_path(tag).read_text(encoding="utf-8")))
     win = (rel.platform_pins or {})["windows"]
-    assert rel.suite == "bench-v0.12" and not {*EARLIER_V012_CODES} & {rel.pins["code_sha1"], win["code_sha1"]}
+    assert rel.suite == tag and not {*earlier} & {rel.pins["code_sha1"], win["code_sha1"]}
     linux = {"game_build": rel.pins["game_build"], "bg3le": {"sha256": rel.pins["bg3le_sha256"]}}
     linux["mod"] = {"sha1": rel.pins["mod_sha1"]}
     windows = {"game_build": win["game_build"], "mod": {"sha1": win["mod_sha1"]}}
@@ -147,6 +153,6 @@ def test_the_shipped_bench_v012_release_takes_the_code_earlier_clones_cite_on_wi
 
     for pins, pinned in ((linux, rel.pins["code_sha1"]), (windows, win["code_sha1"])):
         assert p02(pins, pinned) == (True, "")
-        for code in EARLIER_V012_CODES:
+        for code in earlier:
             assert p02(pins, code) == (True, ""), (code, pins.get("platform"))
         assert p02(pins, "f" * 40) == (False, f"the code differs from the release's (repo.code_sha1 {'f' * 40})")

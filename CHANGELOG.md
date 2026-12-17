@@ -1162,6 +1162,15 @@ game unless it says so.
   Extender 33.0.0.0's digest 10efd553..., parity unchecked). It is the default release of `bg3bench arena`, `bg3bench saves install` and `bg3bench submit`.
   `bg3bench submit` checks a pairing or match against the release its `pairing.json` or `ticket.json` names, so a v1
   pairing played from its tag is still checked against v1. `releases/arena/community-arena-v1.json` is unchanged.
+- bench-v0.13.1 (2026-12-17, owner: "merge them all now and do that together"): the Windows game-window capture
+  (Harness, above) and the arena match video's ending chip changed the harness code, so `releases/bench-v0.13.json`
+  pins the new code_sha1 (09ad270a) in `pins` and `platform_pins.windows`; mod_sha1 (2c638770), the Windows game and
+  extender pins (measured on Hotfix 11, unchanged) and parity "unchecked" stay. suite.json lists the old pin,
+  a07b81ea (the tag bench-v0.13 and main up to 1f1a5997), under bench-v0.13's `code`, so runs from the tag and from
+  those clones still count on Linux and Windows. No suite file changed, and bg3bench 0.13.0 and harness 0.19.1 stay
+  on purpose: P01 holds a run's versions to the release's, so a bump would reject every run at a07b81ea.
+  `releases/arena/community-arena-v2.json` is not edited: it pins a07b81ea exactly, and its matches are played from
+  its tag. README, SUBMIT.md and WINDOWS.md name the tag bench-v0.13.1.
 - For a bg3le that isn't the release's, `bench plan`, `bench run`, the panel's Start and `bg3bench arena` say that
   `tools/build_bg3le.sh` at the release's tag builds the one it pins (`bg3le_pin.RELEASE_BUILD`), instead of "a prebuilt
   of the release's bg3le is not published yet, so a Linux run can't count today", which no longer holds from bench-v0.13
