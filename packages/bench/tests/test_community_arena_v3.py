@@ -258,3 +258,10 @@ def test_v2_r13_still_reads_the_release_cap_and_never_the_ticket(tmp_path):
     t = server_ticket(bdir) | {"max_cost": 0.000001}
     got = checks(arena_validate.validate(bdir, V2, where="job", submission=False, ticket=t))["R13"]
     assert got == (True, "")
+
+
+def test_none_with_an_unreadable_budget_file_is_refused_with_its_reason(tmp_path):
+    x, y = seats()
+    (tmp_path / "budget.json").write_text("{not json")
+    with pytest.raises(arena_play.ArenaPlayError, match="budget.json: unreadable"):
+        arena_play.match_cap(V3, (x, y), ["none", "1"], tmp_path)

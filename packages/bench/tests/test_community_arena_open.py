@@ -215,3 +215,18 @@ def test_ratings_take_players_never_seen_before(tmp_path):
         grades.append(arena_pack.grade(files, V3, 2031) | {"pairing": "p1", "match": i})
     r = arena.results(grades, seed=1, b=50, min_pairings=1)
     assert {row["player"] for row in r["models"]} == {NEW, FLASH}
+
+
+def test_r14_rejects_a_v3_bundle_packed_without_model_identity():
+    ok, why = arena_validate.r14_model({"players": {"A": FLASH, "B": "pi/new-model"}}, V3)
+    assert ok is False and why == "bundle.json has no model_identity: pack the match with this release's bg3bench"
+
+
+def test_r13_holds_a_crashed_v3_match_to_its_tickets_cap_without_an_arena_end():
+    # a crashed match has no facts.jsonl to read the played cap from: only the cost is held to the ticket's
+    usage = b'{"kind": "usage", "cost_usd": 0.4}\n'
+    raw = {"A.events.jsonl": usage, "B.events.jsonl": usage}
+    env = {"crashed": True}
+    assert arena_validate.r13_cost(raw, env, {}, V3, {"max_cost": 1.0}) == (True, "")
+    ok, why = arena_validate.r13_cost(raw, env, {}, V3, {"max_cost": 0.5})
+    assert ok is False and why.startswith("both sides cost $0.8000, over its ticket's $0.5 per match")

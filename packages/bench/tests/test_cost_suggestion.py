@@ -173,3 +173,29 @@ def test_floors_lists_each_scenarios_lowest_cap_for_the_measured_models_only(cap
     assert costcap.main(["floors"]) == 0
     out = json.loads(capsys.readouterr().out)
     assert out["floors"] == got and out["release"] == "bench-v0.13" and out["rates"] == costcap.rates()["source"]
+
+
+def test_build_rates_keeps_a_models_first_run_when_a_later_one_costs_less_a_minute(tmp_path, capsys):
+    doc = {"bench_tag": "b", "suite": "s", "runs": [
+        run("a1", "a", 3.0, 600, (60, 600, 600, 0)),       # $0.30 a minute
+        run("a2", "a", 1.0, 600, (600, 60, 6000, 0)),      # $0.10 a minute: not the model's highest
+    ]}  # fmt: skip
+    t = costcap.build_rates(doc, "r.json")
+    assert t["measured"] == {"pi/a": {"usd_per_min": 0.3, "run": "a1", "runs": 2}}
+    results = tmp_path / "results.json"
+    results.write_text(json.dumps(doc))
+    assert costcap.main(["rates", str(results)]) == 0  # the CLI prints the same table, named by the file
+    assert json.loads(capsys.readouterr().out) == costcap.build_rates(doc, "results.json")
+
+
+def test_floors_skips_a_profile_that_doesnt_load(monkeypatch):
+    load = profiles.load
+
+    def broken_flash(path, *a, **k):
+        if Path(path).name == "deepseek-flash.toml":
+            raise profiles.ProfileError("broken")
+        return load(path, *a, **k)
+
+    monkeypatch.setattr(profiles, "load", broken_flash)
+    got = costcap.floors(REPO, "bench-v0.13")
+    assert "pi/deepseek-flash" not in got["fight_act1_windmill"] and "pi/gpt-6-astra" in got["fight_act1_windmill"]
