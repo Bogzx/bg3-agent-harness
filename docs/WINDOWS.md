@@ -152,7 +152,7 @@ terminal, `node --version` then prints the new version.
     ```
 
     When everything is in place it prints one job (`deepseek-flash~fight_act1_windmill~rules~r1`, client `pi`),
-    `1 jobs (1 paid), reserve $0.70` and `budget ...\runtime\budget.json: $0.00 of $1.50 spent`, and nothing else.
+    `1 job (1 paid), reserve $0.70` and `budget ...\runtime\budget.json: $0.00 of $1.50 spent`, and nothing else.
     Anything still missing gets a line of its own that ends with its fix: `budget ...: unreadable` (step 7's file),
     `missing: start save ...` (step 9), `missing: DEEPSEEK_API_KEY ...` (step 7), `missing: pi ...` (step 5), and
     `not logged in to the site ...` (step 8: without it the run plays without a ticket, and the site takes it into

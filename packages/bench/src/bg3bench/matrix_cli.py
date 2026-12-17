@@ -533,7 +533,7 @@ def print_plan(m: dict, out: TextIO, runner: str = "session") -> None:
     ]
     _table(rows, out)
     reserve = sum(j["max_cost"] for j in paid)
-    print(f"\n{len(jobs)} jobs ({len(paid)} paid), reserve {_usd(reserve)}", file=out)
+    print(f"\n{len(jobs)} job{'' if len(jobs) == 1 else 's'} ({len(paid)} paid), reserve {_usd(reserve)}", file=out)
     for path in _budget_files(m):
         try:
             b = matrix.read_budget(path)
