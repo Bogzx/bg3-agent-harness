@@ -127,9 +127,11 @@ says so before the run (below), and a run played on it is a local run. community
 so the same holds for its matches.
 
 A build on main gives the same binary while main's build inputs are the tag's, that is while
-`git diff --stat bench-v0.13 -- tools/build_bg3le.sh tools/bg3le-builder patches/bg3le third_party` prints nothing
-(it printed nothing on 2026-12-17, at main 341846dd). You don't need to check it by hand: `bench plan`, step 6 of
-`uv run bg3bench start` and `bench run` compare the library's sha256 with the release's pin either way.
+`git diff --stat bench-v0.13 HEAD -- tools/build_bg3le.sh tools/bg3le-builder patches/bg3le third_party` prints
+nothing (it printed nothing on 2026-12-17, at main 341846dd). It compares commits, not your files: a build leaves the
+bg3le patches applied in third_party/bg3le, which the same command without HEAD reports as a change, even at the
+tag. You don't need to check it by hand: `bench plan`, step 6 of `uv run bg3bench start` and `bench run` compare
+the library's sha256 with the release's pin either way.
 
 Up to bench-v0.12 and community-arena-v1, the build is not reproducible. A bg3le you build yourself for those releases
 has another sha256, even from the same sources: the binary holds the checkout's path and the build's date, and the
