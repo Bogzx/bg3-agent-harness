@@ -650,8 +650,9 @@ def shown(path: Path) -> str:
 # pin-15 (2026-12-16): two machines logged in to one account played the same job before either had submitted, both
 # runs took <series>-r001, and the site refused the second (D01). plan and run say it; bg3bench submit checks it.
 ONE_MACHINE = (
-    "play a job on one machine at a time: two machines logged in to one account that play the same job before either "
-    "run is submitted give both runs the same run id, and the site refuses the second (D01)"
+    "play a job on one machine at a time: a run without a site ticket numbers from this checkout and your submitted "
+    "runs, so two machines logged in to one account that play the same job before either run is submitted can give "
+    "both runs the same run id, and the site refuses the second (D01)"
 )
 PLAN_RUN_ID = "(after this checkout's runs; bench run also counts your account's runs on the site)"
 
@@ -834,6 +835,7 @@ def main(
         # QA Q8-03: a job that takes a site ticket numbers its series after the account's highest run on the site too.
         # Only such a job asks: the series names the matrix, and the site hears of a ticketed attempt anyway.
         session.site_highest = tickets.run_numbers(environ, urlopen, lambda line: print(line, file=out, flush=True))
+        session.reserve = ticketed.reserve  # pin-16: the ticket reserves the run's number on the site
     stopped = (lambda: getattr(host, "stopped", False) is True) if host is not None else None  # the live host's stop
     runtime = repo / "runtime" if (repo / "runtime").is_dir() else repo  # where the run's files go
 
