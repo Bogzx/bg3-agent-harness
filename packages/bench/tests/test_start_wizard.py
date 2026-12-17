@@ -537,8 +537,9 @@ def test_plans_steam_line_says_what_to_do_in_plain_words(repo, tmp_path, monkeyp
     required was told to start Steam."""
     plan_ok(monkeypatch)
     said = "NOT offline: last Steam login was online [required: m]" if running else "Steam isn't running (...)"
+    # the Linux launcher's check: off Windows on any host (Windows' launcher starts Steam itself, the test above)
     w, t = wizard(repo, tmp_path, steam=lambda: (False, said), steam_running=lambda: running,
-                  offline_required=lambda: (required, "m"))  # fmt: skip
+                  offline_required=lambda: (required, "m"), windows=False)  # fmt: skip
     chosen(w)
     with pytest.raises(start.Stop, match="1 thing"):
         start.step_plan(w)
