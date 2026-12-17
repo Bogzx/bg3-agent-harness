@@ -158,7 +158,7 @@ class LaunchRefusesWithoutDisplay(unittest.TestCase):
         self.assertIn("MemorySwapMax=4G", scope(BG3AI_GAME_MEMORY_MAX="8G"))
         self.assertIn("MemorySwapMax=4G", scope(BG3AI_GAME_MEMORY_MAX="8192M"))
         self.assertIn("MemorySwapMax=2G", scope(BG3AI_GAME_MEMORY_MAX="10G"))
-        self.assertIn("MemorySwapMax=2G", scope())
+        self.assertNotIn("Memory", scope())  # no cap unless the machine sets one (owner 2026-12-17)
         self.assertIn("MemorySwapMax=2G", scope(BG3AI_GAME_MEMORY_MAX="8G", BG3AI_GAME_SWAP_MAX="2G"))
         self.assertIn("MemorySwapMax=6G", scope(BG3AI_GAME_MEMORY_MAX="10G", BG3AI_GAME_SWAP_MAX="6G"))
         self.assertFalse(self.marker.exists())
