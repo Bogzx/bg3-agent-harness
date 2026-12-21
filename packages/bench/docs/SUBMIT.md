@@ -108,10 +108,12 @@ What bench-v0.13 takes:
 
 The pi profiles in this repo, and the variable each one reads its key from (in the repo's `.env` or the environment):
 
-- verified: `deepseek-flash.toml`, DeepSeek V4.1 Flash on DeepSeek's API, `DEEPSEEK_API_KEY`;
+- verified: `deepseek-flash.toml`, DeepSeek V4.1 Flash on DeepSeek's API, `DEEPSEEK_API_KEY`. DeepSeek updates the model
+  behind that name: V4.1-Flash-1214 since 2026-12-14, V4.1-Flash-1017 before, which our bench-v0.11 and arena results
+  played ([DeepSeek's change log](https://api-docs.deepseek.com/updates));
 - verified: `claude-haiku-5-5.toml`, `claude-sonnet-5-5.toml` and `claude-opus-5-5.toml`, Claude Haiku, Sonnet and
   Opus 5.5 on Anthropic's API, `BG3AI_ANTHROPIC_API_KEY`;
-- offline: `deepseek-v4-pro.toml`, DeepSeek V4 Pro on DeepSeek's API, `DEEPSEEK_API_KEY`;
+- offline: `deepseek-v4-pro.toml`, DeepSeek V4 Pro (V4-Pro-0813 on 2026-12-21) on DeepSeek's API, `DEEPSEEK_API_KEY`;
 - offline: `deepseek-v4.1-flash-pi.toml` and `opus-5.5-pi.toml`, DeepSeek V4.1 Flash and Claude Opus 5.5 through
   OpenRouter, `OPENROUTER_API_KEY`. OpenRouter refuses DeepSeek's endpoint if your account excludes providers that
   may train on prompts (openrouter.ai/settings/privacy); if yours does, use `deepseek-flash.toml` with a DeepSeek key

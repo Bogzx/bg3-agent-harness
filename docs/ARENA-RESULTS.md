@@ -11,9 +11,10 @@ Before models are compared, the seat run checks whether the turn order gives one
 
 **Setup.** Arena `arena-v0` (`packages/bench/arenas/arena-v0.json`): two against two at the crash site, a level 2
 Fighter and Rogue per side, mirror twins with the same race, kit and gear (side A Ash and Cedar, side B Birch and
-Dune), round cap 20. One model plays both sides: `profiles/deepseek-flash.toml` (DeepSeek flash through pi, effort
-high). Matrix `packages/bench/matrices/arena-v0-seat-o1.toml`: one match per seed, seeds 1-20 counted. Code at
-`arena/int-v010b` e7e0fcf1; `arena-v0.json` and the matrix file are the same in this tree. API cost: $0.77.
+Dune), round cap 20. One model plays both sides: `profiles/deepseek-flash.toml` (DeepSeek V4.1 Flash, build 1017,
+through pi, effort high). Matrix `packages/bench/matrices/arena-v0-seat-o1.toml`: one match per seed, seeds 1-20
+counted. Code at `arena/int-v010b` e7e0fcf1; `arena-v0.json` and the matrix file are the same in this tree. API cost:
+$0.77.
 
 **Turn order (O1).** Both sides share one turn group and take turns one character at a time. The opening side is the
 side whose character acts first in round 1, by initiative. It is not alternated across matches: side A opened 12 of
@@ -178,8 +179,8 @@ Measured on 2026-11-05 from the 26 paid matches on record (the seat run and the 
 
 | Model | Arena | Sides (matches) | Cut short | Billed p95 | List p95 | Max | Cap | Over budget |
 |---|---|---|---|---|---|---|---|---|
-| DeepSeek flash | arena-v0 | 40 (20) | 1 | $0.0386 | $0.0606 | $0.0719 | $0.19 | 0 of 21 |
-| DeepSeek flash | crash-companions-v1 | 4 (3) | 2 | $0.0351 | $0.0595 | $0.0595 | too thin | 0 of 5 |
+| DeepSeek V4.1 Flash 1017 | arena-v0 | 40 (20) | 1 | $0.0386 | $0.0606 | $0.0719 | $0.19 | 0 of 21 |
+| DeepSeek V4.1 Flash 1017 | crash-companions-v1 | 4 (3) | 2 | $0.0351 | $0.0595 | $0.0595 | too thin | 0 of 5 |
 | Claude Haiku 5.5 | crash-companions-v1 | 2 (2) | 2 | $0.0073 | $0.0073 | $0.0073 | too thin | 0 of 4 |
 
 Opus 5.5 and Sonnet 5.5 have no arena matches on record, and Haiku has none on arena-v0, so none of them has a measured
@@ -203,8 +204,8 @@ span in a side's event stream, and a phase runs from one `arena_turn` to the nex
 
 | Model | Arena (turn cap) | Sides | Model time | Off-turn | Longest off-turn stretch |
 |---|---|---|---|---|---|
-| DeepSeek flash | arena-v0 (90 s) | 42 | 7038 s | 273 s (3.9%) | 11.1 s |
-| DeepSeek flash | crash-companions-v1 (60 s) | 6 | 1476 s | 219 s (14.8%) | 20.6 s |
+| DeepSeek V4.1 Flash 1017 | arena-v0 (90 s) | 42 | 7038 s | 273 s (3.9%) | 11.1 s |
+| DeepSeek V4.1 Flash 1017 | crash-companions-v1 (60 s) | 6 | 1476 s | 219 s (14.8%) | 20.6 s |
 | Claude Haiku 5.5 | crash-companions-v1 (60 s) | 4 | 180 s | 85 s (47.2%) | 6.9 s |
 
 No off-turn stretch reached a turn cap, and the longest was about a third of one. Haiku's share is high because its

@@ -92,6 +92,10 @@ The arena allows `pi/deepseek-v4-pro` without it being a verified bench profile:
 Tested with it in the community arena: one pairing, against `pi/deepseek-flash`, on Windows, on 2026-12-05 (see "What
 ran on Windows" below).
 
+`deepseek-flash` and `deepseek-v4-pro` are DeepSeek's API names, and DeepSeek updates the models behind them. On
+2026-12-21 they gave V4.1-Flash-1214 (since 2026-12-14; before that V4.1-Flash-1017) and V4-Pro-0813
+([DeepSeek's change log](https://api-docs.deepseek.com/updates)). A match records only the API name.
+
 Any other pi model can play too, with your own profile file for it: the player is `pi/<model>` with the model your
 profile names, and its profile's digest goes to the site with each ticket instead of being compared with the
 release. Such a side is served the same prompt and tools as the listed players, its client log must name its model
@@ -240,9 +244,10 @@ and v2 list bench-v0.13's Windows pins (Hotfix 11 and its Script Extender 33.0.0
 2026-12-16, parity unchecked), and community-arena-v1 lists Windows pins for Hotfix 10. A Windows match is checked
 against the pins of the release it was played on. The release's code starts pi on Windows.
 
-The first community arena pairing with model players was played on Windows, as our own test on our test site
-(deepseek-flash against deepseek-v4-pro, 2026-12-05, community-arena-v1). A community-arena-v2 pairing of the same two
-players was played on Linux on 2026-12-16. Our own arena's matches were played on Linux.
+The first community arena pairing with model players was played on Windows, as our own test on our test site (DeepSeek
+V4.1 Flash 1017 against DeepSeek V4 Pro 0813, 2026-12-05, community-arena-v1). A community-arena-v2 pairing of the same
+two players, by then on V4.1 Flash 1214, was played on Linux on 2026-12-16. Our own arena's matches were played on
+Linux.
 
 What ran on Windows, from community-arena-v1's tag against our test site:
 
