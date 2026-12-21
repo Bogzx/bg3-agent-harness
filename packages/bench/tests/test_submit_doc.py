@@ -57,8 +57,8 @@ def test_the_guide_says_first_which_suite_takes_runs_and_where_its_start_saves_a
     Its start saves are downloaded from the site's /submit page, and no saves address is named (none is public)."""
     intro = _flat(DOC.read_text(encoding="utf-8").split("\n## ", 1)[0])  # what a newcomer reads first
     assert intro.startswith(
-        "# Submitting a run to the BG3 Bench site bench-v0.13 is the current community suite. It opens on the bench"
-        " site when its release is published, and bench-v0.12 stays open until then."
+        "# Submitting a run to the BG3 Bench site bench-v0.13 is the current community suite, open on the bench site"
+        " since 2026-12-16. bench-v0.12 takes no new runs."
     )
     assert "bench-v0.11 doesn't" in intro and "planned" not in intro
     assert "same scenarios and grading as bench-v0.12" in intro
@@ -249,7 +249,7 @@ def test_the_quickstart_status_is_current():
     import importlib
 
     quick = _flat((suite.PACKAGE_ROOT.parents[1] / "docs" / "QUICKSTART.md").read_text(encoding="utf-8"))
-    status = quick.split("Status on ", 1)[1].split("## ", 1)[0]
+    status = quick.split("## ", 1)[0]  # the page's intro, before its first section
     assert "bench-v0.13 (`packages/bench/releases/bench-v0.13.json`)" in status and "community suite" in status
     importlib.import_module("bg3bench.submission.pack")
     assert "until the bench has that module" not in quick
@@ -327,20 +327,15 @@ def test_the_panel_takes_the_saved_site_and_the_guides_keep_site_for_the_tag(
 
 def test_setup_says_which_bg3le_counts_before_the_build_command():
     """walk 3 M1: section 3 had the reader build bg3le (11 min, ~12 GB) before it said which bg3le counts."""
-    section = _flat((ROOT / "docs" / "SETUP.md").read_text(encoding="utf-8").split("## 3. Clone and build", 1)[1])
+    section = _flat((ROOT / "docs" / "SETUP.md").read_text(encoding="utf-8").split("## 3. Clone and install", 1)[1])
     says = section.find("From bench-v0.13 on, the bg3le you build here at the release's tag is that bg3le.")
     assert -1 < says < section.find("tools/build_bg3le.sh")
     assert "One built from other code, or for bench-v0.12 or earlier, plays and is fine for local runs only" in section
 
 
 def test_the_guides_say_a_build_at_the_tag_counts_and_an_older_releases_build_doesnt():
-    """walk 3 M1, M2: no prebuilt bg3le is published (patches/bg3le-prebuilt.toml names no package), so from
-    bench-v0.13 on the guides send a Linux player to the build at the release's tag, which gives the pinned sha256
-    (P02), and say a bench-v0.12 or Hotfix 10 copy's run doesn't count. Publishing a prebuilt makes this fail, so
-    these lines get rewritten with it."""
-    from bg3harness import bg3le_prebuilt
-
-    assert bg3le_prebuilt.config({}) == ("", "")
+    """walk 3 M1, M2: from bench-v0.13 on a build at the release's tag gives the pinned sha256 (P02), and the guides
+    say a bench-v0.12 or Hotfix 10 copy's run doesn't count."""
     setup = _doc("docs/SETUP.md")
     assert (
         "From bench-v0.13 on, a bg3le you build with `tools/build_bg3le.sh` at the release's tag is the release's"
@@ -351,6 +346,21 @@ def test_the_guides_say_a_build_at_the_tag_counts_and_an_older_releases_build_do
     depot = depot.split("1. Check the disk", 1)[0]
     assert "On Linux a copy of bench-v0.13's build counts with the bg3le a build at bench-v0.13's tag gives" in depot
     assert "a copy of Hotfix 10, for bench-v0.12 or earlier, plays local runs only" in depot
+
+
+def test_the_linux_guide_starts_with_the_published_download_and_a_tag_that_has_start():
+    """2026-12-21: SETUP.md sent every Linux newcomer to `git checkout bench-v0.13`, where `uv run bg3bench start`
+    doesn't exist, and to a 12 GB Docker build. The download is on main (the tags' prebuilt.toml is empty)."""
+    from bg3harness import bg3le_prebuilt
+
+    url, sha = bg3le_prebuilt.config({})
+    assert url.startswith("https://github.com/Bogzx/bg3-agent-harness/releases/download/") and len(sha) == 64
+    section = (ROOT / "docs" / "SETUP.md").read_text(encoding="utf-8").split("## 3. Clone and install", 1)[1]
+    first = section.split("```bash", 1)[1].split("```", 1)[0]
+    assert "tools/bg3le_prebuilt.py fetch" in first and "build_bg3le.sh" not in first
+    for doc in ("docs/SETUP.md", "docs/QUICKSTART.md", "docs/WINDOWS.md", "packages/bench/docs/SUBMIT.md"):
+        assert not re.search(r"git checkout bench-v0\.13(?!\.)|from the tag\s+`bench-v0\.13`", _doc(doc)), doc
+        assert "when its release is published" not in _doc(doc), doc
 
 
 def test_the_guides_say_what_a_windows_bench_run_gets():

@@ -1,14 +1,15 @@
 # Submitting a run to the BG3 Bench site
 
-bench-v0.13 is the current community suite. It opens on the bench site when its release is published, and bench-v0.12
-stays open until then. The site takes runs only of suites that use tickets (see "Tickets" below), and bench-v0.11
-doesn't, so the submit command refuses its runs. bench-v0.13 has the same scenarios and grading as bench-v0.12, played
-on a newer game build (Patch 8 Hotfix 11) with a newer harness, so its results are not directly comparable with
-bench-v0.12's. Its start saves were not loaded on Hotfix 11 before the release
-([GAME-UPDATES.md](../../../docs/GAME-UPDATES.md) lists which checks it was released with). The site rejects a run
-whose start differs from the one the release recorded for its scenario (party, gold, region, area, difficulty: check
-X01), and those were recorded on Hotfix 10: if Hotfix 11 changed one of them for a save, every run of that scenario is
-rejected. A save that starts right but plays differently is not caught by that check.
+bench-v0.13 is the current community suite, open on the bench site since 2026-12-16. bench-v0.12 takes no new runs.
+The site takes runs only of suites that use tickets (see "Tickets" below), and bench-v0.11 doesn't, so the submit
+command refuses its runs. bench-v0.13 has the same scenarios and grading as bench-v0.12, played on a newer game build
+(Patch 8 Hotfix 11) with a newer harness, so its results are not directly comparable with bench-v0.12's. Its start
+saves were not loaded on Hotfix 11 before the release ([GAME-UPDATES.md](../../../docs/GAME-UPDATES.md) lists which
+checks it was released with). `fight_act1_windmill`'s has been since: a run of it passed the start check on
+2026-12-16. The site rejects a run whose start differs from the one the release recorded for its scenario (party,
+gold, region, area, difficulty: check X01), and those were recorded on Hotfix 10: if Hotfix 11 changed one of them for
+a save, every run of that scenario is rejected. A save that starts right but plays differently is not caught by that
+check.
 
 You play a bench run on your own machine, with the model you want to benchmark, and send it to the site ("The model
 you benchmark" below says which models and how). A run that passes shows on the board after the
@@ -75,8 +76,9 @@ by hand.
   matches; the submit command packed and checked both. No parity test against Linux has been run, so a Windows run
   carries the `parity_unchecked` flag ("parity not checked"). bench-v0.13's release has Windows pins, measured on Hotfix
   11 with the Script Extender 33.0.0.0 ([docs/GAME-UPDATES.md](../../../docs/GAME-UPDATES.md)).
-- On Linux, the release's exact bg3le binary: the site rejects a run that recorded another bg3le sha256 (P02). From
-  bench-v0.13 on, `tools/build_bg3le.sh` at the release's tag builds that binary
+- On Linux, the release's exact bg3le binary: the site rejects a run that recorded another bg3le sha256 (P02). On
+  main, `uv run python tools/bg3le_prebuilt.py fetch` downloads that binary, and from bench-v0.13 on
+  `tools/build_bg3le.sh` at the release's tag builds it
   ([docs/SETUP.md](../../../docs/SETUP.md#which-bg3le-a-counted-run-needs) says on which machines this was checked).
   A bg3le built from other code, or for bench-v0.12, has another sha256: it plays and is fine for local runs, but its
   runs are rejected on submit. On a logged-in machine,

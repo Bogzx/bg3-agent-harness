@@ -5,13 +5,17 @@ Run: python3 -m unittest tools/test_bg3le_buildinfo.py
 """
 from __future__ import annotations
 
+import contextlib
 import hashlib
+import io
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import bg3le_buildinfo as B  # noqa: E402
@@ -81,16 +85,20 @@ class ProblemsTest(unittest.TestCase):
         self.assertIn(B.REBUILD, r.stdout)
 
     def test_cli_offers_the_prebuilt_only_when_one_is_configured(self):
-        """walk 3 minor 7: "(or fetch the prebuilt: ...)" with no prebuilt URL, and that command then failed."""
+        """walk 3 minor 7: "(or fetch the prebuilt: ...)" with no prebuilt URL, and that command then failed. The
+        checkout names one since 2026-12-21, so the unconfigured case has its config emptied."""
         self.write(buildinfo(self.patches, skip="0001-a.patch"))
         env = {k: v for k, v in os.environ.items() if not k.startswith("BG3AI_BG3LE_PREBUILT_")}
         cmd = [sys.executable, str(B.REPO / "tools" / "bg3le_buildinfo.py"), "--dist", str(self.dist),
                "--patches", str(self.patches)]  # fmt: skip
-        url = "https://example.invalid/p.tar.gz"
-        none = subprocess.run(cmd, capture_output=True, text=True, env=env)
-        some = subprocess.run(cmd, capture_output=True, text=True, env={**env, "BG3AI_BG3LE_PREBUILT_URL": url})
-        self.assertEqual((none.returncode, some.returncode), (B.STALE_EXIT, B.STALE_EXIT))
-        self.assertNotIn(B.FETCH, none.stdout)  # patches/bg3le-prebuilt.toml's url is empty until a release has one
+        some = subprocess.run(cmd, capture_output=True, text=True, env=env)
+        out = io.StringIO()
+        with (mock.patch("bg3harness.bg3le_prebuilt.config", return_value=("", "")),
+              mock.patch.object(sys, "argv", cmd[1:]), contextlib.redirect_stdout(out)):  # fmt: skip
+            none = B.main()
+        self.assertEqual((none, some.returncode), (B.STALE_EXIT, B.STALE_EXIT))
+        self.assertIn(B.REBUILD, out.getvalue())
+        self.assertNotIn(B.FETCH, out.getvalue())
         self.assertIn(f"or fetch the prebuilt: {B.FETCH}", some.stdout)
 
 
@@ -139,16 +147,27 @@ class LaunchDryRunTest(unittest.TestCase):
 
     def test_no_library_offers_the_prebuilt_only_when_one_is_configured(self):
         """walk 3 minor 7's twin in the launcher: it offered `tools/bg3le_prebuilt.py fetch` with no URL configured.
-        No --dry-run: with no library the launcher stops before it starts anything."""
+        No --dry-run: with no library the launcher stops before it starts anything. The checkout names a package, so
+        the unconfigured case runs a copy of the launcher beside a bg3le_prebuilt that has none."""
         env = {k: v for k, v in self.env.items() if not k.startswith("BG3AI_BG3LE_PREBUILT_")}
         env["BG3AI_BG3LE_LIB"] = str(self.tmp / "none" / "libbg3le.so")
-        cmd = ["bash", str(LAUNCH), "--no-input-shim"]
-        none = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=60)
-        url = {**env, "BG3AI_BG3LE_PREBUILT_URL": "https://example.invalid/p.tar.gz"}
-        some = subprocess.run(cmd, capture_output=True, text=True, env=url, timeout=60)
+        bare = self.tmp / "bare"
+        (bare / "runner").mkdir(parents=True)
+        (bare / "tools").mkdir()
+        shutil.copy(LAUNCH, bare / "runner")
+        for tool in (B.REPO / "tools").iterdir():
+            if tool.name != "bg3le_prebuilt.py":
+                (bare / "tools" / tool.name).symlink_to(tool)
+        (bare / "tools" / "bg3le_prebuilt.py").write_text('def config(env):\n    return "", ""\n')
+
+        def launch(script: Path) -> subprocess.CompletedProcess:
+            return subprocess.run(["bash", str(script), "--no-input-shim"], capture_output=True, text=True, env=env,
+                                  timeout=60)
+
+        none, some = launch(bare / "runner" / LAUNCH.name), launch(LAUNCH)
         self.assertEqual((none.returncode, some.returncode), (1, 1), none.stderr + some.stderr)
         self.assertIn(f"no bg3le library at {env['BG3AI_BG3LE_LIB']}; run tools/build_bg3le.sh", none.stderr)
-        self.assertNotIn("bg3le_prebuilt.py fetch", none.stderr)  # patches/bg3le-prebuilt.toml has no url yet
+        self.assertNotIn("bg3le_prebuilt.py fetch", none.stderr)
         self.assertIn("(or fetch the prebuilt: tools/bg3le_prebuilt.py fetch)", some.stderr)
         self.assertNotIn("./bin/bg3", none.stdout + some.stdout)
 

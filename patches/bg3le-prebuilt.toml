@@ -1,5 +1,6 @@
-# The prebuilt bg3le package for this checkout's patches/bg3le (bg3harness.bg3le_prebuilt; docs/SETUP.md). Empty
-# until a release carries one. A new or changed patch needs a new package: its patch list must match patches/bg3le.
+# The prebuilt bg3le package for this checkout's patches/bg3le (bg3harness.bg3le_prebuilt; docs/SETUP.md): the bg3le
+# bench-v0.13 and community-arena-v3 pin (bg3le_sha256 1619f67b...), with the input shim and every licence text. A new
+# or changed patch needs a new package: its patch list must match patches/bg3le (tools/dev/pack_bg3le_release.py).
 # BG3AI_BG3LE_PREBUILT_URL / BG3AI_BG3LE_PREBUILT_SHA256 override these.
-url = ""
-sha256 = ""
+url = "https://github.com/Bogzx/bg3-agent-harness/releases/download/bench-v0.13.2/bg3le-prebuilt-3728a68ef4a9-8317f7360665.tar.gz"
+sha256 = "7216224b0637f651fad288171f16e4db8a3055838528849f9bb346fc748d3d19"

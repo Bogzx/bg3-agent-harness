@@ -270,8 +270,8 @@ instead (the Hotfix 11 move left out steps 5 to 7 and the live acceptance).
    game version in README.md, docs/SETUP.md, docs/BENCHMARK.md and this file (it lists each line that still names
    the old build, since some of them are history), a CHANGELOG entry, the results of steps 3 to 7, and any bg3le
    patch or mod fix the checks needed.
-   A changed patch also needs a new prebuilt bg3le: `python3 tools/bg3le_prebuilt.py pack` prints the package and
-   its sha256; once it is published, its URL and sha256 go into `patches/bg3le-prebuilt.toml` in the same commit
+   A changed patch also needs a new prebuilt bg3le ([RELEASING.md](RELEASING.md#publishing-the-prebuilt-bg3le)): once
+   it is published, its URL and sha256 go into `patches/bg3le-prebuilt.toml` in the same commit
    (`fetch` refuses a package whose patch list isn't `patches/bg3le`). That commit bumps the harness version, and
    the next benchmark release gets a new `bench-v` tag: results from before and after the move are not compared on
    one leaderboard.

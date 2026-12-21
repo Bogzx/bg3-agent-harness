@@ -31,7 +31,8 @@ the launcher refuse to start the game while Steam is online.
 
 You need 16 GB of RAM, a GPU with 4 GB or more, and a Linux with systemd user sessions. Then these packages:
 
-- `git`, `docker.io` (add your user to the `docker` group, then log in again), `python3`, `gcc`, `curl`.
+- `git`, `python3`, `curl`. Only if you build bg3le yourself (section 3): `docker.io` (add your user to the `docker`
+  group, then log in again) and `gcc`.
 - `ffmpeg`: every bench run is screen-recorded, and the evidence video is rendered with it.
 - `vulkan-tools` (vkcube, for `tools/dev/check_screenshot_layer.sh` below).
 - `mesa-vulkan-drivers` **with the screenshot layer** (`VK_LAYER_MESA_screenshot`). Check that
@@ -53,20 +54,40 @@ You need 16 GB of RAM, a GPU with 4 GB or more, and a Linux with systemd user se
 
 On hybrid NVIDIA laptops, `runner/launch_game.sh` turns on PRIME offload by itself (`BG3AI_PRIME=0` turns it off).
 
-## 3. Clone and build
+## 3. Clone and install
 
-A benchmark run counts on the site only when it was played with the release's own bg3le. From bench-v0.13 on, the
+```bash
+git clone https://github.com/Bogzx/bg3-agent-harness.git && cd bg3-agent-harness
+uv sync --locked                                # every package and the dev tools, into .venv (from the repo root)
+uv run python tools/bg3le_prebuilt.py fetch     # bg3le and the input shim, a 13 MB download
+```
+
+Stay on main: a run played from it counts while its code digest is the release's
+([README](../README.md#where-to-start)). To play from the release's tag instead, run `git checkout bench-v0.13.2` after
+these three commands. The download stays in `build/`, which git ignores.
+
+`fetch` installs the package that `patches/bg3le-prebuilt.toml` names, an asset of the release bench-v0.13.2 on GitHub:
+bg3le into `build/bg3le/dist` and the input shim into `build/bg3sdl`. It checks the download's sha256, every file
+against the package's manifest and its patch list against `patches/bg3le`, and the launcher refuses the installed files
+later if one no longer matches. Its bg3le is the one bench-v0.13 and community-arena-v3 pin, so runs played with it
+count ([Which bg3le a counted run needs](#which-bg3le-a-counted-run-needs)). The licences of everything in it are in
+`build/bg3le/dist/PREBUILT.json`. The tags' own `patches/bg3le-prebuilt.toml` is empty, so run `fetch` on main, before
+you check a tag out.
+
+With the package installed, go on to [the machine check](#check-the-machine).
+
+### Or build bg3le yourself
+
+You need this only to change bg3le or its patches, or if you'd rather not run a downloaded binary. A benchmark run
+counts on the site only when it was played with the release's own bg3le. From bench-v0.13 on, the
 bg3le you build here at the release's tag is that bg3le. So is one built on main while main's bg3le build inputs are
 the tag's. One built from other code, or for bench-v0.12 or earlier, plays and is fine for local runs only
 ([Which bg3le a counted run needs](#which-bg3le-a-counted-run-needs)).
 
 ```bash
-git clone https://github.com/Bogzx/bg3-agent-harness.git && cd bg3-agent-harness
-git checkout bench-v0.13             # the benchmark's release; stay on main for development
 git submodule update --init --recursive
 tools/build_bg3le.sh                 # 11-14 min at first with BG3LE_JOBS=2 (below) -> build/bg3le/dist/libbg3le.so
 native/bg3sdl/build.sh               # -> build/bg3sdl/libbg3sdl.so (the input shim; needs the bg3le build's sysroot)
-uv sync --locked                     # every package and the dev tools, into .venv (from the repo root)
 ```
 
 The first bg3le build, measured in a fresh clone on 2026-12-13 (16-core laptop, 15 GB RAM): 645 s with `BG3LE_JOBS=2`,
@@ -104,11 +125,8 @@ something else: an external at another commit or a Noesis folder it did not unpa
 rerun, it fetches the pinned one), or a sysroot from another SDK image (rerun with `--clean`). A run records the
 sha256 of the library's own bytes.
 
-Instead of the two builds, `python3 tools/bg3le_prebuilt.py fetch` can install a prebuilt package: bg3le into
-`build/bg3le/dist` and the input shim into `build/bg3sdl`. It needs `patches/bg3le-prebuilt.toml` to name one (its
-URL and sha256), and that file is empty until a release carries a package. `fetch` checks the download's sha256,
-every file against the package's manifest and its patch list against `patches/bg3le`, and the launcher refuses the
-installed files later if one no longer matches. `pack` makes such a package from a local build of both.
+A local build replaces the downloaded package. `python3 tools/bg3le_prebuilt.py pack` makes such a package from a local
+build of both, and [RELEASING.md](RELEASING.md#publishing-the-prebuilt-bg3le) says how a release's is published.
 
 ### Which bg3le a counted run needs
 
@@ -117,7 +135,8 @@ binary. The release file pins its sha256 (`bg3le_sha256` in `packages/bench/rele
 community arena's release), and the site rejects a run that recorded another one (check P02, R05 for an arena
 match).
 
-From bench-v0.13 on, a bg3le you build with `tools/build_bg3le.sh` at the release's tag is the release's binary.
+The package `tools/bg3le_prebuilt.py fetch` installs on main holds bench-v0.13's binary (section 3). From bench-v0.13
+on, a bg3le you build with `tools/build_bg3le.sh` at the release's tag is the release's binary too.
 The build pins its toolchain, SDK and externals, and keeps the checkout's path, the clone's git state and the build
 date out of the library (section 3). This was checked on 2026-12-14 on two machines, a desktop and a laptop, both
 Debian 13 with Docker 29. A plain `git clone --recursive` on each machine, plus a clone on the laptop that borrows
@@ -151,7 +170,7 @@ lists its runs with the `parity_unchecked` flag.
 
 ### Benchmark runs and arena matches
 
-The two use different tags. The checkout above is for benchmark runs. For community arena matches, check out
+The two use different tags. Section 3's checkout is for benchmark runs. For community arena matches, check out
 `community-arena-v3` instead ([SUBMIT-ARENA.md](SUBMIT-ARENA.md)). The two tags have the same patches, native code,
 submodules, mod, `uv.lock` and pi, so the builds of this step carry over: to switch, run `git checkout` with the
 other tag, then `git submodule update --init --recursive` and `uv sync --locked`, without building again. What an
@@ -160,9 +179,10 @@ arena player does differently:
 - Plays with `bg3bench arena --pair <profile A> <profile B>` instead of `bench run`: two models, both through pi,
   one on each side, so pi and both models' API keys are needed.
 - Uses the arena's own start save, from the site's community arena page.
-- Pays for both sides: the budget file needs $1.20 left for one pairing.
+- Pays for both sides and sets each side's cap: the budget file needs both matches' caps left, $3.00 for
+  deepseek-flash against deepseek-v4-pro at the suggested caps ([SUBMIT-ARENA.md](SUBMIT-ARENA.md#money)).
 
-Then check the whole machine:
+### Check the machine
 
 ```bash
 uv run python -m bg3harness.doctor

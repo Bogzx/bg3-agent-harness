@@ -41,8 +41,9 @@ as they were on the day of the tag, and they can be out of date.
 
 You need a copy of the game bought on Steam, at build 27290467 (Patch 8 Hotfix 11), 16 GB of RAM and a GPU with
 4 GB or more. Linux with the game's native build is the reference platform. Windows works but is experimental.
-On Linux, a run counts on the site only when it was played with the release's own bg3le, which a build at the tag
-gives, and so does a build on main while main's bg3le build inputs are the tag's
+On Linux, a run counts on the site only when it was played with the release's own bg3le. On main,
+`uv run python tools/bg3le_prebuilt.py fetch` downloads it (13 MB). A build at the tag gives the same binary, and so
+does a build on main while main's bg3le build inputs are the tag's
 ([docs/SETUP.md](docs/SETUP.md#which-bg3le-a-counted-run-needs)). bench-v0.13's release has Windows pins too,
 measured on Hotfix 11 with the Script Extender 33.0.0.0, and a Windows run carries the "parity not checked" flag.
 
@@ -207,6 +208,9 @@ enforcement layers, the audit and the judgment calls.
   time.
 - Until 2026-10-17 a harness bug let the agent cast spells its characters had not prepared. It is fixed, but
   claude-run-2 had that advantage before then.
+- Until 2026-11-03 attacks and saving throws the harness cast never rolled: the party's attacks couldn't miss, and its
+  save spells always landed. claude-run-2 and the Nautiloid series played with that. The results above, on bench-v0.11,
+  were played after the fix.
 - Claude through Claude Code is the only client that has played the full game. The Codex and Gemini clients are
   tested offline against stubs only.
 - The agent text was tuned on Claude's failures. It is now split into neutral rules and optional coaching.

@@ -1222,6 +1222,13 @@ game unless it says so.
   leaves the numbering as it was; a run without a ticket still numbers from its checkout and the account's submitted
   runs.
 
+- A prebuilt bg3le for Linux (2026-12-21): `patches/bg3le-prebuilt.toml` names a 13 MB package on the GitHub release
+  bench-v0.13.2, so `tools/bg3le_prebuilt.py fetch` replaces the Docker build (about 12 GB of disk, 8-14 min). It holds
+  the bg3le that bench-v0.13 and community-arena-v3 pin (1619f67b), the input shim and every licence text
+  (`tools/dev/pack_bg3le_release.py`). No code pin moves. SETUP.md starts with the download and no longer sends players
+  to the tag bench-v0.13, which has no `bg3bench start`; SUBMIT.md and QUICKSTART.md no longer say that bench-v0.13
+  isn't open yet; QUICKSTART.md says what a model on your own machine needs.
+
 ### Playthrough app (`packages/playthrough`)
 
 - The grade card shows a maximise run's score and how it ended (`+517 gold (ended by agent)`), not "fail": such a run

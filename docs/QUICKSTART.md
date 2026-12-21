@@ -11,19 +11,18 @@ Windows, and `uv run python -m bg3harness.doctor` shows no FAIL line. It covers 
 To submit a benchmark run to the bench site, read
 [packages/bench/docs/SUBMIT.md](../packages/bench/docs/SUBMIT.md) instead.
 
-Status on 2026-12-16: bench-v0.13 (`packages/bench/releases/bench-v0.13.json`) is the current community suite
-([SUBMIT.md](../packages/bench/docs/SUBMIT.md)). It opens on the bench site when its release is published, and
-bench-v0.12 stays open until then (play it from the tag `bench-v0.12.4`). Play bench-v0.13 from the tag
-`bench-v0.13`. On Linux a run counts only on the release's own bg3le, which a build at the tag gives
-([SETUP.md](SETUP.md#which-bg3le-a-counted-run-needs)). bench-v0.12 (`packages/bench/releases/bench-v0.12.json`)
-has the same scenarios and grading on the previous game build (Patch 8 Hotfix 10) and an older harness, so the results
-of the two are not directly comparable.
+bench-v0.13 (`packages/bench/releases/bench-v0.13.json`) is the current community suite, open on the bench site since
+2026-12-16 ([SUBMIT.md](../packages/bench/docs/SUBMIT.md)). Play it from main or from the tag `bench-v0.13.2`
+([README](../README.md#where-to-start)). On Linux a run counts only on the release's own bg3le, which SETUP.md's
+download and a build at the tag both give ([SETUP.md](SETUP.md#which-bg3le-a-counted-run-needs)). bench-v0.12
+(`packages/bench/releases/bench-v0.12.json`) takes no new runs. It has the same scenarios and grading on the previous
+game build (Patch 8 Hotfix 10) and an older harness, so the results of the two are not directly comparable.
 
 ## Test your own model
 
-Every model on the benchmark's ranked track plays through pi, one pinned client, so changing the model means
-changing one file. You need an API key for an OpenAI-compatible endpoint (OpenRouter, DeepSeek, or your own), and
-pi installed once in the repo (pinned, never globally):
+Every model on the benchmark's ranked track plays through pi, one pinned client, so changing the model means changing
+one file. You need an API key for an OpenAI-compatible endpoint (OpenRouter, DeepSeek), or [a server of your
+own](#a-model-on-your-own-machine), and pi installed once in the repo (pinned, never globally):
 
 ```bash
 (cd tools/pi && npm ci --ignore-scripts)
@@ -63,6 +62,51 @@ Put the key in the repo's `.env` (`OPENROUTER_API_KEY=...`), which git ignores, 
 reads it from there and never writes it to a file or a log. `packages/harness/src/bg3harness/profiles.py` documents
 every field. A profile with a field its client doesn't use is refused. `profiles/deepseek-flash.toml` is an example
 that calls DeepSeek directly (no OpenRouter, so no `[routing]`).
+
+### A model on your own machine
+
+pi can also talk to a server you run yourself, as long as it speaks OpenAI's chat completions with tool calls. No
+local model has played the game with this harness yet. On 2026-12-21 we checked the connection only, with a stand-in
+for the game's server: Qwen3-4B (Q4_K_M) on llama.cpp's `llama-server` (b13565, started with `--jinja
+--reasoning-budget 0`) got all 94 tools through pi and made five correct tool calls in a row. With thinking on, the
+same model was still thinking after 3,000 tokens when our one-minute limit ended the test, and Qwen3-1.7B described
+the tools instead of calling them. We haven't tried Ollama, vLLM or LM Studio, which offer the same kind of API.
+
+```toml
+# profiles/my-local-model.toml
+client = "pi"
+model = "my-model"                       # the name your server gives the model (llama-server: --alias)
+effort = "low"
+
+[endpoint]
+provider = "local"
+base_url = "http://127.0.0.1:8080/v1"
+api_key_env = "LOCAL_API_KEY"            # must be set, even when the server wants no key: LOCAL_API_KEY=none in .env
+
+[model_info]
+input = ["text"]                         # add "image" only for a model that takes images
+reasoning = false                        # true when the server lets the model think
+context_window = 131072                  # what the server really serves (llama-server: -c 131072)
+max_tokens = 8192
+cost = { input = 0, output = 0, cache_read = 0 }
+```
+
+What to know before you try:
+
+- Context is the limit you hit first. The first request alone, the rules and 94 tool definitions, is 14,000 to 26,000
+  tokens, depending on the model's tokenizer. Nothing is summarised while a session runs, so it grows from there: in
+  120 of our own pi sessions the largest request was typically about 73,000 tokens (the median), and 308,000 at most.
+  When the context is full, the session ends and the next one starts from the agent's memory notes. Serve 64K or more
+  for a short fight like `fight_act1_windmill`, and 128K or more for the longer scenarios.
+- The game needs about 4 GB of GPU memory itself. If the model doesn't fit beside it, run the server on another
+  computer and put its address in `base_url`. A submitted run publishes the host name in `base_url`, so use one you
+  don't mind showing.
+- Time counts, not only money: a scenario's clock runs while the model thinks. A server that keeps the prompt cached
+  between requests matters more than raw speed, since every tool call sends the whole conversation again.
+- pi still wants `--max-cost` and a budget file, but a profile priced all zero never reaches the cap.
+- To submit a run, set `allow_unverified = true` in your matrix, since the profile's status is offline
+  ([SUBMIT.md](../packages/bench/docs/SUBMIT.md#the-model-you-benchmark)). The site shows the model name your server
+  gives. Say what it is with `--base-model` and `--model-link`.
 
 ### 2. One command
 
