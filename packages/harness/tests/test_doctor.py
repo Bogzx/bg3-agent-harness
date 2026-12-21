@@ -152,7 +152,8 @@ class TestDoctor(DoctorFixture):
 
     def test_shim(self):
         (self.repo / "build/bg3sdl/libbg3sdl.so").write_bytes(b"not an ELF")
-        c = self.checks()["shim"]
+        with mock.patch.object(bg3le_prebuilt, "config", return_value=("", "")):  # a checkout that names no package
+            c = self.checks()["shim"]
         self.assertEqual(c.status, FAIL)
         self.assertIn("native/bg3sdl/build.sh after tools/build_bg3le.sh", c.fix)
         self.assertNotIn("bg3le_prebuilt.py fetch", c.fix)
@@ -404,7 +405,8 @@ class TestDoctor(DoctorFixture):
 
     def test_bg3le_fix_offers_the_prebuilt_when_configured(self):
         self.build_bg3le(current=False)
-        self.assertNotIn("bg3le_prebuilt.py fetch", self.checks()["bg3le"].fix)
+        with mock.patch.object(bg3le_prebuilt, "config", return_value=("", "")):
+            self.assertNotIn("bg3le_prebuilt.py fetch", self.checks()["bg3le"].fix)
         c = self.checks(BG3AI_BG3LE_PREBUILT_URL="https://example.invalid/p.tar.gz")["bg3le"]
         self.assertEqual(c.status, FAIL)
         self.assertIn("bg3le_prebuilt.py fetch", c.fix)
@@ -413,8 +415,9 @@ class TestDoctor(DoctorFixture):
         """walk 3 minor 6: "build it (Docker, ~10 GB RAM, 10-20 min)", against SETUP's measured numbers, and no word
         that only the release's exact bg3le counts."""
         self.build_bg3le(current=False)
-        for env in ({}, {"BG3AI_BG3LE_PREBUILT_URL": "https://example.invalid/p.tar.gz"}):
-            fix = self.checks(**env)["bg3le"].fix
+        for package in (("", ""), ("https://example.invalid/p.tar.gz", "a" * 64)):
+            with mock.patch.object(bg3le_prebuilt, "config", return_value=package):
+                fix = self.checks()["bg3le"].fix
             self.assertIn("a counted Linux run needs the exact bg3le its release file pins", fix)
             # review-hotfix11-prep 5th (S2 nit): the harness can't see the bench pin, so the advice holds either way
             self.assertIn("a release that pins none yet is not published, and the site takes no run of it", fix)
@@ -461,7 +464,7 @@ class TestDoctor(DoctorFixture):
         with redirect_stdout(out):
             rc = doctor.main([], self.dctx())
         self.assertEqual(rc, 1)
-        self.assertIn("fix: native/bg3sdl/build.sh", out.getvalue())
+        self.assertRegex(out.getvalue(), r"fix: .*native/bg3sdl/build\.sh")
         self.assertIn("NOT READY: 1 FAIL", out.getvalue())
 
     def test_main_reads_the_machines_guards_file(self):

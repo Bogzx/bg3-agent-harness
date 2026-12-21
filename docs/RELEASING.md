@@ -72,6 +72,26 @@ release file rebuilt with the new pin. Otherwise every new run from `main` fails
 4. Once merged, the owner tags the commit `bench-vX.Y.N` (for example `bench-v0.12.3`). bg3bench's version does not
    change.
 
+## Publishing the prebuilt bg3le
+
+Linux players download bg3le and the input shim with `tools/bg3le_prebuilt.py fetch` instead of building them. The
+package has to hold the exact bg3le the release pins, or its runs don't count.
+
+1. Build both at the release's commit ([SETUP.md](SETUP.md#or-build-bg3le-yourself)), then strip the shim's debug info,
+   which names the build folder: `strip -g build/bg3sdl/libbg3sdl.so`.
+2. Put one licence text per project in a folder, under the names `tools/dev/pack_bg3le_release.py` lists (`LICENSES`).
+   `third_party/bg3le/tools/package.sh` says where each one is. lz4's is at the top of `lz4.h`, and SDL's at the top of
+   `SDL.h`.
+3. Pack it: `python3 tools/dev/pack_bg3le_release.py --licenses <folder> --want <the release's bg3le_sha256>`. It
+   refuses another library, a missing licence and a file that names a home folder, and prints the package's sha256. The
+   same files always pack to the same bytes.
+4. Attach the package to the GitHub release (`gh release upload <tag> <package>`), and put its URL and sha256 in
+   `patches/bg3le-prebuilt.toml`. That file is outside the code pin, so the release files don't change.
+5. In a fresh clone, run `uv run python tools/bg3le_prebuilt.py fetch`, then the doctor.
+
+bg3le is MIT and holds Norbyte's Script Extender, whose licence adds the Commons Clause: the package may be shared, not
+sold.
+
 ## Tagging a benchmark release
 
 A release is the tag `bench-vX.Y` on the commit its runs were played from, with bg3bench at `X.Y.0` there.
