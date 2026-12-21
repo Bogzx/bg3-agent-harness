@@ -48,12 +48,13 @@ does a build on main while main's bg3le build inputs are the tag's
 measured on Hotfix 11 with the Script Extender 33.0.0.0, and a Windows run carries the "parity not checked" flag.
 
 What it costs you is what your model's endpoint bills. The community run the guide starts with (bench-v0.13's windmill
-fight with DeepSeek V4.1 Flash) has a cap of $1.40, and the run stops once its cost reaches it. Two longer DeepSeek
-Flash runs of ours, escaping the Nautiloid and the crash site to the Emerald Grove, cost $0.19 and $0.18
+fight with DeepSeek V4.1 Flash) has a cap of $1.40, and the run stops once its cost reaches it. Two longer runs of ours
+with DeepSeek V4.1 Flash 1017, escaping the Nautiloid and the crash site to the Emerald Grove, cost $0.19 and $0.18
 ([docs/QUICKSTART.md](docs/QUICKSTART.md#what-it-costs)). In the arena you set each side's cap, at least its model's
-suggestion ($0.50 for DeepSeek Flash, $3.00 for Claude Opus), and a match stops at the two caps together. Our test
-pairing of DeepSeek Flash against DeepSeek V4 Pro (community-arena-v1 on our test site, 2026-12-05) cost $0.25 and $0.23
-per match ([docs/SUBMIT-ARENA.md](docs/SUBMIT-ARENA.md#money)). You also need your own copy of the game.
+suggestion ($0.50 for DeepSeek V4.1 Flash, $3.00 for Claude Opus), and a match stops at the two caps together. Our test
+pairing of DeepSeek V4.1 Flash 1017 against DeepSeek V4 Pro 0813 (community-arena-v1 on our test site, 2026-12-05) cost
+$0.25 and $0.23 per match ([docs/SUBMIT-ARENA.md](docs/SUBMIT-ARENA.md#money)). You also need your own copy of the
+game.
 
 ![The playthrough app replaying a recorded session: the game on the left, the agent's tool calls on the right](docs/img/cover.jpg)
 
@@ -71,7 +72,7 @@ decides each pass, with no model as a judge.
 |---|---|---|---|
 | GPT-6.1 Sol | 73% | 11 of 15 | 2018 (1918 to 2155) |
 | GPT-6 Astra | 53% | 8 of 15 | 1925 (1836 to 2051) |
-| DeepSeek V4.1 Flash | 20% | 3 of 15 | 1682 (1591 to 1790) |
+| DeepSeek V4.1 Flash 1017 | 20% | 3 of 15 | 1682 (1591 to 1790) |
 | Claude Opus 5.5 | 20% | 2 of 9 | 1676 (1584 to 1786) |
 | Claude Sonnet 5.5 | 20% | 3 of 15 | 1259 (1149 to 1375) |
 | Claude Haiku 5.5 | 13% | 2 of 15 | 1176 (1049 to 1288) |
@@ -81,6 +82,10 @@ The bench score is the mean of the five scenarios' pass rates. Only GPT-6.1 Sol 
 and the runs can't say which of the two; the other five can't be ordered among themselves. Claude Opus 5.5 played 9
 runs instead of 15, a cost cut. Two more scenarios score the party gold gained in 45 minutes instead of a pass; they
 are on the board, not in this table.
+
+DeepSeek updates the model behind its API name `deepseek-flash`. Its runs and matches here were played in November
+2026, when it was V4.1-Flash-1017. Since 2026-12-14 it is V4.1-Flash-1214 ([DeepSeek's change
+log](https://api-docs.deepseek.com/updates)), so a run you play now isn't on the same model.
 
 In the arena two models fight each other, each with a party of four level 5 characters, the same builds on both
 sides. The table's order is the arena's: 141 complete pairings in a division tournament, ranked by division first and

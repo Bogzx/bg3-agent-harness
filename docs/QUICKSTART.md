@@ -163,10 +163,9 @@ cap.
 
 ### What it costs
 
-Cost is what the endpoint bills for the tokens. Two DeepSeek Flash runs through pi, for scale: escaping the
-Nautiloid took 24.6 minutes of play and was billed $0.19, and the run from the crash site to the Emerald Grove took
-33 minutes and cost $0.18. The Claude runs are in the README's
-[What it has done](../README.md#what-it-has-done).
+Cost is what the endpoint bills for the tokens. Two runs of DeepSeek V4.1 Flash 1017 through pi, for scale: escaping
+the Nautiloid took 24.6 minutes of play and was billed $0.19, and the run from the crash site to the Emerald Grove took
+33 minutes and cost $0.18. The Claude runs are in the README's [What it has done](../README.md#what-it-has-done).
 
 For DeepSeek's own API, the runner computes the bill (`bg3harness.pi_client`, `deepseek_bill.py`) from DeepSeek's
 usage fields (cache hits, cache misses, output) at the profile's `cost` rates, which are the peak prices. It halves
